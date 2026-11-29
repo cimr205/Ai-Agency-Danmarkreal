@@ -513,3 +513,13 @@
 @media (prefers-reduced-motion: reduce) {
   .hand-underline path { animation: none; stroke-dashoffset: 0; }
 }
+
+/* Smoothness: glass blur inside the scrolling app content is redrawn on every
+   scroll frame, and nested blurs multiply that cost. The panels already have
+   near-opaque backgrounds, so drop it there. Dialogs and the shell chrome
+   (portaled / outside .app-content) keep their blur. */
+.app-content,
+.app-content * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

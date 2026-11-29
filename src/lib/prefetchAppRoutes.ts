@@ -5,21 +5,31 @@
  * The specifiers must match the lazy() imports in App.tsx so Vite reuses
  * the same chunks.
  */
-const loaders: Array<() => Promise<unknown>> = [
-  () => import('@/pages/app/crm/LeadsPage'),
-  () => import('@/pages/app/crm/DealsPage'),
-  () => import('@/pages/app/crm/CrmDashboard'),
-  () => import('@/pages/app/clients/ClientsListPage'),
-  () => import('@/pages/app/work/TasksPage'),
-  () => import('@/pages/app/work/CalendarPage'),
-  () => import('@/pages/app/email/EmailsPage'),
-  () => import('@/pages/app/finance/InvoicesPage'),
-  () => import('@/pages/app/finance/FinanceDashboard'),
-  () => import('@/pages/app/hr/EmployeesPage'),
-  () => import('@/pages/app/hr/HrDashboard'),
-  () => import('@/pages/app/marketing/MarketingDashboard'),
-  () => import('@/pages/app/workspace/ControlRoomDashboard'),
-];
+const routes: Record<string, () => Promise<unknown>> = {
+  'crm/leads': () => import('@/pages/app/crm/LeadsPage'),
+  'crm/deals': () => import('@/pages/app/crm/DealsPage'),
+  'crm/dashboard': () => import('@/pages/app/crm/CrmDashboard'),
+  clients: () => import('@/pages/app/clients/ClientsListPage'),
+  'work/tasks': () => import('@/pages/app/work/TasksPage'),
+  'work/calendar': () => import('@/pages/app/work/CalendarPage'),
+  'work/inbox': () => import('@/pages/app/work/InboxPage'),
+  'email/emails': () => import('@/pages/app/email/EmailsPage'),
+  'finance/invoices': () => import('@/pages/app/finance/InvoicesPage'),
+  'finance/dashboard': () => import('@/pages/app/finance/FinanceDashboard'),
+  'hr/employees': () => import('@/pages/app/hr/EmployeesPage'),
+  'hr/dashboard': () => import('@/pages/app/hr/HrDashboard'),
+  'marketing/dashboard': () => import('@/pages/app/marketing/MarketingDashboard'),
+  'workspace/control-room': () => import('@/pages/app/workspace/ControlRoomDashboard'),
+};
+const loaders = Object.values(routes);
+
+/** Loads the page chunk for an in-app link as soon as the pointer is over it. */
+function onPointerOver(e: Event) {
+  const a = (e.target as Element | null)?.closest?.('a[href]');
+  const m = a?.getAttribute('href')?.match(/^\/[a-z]{2}\/app\/([^?#]+)/);
+  const load = m && routes[m[1]];
+  if (load) load().catch(() => {});
+}
 
 let started = false;
 
@@ -37,6 +47,8 @@ export function prefetchAppRoutes() {
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === 'slow-2g') return;
   started = true;
+  document.addEventListener('pointerover', onPointerOver, { passive: true });
+  document.addEventListener('focusin', onPointerOver);
   let i = 0;
   const next = () => {
     if (i >= loaders.length) return;

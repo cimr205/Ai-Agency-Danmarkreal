@@ -19,7 +19,6 @@ import RoleGate from "@/components/RoleGate";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 // CommandPalette removed — now embedded inside WorkspaceShell
 const CookieConsentLazy = lazy(() => import("@/components/shared/CookieConsent").then(m => ({ default: m.CookieConsent })));
-import { SessionTimeoutWarning } from '@/components/session/SessionTimeoutWarning';
 import { useMyBlockedModules, pathToModule } from '@/hooks/api/useModuleAccess';
 import { SeoManager } from '@/components/SeoManager';
 import { reportError, withSentryRouting } from '@/lib/sentry';
@@ -384,7 +383,6 @@ const App = () => (
             </SentryRoutes>
             <CookieConsentWrapper />
           </BrowserRouter>
-          <SessionTimeoutWarning />
         </CurrencyProvider>
         </TenantProvider>
       </AuthProvider>
