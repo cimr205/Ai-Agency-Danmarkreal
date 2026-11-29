@@ -1,0 +1,215 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  isMalformedCvr,
+  lookupCompanyByCvr,
+  LookupUnavailableError,
+  normalizeCvr,
+  rankCompanies,
+  searchCompaniesByName,
+  type LookupCompany,
+  type LookupDeps,
+} from '../../supabase/functions/_shared/companyLookup';
+
+type Reply = { status?: number; body?: unknown } | Error;
+
+function setup(routes: Record<string, Reply | Reply[]>, env: Record<string, string> = {}) {
+  const store = new Map<string, unknown>();
+  const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+  const deps: LookupDeps = {
+    env: (name) => env[name],
+    cache: {
+      get: async (key) => store.get(key) ?? null,
+      set: async (key, value) => { store.set(key, value); },
+    },
+    fetch: (async (url: string, init: RequestInit) => {
+      calls.push({ url: decodeURIComponent(url), headers: init.headers as Record<string, string> });
+      const match = Object.keys(routes).find((part) => decodeURIComponent(url).includes(part));
+      if (!match) throw new Error('unexpected request');
+      const entry = routes[match];
+      const reply = Array.isArray(entry) ? (entry.length > 1 ? entry.shift()! : entry[0]) : entry;
+      if (reply instanceof Error) throw reply;
+      return new Response(JSON.stringify(reply.body ?? {}), { status: reply.status ?? 200 });
+    }) as unknown as typeof fetch,
+  };
+  return { deps, calls, store, countTo: (part: string) => calls.filter((c) => c.url.includes(part)).length };
+}
+
+const KEY = { CVRLOOKUP_API_KEY: 'cvr_secret' };
+
+const cvrlookupCompany = {
+  success: true,
+  data: {
+    cvr: '10000001', companyName: 'Testselskabet ApS', status: 'ACTIVE',
+    companyType: { longDescription: 'Anpartsselskab' },
+    address: { street: 'Prøvegade', houseNumber: '1', floor: '2', door: 'tv', postalCode: '1234', city: 'Testby' },
+    industry: { code: '620100', description: 'Computerprogrammering' },
+    employeeInfo: { employees: 12 },
+    contact: { phone: '12345678', mandatoryEmail: 'eboks@example.com', website: 'example.com' },
+    foundedDate: '2020-01-01',
+    advertisingProtection: true,
+  },
+};
+
+const cvrapiCompany = {
+  vat: 24256790, name: 'NOVO NORDISK A/S', address: 'Novo Alle 1', zipcode: '2880', city: 'Bagsværd',
+  phone: '44448888', email: null, startdate: '28/11 - 1931', enddate: null, protected: false,
+  creditbankrupt: false, companydesc: 'Aktieselskab', employees: 27151,
+};
+
+function gleifRecord(name: string, cvr: string, register = 'RA000170', status = 'ACTIVE') {
+  return {
+    attributes: {
+      entity: {
+        legalName: { name }, registeredAs: cvr, registeredAt: { id: register }, status,
+        legalAddress: { addressLines: ['Novo Alle 1'], postalCode: '2880', city: 'Bagsværd' },
+      },
+    },
+  };
+}
+
+beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
+describe('CVR number parsing', () => {
+  it.each(['24256790', 'DK24256790', 'dk 24 25 67 90', ' DK-24256790 '])('accepts %s', (input) => {
+    expect(normalizeCvr(input)).toBe('24256790');
+  });
+
+  it('rejects other lengths without mistaking names for numbers', () => {
+    expect(normalizeCvr('2425679')).toBeNull();
+    expect(isMalformedCvr('DK123')).toBe(true);
+    expect(isMalformedCvr('123456789')).toBe(true);
+    expect(isMalformedCvr('24256790')).toBe(false);
+    expect(isMalformedCvr('3F Aarhus')).toBe(false);
+  });
+});
+
+describe('lookupCompanyByCvr', () => {
+  it('maps the primary source, keeps the key in a header and never uses mandatoryEmail', async () => {
+    const { deps, calls } = setup({ 'cvrlookup.dk': { body: cvrlookupCompany } }, KEY);
+    const result = await lookupCompanyByCvr('10000001', deps);
+    expect(result).toMatchObject({ total: 1, partial: false });
+    expect(result.results[0]).toMatchObject({
+      name: 'Testselskabet ApS', cvr: '10000001', address: 'Prøvegade 1, 2. tv', zipcode: '1234', city: 'Testby',
+      phone: '12345678', email: null, website: 'example.com', industrycode: '620100', employees: '12',
+      companyform: 'Anpartsselskab', startdate: '2020-01-01', status: 'ACTIVE', advertising_protected: true,
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].headers.Authorization).toBe('Bearer cvr_secret');
+    expect(calls[0].url).not.toContain('cvr_secret');
+  });
+
+  it('works without a key and maps cvrapi dates and status', async () => {
+    const { deps, countTo } = setup({ 'cvrapi.dk': { body: cvrapiCompany } });
+    const { results } = await lookupCompanyByCvr('24256790', deps);
+    expect(results[0]).toMatchObject({ phone: '44448888', email: null, startdate: '1931-11-28', status: 'ACTIVE', source: 'cvrapi' });
+    expect(countTo('cvrlookup.dk')).toBe(0);
+  });
+
+  it('treats a real 404 as not found and does not ask further sources', async () => {
+    const { deps, calls } = setup({ 'cvrlookup.dk': { status: 404, body: { error: { code: 'COMPANY_NOT_FOUND' } } } }, KEY);
+    expect((await lookupCompanyByCvr('99999999', deps)).results).toEqual([]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('falls back when the quota is used and then leaves that source alone', async () => {
+    const { deps, countTo } = setup({
+      'cvrapi.dk': { status: 403, body: { error: 'QUOTA_EXCEEDED' } },
+      'api.gleif.org': { body: { data: [gleifRecord('NOVO NORDISK A/S', '24256790')] } },
+    });
+    const result = await lookupCompanyByCvr('24256790', deps);
+    expect(result).toMatchObject({ partial: true, results: [{ source: 'gleif', email: null, phone: null }] });
+    await lookupCompanyByCvr('12458339', deps).catch(() => {});
+    expect(countTo('cvrapi.dk')).toBe(1);
+  });
+
+  it('never reports "not found" from a GLEIF miss, and does not cache it', async () => {
+    const { deps, store } = setup({
+      'cvrapi.dk': { status: 403, body: { error: 'QUOTA_EXCEEDED' } },
+      'api.gleif.org': { body: { data: [] } },
+    });
+    await expect(lookupCompanyByCvr('45949923', deps)).rejects.toBeInstanceOf(LookupUnavailableError);
+    expect(store.has('cvr:45949923')).toBe(false);
+  });
+
+  it('never returns a company with another CVR number', async () => {
+    const { deps } = setup({ 'cvrlookup.dk': { body: cvrlookupCompany } }, KEY);
+    await expect(lookupCompanyByCvr('24256790', deps)).rejects.toBeInstanceOf(LookupUnavailableError);
+  });
+
+  it('retries a temporary failure exactly once', async () => {
+    const ok = setup({ 'cvrlookup.dk': [{ status: 503 }, { body: cvrlookupCompany }] }, KEY);
+    expect((await lookupCompanyByCvr('10000001', ok.deps)).total).toBe(1);
+    expect(ok.countTo('cvrlookup.dk')).toBe(2);
+
+    const down = setup({ 'cvrlookup.dk': new Error('network'), 'cvrapi.dk': { status: 500 }, 'api.gleif.org': new Error('network') }, KEY);
+    await expect(lookupCompanyByCvr('10000001', down.deps)).rejects.toBeInstanceOf(LookupUnavailableError);
+    expect(down.calls).toHaveLength(6);
+  });
+
+  it('times out a hanging source without retrying it', async () => {
+    vi.useFakeTimers();
+    const { deps } = setup({});
+    let calls = 0;
+    deps.fetch = ((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      calls += 1;
+      init.signal!.addEventListener('abort', () => reject(new Error('aborted')));
+    })) as unknown as typeof fetch;
+    const assertion = expect(lookupCompanyByCvr('24256790', deps)).rejects.toBeInstanceOf(LookupUnavailableError);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await assertion;
+    expect(calls).toBe(2);
+  });
+
+  it('serves repeat lookups from the cache', async () => {
+    const { deps, calls } = setup({ 'cvrlookup.dk': { body: cvrlookupCompany } }, KEY);
+    await lookupCompanyByCvr('10000001', deps);
+    await lookupCompanyByCvr('10000001', deps);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('searchCompaniesByName', () => {
+  it('returns several ranked hits with city and street from the primary source', async () => {
+    const hit = (companyName: string, cvr: string, status: string) =>
+      ({ companyName, cvr, status, address: { city: 'Testby', postalCode: '1234', fullAddress: 'Prøvegade 1, 1234 Testby' } });
+    const { deps } = setup({
+      '/company/search': { body: { success: true, data: { companies: [
+        hit('Test Holding ApS', '10000003', 'ACTIVE'), hit('Test ApS', '10000001', 'ACTIVE'), hit('Test Gammel ApS', '10000002', 'DISSOLVED'),
+      ] } } },
+    }, KEY);
+    const result = await searchCompaniesByName('  Test ', deps);
+    expect(result.partial).toBe(false);
+    expect(result.results.map((c) => c.cvr)).toEqual(['10000001', '10000003', '10000002']);
+    expect(result.results[0]).toMatchObject({ address: 'Prøvegade 1', zipcode: '1234', city: 'Testby' });
+  });
+
+  it('combines GLEIF prefixes and words, drops other registers, and never spends cvrapi quota', async () => {
+    const { deps, countTo } = setup({
+      'autocompletions': { body: { data: [{ relationships: { 'lei-records': { data: { id: 'LEI1' } } } }] } },
+      'filter[lei]=LEI1': { body: { data: [gleifRecord('NOVO NORDISK A/S', '24256790'), gleifRecord('Fond', '12458339', 'RA999999')] } },
+      'filter[entity.legalName]': { body: { data: [gleifRecord('NOVO NORDISK A/S', '24256790')] } },
+    });
+    const result = await searchCompaniesByName('novo nor', deps);
+    expect(result.partial).toBe(true);
+    expect(result.results.map((c) => c.cvr)).toEqual(['24256790']);
+    expect(countTo('cvrapi.dk')).toBe(0);
+  });
+
+  it('is unavailable, not empty, when only GLEIF answered with nothing', async () => {
+    const { deps } = setup({ 'api.gleif.org': { body: { data: [] } } });
+    await expect(searchCompaniesByName('lille frisør', deps)).rejects.toBeInstanceOf(LookupUnavailableError);
+  });
+});
+
+it('ranks exact names first, then active companies, without duplicates', () => {
+  const company = (name: string, cvr: string, status: LookupCompany['status']) => ({ name, cvr, status }) as LookupCompany;
+  const ranked = rankCompanies([
+    company('Min Eksempel ApS', '1', 'ACTIVE'),
+    company('Eksempel Firma ApS', '2', 'DISSOLVED'),
+    company('Eksempel Holding ApS', '3', 'ACTIVE'),
+    company('Eksempel ApS', '4', 'DISSOLVED'),
+    company('Eksempel ApS', '4', 'DISSOLVED'),
+  ], 'eksempel');
+  expect(ranked.map((c) => c.cvr)).toEqual(['4', '3', '1', '2']);
+});

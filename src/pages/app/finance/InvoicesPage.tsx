@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useInvoices, useCreateInvoice, useUpdateInvoiceStatus, useBulkMarkInvoicesSent, useDeleteInvoice, useCustomers, useCreateCustomer, useCompanyInfo, useCreateInvoiceCheckout, usePayments, type InvoiceLine, type InvoiceWithCustomer, type Company } from '@/hooks/api/useFinance';
+import { duplicateCustomerMessage } from '@/lib/companyLookup';
 import { useModuleAvailability, useSyncFinancePayments } from '@/hooks/api/useIntegrations';
 import { useGmailAccount, useConnectGmail, useSendEmail } from '@/hooks/api/useEmail';
 import { supabase } from '@/integrations/supabase/client';
@@ -236,8 +237,8 @@ export default function InvoicesPage() {
       setShowNewCustomer(false);
       setNewCust({ name: '', email: '', country: 'DK', customer_type: 'business', vat_number: '', phone: '', address: '' });
       refetchCustomers();
-    } catch {
-      toast.error(t('pages.invoices.created_error'));
+    } catch (error) {
+      toast.error(duplicateCustomerMessage(error) ?? t('pages.invoices.created_error'));
     }
   };
 

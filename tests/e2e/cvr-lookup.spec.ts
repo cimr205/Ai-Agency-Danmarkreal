@@ -8,9 +8,9 @@ import { expectAppMounted } from "./helpers";
  * and stripped the input to digits (so name search was impossible). Now it uses
  * supabase.functions.invoke and passes the raw term.
  *
- * The live provider (cvrapi.dk) is quota-blocked on the edge IP, so the function
- * call is verified here against a contract fixture (intercepted response) — this
- * proves the frontend chain (invoke → map response → autofill) works end-to-end.
+ * Lookup starts on its own (no search button). The function call is verified
+ * against a contract fixture (intercepted response), so this does not depend on
+ * provider quotas. The sources are covered by src/test/company-lookup.test.ts.
  */
 const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
 test.use({ storageState: "tests/e2e/.auth/tenantA.json" });
@@ -30,13 +30,12 @@ test("CVR lookup autofills company name + address from a valid result", async ({
 
   await page.goto(`/${LOCALE}/app/clients`, { waitUntil: "domcontentloaded" });
   await expectAppMounted(page);
-  await page.getByRole("button", { name: /add client/i }).first().click();
+  await page.getByRole("button", { name: /add client|tilføj klient/i }).first().click();
   const dlg = page.getByRole("dialog");
   await expect(dlg).toBeVisible({ timeout: 10_000 });
 
   // The CVR lookup field invites a CVR number OR a company name.
-  await dlg.getByPlaceholder(/indtast cvr/i).fill("24256790");
-  await dlg.getByPlaceholder(/indtast cvr/i).press("Enter");
+  await dlg.getByRole("combobox").fill("24256790");
 
   // The client form is autofilled from the lookup result.
   await expect(dlg.locator("#client-name")).toHaveValue(/NOVO NORDISK A\/S/i, { timeout: 10_000 });
@@ -49,12 +48,11 @@ test("CVR lookup shows an honest 'not found' message for an empty result", async
 
   await page.goto(`/${LOCALE}/app/clients`, { waitUntil: "domcontentloaded" });
   await expectAppMounted(page);
-  await page.getByRole("button", { name: /add client/i }).first().click();
+  await page.getByRole("button", { name: /add client|tilføj klient/i }).first().click();
   const dlg = page.getByRole("dialog");
   await expect(dlg).toBeVisible({ timeout: 10_000 });
-  await dlg.getByPlaceholder(/indtast cvr/i).fill("99999999");
-  await dlg.getByPlaceholder(/indtast cvr/i).press("Enter");
+  await dlg.getByRole("combobox").fill("99999999");
 
-  await expect(page.getByText(/ingen virksomhed fundet/i)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/ingen virksomhed fundet|no company found/i)).toBeVisible({ timeout: 10_000 });
   await expect(dlg.locator("#client-name")).toHaveValue("");
 });
