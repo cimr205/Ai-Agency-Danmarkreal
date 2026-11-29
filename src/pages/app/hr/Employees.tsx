@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/integrations/supabase/client';
+import { getMyCompanyId, getSessionUserId } from '@/lib/sessionContext';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -25,14 +26,12 @@ export default function EmployeesPage() {
 
   const load = async () => {
     setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setLoading(false); return; }
-    const { data: profile } = await supabase.from('profiles').select('company_id').eq('user_id', user.id).single();
-    if (!profile?.company_id) { setLoading(false); return; }
+    const companyId = await getMyCompanyId();
+    if (!companyId) { setLoading(false); return; }
     const { data } = await supabase
       .from('employee_profiles')
       .select('id, employee_id, full_name, email, position, department, is_active, start_date, created_at')
-      .eq('company_id', profile.company_id)
+      .eq('company_id', companyId)
       .order('created_at', { ascending: false });
     if (data) setEmployees(data);
     setLoading(false);

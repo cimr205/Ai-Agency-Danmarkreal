@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { getMyCompanyId, getSessionUserId } from '@/lib/sessionContext';
 
 export type ProductEvent =
   | 'onboarding_started'
@@ -14,12 +15,12 @@ export type ProductEvent =
  */
 export async function logProductEvent(eventName: ProductEvent, companyId?: string | null): Promise<void> {
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    const userId = await getSessionUserId();
+    if (!userId) return;
     await supabase.from('product_events').insert({
       event_name: eventName,
       company_id: companyId ?? null,
-      user_id: user.id,
+      user_id: userId,
     });
   } catch {
     // Analytics must never break the calling flow.

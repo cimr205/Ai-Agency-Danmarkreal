@@ -9,6 +9,16 @@ import { isLocale, useI18n } from '@/lib/i18n';
 
 type Goal = 'crm' | 'hr' | 'marketing';
 
+const dismissKey = (userId: string) => `aiad_goal_picker_dismissed_${userId}`;
+
+function wasDismissed(userId: string): boolean {
+  try { return localStorage.getItem(dismissKey(userId)) === '1'; } catch { return false; }
+}
+
+function markDismissed(userId: string) {
+  try { localStorage.setItem(dismissKey(userId), '1'); } catch { /* private mode: show again next time */ }
+}
+
 const GOALS: { goal: Goal; icon: typeof Target; dashboardPath: string }[] = [
   { goal: 'crm', icon: Target, dashboardPath: 'crm/dashboard' },
   { goal: 'hr', icon: Users, dashboardPath: 'hr/dashboard' },
@@ -33,6 +43,9 @@ export function OnboardingGoalPicker({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     let cancelled = false;
     if (!user) return;
+    // Closing the picker used to persist nothing, so it reappeared on every
+    // dashboard visit (and cost a profiles query each time).
+    if (wasDismissed(user.user_id)) return;
     supabase
       .from('profiles')
       .select('onboarding_goal')
@@ -63,7 +76,11 @@ export function OnboardingGoalPicker({ onDone }: { onDone: () => void }) {
     }
   };
 
-  const skip = () => { setVisible(false); onDone(); };
+  const skip = () => {
+    if (user) markDismissed(user.user_id);
+    setVisible(false);
+    onDone();
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">

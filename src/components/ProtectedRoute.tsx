@@ -17,6 +17,8 @@ import { AlertTriangle } from 'lucide-react';
 import { tx } from '@/lib/inlineI18n';
 import { hasSubscriptionAccess } from '@/lib/subscriptionAccess';
 
+const GATE_REUSE_MS = 5 * 60 * 1000;
+
 interface ProtectedRouteProps {
   children: ReactNode;
 }
@@ -34,6 +36,11 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const locale = isLocale(params.locale) ? params.locale : 'en';
   const [gate, setGate] = useState<CompanyGateState | null>(null);
   const gateCompanyIdRef = useRef<string | null | undefined>(undefined);
+  // When the gate was last read for the current company. Page changes reuse a
+  // recent passing gate instead of re-querying companies on every click.
+  const gateFetchedAtRef = useRef(0);
+  const gateRef = useRef(gate);
+  gateRef.current = gate;
   const navigate = useNavigate();
   // A Google sign-in can come back to any page (e.g. the dashboard, when
   // Supabase falls back to its Site URL). Finish it once on the page the user
@@ -57,7 +64,20 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   useEffect(() => {
+    const sameCompany = gateCompanyIdRef.current === (user?.company_id ?? null);
     gateCompanyIdRef.current = user?.company_id ?? null;
+
+    // A passing gate stays valid across page changes for a while. A failing
+    // one (paywall, disabled) is re-read on every navigation so access shows
+    // up right after payment or an access code.
+    const current = gateRef.current;
+    if (
+      sameCompany && current && user?.company_id &&
+      !current.disabled && hasSubscriptionAccess(current.subscriptionStatus, current.trialEndsAt) &&
+      Date.now() - gateFetchedAtRef.current < GATE_REUSE_MS
+    ) {
+      return;
+    }
 
     if (!user?.company_id) {
       setGate({ disabled: false, subscriptionStatus: null, trialEndsAt: null });
@@ -90,6 +110,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
         return;
       }
 
+      gateFetchedAtRef.current = Date.now();
       setGate({
         disabled: data.disabled ?? false,
         subscriptionStatus: data.subscription_status ?? null,
