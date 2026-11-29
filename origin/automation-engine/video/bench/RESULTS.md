@@ -43,3 +43,57 @@ footage, full 20-30 s video, n8n and dashboard integration.
 `leads.next_followup_at` (baseline migration), overdue follow-ups on `CrmDashboard.tsx`, and
 `LeadFollowupAction.tsx` (AI proposes a follow-up task, a person approves it). Real footage needs a demo login
 with synthetic data. `e2e/README.md` requires a separate, non-production Supabase project, which the owner must create.
+
+---
+
+# Benchmark 2: photoreal portrait + Ditto (2026-11-29, Railway `ugc-bench`, 8 vCPU / 8 GB, no GPU)
+
+Pipeline: Z-Image-Turbo Q4_0 (stable-diffusion.cpp) -> VoxCPM2 -> Ditto (ONNX Runtime CPU) -> FFmpeg label/mux.
+Code: `Dockerfile.photo`, `bench_photo.py`, `fetch.py`, `ditto.py`. Deploy with `stage-photo.sh` (see incidents).
+
+| Stage (run 2) | Wall | Peak process RAM (anon) | Cost (list price) |
+|---|---|---|---|
+| Portrait 864x1536, 8 steps (once per creator) | 1646 s | 4.27 GB | 0.122 USD |
+| Voice a: 10 steps, seed 42, 3.84 s audio | 66 s (generation 34.6 s) | 6.29 GB | 0.004 USD |
+| Voice b: 25 steps, seed 7, 3.20 s audio | 54 s (generation 42.9 s; model already downloaded) | 6.14 GB | 0.004 USD |
+| faster-whisper medium: WER 0.00 for both | 12 s | 1.97 GB | 0.0004 USD |
+| Ditto: 96 frames at 25 fps, incl. load, mux, sync check | 187 s (render 148 s = 1.54 s/frame) | 5.03 GB | 0.011 USD |
+
+- Run 2 stages total about 0.14 USD. Run 1's timed-out portrait cost 0.113 USD; its aborted second portrait was not
+  measured. Builds, idle time, disk, network, the wrong-image run and the export run are excluded.
+- Extrapolation, not measured: 25 s of talking head is about 16 min of Ditto rendering, plus voice and editing.
+- Output: 1080x1920, 25 fps, H.264/AAC, 3.84 s. **Not native 1080p**: the portrait is upscaled 1.25x, and Ditto's
+  512x512 face render 1.62x.
+- The voices differ in both steps and seed, so this does not isolate the effect of steps. WER was tied; voice a
+  was used only because it came first. The script and ASR model differ from benchmark 1, so do not compare WER.
+
+## Quality
+- Five stills reviewed: photoreal at still level, clear mouth shapes, small head movement, no visible seams.
+- The body and background look the same in all five stills (Ditto only redraws the face crop). Longer shots need cuts.
+- Sync proxy (mouth opening vs loudness): r = 0.15 at 0 ms, best r = 0.24 with the mouth 80 ms late. Weak, on a short
+  clip with a crude method: it **neither confirms nor rules out** good lip-sync. No offset was applied.
+- The face-landmark check printed a disagreement of 0.0 (rounded). That is suspiciously exact, so it is not evidence.
+- Motion, voice naturalness and lip-sync have **not been judged by a person yet**.
+
+## License gate (publishing stays blocked)
+- Apache-2.0 as listed: Ditto code and weights repo, Z-Image-Turbo and its GGUF, Qwen3-4B GGUF, VoxCPM2. The VAE's
+  sha256 equals `ae.safetensors` in FLUX.1-schnell, also listed as Apache-2.0. stable-diffusion.cpp is MIT.
+- InsightFace det/landmark106 are non-commercial. They are **not downloaded**, and their wrappers are deleted from
+  the image. LivePortrait's license requires that replacement for commercial use.
+- Not verified: training data (Ditto, Z-Image, VoxCPM2), where Ditto's bundled landmark203, HuBERT, BlazeFace and
+  FaceMesh files come from and their licenses, and the faster-whisper/Whisper licenses (QC only).
+- The prompt asks for a fictional person and names nobody. No likeness search was done.
+
+## Incidents
+1. `railway up` did not apply `railway.json` (deployment metadata: `/Dockerfile`, restart `ON_FAILURE`). The old
+   benchmark ran and was stopped, but it had already cleared old files from the volume: the benchmark 1 WAVs and
+   summary.json are gone. The clips and stills had been exported, and the numbers are above. This probably also
+   explains the earlier restart. The run-once guard does not depend on that setting.
+2. Run 1: my 25 min portrait limit hit after 7 of 8 steps (about 190 s each). I stopped the run during portrait 2.
+   The limit is now 40 min, and finished portraits are kept and reused.
+3. Run 2 finished, but its log has a gap after the Ditto render, so the clip, portrait and sync result were missing.
+   An export-only run re-measured sync from the saved MP4 and printed more slowly. All artifacts pass sha256.
+
+## Open
+- Owner verdict on voice a/b, motion and lip-sync.
+- Not built: a 20-30 s video, product footage, subtitles/CTA edit, `factory.mjs` integration, dashboard approval, n8n.

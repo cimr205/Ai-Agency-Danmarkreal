@@ -84,3 +84,10 @@ The CPU parts (queue, claims check, QC, FFmpeg, review) are built and tested in 
   - MuseTalk: only its face-parsing weights (CelebAMask-HQ, non-commercial) are a problem, and they are
     replaceable with a landmark-based mouth mask.
   - Rhubarb Lip Sync (MIT): drives 2D mouth shapes only, so it is not suitable for realistic humans.
+
+## Update: Ditto runs on Railway CPU (2026-11-29)
+
+Finding 1 above ("every realistic creator model needs a CUDA GPU") does not hold for antgroup/ditto-talkinghead.
+With ONNX Runtime it rendered a 3.84 s photoreal clip on 8 vCPU at 1.54 s/frame, without the non-commercial
+InsightFace models. Lip-sync has not been approved by a person, and the license gate is still open. See
+`bench/RESULTS.md`, benchmark 2.
