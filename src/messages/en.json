@@ -4327,5 +4327,20 @@
     "loading": "Loading…",
     "published": "Published {date}",
     "footerLink": "Guides"
+  },
+  "accessCode": {
+    "toggle": "Have an access code?",
+    "label": "Access code",
+    "placeholder": "Enter your code",
+    "hint": "A valid code gives you full access right away – no card needed.",
+    "submitWithCode": "Create with code",
+    "redeem": "Redeem code",
+    "success": "Code accepted – you now have full access",
+    "invalid": "That code is not valid",
+    "rateLimited": "Too many attempts. Try again in an hour.",
+    "notAdmin": "Only the company owner or an admin can redeem a code",
+    "alreadySubscribed": "This company already has a paid subscription",
+    "failed": "The code could not be redeemed",
+    "grantedByCode": "Full access via access code"
   }
 }

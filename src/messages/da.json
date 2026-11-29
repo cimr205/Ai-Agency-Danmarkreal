@@ -4327,5 +4327,20 @@
     "loading": "Indlæser…",
     "published": "Udgivet {date}",
     "footerLink": "Guides"
+  },
+  "accessCode": {
+    "toggle": "Har du en adgangskode?",
+    "label": "Adgangskode",
+    "placeholder": "Indtast din kode",
+    "hint": "Med en gyldig kode får du fuld adgang med det samme – uden betalingskort.",
+    "submitWithCode": "Opret med kode",
+    "redeem": "Indløs kode",
+    "success": "Koden er godkendt – du har nu fuld adgang",
+    "invalid": "Koden er ikke gyldig",
+    "rateLimited": "For mange forsøg. Prøv igen om en time.",
+    "notAdmin": "Kun virksomhedens ejer eller en admin kan indløse en kode",
+    "alreadySubscribed": "Virksomheden har allerede et betalt abonnement",
+    "failed": "Koden kunne ikke indløses",
+    "grantedByCode": "Fuld adgang via adgangskode"
   }
 }

@@ -4327,5 +4327,20 @@
     "loading": "Wird geladen…",
     "published": "Veröffentlicht am {date}",
     "footerLink": "Ratgeber"
+  },
+  "accessCode": {
+    "toggle": "Haben Sie einen Zugangscode?",
+    "label": "Zugangscode",
+    "placeholder": "Code eingeben",
+    "hint": "Mit einem gültigen Code erhalten Sie sofort vollen Zugang – ohne Kreditkarte.",
+    "submitWithCode": "Mit Code erstellen",
+    "redeem": "Code einlösen",
+    "success": "Code akzeptiert – Sie haben jetzt vollen Zugang",
+    "invalid": "Dieser Code ist ungültig",
+    "rateLimited": "Zu viele Versuche. Bitte in einer Stunde erneut versuchen.",
+    "notAdmin": "Nur der Inhaber oder ein Admin kann einen Code einlösen",
+    "alreadySubscribed": "Dieses Unternehmen hat bereits ein bezahltes Abonnement",
+    "failed": "Der Code konnte nicht eingelöst werden",
+    "grantedByCode": "Voller Zugang per Zugangscode"
   }
 }
