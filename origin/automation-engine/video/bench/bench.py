@@ -10,6 +10,14 @@ marker = OUT / f"ran_{os.environ.get('RAILWAY_DEPLOYMENT_ID', 'local')}"
 try: marker.touch(exist_ok=False)
 except FileExistsError:
     print("BENCH already ran for this deployment; exiting without doing any work", flush=True); sys.exit(0)
+if os.environ.get("EXPORT_ONLY") == "1":
+    # Print the existing (synthetic, non-sensitive) artifacts to this service's own log; no models are run.
+    import base64, hashlib
+    for f in sorted([*OUT.glob("face_*.mp4"), *OUT.glob("face_5s_f*.jpg")]):
+        raw = f.read_bytes(); b = base64.b64encode(raw).decode(); parts = [b[i:i + 6000] for i in range(0, len(b), 6000)]
+        for i, c in enumerate(parts):
+            print(f"B64 {f.name} {i} {len(parts)} {hashlib.sha256(raw).hexdigest()} {c}", flush=True); time.sleep(0.02)
+    print("EXPORT done", flush=True); sys.exit(0)
 for old in OUT.glob("*"):                      # never report a previous run's files as this run's result
     if old != marker and old.is_file() and not old.name.startswith("ran_"): old.unlink()
 
