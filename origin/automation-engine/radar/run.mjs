@@ -158,8 +158,29 @@ export async function cycle() {
   }
 }
 
+// On a fresh Ollama (e.g. new Railway volume) the model is missing: pull it once, then carry on.
+async function ensureModel() {
+  const headers = { 'Content-Type': 'application/json' };
+  if (process.env.OLLAMA_TOKEN) headers.Authorization = `Bearer ${process.env.OLLAMA_TOKEN}`;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const tags = await (await fetch(`${OLLAMA}/api/tags`, { headers, signal: AbortSignal.timeout(15000) })).json();
+      if ((tags.models || []).some((m) => m.name === MODEL || m.model === MODEL)) { log('model ready', MODEL); return; }
+      log('pulling model', MODEL, '(first start, can take several minutes)');
+      const r = await fetch(`${OLLAMA}/api/pull`, { method: 'POST', headers, body: JSON.stringify({ model: MODEL, stream: false }), signal: AbortSignal.timeout(3600000) });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || body.status !== 'success') throw new Error(`pull failed: HTTP ${r.status} ${JSON.stringify(body).slice(0, 160)}`);
+      log('model pulled', MODEL); return;
+    } catch (e) {
+      log('ollama not ready', `attempt ${attempt}:`, e.message);
+      await new Promise((r) => setTimeout(r, Math.min(60000, 5000 * attempt)));
+    }
+  }
+}
+
 if (LOOP) {
   log(`trend radar loop: every ${INTERVAL} min, tenant ${TENANT}, model ${MODEL}`);
+  await ensureModel();
   for (;;) {
     try { await cycle(); } catch (e) { log('cycle ERROR', e.message); }
     await new Promise((r) => setTimeout(r, INTERVAL * 60000));
