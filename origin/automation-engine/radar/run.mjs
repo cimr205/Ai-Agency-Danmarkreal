@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { SOURCES, PROMPT_VERSION, parseGoogleTrendsRss, normalizeHnItem, dedupeKey, buildPrompt, parseAnalysis, decide } from './radar.mjs';
+import { SOURCES, PROMPT_VERSION, parseGoogleTrendsRss, normalizeHnItem, dedupeKey, buildPrompt, parseAnalysis, decide, relevanceHint } from './radar.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = new Set(process.argv.slice(2));
@@ -60,7 +60,7 @@ async function analyse(topic) {
   const r = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST', headers, signal: AbortSignal.timeout(180000),
     body: JSON.stringify({ model: MODEL, stream: false, format: 'json', think: false,
-      options: { temperature: 0.3, num_ctx: 4096 },
+      options: { temperature: 0.3, num_ctx: 4096, num_predict: 700 },
       messages: [{ role: 'system', content: p.system }, { role: 'user', content: p.user }] }),
   });
   if (!r.ok) throw new Error(`ollama HTTP ${r.status}: ${(await r.text()).slice(0, 160)}`);
@@ -110,12 +110,14 @@ async function upsertTopic(c, t) {
   return { id: r.rows[0].id, isNew: r.rows[0].is_new };
 }
 async function pendingTopics(c) {
-  if (!c) return dry.topics.filter((t) => !dry.analyses.some((a) => a.topic_id === t.id)).slice(0, MAX_ANALYSES);
-  return (await c.query(
+  // Pending topics, B2B-looking headlines first (keyword hint only orders the queue).
+  const rank = (rows) => rows.map((t) => ({ t, h: relevanceHint(t.title) + (t.region === 'DK' ? 1 : 0) })).sort((a, b) => b.h - a.h).slice(0, MAX_ANALYSES).map((x) => x.t);
+  if (!c) return rank(dry.topics.filter((t) => !dry.analyses.some((a) => a.topic_id === t.id)));
+  return rank((await c.query(
     `SELECT s.* FROM topic_signals s
       WHERE NOT EXISTS (SELECT 1 FROM topic_analyses a WHERE a.topic_id = s.id AND a.prompt_version = $1)
         AND s.last_seen_at > now() - interval '3 days'
-      ORDER BY s.last_seen_at DESC LIMIT $2`, [PROMPT_VERSION, MAX_ANALYSES])).rows;
+      ORDER BY s.last_seen_at DESC LIMIT 300`, [PROMPT_VERSION])).rows);
 }
 async function saveAnalysis(c, topicId, a) {
   if (!c) { dry.analyses.push({ topic_id: topicId, model: `ollama/${MODEL}`, ...a }); return; }

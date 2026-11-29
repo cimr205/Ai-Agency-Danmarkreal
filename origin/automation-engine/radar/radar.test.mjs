@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseGoogleTrendsRss, normalizeHnItem, dedupeKey, buildPrompt, parseAnalysis, decide } from './radar.mjs';
+import { parseGoogleTrendsRss, normalizeHnItem, dedupeKey, buildPrompt, parseAnalysis, decide, relevanceHint } from './radar.mjs';
 
 const RSS = `<rss><channel><title>Daily Search Trends</title>
 <item><title>finanslov 2027</title><ht:approx_traffic>200+</ht:approx_traffic><link>https://trends.google.com/x</link>
@@ -35,6 +35,7 @@ test('prompt forbids invented facts and asks for JSON only', () => {
   const p = buildPrompt({ title: 'x', source: 'google_trends_dk', region: 'DK' });
   assert.match(p.system, /Never invent statistics/);
   assert.match(p.system, /ONE JSON object/);
+  assert.match(p.system, /Risk scale/);
   assert.match(p.user, /hook_da/);
   assert.match(p.user, /hook_en/);
 });
@@ -58,4 +59,19 @@ test('decide: pursue needs priority >= 7 and low risk', () => {
   assert.equal(decide({ b2b_relevance: 6, viral_potential: 5, brand_fit: 6, risk: 2 }).decision, 'watch');
   assert.equal(decide({ b2b_relevance: 2, viral_potential: 6, brand_fit: 1, risk: 1 }).decision, 'skip');
   assert.equal(decide({ b2b_relevance: 9, viral_potential: 9, brand_fit: 9, risk: 9 }).decision, 'skip');
+});
+
+test('Google News RSS items parse (title + link, no traffic)', () => {
+  const xml = '<rss><channel><title>x</title><item><title>SMV&apos;er investerer i AI - Børsen</title><link>https://news.google.com/rss/articles/abc</link><pubDate>Sun, 29 Nov 2026 08:00:00 GMT</pubDate></item></channel></rss>';
+  const rows = parseGoogleTrendsRss(xml, 'dk_borsen');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].url, 'https://news.google.com/rss/articles/abc');
+  assert.equal(rows[0].region, 'DK');
+  assert.equal(rows[0].traffic_hint, null);
+});
+
+test('relevanceHint ranks B2B headlines above sport/celebrity', () => {
+  assert.ok(relevanceHint('SMV\'er bruger AI til fakturering') > relevanceHint('alex ferguson'));
+  assert.ok(relevanceHint('Small business owners adopt CRM automation') > relevanceHint('dallas weather'));
+  assert.equal(relevanceHint('xabi alonso'), 0);
 });
