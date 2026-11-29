@@ -96,20 +96,24 @@ const tiktok = {
     if (!e.TIKTOK_CLIENT_KEY || !e.TIKTOK_REDIRECT_URI) return { ok: false, error: 'client key / redirect URI missing in .env' };
     const scope = String(scopes || READ_SCOPES).split(',').map((s) => s.trim()).filter((s) => /^[a-z.]+$/.test(s) && !/publish|upload/.test(s)).join(',');
     const state = crypto.randomBytes(16).toString('hex');
-    pendingStates.set(state, Date.now());
+    pendingStates.set(state, Date.now()); lastAuto = null; lastProbes = null;
     const u = new URL('https://www.tiktok.com/v2/auth/authorize/');
     u.search = new URLSearchParams({ client_key: e.TIKTOK_CLIENT_KEY, response_type: 'code', scope, redirect_uri: e.TIKTOK_REDIRECT_URI, state }).toString();
-    log('TikTok', `login started (scopes: ${scope})`);
+    log('TikTok', `login started (scopes: ${scope}); watching clipboard for the n8n address for 5 min`);
+    watchClipboard(state);
     return { ok: true, url: u.toString(), scope };
   },
   async finish({ url }) {
-    let u; try { u = new URL(String(url).trim()); } catch { return { ok: false, error: 'not a URL' }; }
+    const fail = (error, extra = {}) => { log('TikTok', `save tokens failed: ${error}`, false); return { ok: false, error, ...extra }; };
+    if (!String(url || '').trim()) return fail('the field was empty: paste the full address from the n8n page');
+    let u; try { u = new URL(String(url).trim()); } catch { return fail('what was pasted is not a web address'); }
     const p = u.searchParams;
-    if (p.get('error')) { log('TikTok', `login refused: ${p.get('error')}`, false); return { ok: false, error: p.get('error'), error_description: p.get('error_description') }; }
+    log('TikTok', `received address ${u.host}${u.pathname} with params: ${[...p.keys()].join(', ') || 'none'}`);
+    if (p.get('error')) return fail(`TikTok refused: ${p.get('error')} ${p.get('error_description') || ''}`);
     const st = p.get('state');
-    if (!st || !pendingStates.has(st) || Date.now() - pendingStates.get(st) > 15 * 60e3) return { ok: false, error: 'unknown or expired state: press "Start TikTok login" again' };
+    if (!st || !pendingStates.has(st) || Date.now() - pendingStates.get(st) > 15 * 60e3) return fail('this address belongs to an older login: press "Start TikTok-login" again and use the newest address');
     pendingStates.delete(st);
-    const code = p.get('code'); if (!code) return { ok: false, error: 'no code in URL' };
+    const code = p.get('code'); if (!code) return fail('no code in the address (did the n8n page redirect you elsewhere? copy the address right after approving)');
     const e = readEnv();
     const { http, j } = await tokenCall({ client_key: e.TIKTOK_CLIENT_KEY, client_secret: e.TIKTOK_CLIENT_SECRET, code, grant_type: 'authorization_code', redirect_uri: e.TIKTOK_REDIRECT_URI });
     if (!j.access_token) { log('TikTok', `code exchange failed: ${j.error}`, false); return { ok: false, http, error: j.error, error_description: j.error_description }; }
@@ -148,6 +152,24 @@ const tiktok = {
   },
 };
 
+// Watches the local clipboard (pbpaste) for the n8n callback address of a pending login, then finishes it automatically.
+let watchTimer = null;
+const watchClipboard = (state) => {
+  clearInterval(watchTimer);
+  const until = Date.now() + 5 * 60e3;
+  watchTimer = setInterval(async () => {
+    if (Date.now() > until) { clearInterval(watchTimer); log('TikTok', 'stopped watching clipboard (5 min passed)', false); return; }
+    let clip = '';
+    try { clip = execFileSync('pbpaste', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return; }
+    if (!clip.includes('oauth2-credential/callback') || !clip.includes(state)) return;
+    clearInterval(watchTimer);
+    try { execFileSync('pbcopy', { input: '' }); } catch {}
+    lastAuto = await tiktok.finish({ url: clip });
+    if (lastAuto.ok) lastProbes = await tiktok.probes();
+  }, 1000);
+};
+let lastAuto = null, lastProbes = null;
+
 // ---------- database (origin_app, RLS per tenant)
 let pgMod = null;
 const db = async () => {
@@ -182,6 +204,54 @@ const db = async () => {
   } finally { await c.end().catch(() => {}); }
 };
 
+// ---------- trend radar (read-only, origin_app under RLS; falls back to the local dry-run file)
+const RADAR_TENANT = process.env.RADAR_TENANT || readEnv().RADAR_TENANT || '';
+const DRY_FILE = path.resolve(HERE, '../../radar/out/dry-run.json');
+const radarView = async () => {
+  const ollamaUrl = (readEnv().OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, '');
+  let ollama;
+  try {
+    const r = await fetch(`${ollamaUrl}/api/tags`, { signal: AbortSignal.timeout(3000) });
+    const j = await r.json(); ollama = { ok: true, url: ollamaUrl.replace(/\/\/[^@/]*@/, '//'), models: (j.models || []).map((m) => m.name) };
+  } catch (e) { ollama = { ok: false, url: ollamaUrl, error: String(e.message || e).slice(0, 120) }; }
+  const out = { ollama, tenant: RADAR_TENANT || null, source: null };
+  if (RADAR_TENANT) {
+    pgMod ||= (await import('pg')).default;
+    let pw;
+    try { pw = execFileSync('security', ['find-generic-password', '-s', 'origin-app-db-sunny-perception', '-w'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { pw = null; }
+    if (pw) {
+      const c = new pgMod.Client({ host: 'roundhouse.proxy.rlwy.net', port: 17500, database: 'railway', user: 'origin_app', password: pw, ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 8000 });
+      try {
+        await c.connect();
+        await c.query('BEGIN READ ONLY');
+        await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [RADAR_TENANT]);
+        const q = async (sql, p) => (await c.query(sql, p)).rows;
+        out.source = 'database';
+        out.runs = await q(`SELECT stage, source, status, items_in, items_new, left(coalesce(detail,''),200) detail, started_at, finished_at FROM radar_runs ORDER BY started_at DESC LIMIT 30`);
+        out.totals = (await q(`SELECT (SELECT count(*)::int FROM topic_signals) topics, (SELECT count(*)::int FROM topic_analyses) analyses,
+          (SELECT count(*)::int FROM topic_analyses WHERE decision='pursue') pursue, (SELECT count(*)::int FROM topic_analyses WHERE decision='watch') watch,
+          (SELECT max(started_at) FROM radar_runs WHERE status IN ('ok','partial')) last_ok`))[0];
+        out.ideas = await q(`SELECT a.priority, a.decision, a.b2b_relevance, a.viral_potential, a.brand_fit, a.risk, a.angle, a.hook_da, a.hook_en, a.outline, a.video_format, a.reasons, a.model, a.created_at,
+            s.title, s.source, s.region, s.url, s.traffic_hint, s.seen_count
+          FROM topic_analyses a JOIN topic_signals s ON s.id = a.topic_id ORDER BY (a.decision='pursue') DESC, a.priority DESC, a.created_at DESC LIMIT 40`);
+        out.latest = await q(`SELECT title, source, region, traffic_hint, seen_count, last_seen_at FROM topic_signals ORDER BY last_seen_at DESC LIMIT 25`);
+        await c.query('COMMIT');
+        return out;
+      } catch (e) { out.dbError = String(e.message || e).slice(0, 200); }
+      finally { await c.end().catch(() => {}); }
+    }
+  }
+  if (fs.existsSync(DRY_FILE)) {
+    const d = JSON.parse(fs.readFileSync(DRY_FILE, 'utf8'));
+    out.source = 'dry-run file (not the database)';
+    out.runs = d.runs.map((r) => ({ stage: r.stage, source: r.source, status: r.status, items_in: r.itemsIn, items_new: r.itemsNew, detail: r.detail }));
+    out.totals = { topics: d.topics.length, analyses: d.analyses.length, pursue: d.analyses.filter((a) => a.decision === 'pursue').length, watch: d.analyses.filter((a) => a.decision === 'watch').length };
+    out.ideas = d.analyses.map((a) => ({ ...a, ...(d.topics.find((t) => t.id === a.topic_id) || {}) })).sort((x, y) => y.priority - x.priority);
+    out.latest = d.topics.slice(0, 25);
+  }
+  return out;
+};
+
 // ---------- http
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
@@ -197,7 +267,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   try {
     if (req.method === 'GET' && url.pathname === '/') return send(res, 200, html.replace('__SESSION__', SESSION), 'text/html; charset=utf-8');
-    if (req.method === 'GET' && url.pathname === '/api/status') return send(res, 200, { ...status(), activity });
+    if (req.method === 'GET' && url.pathname === '/api/radar') return send(res, 200, await radarView());
+    if (req.method === 'GET' && url.pathname === '/api/status') return send(res, 200, { ...status(), activity, lastAuto, lastProbes, watching: !!watchTimer && !lastAuto });
     if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
       const origin = req.headers.origin || '';
       if (req.headers['x-session'] !== SESSION || (origin && !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin))) return send(res, 403, { error: 'bad session' });

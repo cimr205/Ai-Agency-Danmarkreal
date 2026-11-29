@@ -36,6 +36,12 @@
   .out { margin-top:8px; }
   .log { max-height:260px; overflow:auto; }
   .note { font-size:12px; color:var(--muted); margin-top:6px; }
+  .kpi { background:var(--code); border-radius:10px; padding:8px 12px; min-width:110px; }
+  .kpi b { display:block; font-size:20px; }
+  .idea { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:8px 0; }
+  .idea .t { font-weight:600; }
+  .idea .hooks { margin:6px 0; }
+  .idea ol { margin:4px 0 0 18px; padding:0; }
   .videos td:nth-child(1) { max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>
 </head>
@@ -45,6 +51,17 @@
   <span class="sub">Kun lokalt (127.0.0.1) · viser aldrig hemmeligheder · publicerer intet</span>
 </header>
 <main>
+  <section class="wide" id="radar">
+    <h2>Trend Radar · 24/7 B2B-trends <span id="r-state" class="pill mut">…</span><span id="r-src" class="muted" style="font-weight:400;font-size:12px;margin-left:auto"></span></h2>
+    <div class="row" id="r-kpi"></div>
+    <h3>Bedste videoidéer (AI-analyse, højeste prioritet først)</h3>
+    <div id="r-ideas" class="muted">Ingen analyser endnu.</div>
+    <h3>Pipeline-kørsler</h3>
+    <div id="r-runs" class="muted log">Ingen kørsler endnu.</div>
+    <h3>Seneste emner fra kilderne</h3>
+    <div id="r-latest" class="muted log"></div>
+    <div class="note">Kilder: Google Trends (DK, US) og Hacker News, kun offentlige feeds. AI-modellen vurderer kun relevans og foreslår vinkel. Den opfinder ikke tal. Intet bliver postet automatisk.</div>
+  </section>
   <section>
     <h2>Konfiguration <span id="envfile" class="pill mut">…</span></h2>
     <div id="secrets" class="muted">Indlæser…</div>
@@ -57,12 +74,12 @@
     </div>
     <div class="step" id="s2"><b>2. Log ind på TikTok (kun læse-adgang)</b>
       <div class="row"><button data-act="start">Start TikTok-login</button></div>
-      <div class="note">Åbner TikTok i ny fane. Efter "Godkend" lander du på en n8n-fejlside – det er forventet. Kopiér hele adressen derfra.</div>
+      <div class="note">Åbner TikTok i ny fane. Efter "Godkend" lander du på en n8n-side der siger "Error" – det er forventet. <b>Tryk ⌘L og ⌘C på den side</b>. Panelet opdager det selv og gemmer tokens automatisk.</div>
       <div id="o-start" class="out"></div>
     </div>
-    <div class="step" id="s3"><b>3. Indsæt adressen fra n8n-siden</b>
+    <div class="step" id="s3"><b>3. (Kun hvis det automatiske ikke virker) Indsæt adressen fra n8n-siden</b>
       <input type="text" id="cb" placeholder="https://aiagencydanmark.app.n8n.cloud/rest/oauth2-credential/callback?code=…&state=…" autocomplete="off" spellcheck="false">
-      <div class="row" style="margin-top:8px"><button data-act="finish">Gem tokens</button><span id="o-finish"></span></div>
+      <div class="row" style="margin-top:8px"><button data-act="finish">Gem tokens</button></div><div id="o-finish" class="out"></div>
       <div class="note">Koden udløber efter få minutter. Tokens gemmes kun i den git-ignorerede <code>.env</code>.</div>
     </div>
     <div class="step" id="s4"><b>4. Test tilladelser (read-only)</b>
@@ -115,6 +132,10 @@ async function refreshStatus() {
     const left = (new Date(t.accessExpiresAt) - Date.now()) / 36e5;
     $('tok').innerHTML = `Access-token udløber ${fmt(t.accessExpiresAt)} ${left > 0 ? `<span class="pill ok">${left.toFixed(1)} t tilbage</span>` : '<span class="pill bad">udløbet – tryk forny</span>'} · refresh-token udløber ${fmt(t.refreshExpiresAt)}<br>Givne scopes: <code>${esc(t.grantedScopes || '–')}</code>`;
   } else $('tok').textContent = has('TIKTOK_ACCESS_TOKEN') ? 'Token findes (udløbstid ukendt).' : 'Ingen bruger-token endnu.';
+  if (s.lastAuto && !window._shownAuto) { window._shownAuto = true; $('o-finish').innerHTML = s.lastAuto.ok ? `${pill(true, 'Tokens gemt automatisk')} <span class="muted">scopes: <code>${esc(s.lastAuto.granted_scopes)}</code></span>` : `${pill(false, '', 'Fejl')} ${esc(s.lastAuto.error_description || s.lastAuto.error)}`; if (s.lastProbes) renderProbes(s.lastProbes); }
+  if (!s.lastAuto) window._shownAuto = false;
+  $('o-start').dataset.w = s.watching ? '1' : '';
+  if (s.watching && !$('o-start').innerHTML.includes('Venter')) $('o-start').innerHTML += ' <span class="pill warn">Venter på at du kopierer n8n-adressen…</span>';
   $('activity').innerHTML = s.activity.length ? '<table>' + s.activity.map((a) => `<tr><td class="mono muted">${new Date(a.at).toLocaleTimeString('da-DK')}</td><td>${esc(a.area)}</td><td>${pill(a.ok, '✓', '✗')} ${esc(a.msg)}</td></tr>`).join('') + '</table>' : 'Intet endnu.';
 }
 
@@ -173,7 +194,37 @@ document.addEventListener('click', async (e) => {
   } catch (err) { console.error(err); }
   b.disabled = false; refreshStatus();
 });
-refreshStatus(); setInterval(refreshStatus, 5000);
+refreshStatus(); setInterval(refreshStatus, 2000);
+const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const ago = (t) => { if (!t) return '–'; const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'lige nu' : m < 60 ? `${m} min siden` : `${Math.round(m/60)} t siden`; };
+const decPill = (d) => d === 'pursue' ? '<span class="pill ok">LAV VIDEO</span>' : d === 'watch' ? '<span class="pill warn">hold øje</span>' : '<span class="pill mut">spring over</span>';
+async function refreshRadar() {
+  let r; try { r = await (await fetch('/api/radar')).json(); } catch { return; }
+  const st = document.getElementById('r-state');
+  st.className = 'pill ' + (r.ollama?.ok ? (r.ollama.models.length ? 'ok' : 'warn') : 'bad');
+  st.textContent = r.ollama?.ok ? (r.ollama.models.length ? `Ollama: ${r.ollama.models.join(', ')}` : 'Ollama kører · ingen model') : 'Ollama ikke tilgængelig';
+  document.getElementById('r-src').textContent = r.source ? `Data: ${r.source}${r.tenant ? ' · tenant ' + r.tenant : ''}${r.dbError ? ' · DB-fejl: ' + r.dbError : ''}` : (r.dbError ? 'DB-fejl: ' + r.dbError : 'Ingen data endnu');
+  const t = r.totals || {};
+  document.getElementById('r-kpi').innerHTML = [['Emner', t.topics], ['Analyseret', t.analyses], ['Lav video', t.pursue], ['Hold øje', t.watch], ['Sidste OK-kørsel', t.last_ok ? ago(t.last_ok) : '–']]
+    .map(([k, v]) => `<div class="kpi"><span class="muted">${k}</span><b>${esc(v ?? 0)}</b></div>`).join('');
+  const ideas = (r.ideas || []).filter((i) => i.decision !== 'skip').slice(0, 15);
+  document.getElementById('r-ideas').innerHTML = ideas.length ? ideas.map((i) => `<div class="idea">
+      <div class="row">${decPill(i.decision)}<span class="pill mut">prioritet ${esc(i.priority)}</span><span class="t">${esc(i.title)}</span><span class="muted">${esc(i.source)} · ${esc(i.region)}${i.traffic_hint ? ' · ' + esc(i.traffic_hint) : ''}</span></div>
+      <div class="muted">B2B ${esc(i.b2b_relevance)} · viral ${esc(i.viral_potential)} · brand-fit ${esc(i.brand_fit)} · risiko ${esc(i.risk)} · ${esc(i.video_format || '')}</div>
+      <div><b>Vinkel:</b> ${esc(i.angle)}</div>
+      <div class="hooks">🇩🇰 ${esc(i.hook_da)}<br>🇬🇧 ${esc(i.hook_en)}</div>
+      ${(i.outline || []).length ? '<ol>' + i.outline.map((b) => `<li>${esc(b)}</li>`).join('') + '</ol>' : ''}
+      ${(i.reasons || []).length ? `<div class="note">${i.reasons.map(esc).join(' · ')}</div>` : ''}
+    </div>`).join('') : '<span class="muted">Ingen idéer over tærsklen endnu.</span>';
+  const runs = r.runs || [];
+  document.getElementById('r-runs').innerHTML = runs.length ? '<table><tr><th>Trin</th><th>Kilde/model</th><th>Status</th><th>Ind</th><th>Nye</th><th>Hvornår</th><th>Detalje</th></tr>' +
+    runs.map((x) => `<tr><td>${esc(x.stage)}</td><td class="mono">${esc(x.source)}</td><td><span class="pill ${x.status === 'ok' ? 'ok' : x.status === 'running' ? 'mut' : x.status === 'partial' ? 'warn' : 'bad'}">${esc(x.status)}</span></td><td>${esc(x.items_in)}</td><td>${esc(x.items_new)}</td><td>${ago(x.started_at)}</td><td class="muted">${esc(x.detail || '')}</td></tr>`).join('') + '</table>' : 'Ingen kørsler endnu.';
+  const latest = r.latest || [];
+  document.getElementById('r-latest').innerHTML = latest.length ? '<table><tr><th>Emne</th><th>Kilde</th><th>Trafik</th><th>Set</th></tr>' +
+    latest.map((x) => `<tr><td>${esc(x.title)}</td><td class="mono">${esc(x.source)}</td><td>${esc(x.traffic_hint || '')}</td><td>${esc(x.seen_count || 1)}×</td></tr>`).join('') + '</table>' : '';
+}
+refreshRadar(); setInterval(refreshRadar, 15000);
+
 post('/api/db').then(renderDb);
 </script>
 </body>

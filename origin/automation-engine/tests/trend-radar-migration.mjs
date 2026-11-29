@@ -1,0 +1,38 @@
+// PGlite check of sql/005_trend_radar.sql: idempotent, constraints, RLS, rollback.
+// Run: node tests/trend-radar-migration.mjs  (needs @electric-sql/pglite resolvable)
+import { PGlite } from '@electric-sql/pglite';
+import fs from 'node:fs';
+const dir = new URL('../sql/', import.meta.url);
+const up = fs.readFileSync(new URL('005_trend_radar.sql', dir), 'utf8');
+const down = fs.readFileSync(new URL('005_trend_radar.down.sql', dir), 'utf8');
+const db = new PGlite();
+let ok = 0, fail = 0; const check = (c, m) => { c ? ok++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+const throws = async (sql, p = []) => { try { await db.query(sql, p); return false; } catch { return true; } };
+await db.exec(`CREATE TABLE tenants (id text PRIMARY KEY, name text NOT NULL);
+INSERT INTO tenants VALUES ('tenant_test','Test'),('tenant_demo','Demo');
+CREATE ROLE origin_app NOBYPASSRLS;`);
+await db.exec(up); await db.exec(up);
+check(true, 'migration applies twice (idempotent)');
+await db.exec(`INSERT INTO topic_signals (tenant_id, source, region, title, dedupe_key) VALUES ('tenant_test','google_trends_dk','DK','AI i små virksomheder','tenant_test:gt_dk:ai')`);
+check(await throws(`INSERT INTO topic_signals (tenant_id, source, title, dedupe_key) VALUES ('tenant_test','google_trends_dk','x','tenant_test:gt_dk:ai')`), 'duplicate topic rejected (dedupe)');
+check(await throws(`INSERT INTO topic_signals (tenant_id, source, title, dedupe_key) VALUES ('tenant_test','Bad Source!','x','k2')`), 'invalid source name rejected');
+const ins = `INSERT INTO topic_analyses (tenant_id, topic_id, prompt_version, model, b2b_relevance, viral_potential, brand_fit, risk, priority, decision) VALUES ($1,1,$2,'ollama/test',8,8,8,$3,$4,$5)`;
+check(await throws(ins, ['tenant_test','v0',2,6.5,'pursue']), 'pursue with priority < 7 rejected');
+check(await throws(ins, ['tenant_test','v0',6,8,'pursue']), 'pursue with risk > 4 rejected');
+check(await throws(ins, ['tenant_test','v0',2,11,'watch']), 'score > 10 rejected');
+check(await throws(ins, ['tenant_demo','v0',2,8,'watch']), 'analysis cannot point at another tenant\'s topic');
+await db.query(ins, ['tenant_test','v1',2,8.2,'pursue']);
+check(await throws(ins, ['tenant_test','v1',2,8.2,'pursue']), 'same topic + prompt version analysed once (idempotent)');
+check(await throws(`INSERT INTO radar_runs (tenant_id, stage, status) VALUES ('tenant_test','publish','ok')`), 'unknown stage rejected (no publish stage)');
+await db.exec(`INSERT INTO radar_runs (tenant_id, stage, status, items_in, items_new) VALUES ('tenant_test','collect','ok',20,1)`);
+check((await db.query(`select has_table_privilege('origin_app','topic_signals','INSERT') a, has_table_privilege('origin_app','topic_signals','DELETE') d`)).rows[0].a === true, 'origin_app can insert');
+check((await db.query(`select has_table_privilege('origin_app','topic_signals','DELETE') d`)).rows[0].d === false, 'origin_app cannot delete');
+await db.exec(`SET ROLE origin_app; SELECT set_config('app.tenant_id','tenant_demo',false);`);
+check((await db.query('select count(*)::int n from topic_signals')).rows[0].n === 0, 'RLS: tenant_demo sees no tenant_test topics');
+check(await throws(`INSERT INTO radar_runs (tenant_id, stage, status) VALUES ('tenant_test','collect','ok')`), 'RLS: cannot write another tenant\'s runs');
+await db.exec(`SELECT set_config('app.tenant_id','tenant_test',false);`);
+check((await db.query('select count(*)::int n from topic_analyses')).rows[0].n === 1, 'RLS: tenant_test sees its own analysis');
+await db.exec('RESET ROLE');
+await db.exec(down);
+check((await db.query(`select count(*)::int n from pg_tables where schemaname='public'`)).rows[0].n === 1, 'down migration removes only 005 tables (tenants kept)');
+console.log(`\n${ok} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
