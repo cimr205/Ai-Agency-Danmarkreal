@@ -1,0 +1,173 @@
+"""Ditto photo animation on CPU, without InsightFace.
+usage: ditto.py check                        -> loads the models, times one warp + decode
+       ditto.py render portrait wav out.mp4  -> animated 1080x1920 clip + stills + audio/mouth measurement
+"""
+import io, json, math, pathlib, pickle, subprocess, sys, time, types
+import numpy as np, cv2
+import onnxruntime as ort
+
+if not hasattr(np, "atan2"): np.atan2 = np.arctan2          # Ditto expects numpy 2
+M = "/tmp/ditto/"
+sys.path.insert(0, "/opt/ditto")
+def say(**k): print("DITTO " + json.dumps(k), flush=True)
+
+# --- 1. onnxruntime starts one thread per host core (48), but we only get 8 vCPU.
+_Session = ort.InferenceSession
+def session(path, *a, **k):
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = 4 if ("warp" in path or "decoder" in path) else 8   # those two run side by side
+    so.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    return _Session(path, sess_options=so, providers=["CPUExecutionProvider"])
+ort.InferenceSession = session
+
+# --- 2. No InsightFace: inert stand-ins for the import; _crop below never calls them.
+for mod, cls in (("insightface_det", "InsightFaceDet"), ("insightface_landmark106", "Landmark106")):
+    m = types.ModuleType(f"core.aux_models.{mod}")
+    setattr(m, cls, type(cls, (), {"__init__": lambda self, **k: None}))
+    sys.modules[m.__name__] = m
+
+# --- 3. Plain numpy blend instead of the Cython extension.
+b = types.ModuleType("core.utils.blend")
+def blend(mask, warped, frame, out):
+    a = mask[..., None]
+    out[:] = np.clip(a * warped + (1 - a) * frame, 0, 255).astype(np.uint8)
+b.blend_images_cy = blend
+sys.modules[b.__name__] = b
+
+# --- 4. The config is a pickle: allow numpy array reconstruction and nothing else.
+import core.atomic_components.cfg as cfgmod
+class Safe(pickle.Unpickler):
+    OK = {("numpy._core.multiarray", "_reconstruct"), ("numpy.core.multiarray", "_reconstruct"), ("numpy", "ndarray"), ("numpy", "dtype")}
+    def find_class(self, module, name):
+        if (module, name) not in self.OK: raise pickle.UnpicklingError(f"blocked {module}.{name}")
+        if name == "_reconstruct":
+            import numpy.core.multiarray as ma
+            return ma._reconstruct
+        return getattr(np, name)
+NAMES = {"landmark203_cfg": "landmark203", "appearance_extractor_cfg": "appearance_extractor", "motion_extractor_cfg": "motion_extractor",
+         "stitch_network_cfg": "stitch_network", "warp_network_cfg": "warp_network_ori", "decoder_cfg": "decoder", "hubert_cfg": "hubert"}
+def load_cfg(path):
+    cfg = Safe(io.BytesIO(open(path, "rb").read())).load()
+    for k, v in cfg["base_cfg"].items():
+        if "device" in v: v["device"] = "cpu"
+        if k in NAMES: v["model_path"] = NAMES[k] + ".onnx"
+    cfg["base_cfg"]["landmark478_cfg"].update(blaze_face_model_path="blaze_face.onnx", face_mesh_model_path="face_mesh.onnx")
+    cfg["audio2motion_cfg"].update(model_path="lmdm_v0.4_hubert.onnx", device="cpu")
+    return cfg
+cfgmod.load_pkl = load_cfg
+
+# --- 5. Face finding with MediaPipe's BlazeFace + FaceMesh (square windows; BlazeFace expects a large face).
+def find_mesh(lm478, img):
+    h, w = img.shape[:2]
+    for size in (w, int(w * .75), int(w * .5)):
+        for y in range(0, max(1, h - size + 1), max(1, size // 4)):
+            for x in sorted({(w - size) // 2, 0, w - size}):
+                win = np.ascontiguousarray(img[y:y + size, x:x + size])
+                mesh = lm478.get(win)
+                if mesh is None: continue
+                p = mesh.reshape(-1, 3)[:, :2] * size + (x, y)
+                # second pass on a tight square around the face: more precise
+                c, s = p.mean(0), int(max(np.ptp(p[:, 0]), np.ptp(p[:, 1])) * 1.8)
+                s = min(s, w, h); x2 = int(np.clip(c[0] - s / 2, 0, w - s)); y2 = int(np.clip(c[1] - s / 2, 0, h - s))
+                m2 = lm478.get(np.ascontiguousarray(img[y2:y2 + s, x2:x2 + s]))
+                return p if m2 is None else m2.reshape(-1, 3)[:, :2] * s + (x2, y2)
+    return None
+
+JAW = [127, 234, 93, 132, 58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361, 323, 454, 356]
+BROW = [70, 63, 105, 66, 107, 336, 296, 334, 293, 300]
+def as106(p):
+    """The crop only needs the face outline plus eye and mouth centres, so fill those slots of a 106-point layout."""
+    out = p[np.resize(JAW + BROW, 106)].copy()
+    out[[33, 35, 40, 39]] = p[[33, 133, 159, 145]]
+    out[[87, 89, 94, 93]] = p[[362, 263, 386, 374]]
+    out[[52, 61]] = p[[61, 291]]
+    return out.astype(np.float32)
+
+import core.atomic_components.source2info as s2i
+from core.utils.crop import crop_image
+def _crop(self, img, last_lmk=None, **kw):
+    pts = last_lmk
+    if pts is None:
+        mesh = find_mesh(self.landmark478, img)
+        if mesh is None: raise SystemExit("no face found in portrait")
+        pts = as106(mesh)
+    c = crop_image(img, pts, dsize=self.landmark203.dsize, scale=1.5, vy_ratio=-0.1, pt_crop_flag=False)
+    lmk = self.landmark203(c["img_crop"], c["M_c2o"])
+    if last_lmk is None:                    # two independent models must agree on where the mouth is
+        face = float(np.ptp(mesh[:, 1]))
+        off = float(np.linalg.norm((lmk[48] + lmk[66]) / 2 - (mesh[61] + mesh[291]) / 2) / face)
+        say(step="face", face_height_px=round(face), mouth_disagreement=round(off, 3))
+        if off > 0.12: raise SystemExit("face landmarks disagree; crop not trustworthy")
+    r = crop_image(img, lmk, dsize=512, scale=kw.get("crop_scale", 2.3), vx_ratio=kw.get("crop_vx_ratio", 0),
+                   vy_ratio=kw.get("crop_vy_ratio", -0.125), flag_do_rot=kw.get("crop_flag_do_rot", True), pt_crop_flag=False)
+    if last_lmk is None:
+        say(step="crop", upscale_of_512px_face_render=round(float(np.linalg.norm(r["M_c2o"][:2, 0])), 2))
+    return r["img_crop"], r["M_c2o"], lmk
+s2i.Source2Info._crop = _crop
+
+def check():
+    import onnx
+    m = onnx.load(M + "warp_network_ori.onnx", load_external_data=False)
+    say(step="ops", opset={o.domain or "ai.onnx": o.version for o in m.opset_import}, custom=sorted({n.domain for n in m.graph.node if n.domain}))
+    warp, dec = session(M + "warp_network_ori.onnx"), session(M + "decoder.onnx")
+    f, kp = np.random.rand(1, 32, 16, 64, 64).astype("f4"), np.random.rand(1, 21, 3).astype("f4")
+    tw, td = [], []
+    for _ in range(3):
+        t = time.time(); out = warp.run(None, {"feature_3d": f, "kp_source": kp, "kp_driving": kp})[0]; tw.append(time.time() - t)
+        t = time.time(); dec.run(None, {"feature": out}); td.append(time.time() - t)
+    say(step="check", warp_s=round(min(tw), 2), decode_s=round(min(td), 2), note="4 threads each, one after the other")
+
+def render(portrait, wav, mp4):
+    import torch, librosa
+    from stream_pipeline_offline import StreamSDK
+    np.random.seed(1024); torch.manual_seed(1024)
+    out = pathlib.Path(mp4); base = str(out.with_suffix(""))
+    img = cv2.imread(portrait)
+    if img is None: raise SystemExit("portrait missing")
+    cv2.imwrite("/tmp/src.png", cv2.resize(img, (1080, 1920), interpolation=cv2.INTER_LANCZOS4))
+    t = time.time(); sdk = StreamSDK(M + "v0.4_hubert_cfg_trt.pkl", M); say(step="load", s=round(time.time() - t, 1))
+    audio, _ = librosa.load(wav, sr=16000)
+    n = math.ceil(len(audio) / 16000 * 25)
+    t = time.time()
+    sdk.setup("/tmp/src.png", "/tmp/ditto_out.mp4"); sdk.setup_Nd(N_d=n)
+    sdk.audio2motion_queue.put(sdk.wav2feat.wav2feat(audio, sr=16000)); sdk.close()
+    took = time.time() - t
+    say(step="render", frames=n, s=round(took, 1), s_per_frame=round(took / n, 2))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sdk.tmp_output_path, "-i", wav, "-vf",
+        "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='AI-genereret':fontsize=34:fontcolor=white:"
+        "box=1:boxcolor=black@0.45:boxborderw=14:x=40:y=150", "-r", "25", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", mp4], check=True)
+
+    # Proxy for lip-sync (not a substitute for watching it): mouth opening per frame vs. loudness, by time offset.
+    lm, cap, mouth, i, box = sdk.avatar_registrar.source2info.landmark478, cv2.VideoCapture(mp4), [], 0, None
+    stills = {int(n * q) for q in (.1, .3, .5, .7, .9)}
+    while True:
+        ok, fr = cap.read()
+        if not ok: break
+        if i in stills: cv2.imwrite(f"{base}_f{i:04d}.jpg", fr, [cv2.IMWRITE_JPEG_QUALITY, 93])
+        rgb = cv2.cvtColor(fr, cv2.COLOR_BGR2RGB)
+        if box is None:
+            p = find_mesh(lm, rgb)
+            if p is None: raise SystemExit("no face in rendered video")
+            s = int(max(np.ptp(p[:, 0]), np.ptp(p[:, 1])) * 2); s = min(s, 1080)
+            c = p.mean(0); box = (int(np.clip(c[0] - s / 2, 0, 1080 - s)), int(np.clip(c[1] - s / 2, 0, 1920 - s)), s)
+        x, y, s = box
+        m = lm.get(np.ascontiguousarray(rgb[y:y + s, x:x + s]))
+        if m is None: mouth.append(np.nan)
+        else:
+            m = m.reshape(-1, 3)[:, :2]
+            mouth.append(np.linalg.norm(m[13] - m[14]) / np.linalg.norm(m[10] - m[152]))
+        i += 1
+    mouth = np.array(mouth); k = min(len(mouth), n); miss = int(np.isnan(mouth).sum())
+    mouth = np.nan_to_num(mouth[:k], nan=np.nanmean(mouth))
+    env = np.array([np.sqrt(np.mean(audio[j * 640:(j + 1) * 640] ** 2) + 1e-12) for j in range(k)])
+    env = np.convolve(env, np.ones(3) / 3, "same")
+    cor = {}
+    for lag in range(-6, 7):                # positive lag = mouth later than sound
+        a, c2 = (env[:k - lag], mouth[lag:k]) if lag >= 0 else (env[-lag:k], mouth[:k + lag])
+        cor[lag] = float(np.corrcoef(a, c2)[0, 1]) if len(a) > 5 and a.std() > 0 and c2.std() > 0 else 0.0
+    best = max(cor, key=cor.get)
+    say(step="sync_proxy", best_offset_ms=best * 40, corr_best=round(cor[best], 2), corr_at_0=round(cor[0], 2),
+        mouth_open_range=[round(float(np.percentile(mouth, q)), 3) for q in (5, 95)], frames_without_face=miss)
+
+check() if sys.argv[1] == "check" else render(*sys.argv[2:5])

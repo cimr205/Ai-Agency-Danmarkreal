@@ -1,0 +1,29 @@
+# One-shot CPU benchmark 2: Z-Image-Turbo portrait + VoxCPM2 (Danish) + Ditto (audio-driven photo animation).
+# No CUDA, no secrets, no public port, no database. Model weights are fetched at run time by fetch.py (pinned + sha256).
+FROM debian:bookworm-slim AS sd
+RUN apt-get update && apt-get install -y --no-install-recommends git cmake g++ make ca-certificates && rm -rf /var/lib/apt/lists/*
+ARG SD=b3319c02f7a7cd724fb17aa4463f03ce981aa886
+RUN git init -q /src && cd /src && git remote add origin https://github.com/leejet/stable-diffusion.cpp \
+ && git fetch -q --depth 1 origin ${SD} && git checkout -q FETCH_HEAD \
+ && git submodule update --init --depth 1 ggml
+# Portable AVX2 build: the build host and the run host may be different machines.
+RUN cmake -S /src -B /b -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+      -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON \
+ && cmake --build /b --target sd-cli -j 8 && cp "$(find /b -name sd-cli -type f | head -1)" /sd-cli
+
+FROM python:3.11-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 curl ca-certificates fonts-dejavu-core libgomp1 \
+ && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir torch==2.8.0 torchaudio==2.8.0 torchcodec==0.7.0 --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir voxcpm==2.0.3 onnxruntime onnx scipy pillow numpy soundfile faster-whisper \
+      opencv-python-headless librosa imageio imageio-ffmpeg filetype einops scikit-image tqdm
+COPY --from=sd /sd-cli /usr/local/bin/sd-cli
+# Ditto inference code (Apache-2.0), pinned. The InsightFace wrappers are deleted: those models are non-commercial.
+ARG DITTO=c3e47eee2e626500017a0556b470d6d4182f85e8
+RUN mkdir -p /opt/ditto && curl -fsSL "https://codeload.github.com/antgroup/ditto-talkinghead/tar.gz/${DITTO}" \
+ | tar -xz -C /opt/ditto --strip-components=1 \
+ && rm -rf /opt/ditto/example /opt/ditto/core/aux_models/insightface_det.py /opt/ditto/core/aux_models/insightface_landmark106.py /opt/ditto/core/utils/blend
+WORKDIR /app
+COPY fetch.py tts.py asr.py ditto.py bench_photo.py ./
+ENV OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 HF_HOME=/tmp/hf PYTHONUNBUFFERED=1 MALLOC_ARENA_MAX=2
+CMD ["python", "bench_photo.py"]

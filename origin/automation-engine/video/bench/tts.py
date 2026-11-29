@@ -49,9 +49,9 @@ if missing:
 sr = model.tts_model.sample_rate
 
 for j in jobs:
-    torch.manual_seed(42)
+    torch.manual_seed(j.get("seed", 42))
     t = time.time()
-    kw = dict(text=j["text"], cfg_value=2.0, inference_timesteps=10, retry_badcase=False, max_len=400)
+    kw = dict(text=j["text"], cfg_value=2.0, inference_timesteps=j.get("steps", 10), retry_badcase=False, max_len=400)
     if j.get("reference"):
         kw["reference_wav_path"] = j["reference"]
     else:
