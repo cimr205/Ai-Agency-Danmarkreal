@@ -27,7 +27,7 @@ const FEATURE_KEYS = [
 ];
 
 export default function SubscriptionPage() {
-  const { subscribed, status, trialEndsAt, periodEnd, seatLimit, seatMismatch, isLoading, startCheckout, openPortal, checkSubscription, confirmSeatSync } = useSubscription();
+  const { subscribed, status, trialEndsAt, periodEnd, seatLimit, seatMismatch, isLoading, startCheckout, openPortal, checkSubscription, confirmSeatSync } = useSubscription({ poll: true });
   const { isAdmin } = useAuth();
   const { t, locale } = useI18n();
   const price = useLocalPrice();
