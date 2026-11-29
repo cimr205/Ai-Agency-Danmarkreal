@@ -64,3 +64,23 @@ Hugging Face ZeroGPU Space (owner's account): MuseTalk 1.5 lip-sync (or LTX-2.5 
 - an approved paid GPU/API.
 
 The CPU parts (queue, claims check, QC, FFmpeg, review) are built and tested in this folder.
+
+## SadTalker (OpenTalker/SadTalker): commercially blocked, not benchmarked (2026-11-29)
+
+- **Code:** Apache-2.0 since v0.0.2. The repo was last pushed 2024-06-26, and the stack is old
+  (Python 3.8, torch 1.12). It does have a `--cpu` flag.
+- **Model files loaded at inference** (`src/utils/init_path.py`, `src/utils/preprocess.py`,
+  `src/face3d/util/load_mats.py`):
+  - `wav2lip.pth`: Wav2Lip README says "any form of commercial use is strictly prohibited" (trained on
+    the BBC LRS2 dataset).
+  - `BFM` / BFM09 (Basel Face Model 2009): only distributed after registration, under a
+    non-commercial research license.
+  - `epoch_20.pth`: Deep3DFaceRecon, which itself depends on BFM09.
+- **Decision:** the code license is fine, but the weights SadTalker cannot run without forbid
+  commercial use. It cannot power a sellable AAD feature, so the CPU benchmark was **not** run (no
+  Railway spend on a path we may not sell). Swapping those weights means retraining the models, which
+  is out of scope.
+- **Same check for other paths:**
+  - MuseTalk: only its face-parsing weights (CelebAMask-HQ, non-commercial) are a problem, and they are
+    replaceable with a landmark-based mouth mask.
+  - Rhubarb Lip Sync (MIT): drives 2D mouth shapes only, so it is not suitable for realistic humans.
