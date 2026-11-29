@@ -34,6 +34,67 @@ export type Database = {
   }
   public: {
     Tables: {
+      access_code_attempts: {
+        Row: {
+          company_id: string | null
+          created_at: string
+          id: number
+          success: boolean
+          user_id: string
+        }
+        Insert: {
+          company_id?: string | null
+          created_at?: string
+          id?: never
+          success?: boolean
+          user_id: string
+        }
+        Update: {
+          company_id?: string | null
+          created_at?: string
+          id?: never
+          success?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "access_code_attempts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      access_code_redemptions: {
+        Row: {
+          code_fingerprint: string
+          company_id: string
+          redeemed_at: string
+          user_id: string
+        }
+        Insert: {
+          code_fingerprint: string
+          company_id: string
+          redeemed_at?: string
+          user_id: string
+        }
+        Update: {
+          code_fingerprint?: string
+          company_id?: string
+          redeemed_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "access_code_redemptions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       activity_logs: {
         Row: {
           action_type: string
