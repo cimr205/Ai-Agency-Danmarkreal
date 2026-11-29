@@ -3,7 +3,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Building2, Check, ArrowLeft, ArrowRight, Users, LayoutGrid } from 'lucide-react';
+import { Building2, Check, ArrowLeft, ArrowRight, Users, LayoutGrid, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -20,6 +20,7 @@ import { dateLocaleTag } from '@/lib/inlineI18n';
 import { CvrLookupField } from '@/components/shared/CvrLookupField';
 import { formatLocalPrice, resolveCheckoutCurrency, useLocalPrice } from '@/lib/currency';
 import { logProductEvent } from '@/lib/productEvents';
+import { redeemAccessCode } from '@/lib/accessCode';
 
 interface OnboardingWizardProps {
   onComplete: () => void;
@@ -83,6 +84,9 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const [role, setRole] = useState('');
   const [teamSize, setTeamSize] = useState('1');
   const [billingMode, setBillingMode] = useState<BillingMode>('full_suite');
+  const [showAccessCode, setShowAccessCode] = useState(false);
+  const [accessCode, setAccessCode] = useState('');
+  const usingAccessCode = showAccessCode && accessCode.trim().length > 0;
   const [moduleSeats, setModuleSeats] = useState<Record<Module, string>>({
     crm: '', hr: '', marketing: '', finance: '',
   });
@@ -117,7 +121,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const goBack = () => setStep(s => Math.max(s - 1, 1));
 
   const handleSubmit = async () => {
-    if (billingMode === 'per_module') {
+    if (billingMode === 'per_module' && !usingAccessCode) {
       const hasAnySeats = Object.values(moduleSeats).some(v => Number(v) > 0);
       if (!hasAnySeats) {
         toast({ variant: 'destructive', title: t('wizard.fillModuleSeats') });
@@ -147,6 +151,24 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
       if (!companyId) throw new Error('Could not create company');
 
       logProductEvent('company_created', companyId);
+
+      // Access code: redeem before refreshProfile — once the profile has a
+      // company the Onboarding page redirects away and unmounts this wizard.
+      // A rejected code still leaves a working company; the subscription page
+      // (where the paywall sends them) lets them retry or pay.
+      if (usingAccessCode) {
+        const failure = await redeemAccessCode(accessCode);
+        await refreshProfile();
+        if (failure) {
+          toast({ variant: 'destructive', title: t(`accessCode.${failure}`) });
+        } else {
+          logProductEvent('subscription_activated', companyId);
+          toast({ title: t('accessCode.success') });
+          onComplete();
+        }
+        return;
+      }
+
       await refreshProfile();
 
       toast({ title: t('wizard.welcome'), description: t('wizard.companyCreatedFallback').replace('{company}', companyName) });
@@ -333,7 +355,34 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                 </label>
               </RadioGroup>
 
-              {billingMode === 'per_module' && (
+              <div className="pt-1">
+                {!showAccessCode ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAccessCode(true)}
+                    className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" /> {t('accessCode.toggle')}
+                  </button>
+                ) : (
+                  <div className="space-y-1.5 rounded-lg border border-dashed p-3">
+                    <Label htmlFor="access-code">{t('accessCode.label')}</Label>
+                    <Input
+                      id="access-code"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder={t('accessCode.placeholder')}
+                      value={accessCode}
+                      onChange={e => setAccessCode(e.target.value)}
+                      autoFocus
+                    />
+                    <p className="text-xs text-muted-foreground">{t('accessCode.hint')}</p>
+                  </div>
+                )}
+              </div>
+
+              {billingMode === 'per_module' && !usingAccessCode && (
                 <div className="space-y-3 pt-2">
                   {(['crm', 'hr', 'marketing', 'finance'] as Module[]).map(mod => (
                     <div key={mod} className="flex items-center justify-between gap-3">
@@ -374,7 +423,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
             ) : (
               <Button onClick={handleSubmit} disabled={loading} className="flex-1">
                 {loading ? t('wizard.creating') : (
-                  <><Check className="w-4 h-4 mr-2" /> {t('wizard.startTrial')}</>
+                  <><Check className="w-4 h-4 mr-2" /> {usingAccessCode ? t('accessCode.submitWithCode') : t('wizard.startTrial')}</>
                 )}
               </Button>
             )}
