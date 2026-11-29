@@ -1,12 +1,23 @@
-"""VoxCPM2 on CPU. usage: tts.py jobs.json  -> writes wavs, prints one JSON line per step."""
-import inspect, json, sys, time
-import torch, soundfile as sf
+"""VoxCPM2 on CPU. usage: tts.py jobs.json <job index>  -> writes one wav, prints one JSON line per step."""
+import inspect, json, sys, threading, time
+import numpy as np, torch, soundfile as sf
 from huggingface_hub import snapshot_download
 
 REV = "7936080b41163874f38610f46f438e2c0757f9fd"
-jobs = json.load(open(sys.argv[1]))
+jobs = [json.load(open(sys.argv[1]))[int(sys.argv[2])]]
 torch.set_num_threads(8)
-say = lambda **k: print("TTS " + json.dumps(k), flush=True)
+
+def anon_gb():
+    return next(int(l.split()[1]) for l in open("/proc/self/status") if l.startswith("RssAnon")) / 1048576
+peak = [0.0]
+def watch():
+    while True:
+        peak[0] = max(peak[0], anon_gb()); time.sleep(0.05)
+threading.Thread(target=watch, daemon=True).start()
+def say(**k):
+    """Log a step with memory now and the peak since the previous step."""
+    print("TTS " + json.dumps({**k, "anon_gb": round(anon_gb(), 2), "peak_gb": round(peak[0], 2)}), flush=True)
+    peak[0] = 0.0
 
 t = time.time()
 path = snapshot_download("openbmb/VoxCPM2", revision=REV)
@@ -45,8 +56,14 @@ for j in jobs:
         kw["reference_wav_path"] = j["reference"]
     else:
         kw["text"] = f"({j['voice']}){j['text']}"
+    chunks = []
     with torch.inference_mode():
-        wav = model.generate(**kw)
+        # Streaming decodes the audio in small pieces, so decoder memory should not grow with clip length.
+        for n, c in enumerate(model.generate_streaming(**kw)):
+            chunks.append(np.asarray(c, dtype=np.float32).reshape(-1))
+            if n in (0, 9):
+                say(step="chunk", id=j["id"], n=n + 1, s=round(time.time() - t, 1))
+    wav = np.concatenate(chunks)
     sf.write(j["out"], wav, sr)
     dur, took = len(wav) / sr, time.time() - t
     say(step="generate", id=j["id"], audio_s=round(dur, 2), s=round(took, 1), rtf=round(took / dur, 2), sample_rate=sr)

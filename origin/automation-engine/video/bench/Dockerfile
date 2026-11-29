@@ -18,5 +18,5 @@ RUN mkdir -p /opt/w2a && cd /opt/w2a && for f in config.json wav2arkit_cpu.onnx 
 WORKDIR /app
 COPY bench.py tts.py asr.py face.py ./
 # Ollama taught us this: containers see the host's 48 cores but only get 8 vCPU.
-ENV OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 HF_HOME=/tmp/hf PYTHONUNBUFFERED=1
+ENV OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 HF_HOME=/tmp/hf PYTHONUNBUFFERED=1 MALLOC_ARENA_MAX=2
 CMD ["python", "bench.py"]
