@@ -10,6 +10,8 @@
 //   RADAR_MODEL         default qwen3.5:4b
 //   RADAR_INTERVAL_MIN  loop interval, default 30
 //   RADAR_MAX_ANALYSES  max analyses per cycle, default 15
+//   RADAR_NUM_THREAD    Ollama threads (set to the container's vCPU count on Railway)
+//   RADAR_TIMEOUT_S     per-analysis timeout, default 180
 // Flags: --once (default) | --loop | --dry-run (no DB; writes radar/out/dry-run.json)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,6 +28,9 @@ const OLLAMA = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$
 const MODEL = process.env.RADAR_MODEL || 'qwen3.5:4b';
 const INTERVAL = Math.max(5, Number(process.env.RADAR_INTERVAL_MIN || 30));
 const MAX_ANALYSES = Math.max(1, Number(process.env.RADAR_MAX_ANALYSES || 15));
+// In containers Ollama sees the host's cores (e.g. 48) instead of the vCPU quota; oversubscribed threads crawl.
+const NUM_THREAD = Number(process.env.RADAR_NUM_THREAD || 0) || undefined;
+const ANALYSE_TIMEOUT_MS = Math.max(30, Number(process.env.RADAR_TIMEOUT_S || 180)) * 1000;
 const UA = 'origin-trend-radar/1.0';
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 if (!TENANT) { console.error('RADAR_TENANT is required'); process.exit(2); }
@@ -58,9 +63,9 @@ async function analyse(topic) {
   const headers = { 'Content-Type': 'application/json' };
   if (process.env.OLLAMA_TOKEN) headers.Authorization = `Bearer ${process.env.OLLAMA_TOKEN}`;
   const r = await fetch(`${OLLAMA}/api/chat`, {
-    method: 'POST', headers, signal: AbortSignal.timeout(180000),
+    method: 'POST', headers, signal: AbortSignal.timeout(ANALYSE_TIMEOUT_MS),
     body: JSON.stringify({ model: MODEL, stream: false, format: 'json', think: false,
-      options: { temperature: 0.3, num_ctx: 4096, num_predict: 700 },
+      options: { temperature: 0.3, num_ctx: 4096, num_predict: 700, ...(NUM_THREAD ? { num_thread: NUM_THREAD } : {}) },
       messages: [{ role: 'system', content: p.system }, { role: 'user', content: p.user }] }),
   });
   if (!r.ok) throw new Error(`ollama HTTP ${r.status}: ${(await r.text()).slice(0, 160)}`);
