@@ -16,9 +16,10 @@ def export():
             print(f"B64 {f.name} {i} {len(parts)} {hashlib.sha256(raw).hexdigest()} {c}", flush=True); time.sleep(0.02)
     print("EXPORT done", flush=True)
 if os.environ.get("EXPORT_ONLY") == "1": export(); sys.exit(0)
-for old in OUT.glob("*"): old.unlink()
+for old in OUT.glob("*"):                              # portraits are expensive (about 26 min) and are reused
+    if not old.name.startswith("portrait_"): old.unlink()
 
-DEADLINE = time.time() + 100 * 60
+DEADLINE = time.time() + 65 * 60
 CPU_S, GB_S = 20 / (30 * 86400), 10 / (30 * 86400)     # Railway list prices: $20/vCPU-month, $10/GB-month
 VOICE = "A Danish woman in her early thirties, warm, natural and relaxed, talking casually to a friend"
 TEXT = "Hvor mange kunder glemte I at følge op på i sidste uge? Ved I det egentlig?"
@@ -65,16 +66,22 @@ PY = sys.executable
 try:
     must(stage("fetch ditto", 10, PY, "fetch.py", "ditto"), "ditto download")
     must(stage("ditto check", 5, PY, "ditto.py", "check"), "ditto does not run on this CPU")
-    must(stage("fetch image", 15, PY, "fetch.py", "image"), "image model download")
+    # The file name includes the prompt hash, so a changed prompt never reuses an old face.
+    key = hashlib.sha256(PROMPT.encode()).hexdigest()[:8]
     portraits = []
-    for seed in (11, 27):
+    for seed in (11,):                          # measured: about 190 s per step, 8 steps, 4.3 GB
+        keep = OUT / f"portrait_{seed}_{key}.png"
+        if keep.exists():
+            print(f"REUSE {keep.name}", flush=True); portraits.append((seed, str(keep))); continue
+        must(stage("fetch image", 15, PY, "fetch.py", "image"), "image model download")
         png = f"/tmp/portrait_{seed}.png"
-        if stage(f"portrait {seed}", 25, "sd-cli", "--diffusion-model", "/tmp/image/z_image_turbo-Q4_0.gguf",
+        if stage(f"portrait {seed}", 40, "sd-cli", "--diffusion-model", "/tmp/image/z_image_turbo-Q4_0.gguf",
                  "--llm", "/tmp/image/Qwen3-4B-Q4_K_M.gguf", "--vae", "/tmp/image/ae.safetensors", "--params-backend", "disk",
                  "--vae-tiling", "--threads", "8", "--cfg-scale", "1.0", "--steps", "8", "-W", "864", "-H", "1536",
                  "--seed", str(seed), "-p", PROMPT, "-o", png, "-v", log=f"/tmp/sd_{seed}.log") and os.path.exists(png):
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", png, "-q:v", "2", str(OUT / f"portrait_{seed}.jpg")], check=True)
-            portraits.append((seed, png))
+            part = keep.with_suffix(".part"); shutil.copyfile(png, part); part.rename(keep)   # never a half-written file
+            portraits.append((seed, str(keep)))
     shutil.rmtree("/tmp/image", ignore_errors=True)
     must(portraits, "no portrait")
     # Same script and voice description; take b uses more synthesis steps.
