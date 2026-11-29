@@ -12,6 +12,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Plus, Search, Users, Mail, ArrowUpRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { CvrLookupField } from '@/components/shared/CvrLookupField';
+import { useCompanyAutofill } from '@/hooks/useCompanyLookup';
+import { duplicateCustomerMessage } from '@/lib/companyLookup';
 import { useI18n } from '@/lib/i18n';
 import { dateLocaleTag } from '@/lib/inlineI18n';
 
@@ -27,6 +29,7 @@ export default function CustomersPage() {
 
   const { data, isLoading, error } = useCustomers();
   const createCustomer = useCreateCustomer();
+  const autofill = useCompanyAutofill(newCustomer, setNewCustomer);
 
   const filteredCustomers = (data ?? []).filter(customer =>
     customer.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -42,9 +45,10 @@ export default function CustomersPage() {
       await createCustomer.mutateAsync(newCustomer);
       toast.success(t('pages.leads.created_success'));
       setNewCustomer({ name: '', email: '', address: '', vat_number: '', phone: '' });
+      autofill.reset();
       setIsCreateOpen(false);
-    } catch {
-      toast.error(t('pages.leads.created_error'));
+    } catch (error) {
+      toast.error(duplicateCustomerMessage(error) ?? t('pages.leads.created_error'));
     }
   };
 
@@ -65,9 +69,7 @@ export default function CustomersPage() {
               <DialogDescription>{t('pages.leads.createSubtitle')}</DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
-              <CvrLookupField onResult={({ name, address, cvr }) => {
-                setNewCustomer(prev => ({ ...prev, name, address, vat_number: cvr }));
-              }} />
+              <CvrLookupField onResult={autofill.apply} />
               <div className="space-y-2">
                 <Label htmlFor="name">{t('pages.leads.name')} *</Label>
                 <Input id="name" value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} placeholder="Firma ApS" />

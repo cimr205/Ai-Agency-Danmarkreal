@@ -3,6 +3,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
+import { lookupCompanyByCvr, LookupUnavailableError, normalizeCvr } from "../_shared/companyLookup.ts";
+import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -394,17 +396,28 @@ async function executeTool(
 
       case "lookup_cvr": {
         const { cvr_number } = args;
-        const clean = cvr_number.replace(/\D/g, "");
-        if (clean.length !== 8) return { success: false, result: "CVR-nummeret skal være 8 cifre." };
-        // Use vatcomply for lookup
-        const resp = await fetch(`https://api.vatcomply.com/vat?vat_number=DK${clean}`);
-        if (!resp.ok) return { success: false, result: "Kunne ikke slå CVR op. Prøv igen." };
-        const data = await resp.json();
-        if (!data.valid) return { success: false, result: `CVR DK${clean} er ikke gyldigt.` };
-        return {
-          success: true,
-          result: `🏢 **${data.name}**\n📍 ${data.address}\nCVR: DK${clean}\nStatus: ${data.valid ? "Aktiv" : "Inaktiv"}`,
-        };
+        const cvr = normalizeCvr(cvr_number ?? "");
+        if (!cvr) return { success: false, result: "CVR-nummeret skal være 8 cifre." };
+        try {
+          const { results: [company] } = await lookupCompanyByCvr(cvr, companyLookupDeps(supabase));
+          if (!company) return { success: false, result: `Der findes ingen virksomhed med CVR ${cvr}.` };
+          const statusLabels = {
+            ACTIVE: "Aktiv",
+            DISSOLVED: "Ophørt",
+            BANKRUPTCY: "Konkurs",
+            RECONSTRUCTION: "Under rekonstruktion",
+            UNKNOWN: "Ukendt",
+          };
+          const place = [company.zipcode, company.city].filter(Boolean).join(" ");
+          const address = [company.address, place].filter(Boolean).join(", ");
+          return {
+            success: true,
+            result: `🏢 **${company.name}**\n📍 ${address || "Ukendt adresse"}\nCVR: DK${cvr}\nStatus: ${statusLabels[company.status]}`,
+          };
+        } catch (err) {
+          if (err instanceof LookupUnavailableError) return { success: false, result: "CVR-opslaget er ikke tilgængeligt lige nu. Prøv igen senere." };
+          throw err;
+        }
       }
 
       case "create_task": {

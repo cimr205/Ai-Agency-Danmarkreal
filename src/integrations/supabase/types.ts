@@ -1466,6 +1466,24 @@ export type Database = {
         }
         Relationships: []
       }
+      company_lookup_cache: {
+        Row: {
+          cache_key: string
+          expires_at: string
+          payload: Json
+        }
+        Insert: {
+          cache_key: string
+          expires_at: string
+          payload: Json
+        }
+        Update: {
+          cache_key?: string
+          expires_at?: string
+          payload?: Json
+        }
+        Relationships: []
+      }
       company_module_seats: {
         Row: {
           company_id: string

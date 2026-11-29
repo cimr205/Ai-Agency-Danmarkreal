@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Search, Building2, ArrowUpRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { CvrLookupField } from "@/components/shared/CvrLookupField";
+import { useCompanyAutofill } from "@/hooks/useCompanyLookup";
+import { duplicateCustomerMessage, DuplicateCustomerError, normalizeVat } from "@/lib/companyLookup";
 import { isValidEmail, isValidPhone, MAX_NAME_LENGTH } from "@/lib/validation";
 import { WorkspaceFrame, WorkspaceSurface } from "@/components/workspace/WorkspacePanel";
 import { dateLocaleTag } from '@/lib/inlineI18n';
@@ -25,6 +27,11 @@ export default function ClientsListPage() {
   const [newClient, setNewClient] = useState({ name: "", email: "", address: "", vat_number: "", phone: "" });
   const { data, isLoading } = useCustomers();
   const createCustomer = useCreateCustomer();
+  const autofill = useCompanyAutofill(newClient, setNewClient);
+
+  // Early warning from the loaded list. useCreateCustomer does the real check.
+  const vatKey = normalizeVat(newClient.vat_number);
+  const duplicate = vatKey ? (data ?? []).find((c) => normalizeVat(c.vat_number) === vatKey) : undefined;
 
   const list = (data ?? []).filter(c =>
     c.name.toLowerCase().includes(q.toLowerCase()) ||
@@ -55,9 +62,10 @@ export default function ClientsListPage() {
       await createCustomer.mutateAsync({ ...newClient, vat_number: vat });
       toast.success(t('clients.created_success'));
       setNewClient({ name: "", email: "", address: "", vat_number: "", phone: "" });
+      autofill.reset();
       setIsCreateOpen(false);
-    } catch {
-      toast.error(t('clients.created_error'));
+    } catch (error) {
+      toast.error(duplicateCustomerMessage(error) ?? t('clients.created_error'));
     }
   };
 
@@ -72,9 +80,7 @@ export default function ClientsListPage() {
           <DialogDescription>{t('clients.createSubtitle')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <CvrLookupField onResult={({ name, address, cvr }) => {
-            setNewClient(prev => ({ ...prev, name, address, vat_number: cvr }));
-          }} />
+          <CvrLookupField onResult={autofill.apply} />
           <div className="space-y-2">
             <Label htmlFor="client-name">{t('pages.leads.name')} *</Label>
             <Input id="client-name" value={newClient.name} maxLength={MAX_NAME_LENGTH} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} placeholder="Firma ApS" />
@@ -94,6 +100,13 @@ export default function ClientsListPage() {
           <div className="space-y-2">
             <Label htmlFor="client-vat">{t('companySettings.cvr')}/VAT</Label>
             <Input id="client-vat" value={newClient.vat_number} onChange={(e) => setNewClient({ ...newClient, vat_number: e.target.value })} placeholder="DK12345678" />
+            {duplicate && (
+              <p className="text-xs text-amber-600" role="alert">
+                <Link to={`${base}/clients/${duplicate.id}`} className="underline underline-offset-2">
+                  {duplicateCustomerMessage(new DuplicateCustomerError("vat", duplicate.name))}
+                </Link>
+              </p>
+            )}
           </div>
           <Button onClick={handleCreate} disabled={createCustomer.isPending} className="w-full">
             {createCustomer.isPending ? t('common.loading') : t('clients.createCta')}

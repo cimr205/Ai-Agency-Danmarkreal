@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { DuplicateCustomerError, normalizeVat } from '@/lib/companyLookup';
 import { invokeFunction } from '@/lib/functions';
 import type { Tables, Json, Enums, Database } from '@/integrations/supabase/types';
 
@@ -57,11 +58,32 @@ export function useCreateCustomer() {
   return useMutation({
     mutationFn: async (input: { name: string; email: string; phone?: string; address?: string; country?: string; customer_type?: string; vat_number?: string }) => {
       const { session, companyId } = await getProfileWithCompany();
+
+      // Checked against the database, not the cached list, which can be stale
+      // or cut off. Scoped to the company explicitly as well as by RLS.
+      const vatKey = normalizeVat(input.vat_number);
+      if (vatKey) {
+        // Older rows are stored in mixed formats ("DK 12 34 56 78"), so match
+        // loosely here and compare the normalized values below.
+        const { data: candidates, error: lookupError } = await supabase
+          .from('customers')
+          .select('id, name, vat_number')
+          .eq('company_id', companyId)
+          .eq('record_type', 'customer')
+          .ilike('vat_number', `%${vatKey.split('').join('%')}%`);
+        if (lookupError) throw lookupError;
+        const existing = candidates?.find((c) => normalizeVat(c.vat_number) === vatKey);
+        if (existing) throw new DuplicateCustomerError('vat', existing.name);
+      }
+
       const { data, error } = await supabase
         .from('customers')
         .insert({ ...input, company_id: companyId, created_by: session.user.id, record_type: 'customer' })
         .select()
         .single();
+      if (error?.code === '23505' && error.message.includes('normalized_email')) {
+        throw new DuplicateCustomerError('email');
+      }
       if (error) throw error;
       return data;
     },
