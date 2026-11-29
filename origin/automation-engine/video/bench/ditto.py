@@ -138,8 +138,18 @@ def render(portrait, wav, mp4):
         "box=1:boxcolor=black@0.45:boxborderw=14:x=40:y=150", "-r", "25", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", mp4], check=True)
 
-    # Proxy for lip-sync (not a substitute for watching it): mouth opening per frame vs. loudness, by time offset.
-    lm, cap, mouth, i, box = sdk.avatar_registrar.source2info.landmark478, cv2.VideoCapture(mp4), [], 0, None
+    sync(mp4)
+
+def sync(mp4):
+    """Proxy for lip-sync (not a substitute for watching it): mouth opening per frame vs. loudness, by time offset.
+    Works from the finished MP4 alone; also writes stills and a JSON file, so a lost log line loses nothing."""
+    import librosa
+    from core.aux_models.mediapipe_landmark478 import Landmark478
+    base = str(pathlib.Path(mp4).with_suffix(""))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mp4, "-ac", "1", "-ar", "16000", "/tmp/sync.wav"], check=True)
+    audio, _ = librosa.load("/tmp/sync.wav", sr=16000)
+    n = math.ceil(len(audio) / 16000 * 25)
+    lm, cap, mouth, i, box = Landmark478(M + "blaze_face.onnx", M + "face_mesh.onnx", "cpu"), cv2.VideoCapture(mp4), [], 0, None
     stills = {int(n * q) for q in (.1, .3, .5, .7, .9)}
     while True:
         ok, fr = cap.read()
@@ -167,7 +177,8 @@ def render(portrait, wav, mp4):
         a, c2 = (env[:k - lag], mouth[lag:k]) if lag >= 0 else (env[-lag:k], mouth[:k + lag])
         cor[lag] = float(np.corrcoef(a, c2)[0, 1]) if len(a) > 5 and a.std() > 0 and c2.std() > 0 else 0.0
     best = max(cor, key=cor.get)
-    say(step="sync_proxy", best_offset_ms=best * 40, corr_best=round(cor[best], 2), corr_at_0=round(cor[0], 2),
+    res = dict(best_offset_ms=best * 40, corr_best=round(cor[best], 2), corr_at_0=round(cor[0], 2),
         mouth_open_range=[round(float(np.percentile(mouth, q)), 3) for q in (5, 95)], frames_without_face=miss)
+    pathlib.Path(base + "_sync.json").write_text(json.dumps(res)); say(step="sync_proxy", **res)
 
-check() if sys.argv[1] == "check" else render(*sys.argv[2:5])
+{"check": check, "render": render, "sync": sync}[sys.argv[1]](*sys.argv[2:])

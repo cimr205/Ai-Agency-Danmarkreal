@@ -10,12 +10,21 @@ except FileExistsError:
 
 def export():
     """Print the synthetic artifacts to this service's own log (no new credentials needed)."""
+    want = os.environ.get("EXPORT_FILES", "").split()          # empty = everything
     for f in sorted([*OUT.glob("*.jpg"), *OUT.glob("*.mp4")]):
+        if want and f.name not in want: continue
         raw = f.read_bytes(); b = base64.b64encode(raw).decode(); parts = [b[i:i + 6000] for i in range(0, len(b), 6000)]
         for i, c in enumerate(parts):
-            print(f"B64 {f.name} {i} {len(parts)} {hashlib.sha256(raw).hexdigest()} {c}", flush=True); time.sleep(0.02)
+            print(f"B64 {f.name} {i} {len(parts)} {hashlib.sha256(raw).hexdigest()} {c}", flush=True); time.sleep(0.12)   # faster output lost log lines
     print("EXPORT done", flush=True)
-if os.environ.get("EXPORT_ONLY") == "1": export(); sys.exit(0)
+if os.environ.get("EXPORT_ONLY") == "1":                # no generation: measure the saved clips again, then export
+    time.sleep(10)
+    if (OUT / "summary.json").exists(): print("SAVED " + json.dumps(json.loads((OUT / "summary.json").read_text())[-2:]), flush=True)
+    print("FILES " + json.dumps(sorted(f"{f.name}:{f.stat().st_size}" for f in OUT.iterdir())), flush=True)
+    clips = sorted(OUT.glob("talk_*.mp4"))
+    if clips and subprocess.run([sys.executable, "fetch.py", "ditto"], timeout=600).returncode == 0:
+        for c in clips: subprocess.run([sys.executable, "ditto.py", "sync", str(c)], timeout=300)
+    export(); sys.exit(0)
 for old in OUT.glob("*"):                              # portraits are expensive (about 26 min) and are reused
     if not old.name.startswith("portrait_"): old.unlink()
 
