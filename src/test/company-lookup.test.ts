@@ -289,6 +289,37 @@ describe('lead lookups', () => {
     }
   });
 
+  it('only caches and returns ordinary owners, but leaves the normal lookup as it is', async () => {
+    const person = (name: string, role?: string) => ({ name, role, ownershipShare: '10%' });
+    const data = {
+      ...cvrlookupCompany.data,
+      owners: [
+        person('Holding ApS', 'Ejer'), person('Lille Ejer', ' EJER '), person('Skjult Reel', 'Reel ejer'),
+        person('Skjult Samlet', 'Ejer, reel ejer'), person('Skjult Engelsk', 'Beneficial owner'),
+        person('Skjult Ukendt', 'Interessent'), person('Skjult Uden Rolle'),
+      ],
+      boardMembers: [{ name: 'Skjult Direktør', role: 'Direktør' }],
+      signatureRule: 'Tegnes af Skjult Navn',
+    };
+    const routes = { '/company/10000001': { body: { success: true, data } } };
+    const { deps, store } = setup(routes, KEY);
+    const result = await lookupLeadCompanyByCvr('10000001', { ...deps, reserve: allow() });
+    if (result.status !== 'ok') throw new Error('expected an answer');
+    expect(result.results[0].people).toMatchObject({ owners: [{ name: 'Holding ApS' }, { name: 'Lille Ejer' }], management: [], signature_rule: null });
+    expect(JSON.stringify([result, ...store.values()])).not.toContain('Skjult');
+
+    const normal = setup(routes, KEY);
+    expect(JSON.stringify(await lookupCompanyByCvr('10000001', normal.deps))).toContain('Skjult Reel');
+  });
+
+  it('leaves people out when no ordinary owner remains', async () => {
+    const data = { ...cvrlookupCompany.data, owners: [{ name: 'Skjult Reel', role: 'Reel ejer' }], boardMembers: [{ name: 'Skjult Direktør', role: 'Direktør' }] };
+    const { deps } = setup({ '/company/10000001': { body: { success: true, data } } }, KEY);
+    const result = await lookupLeadCompanyByCvr('10000001', { ...deps, reserve: allow() });
+    if (result.status !== 'ok') throw new Error('expected an answer');
+    expect(result.results[0]).not.toHaveProperty('people');
+  });
+
   it.each([
     ['is refused', async () => false],
     ['fails', async () => { throw new Error('database down'); }],

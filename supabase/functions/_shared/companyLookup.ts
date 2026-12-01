@@ -585,10 +585,27 @@ async function leadLookup(
   }
 }
 
+/** Owner roles that may be used on leads. Add a role only when the source documents it. */
+const LEAD_OWNER_ROLES = new Set(["ejer"]);
+
+/**
+ * Runs before anything is cached. Beneficial owners ("Reel ejer") and unclear
+ * roles are left out. So are management (its title and register role are not
+ * kept apart) and the signature rule (free text that can hold names).
+ */
+function forLeads({ people, ...company }: LookupCompany): LookupCompany {
+  const owners = (people?.owners ?? []).filter((owner) =>
+    LEAD_OWNER_ROLES.has(owner.role?.trim().toLowerCase() ?? "")
+  );
+  return owners.length ? { ...company, people: { owners, management: [], signature_rule: null } } : company;
+}
+
 /**
  * Exact lookup for lead research. "ok" without results means the CVR number
  * does not exist. advertising_protected is null when unknown: treat that as
- * blocked. `people` is personal data and can include beneficial owners.
+ * blocked. `people` is personal data and only holds ordinary owners. Someone
+ * who is missing from it may have been left out, so never read that as a
+ * role that has ended.
  */
 export async function lookupLeadCompanyByCvr(cvr: string, deps: LeadLookupDeps): Promise<LeadLookupResult> {
   return await leadLookup(
@@ -597,7 +614,7 @@ export async function lookupLeadCompanyByCvr(cvr: string, deps: LeadLookupDeps):
     async (ctx) => {
       const company = await cvrlookupByCvr(ctx, cvr);
       if (company && company.cvr !== cvr) throw new SourceError("unexpected company");
-      return company ? [company] : [];
+      return company ? [forLeads(company)] : [];
     },
     deps,
   );
