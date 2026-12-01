@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Clock, ExternalLink, User, X } from 'lucide-react';
+import { Building2, Clock, ExternalLink, User, X } from 'lucide-react';
 import type { CompanyMember } from '@/hooks/api/useCalendar';
 import { AvatarStack } from './EventCard';
 import { EVENT_KINDS, type CalendarItem, type EventKind } from './model';
@@ -13,6 +13,7 @@ interface Props {
   memberMap: Map<string, CompanyMember>;
   dateLabel: string;
   timeLabel: string;
+  customerName?: string;
   t: (key: string) => string;
   onClose: () => void;
   onTitleCommit: (title: string) => void;
@@ -23,7 +24,7 @@ interface Props {
 const WIDTH = 188;
 const MARGIN = 8;
 
-export function EventPopover({ item, anchor, members, memberMap, dateLabel, timeLabel, t, onClose, onTitleCommit, onKindChange, onAttendeesChange }: Props) {
+export function EventPopover({ item, anchor, members, memberMap, dateLabel, timeLabel, customerName, t, onClose, onTitleCommit, onKindChange, onAttendeesChange }: Props) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const [title, setTitle] = useState(item.title);
@@ -131,6 +132,13 @@ export function EventPopover({ item, anchor, members, memberMap, dateLabel, time
           {timeLabel && <span className="whitespace-nowrap">{timeLabel}</span>}
         </span>
       </div>
+
+      {customerName && (
+        <div className="mt-3 flex items-center gap-2 text-[11.5px] text-[#1A1A1A]">
+          <Building2 className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 truncate">{customerName}</span>
+        </div>
+      )}
 
       {item.source === 'external' && item.url && (
         <a href={item.url} target="_blank" rel="noreferrer" className="mt-3 flex items-center gap-2 text-[11px] text-[#9A9AA0] hover:text-[#555]">

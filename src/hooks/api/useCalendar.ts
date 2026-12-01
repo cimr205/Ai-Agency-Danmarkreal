@@ -44,7 +44,10 @@ export function useCreateCalendarEvent() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['calendar'] }),
+    onSuccess: row => {
+      if (row.related_type === 'customer') qc.invalidateQueries({ queryKey: ['client-graph', row.related_id] });
+      return qc.invalidateQueries({ queryKey: ['calendar'] });
+    },
   });
 }
 
@@ -62,6 +65,20 @@ export function useUpdateCalendarEvent() {
       return data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['calendar'] }),
+  });
+}
+
+/** Name of the client an event is linked to. */
+export function useEventCustomerName(customerId: string | undefined) {
+  return useQuery({
+    queryKey: ['event-customer-name', customerId],
+    enabled: !!customerId,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('customers').select('name').eq('id', customerId!).maybeSingle();
+      if (error) throw error;
+      return data?.name ?? null;
+    },
   });
 }
 

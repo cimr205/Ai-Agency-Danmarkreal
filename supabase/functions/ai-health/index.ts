@@ -1,6 +1,7 @@
-// Cheap health check for the shared self-hosted Ollama instance. Every
+// Cheap health check for the shared AI provider. Every
 // real AI feature resolves the same model via _shared/aiConnection.ts —
 // this just confirms it's reachable, without running a full completion.
+// It cannot see a used-up quota: listing models works when completions don't.
 import { withSentry } from "../_shared/sentry.ts";
 import { requireCompanyAuth, jsonError } from "../_shared/auth.ts";
 import { corsHeaders } from "../_shared/cors.ts";

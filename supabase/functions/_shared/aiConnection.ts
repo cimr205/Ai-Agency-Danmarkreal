@@ -96,6 +96,17 @@ export async function describeOpenAIError(
     // feature. 503 = service unavailable is what the caller should see.
     return { status: 503, message: "AI-modellen er ikke tilgængelig lige nu (den konfigurerede model findes ikke hos udbyderen). / The AI model is unavailable right now." };
   }
+  if (status === 429 || status === 401 || status === 402 || status === 403) {
+    // The provider's quota, credit or key problem is the platform's to fix.
+    // Its own wording ("Add 10 credits...") means nothing to a customer, and
+    // passing 401/402/403 through reads as the customer's login or plan.
+    // It is logged here so the cause can still be found.
+    console.error("AI provider refused the request:", status, body?.error?.message ?? "(no message)");
+    return {
+      status: status === 429 ? 429 : 503,
+      message: "AI er midlertidigt ikke tilgængelig. Prøv igen senere. / AI is temporarily unavailable. Try again later.",
+    };
+  }
   return {
     status,
     message: body?.error?.message
