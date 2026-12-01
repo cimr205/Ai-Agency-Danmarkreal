@@ -1,4 +1,4 @@
-import { invokeFunction } from '@/lib/functions';
+import { AppError, invokeFunction } from '@/lib/functions';
 import { t3 } from '@/lib/inlineI18n';
 
 /**
@@ -6,6 +6,19 @@ import { t3 } from '@/lib/inlineI18n';
  * the CvrLookupField component), never a registry API directly. The sources
  * live in supabase/functions/_shared/companyLookup.ts.
  */
+
+export interface CompanyPerson {
+  name: string;
+  /** As written by the source. Don't translate or derive it. */
+  role: string | null;
+}
+
+/** Personal data: for display only. Never save it on a customer. */
+export interface CompanyPeople {
+  owners: Array<CompanyPerson & { share: string | null; share_is_minimum: boolean }>;
+  management: CompanyPerson[];
+  signature_rule: string | null;
+}
 
 export interface LookupCompany {
   name: string;
@@ -25,6 +38,8 @@ export interface LookupCompany {
   startdate?: string | null;
   /** "Reklamebeskyttet": must not be used for marketing. Null = not known. */
   advertising_protected?: boolean | null;
+  /** Only from exact lookups, and only when the source has the data. */
+  people?: CompanyPeople;
 }
 
 export interface CompanySearchResult {
@@ -81,6 +96,46 @@ export function normalizeVat(vat: string | null | undefined): string {
   return (vat ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/^DK(?=\d{8}$)/, '');
 }
 
+/**
+ * The customer's Danish CVR number, or null. Other countries also use 8
+ * digits, so without a DK prefix the customer must be Danish.
+ */
+export function danishCvr(vat: string | null | undefined, country: string | null | undefined): string | null {
+  const cvr = normalizeVat(vat);
+  if (!/^\d{8}$/.test(cvr)) return null;
+  const hasPrefix = /^\W*DK/i.test(vat ?? '');
+  return hasPrefix || /^(|dk|danmark|denmark|dänemark)$/i.test((country ?? '').trim()) ? cvr : null;
+}
+
+/** Empty, a Danish CVR number, or a foreign VAT number with its country code. */
+export function isValidVat(vat: string): boolean {
+  const value = vat.replace(/\s+/g, '').toUpperCase();
+  return !value || /^(DK)?\d{8}$/.test(value) || /^[A-Z]{2}[0-9A-Z]{6,12}$/.test(value);
+}
+
+export function companyStatusLabel(status: string | null | undefined): string {
+  switch (status) {
+    case 'ACTIVE': return t3('Aktiv', 'Active', 'Aktiv');
+    case 'DISSOLVED': return t3('Ophørt', 'Dissolved', 'Aufgelöst');
+    case 'BANKRUPTCY': return t3('Konkurs', 'Bankrupt', 'Insolvent');
+    case 'RECONSTRUCTION': return t3('Under rekonstruktion', 'In reconstruction', 'In Restrukturierung');
+    default: return t3('Ukendt status', 'Unknown status', 'Status unbekannt');
+  }
+}
+
+/** @param canFillIn Whether there is a form the user can fill in instead. */
+export function lookupErrorText(error: unknown, canFillIn = true): string {
+  const limited = error instanceof AppError && error.status === 429;
+  if (!canFillIn) {
+    return limited
+      ? t3('For mange opslag. Prøv igen om et minut.', 'Too many lookups. Try again in a minute.', 'Zu viele Abfragen. Versuche es in einer Minute erneut.')
+      : t3('Opslaget er ikke tilgængeligt lige nu. Prøv igen senere.', 'Lookup is unavailable right now. Try again later.', 'Die Suche ist gerade nicht verfügbar. Versuche es später erneut.');
+  }
+  return limited
+    ? t3('For mange opslag. Vent et minut, eller udfyld felterne manuelt.', 'Too many lookups. Wait a minute, or fill in the fields manually.', 'Zu viele Abfragen. Warte eine Minute oder fülle die Felder manuell aus.')
+    : t3('Opslaget er ikke tilgængeligt lige nu. Udfyld felterne manuelt.', 'Lookup is unavailable right now. Fill in the fields manually.', 'Die Suche ist gerade nicht verfügbar. Fülle die Felder manuell aus.');
+}
+
 /** Thrown when the company already has this customer. */
 export class DuplicateCustomerError extends Error {
   constructor(readonly field: 'vat' | 'email', readonly customerName?: string) {
@@ -107,6 +162,8 @@ export interface ClientFormValues {
   phone: string;
   address: string;
   vat_number: string;
+  /** Only in forms where the company and the contact are separate fields. */
+  company_name?: string;
 }
 
 export type ClientField = keyof ClientFormValues;
@@ -121,6 +178,7 @@ export function toClientFields(company: LookupCompany): ClientFormValues {
     phone: formatDanishPhone(company.phone),
     address: formatCompanyAddress(company),
     vat_number: `DK${company.cvr}`,
+    company_name: company.name,
   };
 }
 
@@ -147,8 +205,9 @@ export function mergeAutofill(
   const autofilled: Partial<ClientFormValues> = {};
   const kept: ClientField[] = [];
 
-  for (const field of CLIENT_FIELDS) {
-    const isManual = current[field].trim() !== '' && current[field] !== previous[field];
+  const fields: ClientField[] = current.company_name === undefined ? CLIENT_FIELDS : [...CLIENT_FIELDS, 'company_name'];
+  for (const field of fields) {
+    const isManual = (current[field] ?? '').trim() !== '' && current[field] !== previous[field];
     if (!isManual || (overwrite && incoming[field])) {
       values[field] = incoming[field];
       autofilled[field] = incoming[field];

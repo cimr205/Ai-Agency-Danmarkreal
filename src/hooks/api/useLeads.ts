@@ -120,7 +120,7 @@ export function useAllLeadTags() {
 export function useCreateLead() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { name: string; email: string; phone?: string; company_name?: string; notes?: string }) => {
+    mutationFn: async (input: { name: string; email: string; phone?: string; company_name?: string; notes?: string; address?: string; vat_number?: string }) => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Not authenticated');
       const { data: profile } = await supabase

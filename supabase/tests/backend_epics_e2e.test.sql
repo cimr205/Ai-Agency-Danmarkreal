@@ -19,6 +19,11 @@ declare
   v_lead_1 uuid;
   v_lead_2 uuid;
   v_search_lead uuid;
+  v_vat_lead_1 uuid;
+  v_vat_lead_2 uuid;
+  v_vat_conversion_1 jsonb;
+  v_vat_conversion_2 jsonb;
+  v_other_company uuid := gen_random_uuid();
   v_conversion_1 jsonb;
   v_conversion_1_repeat jsonb;
   v_conversion_2 jsonb;
@@ -73,6 +78,28 @@ begin
   if v_conversion_2->>'customer_id' is distinct from v_conversion_2_repeat->>'customer_id'
     or v_conversion_2_repeat->>'customer_id' is null then
     raise exception 'Matched-existing replay lost customer_id';
+  end if;
+
+  -- CRM: the CVR number follows the lead, and matches only within the tenant.
+  insert into public.companies (id, name) values (v_other_company, 'Other tenant ' || v_suffix);
+  insert into public.customers (company_id, created_by, name, email, vat_number, record_type)
+  values (v_other_company, v_user_id, 'Other tenant customer', 'other-' || v_suffix || '@example.com', 'DK87654321', 'customer');
+  insert into public.customers (company_id, created_by, name, email, vat_number, record_type)
+  values (v_company_id, v_user_id, 'CVR lead one', 'cvr1-' || v_suffix || '@example.com', 'DK87654321', 'lead')
+  returning id into v_vat_lead_1;
+  insert into public.customers (company_id, created_by, name, email, vat_number, record_type)
+  values (v_company_id, v_user_id, 'CVR lead two', 'cvr2-' || v_suffix || '@example.com', '87 65 43 21', 'lead')
+  returning id into v_vat_lead_2;
+  select to_jsonb(r) into v_vat_conversion_1 from public.convert_lead_to_deal(v_vat_lead_1, 'CVR deal one', null, 0, 'DKK') r;
+  if v_vat_conversion_1->>'dedupe_result' <> 'created' or not exists (
+    select 1 from public.customers where id = (v_vat_conversion_1->>'customer_id')::uuid
+      and company_id = v_company_id and vat_number = 'DK87654321') then
+    raise exception 'Conversion lost the CVR number or matched another tenant';
+  end if;
+  select to_jsonb(r) into v_vat_conversion_2 from public.convert_lead_to_deal(v_vat_lead_2, 'CVR deal two', null, 0, 'DKK') r;
+  if v_vat_conversion_2->>'dedupe_result' <> 'matched_existing'
+    or v_vat_conversion_2->>'customer_id' is distinct from v_vat_conversion_1->>'customer_id' then
+    raise exception 'Conversion created a duplicate customer for the same CVR number';
   end if;
 
   insert into public.customers (company_id, created_by, name, email, industry, status, record_type)

@@ -99,6 +99,44 @@ describe('lookupCompanyByCvr', () => {
     expect(calls[0].url).not.toContain('cvr_secret');
   });
 
+  it('returns owners, management and signature rule without addresses, and marks lower bounds', async () => {
+    const data = {
+      ...cvrlookupCompany.data,
+      owners: [
+        { name: 'Holding ApS', role: 'Ejer', address: 'Hemmelig Vej 1', cvr: '10000009', ownershipShare: '50%', ownershipInterval: { floor: 50, ceiling: 66.66, label: '50-66,66%' } },
+        { name: 'Test Testesen', role: 'Reel ejer', ownershipShare: '100%', entityType: 'PERSON' },
+        { name: 'Anden Ejer', ownershipShare: '15%' },
+        { name: ' ', role: 'Ejer' },
+      ],
+      boardMembers: [
+        { name: 'Test Testesen', role: 'Direktør', address: 'Hemmelig Vej 2' },
+        { name: 'Test Testesen', role: 'Direktør' },
+        { name: 'Formand Person', role: 'Bestyrelse', title: 'Formand' },
+      ],
+      signatureRule: 'Selskabet tegnes af direktøren',
+      founders: [{ name: 'Stifter Person' }],
+    };
+    const { deps, store } = setup({ '/company/10000001': { body: { success: true, data } } }, KEY);
+    const { results: [company] } = await lookupCompanyByCvr('10000001', deps);
+    expect(company.people).toEqual({
+      owners: [
+        { name: 'Holding ApS', role: 'Ejer', share: '50-66,66%', share_is_minimum: false },
+        { name: 'Test Testesen', role: 'Reel ejer', share: '100%', share_is_minimum: false },
+        { name: 'Anden Ejer', role: null, share: '15%', share_is_minimum: true },
+      ],
+      management: [{ name: 'Test Testesen', role: 'Direktør' }, { name: 'Formand Person', role: 'Formand' }],
+      signature_rule: 'Selskabet tegnes af direktøren',
+    });
+    expect(JSON.stringify([...store.values()])).not.toMatch(/Hemmelig|Stifter/);
+  });
+
+  it('leaves people out when the primary source has none, and never takes them from cvrapi', async () => {
+    const none = setup({ '/company/10000001': { body: cvrlookupCompany } }, KEY);
+    expect((await lookupCompanyByCvr('10000001', none.deps)).results[0]).not.toHaveProperty('people');
+    const fallback = setup({ 'cvrapi.dk': { body: { ...cvrapiCompany, owners: [{ name: 'Ejer Person' }] } } });
+    expect(JSON.stringify(await lookupCompanyByCvr('24256790', fallback.deps))).not.toContain('Ejer Person');
+  });
+
   it('works without a key and maps cvrapi dates and status', async () => {
     const { deps, countTo } = setup({ 'cvrapi.dk': { body: cvrapiCompany } });
     const { results } = await lookupCompanyByCvr('24256790', deps);
@@ -182,6 +220,14 @@ describe('searchCompaniesByName', () => {
     expect(result.partial).toBe(false);
     expect(result.results.map((c) => c.cvr)).toEqual(['10000001', '10000003', '10000002']);
     expect(result.results[0]).toMatchObject({ address: 'Prøvegade 1', zipcode: '1234', city: 'Testby' });
+  });
+
+  it('never includes people in name hits', async () => {
+    const companies = [{ ...cvrlookupCompany.data, owners: [{ name: 'Ejer Person' }] }];
+    const { deps } = setup({ '/company/search': { body: { success: true, data: { companies } } } }, KEY);
+    const result = await searchCompaniesByName('Testselskabet', deps);
+    expect(result.results).toHaveLength(1);
+    expect(JSON.stringify(result)).not.toContain('Ejer Person');
   });
 
   it('combines GLEIF prefixes and words, drops other registers, and never spends cvrapi quota', async () => {
