@@ -6,6 +6,8 @@ const MAX_MEMORY_ENTRIES = 500;
 const memory = new Map<string, { value: unknown; expiresAt: number }>();
 
 function remember(key: string, value: unknown, expiresAt: number) {
+  // Entries can hold names of owners and management, so don't keep expired ones.
+  for (const [k, entry] of memory) if (entry.expiresAt <= Date.now()) memory.delete(k);
   if (memory.size >= MAX_MEMORY_ENTRIES) memory.delete(memory.keys().next().value!);
   memory.set(key, { value, expiresAt });
 }
@@ -13,8 +15,9 @@ function remember(key: string, value: unknown, expiresAt: number) {
 /**
  * Two-level cache: this isolate's memory, then a table shared by all isolates
  * (edge isolates are short-lived, and provider quotas are shared). It only
- * holds public registry data, no tenant data. If the table cannot be reached,
- * lookups keep working with the in-memory level.
+ * holds public registry data, no tenant data, but that includes names of owners
+ * and management. A pg_cron job deletes expired rows. If the table cannot be
+ * reached, lookups keep working with the in-memory level.
  */
 // deno-lint-ignore no-explicit-any
 function createCache(supabase: SupabaseClient<any, any, any>): LookupCache {

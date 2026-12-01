@@ -11,6 +11,28 @@ import {
 
 const DEBOUNCE_MS = 400;
 
+/** Shared by all lookups, so the same company is not fetched twice. */
+function lookupQuery(term: string) {
+  return {
+    queryKey: ['company-lookup', term.toLowerCase()],
+    queryFn: () => searchCompanies(term),
+    staleTime: 10 * 60_000,
+    // The server already retries and falls back between sources.
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  };
+}
+
+/** The full record for one CVR number. Only uses a lookup while enabled. */
+export function useCompanyDetails(cvr: string, enabled: boolean) {
+  return useQuery({
+    ...lookupQuery(cvr),
+    enabled,
+    select: (result) => result.results.find((company) => company.cvr === cvr) ?? null,
+  });
+}
+
 /**
  * Searches while the user types. Each term has its own query key, so a slow
  * answer to an older term can never show up as the result for a newer one.
@@ -28,14 +50,8 @@ export function useCompanySearch(input: string, enabled = true) {
 
   const isCurrent = term !== '' && debounced === term;
   const { data, error, isFetching } = useQuery({
-    queryKey: ['company-lookup', debounced.toLowerCase()],
-    queryFn: () => searchCompanies(debounced),
+    ...lookupQuery(debounced),
     enabled: enabled && isCurrent,
-    staleTime: 10 * 60_000,
-    // The server already retries and falls back between sources.
-    retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   });
 
   const active = enabled && isCurrent;

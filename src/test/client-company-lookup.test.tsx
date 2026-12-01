@@ -51,6 +51,7 @@ vi.mock('@/integrations/supabase/client', () => {
 });
 
 import { I18nProvider } from '@/lib/i18n';
+import { CvrLookupField } from '@/components/shared/CvrLookupField';
 import ClientsListPage from '@/pages/app/clients/ClientsListPage';
 import { mergeAutofill, normalizeVat, parseCompanyQuery, toClientFields, type ClientFormValues } from '@/lib/companyLookup';
 
@@ -282,6 +283,62 @@ describe('Add client: form safety', () => {
     save();
     await waitFor(() => expect(db.inserts).toBe(1));
     expect(db.filters).toContainEqual(['company_id', 'company-a']);
+  });
+});
+
+describe('Add client: owners and management', () => {
+  const people = {
+    owners: [
+      { name: 'Holding ApS', role: 'Ejer', share: '50-66,66%', share_is_minimum: false },
+      { name: 'Anna Ejer', role: 'Reel ejer', share: '15%', share_is_minimum: true },
+    ],
+    management: [{ name: 'Bo Direktør', role: 'Direktør' }],
+    signature_rule: 'Selskabet tegnes af direktøren',
+  };
+  const section = () => screen.queryByRole('region', { name: 'Ejere og ledelse' });
+  const answerWithPeople = () => invoke.mockImplementation(async (_name: string, options: { body: { search: string } }) => (
+    options.body.search === alpha.cvr ? { results: [{ ...alpha, people }] } : answer(options.body.search)
+  ));
+
+  it('shows them as registered, and never saves them', async () => {
+    answerWithPeople();
+    await openDialog();
+    type('12345678');
+    await waitFor(() => expect(section()).toBeInTheDocument());
+    expect(section()).toHaveTextContent('Holding ApSEjer · 50-66,66%');
+    expect(section()).toHaveTextContent('Anna EjerReel ejer · mindst 15%');
+    expect(section()).toHaveTextContent('Bo DirektørDirektør');
+    expect(section()).toHaveTextContent('Selskabet tegnes af direktøren');
+    save();
+    await waitFor(() => expect(db.inserts).toBe(1));
+    expect(JSON.stringify(db.rows)).not.toMatch(/Holding ApS|Anna Ejer|Bo Direktør|tegnes/);
+  });
+
+  it('shows them after picking a name, and removes them when the search changes', async () => {
+    answerWithPeople();
+    await openDialog();
+    type('Eksempel');
+    fireEvent.click(await screen.findByRole('option', { name: /Eksempel Firma/ }));
+    await waitFor(() => expect(section()).toBeInTheDocument());
+    type('87654321');
+    expect(section()).not.toBeInTheDocument();
+    await waitFor(() => expect(field('name')).toHaveValue('Eksempel Holding ApS'));
+    expect(section()).not.toBeInTheDocument();
+  });
+});
+
+describe('CvrLookupField', () => {
+  it('hides owners and management unless the page asks for them', async () => {
+    invoke.mockResolvedValue({ results: [{ ...alpha, people: { owners: [], management: [{ name: 'Bo Direktør', role: null }], signature_rule: null } }] });
+    const onResult = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CvrLookupField onResult={onResult} />
+      </QueryClientProvider>,
+    );
+    type('12345678');
+    await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Bo Direktør')).not.toBeInTheDocument();
   });
 });
 
