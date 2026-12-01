@@ -97,3 +97,43 @@ Code: `Dockerfile.photo`, `bench_photo.py`, `fetch.py`, `ditto.py`. Deploy with 
 ## Open
 - Owner verdict on voice a/b, motion and lip-sync.
 - Not built: a 20-30 s video, product footage, subtitles/CTA edit, `factory.mjs` integration, dashboard approval, n8n.
+
+---
+
+# Demo 1: first complete video (2026-12-01, Railway `ugc-bench`, 8 vCPU / 8 GB, no GPU)
+
+Code: `../ugc/` (`render.py` runs everything; deploy with `ugc/stage.sh`). Output: 26.44 s, 1080x1920, 25 fps, H.264/AAC,
+5.34 MB, -14.0 LUFS, true peak -1.4 dB. 3 creator shots and 2 shots of the live public website.
+sha256 is in `report.json`. Every automated check passed. They do **not** measure realism.
+
+| Stage | Wall | Cost (list price) |
+|---|---|---|
+| 8 voice takes (4 lines x 2), VoxCPM2 with the approved voice as reference, peak 6.69 GB | 830 s | 0.054 USD |
+| 3 creator clips, Ditto, 339 frames at 1.56-1.67 s/frame, peak 5.06 GB | 577 s | 0.037 USD |
+| All measured stages, full render (deployment `57ef07a2`, stopped at the edit) | 1611 s | 0.093 USD |
+| Final rerun with cached voices and clips (claims, ASR, footage, edit, final ASR) | 117 s | 0.003 USD |
+
+Not included: builds, idle time, disk, network, QA probes, log export and the one-time portrait.
+From these numbers, one new video takes about half an hour of compute. Four a day is feasible on compute time,
+but four in a row has not been run, and human review time is not measured.
+
+- **Claims:** 4 of 4 source texts were found on the live page in the same run. CRM follow-up is **not** claimed: the hook
+  asks about follow-up, and the answer is the CRM overview shown on the site. This is website footage, not the app.
+- **Speech:** word error rate per picked take: 0.00, 0.11, 0.00, 0.06, 0.00. Finished video: 0.10. Words heard
+  differently: "regneark", "sedler", "fakturaen", and on the final mix also "I", "leads", "ligger", "spredt". A Danish
+  listener must decide whether the voice or the recogniser is wrong.
+- **Lip-sync proxy:** r at 0 ms 0.25 / 0.15 / 0.08; best 0.37 / 0.21 / 0.13 with the mouth 160 / 200 / 240 ms late. Weak and
+  inconsistent, so it neither confirms nor rules out good sync. No offset applied. The owner approved the sync on the
+  3.84 s test clip, not on these clips.
+- **Picture:** creator shots get a small synthetic handheld movement; the body itself still does not move. Upscaling is as
+  in benchmark 2, plus a 1.05-1.13x crop.
+- **Incidents:** (1) build failed: Playwright needs `libatomic1`. (2) The edit failed with "Cannot select channel layout".
+  The first explanation (mono input) was wrong; writing the loudness-corrected audio to a stereo file first fixed it.
+  `smoke.py` now runs the edit during the build, and it caught the failed fix. (3) The first finished cut passed every
+  check but had a call pop-up and labels covering text, found by looking at stills. Floating widgets are now hidden.
+
+## Licenses checked since benchmark 2 (as listed by the projects)
+faster-whisper code and `Systran/faster-whisper-medium`: MIT. openai/whisper: MIT, `openai/whisper-medium`: Apache-2.0.
+Inter font: OFL-1.1. MediaPipe repository: Apache-2.0, but whether Ditto's BlazeFace/FaceMesh files come from it is not
+verified. The source of Ditto's HuBERT and landmark203 files and all training data are still unverified, and no
+likeness search was done: `publish_ok` stays false.
