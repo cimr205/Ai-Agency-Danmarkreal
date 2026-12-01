@@ -58,16 +58,18 @@ sf.write("/tmp/edit.wav", np.concatenate(audio), 48000)
 
 # Two passes: measure first, so the second pass is a plain volume change and not a moving one.
 def loud(extra=""):
-    # FFmpeg 5.1 could not work out the channel layout of our mono file, so name it; both passes must match.
     return f"pan=stereo|c0=c0|c1=c0,loudnorm=I=-14:TP=-1.5:LRA=11{extra}"
 m = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", "/tmp/edit.wav", "-af", loud(":print_format=json"), "-f", "null", "-"],
                    capture_output=True, text=True, check=True).stderr
 m = json.loads(m[m.rindex("{"):m.rindex("}") + 1])
 af = loud(f":measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}"
           f":offset={m['target_offset']}:linear=true")
+# Loudness is written to a plain stereo file first: FFmpeg 5.1 refused "loudnorm,aresample" directly into AAC
+# ("Cannot select channel layout ... format_out"). The output channels and rate are set explicitly.
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "/tmp/edit.wav", "-af", af, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", "/tmp/loud.wav"], check=True)
 enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-    "-i", "/tmp/edit.wav", "-vf", "ass=/tmp/edit.ass,format=yuv420p", "-af", af + ",aresample=48000", "-c:v", "libx264", "-profile:v", "high",
-    "-preset", "slow", "-crf", "20", "-maxrate", "3500k", "-bufsize", "7000k", "-threads", "8", "-c:a", "aac", "-b:a", "192k",
+    "-i", "/tmp/loud.wav", "-vf", "ass=/tmp/edit.ass,format=yuv420p", "-c:v", "libx264", "-profile:v", "high",
+    "-preset", "slow", "-crf", "20", "-maxrate", "3500k", "-bufsize", "7000k", "-threads", "8", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
     "-movflags", "+faststart", OUT], stdin=subprocess.PIPE)
 
 def handheld(img, t, zoom):
