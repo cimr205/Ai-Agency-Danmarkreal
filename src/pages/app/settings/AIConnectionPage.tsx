@@ -18,7 +18,7 @@ export default function AIConnectionPage() {
           <Bot className="h-5 w-5" /> AI-model
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          {t3("AI-funktionerne (workflows, AI-email, deal coach, Operating Manager m.fl.) bruger en fælles model hos en ekstern AI-udbyder. Det, du sender til AI, behandles derfor uden for platformen. Du skal ikke sætte noget op.", "The AI features (workflows, AI email, deal coach, Operating Manager and more) use a shared model from an external AI provider, so what you send to AI is processed outside the platform. There is nothing to set up.", "Die KI-Funktionen (Workflows, KI-E-Mail, Deal Coach, Operating Manager u. a.) nutzen ein gemeinsames Modell eines externen KI-Anbieters. Was du an die KI sendest, wird daher außerhalb der Plattform verarbeitet. Du musst nichts einrichten.")}
+          {t3("AI-funktionerne (workflows, AI-email, deal coach, Operating Manager m.fl.) bruger en fælles model hos en ekstern AI-udbyder. Det, du skriver, og de data funktionen bruger (f.eks. opgaver, deals og leads), behandles derfor uden for platformen. Du skal ikke sætte noget op.", "The AI features (workflows, AI email, deal coach, Operating Manager and more) use a shared model from an external AI provider, so what you write and the data the feature uses (such as tasks, deals and leads) are processed outside the platform. There is nothing to set up.", "Die KI-Funktionen (Workflows, KI-E-Mail, Deal Coach, Operating Manager u. a.) nutzen ein gemeinsames Modell eines externen KI-Anbieters. Deine Eingaben und die von der Funktion genutzten Daten (z. B. Aufgaben, Deals und Leads) werden daher außerhalb der Plattform verarbeitet. Du musst nichts einrichten.")}
         </p>
       </div>
 
