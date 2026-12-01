@@ -1,7 +1,7 @@
 # UGC renderer on CPU: VoxCPM2 (voice) + Ditto (creator) + Chromium (website footage) + FFmpeg (edit).
 # No CUDA, no secrets, no public port, no database. Model weights are fetched at run time.
 FROM python:3.11-slim-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 curl ca-certificates fonts-dejavu-core fonts-inter libgomp1 \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg libsndfile1 curl ca-certificates fonts-dejavu-core fonts-inter fontconfig libgomp1 libatomic1 \
  && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir torch==2.8.0 torchaudio==2.8.0 torchcodec==0.7.0 --index-url https://download.pytorch.org/whl/cpu
 RUN pip install --no-cache-dir voxcpm==2.0.3 onnxruntime onnx scipy pillow numpy soundfile faster-whisper \
