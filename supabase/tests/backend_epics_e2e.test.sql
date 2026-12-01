@@ -48,6 +48,12 @@ begin
   select user_id, company_id into v_user_id, v_company_id
   from public.profiles where company_id is not null order by created_at limit 1;
   if v_user_id is null then raise exception 'Test requires one existing authenticated profile'; end if;
+  -- Another tenant's customer with the same CVR number as the leads below.
+  -- Created before signing in, because the tenant guard rejects it afterwards.
+  insert into public.companies (id, name) values (v_other_company, 'Other tenant ' || v_suffix);
+  insert into public.customers (company_id, created_by, name, email, vat_number, record_type)
+  values (v_other_company, v_user_id, 'Other tenant customer', 'other-' || v_suffix || '@example.com', 'DK87654321', 'customer');
+
   perform set_config('request.jwt.claim.sub', v_user_id::text, true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);
 
@@ -81,9 +87,6 @@ begin
   end if;
 
   -- CRM: the CVR number follows the lead, and matches only within the tenant.
-  insert into public.companies (id, name) values (v_other_company, 'Other tenant ' || v_suffix);
-  insert into public.customers (company_id, created_by, name, email, vat_number, record_type)
-  values (v_other_company, v_user_id, 'Other tenant customer', 'other-' || v_suffix || '@example.com', 'DK87654321', 'customer');
   insert into public.customers (company_id, created_by, name, email, vat_number, record_type)
   values (v_company_id, v_user_id, 'CVR lead one', 'cvr1-' || v_suffix || '@example.com', 'DK87654321', 'lead')
   returning id into v_vat_lead_1;
