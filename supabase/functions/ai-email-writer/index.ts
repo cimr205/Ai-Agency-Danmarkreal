@@ -3,7 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
-import { isRecipient, parseAddress } from "../_shared/emailRecipients.ts";
+import { contactEmail, isRecipient } from "../_shared/emailRecipients.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -43,7 +43,7 @@ serve(withSentry("ai-email-writer", async (req) => {
       .single();
     if (leadErr || !lead) return new Response(JSON.stringify({ error: "Lead not found" }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-    if (!parseAddress(lead.email)) {
+    if (!contactEmail(lead.email)) {
       return new Response(JSON.stringify({ error: "Leadet har ingen gyldig email. / The lead has no valid email address.", code: "LEAD_WITHOUT_EMAIL" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 

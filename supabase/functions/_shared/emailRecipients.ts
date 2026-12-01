@@ -16,3 +16,13 @@ export function isRecipient(recipients: unknown, email: string | null | undefine
   const address = parseAddress(email);
   return address !== null && Array.isArray(recipients) && recipients.some((r) => parseAddress(r) === address);
 }
+
+// Made up by our own code because customers.email is required: the old lead
+// import, and the Dinero and e-conomic syncs.
+const GENERATED_ADDRESS = /^noemail-[^@]*@placeholder\.local$|@ukendt\.dk$/;
+
+/** The address you can write to, or null if there is none. */
+export function contactEmail(email: string | null | undefined): string | null {
+  const address = parseAddress(email);
+  return address && !GENERATED_ADDRESS.test(address) ? address : null;
+}

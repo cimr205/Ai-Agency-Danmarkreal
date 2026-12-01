@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { proposeEmailDrafts } from '@/mastra/agents/crm/email-drafter';
 import { createActionProposer } from '@/mastra/tools/action-proposal';
+import { contactEmail } from '@/lib/contactEmail';
 import { isRecipient, parseAddress } from '../../supabase/functions/_shared/emailRecipients';
 
 const source = (name: string) => readFileSync(`supabase/functions/${name}/index.ts`, 'utf-8');
@@ -30,6 +31,22 @@ describe('isRecipient', () => {
   });
 });
 
+describe('contactEmail', () => {
+  it('treats missing, invalid and generated addresses as no email', () => {
+    for (const value of [
+      '', '  ', null, undefined, 'Navn',
+      'noemail-1a2b3c4d@placeholder.local', 'NoEmail-1a2b3c4d@Placeholder.local', 'firma.aps@ukendt.dk',
+    ]) expect(contactEmail(value)).toBeNull();
+  });
+
+  it('keeps real addresses, also ones that only look similar', () => {
+    expect(contactEmail(' bo@firma.dk ')).toBe('bo@firma.dk');
+    expect(contactEmail('noemail@firma.dk')).toBe('noemail@firma.dk');
+    expect(contactEmail('bo@ukendt.dk.firma.dk')).toBe('bo@ukendt.dk.firma.dk');
+    expect(contactEmail('bo@ikkeukendt.dk')).toBe('bo@ikkeukendt.dk');
+  });
+});
+
 // Deno functions cannot run here, so these check the source.
 describe('edge functions and leads without an email', () => {
   it('ai-email-writer only reads the caller\'s own emails, and never matches in SQL', () => {
@@ -48,7 +65,8 @@ describe('edge functions and leads without an email', () => {
   });
 
   it('dinero-sync never sends an empty email', () => {
-    expect(source('dinero-sync')).not.toMatch(/email: (?:invoice\.customers|customer)\.email,/);
+    const pushed = source('dinero-sync').match(/email: contactEmail\((?:invoice\.customers|customer)\.email\) \?\? undefined/g);
+    expect(pushed).toHaveLength(2);
   });
 });
 

@@ -229,8 +229,8 @@ describe('Leads without an email', () => {
     return { ...view, panel: await screen.findByRole('dialog') };
   }
 
-  it('turns off every mail action, says why, and leaves phone actions alone', async () => {
-    const { panel } = await openLead('');
+  it.each(['', '  ', 'noemail-1a2b3c4d@placeholder.local', 'firma@ukendt.dk'])('turns off every mail action for "%s", says why, and leaves phone actions alone', async (email) => {
+    const { panel } = await openLead(email);
     expect(document.querySelectorAll('a[href^="mailto:"]')).toHaveLength(0);
     expect(within(panel).getByRole('button', { name: /Skriv mail/ })).toBeDisabled();
     expect(within(panel).getByText('Ingen email')).toBeInTheDocument();
