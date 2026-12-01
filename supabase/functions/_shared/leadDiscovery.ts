@@ -1,0 +1,280 @@
+/**
+ * Rules for Lead Generation (lead-gen-api). Pure module (no Deno or URL
+ * imports), so vitest can run it.
+ */
+
+/** Upper bound on paid web searches per Lead Generation session. */
+export const MAX_SEARCH_QUERIES = 24;
+/** Pages read per company website, including the front page. */
+export const MAX_PAGES_PER_SITE = 6;
+
+function fold(value: string): string {
+  return value.normalize("NFC").toLocaleLowerCase("da").trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Whole-word match that also works next to æ, ø and å (unlike \b). */
+export function containsWord(text: string, word: string): boolean {
+  if (!word.trim()) return false;
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(fold(word))}(?![\\p{L}\\p{N}])`, "u").test(fold(text));
+}
+
+/**
+ * Web searches for one session. A city is a hard limit: the search is never
+ * widened to the rest of the country. Without one, the largest cities are used
+ * to get more coverage of the country the user chose.
+ */
+export function buildSearchQueries(
+  variants: string[],
+  place: { countryName: string; city?: string; majorCities: string[] },
+  max = MAX_SEARCH_QUERIES,
+): string[] {
+  const queries: string[] = [];
+  if (place.city) {
+    for (const v of variants) queries.push(`${v} ${place.city}, ${place.countryName}`);
+  } else {
+    for (const v of variants.slice(0, 12)) queries.push(`${v} ${place.countryName}`);
+    for (const city of place.majorCities) {
+      for (const v of variants.slice(0, 3)) queries.push(`${v} ${city}`);
+    }
+  }
+  return [...new Set(queries)].slice(0, max);
+}
+
+/**
+ * Whether a company is in the requested city. "unknown" means that the source
+ * gave no address: it is kept, but never shown as being in the city.
+ */
+export function locationMatch(address: string | null | undefined, city: string | undefined): "match" | "mismatch" | "unknown" {
+  if (!city || !address?.trim()) return "unknown";
+  return containsWord(address, city) ? "match" : "mismatch";
+}
+
+// Directories, job boards, marketplaces and social media list companies, but
+// a hit there is not the company's own website.
+const NOT_A_COMPANY_SITE = [
+  "facebook.com", "instagram.com", "twitter.com", "x.com", "linkedin.com", "youtube.com", "tiktok.com",
+  "pinterest.com", "reddit.com", "wikipedia.org", "yelp.com", "yellowpages.com", "tripadvisor.com",
+  "tripadvisor.dk", "trustpilot.com", "google.com", "krak.dk", "degulesider.dk", "118.dk", "proff.dk",
+  "virk.dk", "cvrapi.dk", "ownr.dk", "jobindex.dk", "indeed.com", "glassdoor.com", "ofir.dk", "jobnet.dk",
+  "3byggetilbud.dk", "handyhand.dk", "anmeld-haandvaerker.dk", "findsmiley.dk", "dba.dk", "clutch.co",
+  "sortlist.com", "gulesider.no", "proff.no", "proff.se", "hitta.se", "eniro.se", "allabolag.se",
+  "gelbeseiten.de", "wlw.de", "kununu.com", "yell.com", "checkatrade.com",
+];
+
+const LISTICLE_TITLE =
+  /^(?:(?:top|de|die|the)\s+)?\d{1,3}\s+(?:bedste|billigste|beste|besten|best|top)(?!\p{L})|^(?:bedste|billigste|die besten|best)\s/iu;
+
+/** True for web results that are about companies, not a company's own site. */
+export function isDirectoryResult(url: string, title: string): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return true;
+  }
+  return NOT_A_COMPANY_SITE.some((d) => host === d || host.endsWith(`.${d}`)) || LISTICLE_TITLE.test(title.trim());
+}
+
+/** The comma-separated words the user wants to avoid. */
+export function parseKeywords(value: unknown): string[] {
+  return typeof value === "string" ? value.split(",").map((s) => s.trim()).filter(Boolean) : [];
+}
+
+export function hasExcludedKeyword(texts: Array<string | null | undefined>, keywords: string[]): boolean {
+  return keywords.some((keyword) => texts.some((text) => text && containsWord(text, keyword)));
+}
+
+/**
+ * Mail servers on the domain show that it can receive mail, not that this
+ * mailbox exists. Only an SMTP check of the mailbox may return "verified".
+ */
+export function domainEmailVerdict(domainReceivesMail: boolean): "likely_valid" | "invalid" {
+  return domainReceivesMail ? "likely_valid" : "invalid";
+}
+
+// ── Company websites ────────────────────────────────────────────────────
+
+const RELEVANT_PAGE =
+  /kontakt|contact|impressum|om-?os|om-?virksomheden|about|ueber-?uns|über-?uns|team|medarbejder|mitarbeiter|employee|people|ledelse|management|direktion|geschaeftsfuehrung/i;
+const PERSON_PAGE =
+  /om-?os|about|uns|team|medarbejder|mitarbeiter|employee|people|ledelse|management|direktion|kontakt|contact|impressum|geschaeft/i;
+
+function sameSite(a: URL, b: URL): boolean {
+  const host = (u: URL) => u.hostname.replace(/^www\./, "");
+  return host(a) === host(b);
+}
+
+/**
+ * Pages worth reading, found through the site's own links instead of guessed
+ * paths. People and contact pages come first.
+ */
+export function findRelevantPages(html: string, baseUrl: string, max = MAX_PAGES_PER_SITE - 1): string[] {
+  const base = new URL(baseUrl);
+  const found = new Map<string, number>();
+  for (const match of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"'#]+)[^"']*["'][^>]*>([\s\S]{0,300}?)<\/a>/gi)) {
+    let url: URL;
+    try {
+      url = new URL(match[1].replace(/&amp;/g, "&"), base);
+    } catch {
+      continue;
+    }
+    if (!/^https?:$/.test(url.protocol) || !sameSite(url, base)) continue;
+    if (/\.(?:pdf|jpe?g|png|webp|gif|svg|zip|docx?|mp4)$/i.test(url.pathname)) continue;
+    url.hash = "";
+    url.search = "";
+    if (url.pathname === base.pathname) continue;
+    let path = url.pathname;
+    try {
+      path = decodeURIComponent(path);
+    } catch { /* keep the raw path */ }
+    const label = match[2].replace(/<[^>]*>/g, " ").trim().replace(/\s+/g, "-");
+    const target = `${path} ${label}`;
+    if (!RELEVANT_PAGE.test(target)) continue;
+    const key = url.toString().replace(/\/$/, "");
+    if (!found.has(key)) found.set(key, PERSON_PAGE.test(target) ? 0 : 1);
+  }
+  return [...found].sort((a, b) => a[1] - b[1]).map(([url]) => url).slice(0, max);
+}
+
+export interface ContactPerson {
+  name: string;
+  /** As written on the website. Not evidence of legal ownership. */
+  role: string;
+  source_url: string;
+}
+
+const NAME = "\\p{Lu}[\\p{L}'’-]+(?:\\s+\\p{Lu}[\\p{L}'’.-]*){1,3}";
+const TITLES = [
+  // Danish
+  "adm\\.? ?direktør", "administrerende direktør", "direktør", "indehaver", "medindehaver", "ejer", "medejer",
+  "ejerleder", "stifter", "medstifter", "partner", "daglig leder", "salgschef", "salgsdirektør", "driftschef",
+  "økonomichef", "marketingchef", "indkøbschef", "afdelingsleder",
+  // English
+  "ceo", "cto", "cfo", "coo", "cmo", "managing director", "director", "founder", "co-founder", "owner",
+  "co-owner", "president", "head of [\\p{L} ]+", "general manager", "sales manager", "operations manager",
+  // German
+  "geschäftsführer", "geschäftsführerin", "geschäftsführender gesellschafter", "inhaber", "inhaberin",
+  "gründer", "gründerin", "prokurist", "prokuristin", "vertriebsleiter", "vertriebsleiterin",
+].sort((a, b) => b.length - a.length);
+const TITLE_LINE = new RegExp(`^(?:${TITLES.join("|")})(?![\\p{L}])`, "iu");
+const NAME_LINE = new RegExp(`^${NAME}$`, "u");
+const NAME_THEN_TITLE = new RegExp(`^(${NAME})\\s*(?:[,|–—]|\\s-\\s)\\s*(.+)$`, "u");
+const TITLE_THEN_NAME = new RegExp(`^([^:]{2,50}):\\s*(${NAME})$`, "u");
+
+// Headings that look like names ("Vores Team", "Kontakt Os").
+const NOT_A_NAME = /(?<!\p{L})(?:vores|kontakt|om|os|team|medarbejdere|ledelse|ledelsen|our|contact|about|us|meet|the|unser|unsere|über|uns|kontakte|aps|a\/s|gmbh|ltd)(?!\p{L})/iu;
+
+function decodeEntities(text: string): string {
+  const named: Record<string, string> = {
+    amp: "&", nbsp: " ", quot: '"', apos: "'", aelig: "æ", AElig: "Æ", oslash: "ø", Oslash: "Ø",
+    aring: "å", Aring: "Å", auml: "ä", Auml: "Ä", ouml: "ö", Ouml: "Ö", uuml: "ü", Uuml: "Ü", szlig: "ß",
+    eacute: "é", ndash: "–", mdash: "—",
+  };
+  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|\w+);/gi, (whole, code: string) => {
+    if (code[0] !== "#") return named[code] ?? whole;
+    const point = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+  });
+}
+
+/** Visible text, one line per block element. */
+export function htmlToLines(html: string): string[] {
+  return decodeEntities(
+    html
+      .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<\/?(?:p|div|li|ul|ol|h[1-6]|br|tr|td|th|section|article|header|footer|dt|dd|strong|b)\b[^>]*>/gi, "\n")
+      .replace(/<[^>]*>/g, " "),
+  ).split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+
+/**
+ * People whose title stands right next to their name. A name that only appears
+ * near a title elsewhere on the page is not used, and no title is ever guessed.
+ */
+export function extractContactPersons(html: string, sourceUrl: string, max = 5): ContactPerson[] {
+  const lines = htmlToLines(html);
+  const people = new Map<string, ContactPerson>();
+  const add = (name: string, role: string) => {
+    const cleanRole = role.trim().slice(0, 80);
+    if (!TITLE_LINE.test(cleanRole) || TITLE_LINE.test(name) || NOT_A_NAME.test(name) || name.length > 60) return;
+    if (!people.has(fold(name)) && people.size < max) {
+      people.set(fold(name), { name, role: cleanRole, source_url: sourceUrl });
+    }
+  };
+  lines.forEach((line, i) => {
+    if (line.length > 140) return;
+    const inline = NAME_THEN_TITLE.exec(line);
+    if (inline) return add(inline[1], inline[2]);
+    const labelled = TITLE_THEN_NAME.exec(line);
+    if (labelled) return add(labelled[2], labelled[1]);
+    if (NAME_LINE.test(line) && lines[i + 1] && lines[i + 1].length <= 80) add(line, lines[i + 1]);
+  });
+  return [...people.values()];
+}
+
+// ── Import ──────────────────────────────────────────────────────────────
+
+export interface ImportableResult {
+  id: string;
+  company_name?: string | null;
+  registration_number?: string | null;
+  business_email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  address?: string | null;
+  city?: string | null;
+  country?: string | null;
+  industry?: string | null;
+  description?: string | null;
+  contact_person_name?: string | null;
+  contact_role?: string | null;
+  linkedin_url?: string | null;
+  company_linkedin?: string | null;
+  source_url?: string | null;
+  review_count?: number | null;
+  rating?: number | null;
+  technologies_detected?: string[] | null;
+  lead_score?: number | null;
+}
+
+/**
+ * The CRM lead for a search result. It reuses the result's id, so importing the
+ * same result again can never create a second lead, and the two stay linked
+ * even if a request fails halfway.
+ */
+export function toCrmLead(r: ImportableResult, ctx: { companyId: string; userId: string; folderId?: string | null }) {
+  return {
+    id: r.id,
+    company_id: ctx.companyId,
+    created_by: ctx.userId,
+    record_type: "lead",
+    status: "new",
+    name: r.contact_person_name || r.company_name || "Unknown Lead",
+    company_name: r.company_name ?? null,
+    email: r.business_email || `noemail-${r.id}@placeholder.local`,
+    phone: r.phone ?? null,
+    address: r.address ?? null,
+    city: r.city ?? null,
+    country: r.country ?? null,
+    industry: r.industry ?? null,
+    vat_number: r.registration_number ?? null,
+    score: r.lead_score ?? 0,
+    tags: ["lead-gen", ...(r.contact_person_name ? ["has-contact"] : [])],
+    folder_id: ctx.folderId || null,
+    notes: [
+      r.website && `Website: ${r.website}`,
+      r.contact_person_name && `Kontakt: ${r.contact_person_name} (${r.contact_role || "N/A"})`,
+      r.linkedin_url && `LinkedIn: ${r.linkedin_url}`,
+      r.company_linkedin && `Company LinkedIn: ${r.company_linkedin}`,
+      r.description && `Beskrivelse: ${r.description}`,
+      r.review_count && `Reviews: ${r.review_count} (${r.rating ?? "N/A"})`,
+      r.technologies_detected?.length && `Teknologier: ${r.technologies_detected.join(", ")}`,
+      r.source_url && `Kilde: ${r.source_url}`,
+    ].filter(Boolean).join("\n"),
+  };
+}

@@ -208,6 +208,8 @@ export default function LeadGenerationPage() {
         onSuccess: (data) => {
           const count = data.imported_count || data.data?.imported || idsToImport.length;
           toast.success(t("leadGen.leadsImported").replace("{count}", String(count)));
+          const failed = data.failed?.length ?? 0;
+          if (failed > 0) toast.error(t("leadGen.importPartlyFailed").replace("{count}", String(failed)));
           setSelectedIds(new Set());
           setImportFolderDialogOpen(false);
         },

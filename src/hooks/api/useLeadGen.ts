@@ -251,7 +251,7 @@ export function useImportResults() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ sessionId, resultIds, folderId }: { sessionId: string; resultIds: string[]; folderId?: string }) =>
-      callLeadGenApi<{ imported_count?: number; data?: { imported: number; failed?: string[] } }>("POST", `sessions/${sessionId}/import`, {
+      callLeadGenApi<{ imported_count?: number; failed?: string[]; data?: { imported: number; failed?: string[] } }>("POST", `sessions/${sessionId}/import`, {
         result_ids: resultIds,
         ...(folderId ? { folder_id: folderId } : {}),
       }),
