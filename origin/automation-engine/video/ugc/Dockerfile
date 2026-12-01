@@ -13,6 +13,8 @@ RUN mkdir -p /opt/ditto && curl -fsSL "https://codeload.github.com/antgroup/ditt
  | tar -xz -C /opt/ditto --strip-components=1 \
  && rm -rf /opt/ditto/example /opt/ditto/core/aux_models/insightface_det.py /opt/ditto/core/aux_models/insightface_landmark106.py /opt/ditto/core/utils/blend
 WORKDIR /app
-COPY fetch.py tts.py asr.py ditto.py footage.py edit.py render.py demo.json ./
+COPY fetch.py tts.py asr.py ditto.py footage.py edit.py render.py smoke.py demo.json ./
+# Runs the real edit step on a 4 s synthetic clip, so an FFmpeg error fails the build and not a paid run.
+RUN python smoke.py
 ENV OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 HF_HOME=/tmp/hf PYTHONUNBUFFERED=1 MALLOC_ARENA_MAX=2
 CMD ["python", "render.py", "demo.json"]

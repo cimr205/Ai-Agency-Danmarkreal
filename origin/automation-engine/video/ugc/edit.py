@@ -58,7 +58,8 @@ sf.write("/tmp/edit.wav", np.concatenate(audio), 48000)
 
 # Two passes: measure first, so the second pass is a plain volume change and not a moving one.
 def loud(extra=""):
-    return f"loudnorm=I=-14:TP=-1.5:LRA=11{extra}"
+    # FFmpeg 5.1 could not work out the channel layout of our mono file, so name it; both passes must match.
+    return f"pan=stereo|c0=c0|c1=c0,loudnorm=I=-14:TP=-1.5:LRA=11{extra}"
 m = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", "/tmp/edit.wav", "-af", loud(":print_format=json"), "-f", "null", "-"],
                    capture_output=True, text=True, check=True).stderr
 m = json.loads(m[m.rindex("{"):m.rindex("}") + 1])
