@@ -6,6 +6,9 @@ import { LeadAiSummaryPanel } from '@/components/leads/LeadAiSummaryPanel';
 import { LeadFollowupAction } from '@/components/leads/LeadFollowupAction';
 import { useAuth } from '@/hooks/useAuth';
 import { useLeads, useCreateLead, useUpdateLeadScore, useDeleteLead, useUpdateLead, useConvertLeadToDeal, useSavedLeadFilters, useCreateSavedFilter, useDeleteSavedFilter, useAllLeadTags, useLeadFolders, useCreateLeadFolder, useDeleteLeadFolder, useMoveLeadToFolder, useBulkDeleteLeads, useBulkUpdateLeads, type LeadWithOwner } from '@/hooks/api/useLeads';
+import { useCompanyAutofill } from '@/hooks/useCompanyLookup';
+import { isValidVat } from '@/lib/companyLookup';
+import { CvrLookupField } from '@/components/shared/CvrLookupField';
 import { useDeals } from '@/hooks/api/useDeals';
 import { useModuleAvailability, useSyncCrmContacts } from '@/hooks/api/useIntegrations';
 import { Card, CardContent } from '@/components/ui/card';
@@ -158,12 +161,17 @@ export default function LeadsPage() {
   const [editNotes, setEditNotes] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editCompany, setEditCompany] = useState('');
+  const [editVat, setEditVat] = useState('');
   const [editTags, setEditTags] = useState<string[]>([]);
   const [editIndustry, setEditIndustry] = useState('');
   const [newTagInput, setNewTagInput] = useState('');
   const [newFilterTagInput, setNewFilterTagInput] = useState('');
-  const [newLead, setNewLead] = useState({ name: '', email: '', phone: '', company_name: '' });
-  const [createErrors, setCreateErrors] = useState<{ name?: string; email?: string; phone?: string }>({});
+  const [newLead, setNewLead] = useState({ name: '', email: '', phone: '', company_name: '', address: '', vat_number: '' });
+  const autofill = useCompanyAutofill(newLead, (values) => {
+    setNewLead((prev) => ({ ...prev, ...values }));
+    setCreateErrors({});
+  });
+  const [createErrors, setCreateErrors] = useState<{ name?: string; email?: string; phone?: string; vat_number?: string }>({});
   const [isDragging, setIsDragging] = useState(false);
   const [aiEmailOpen, setAiEmailOpen] = useState(false);
   const [aiEmailLead, setAiEmailLead] = useState<{ id: string; name: string; email: string } | null>(null);
@@ -298,15 +306,20 @@ export default function LeadsPage() {
     setEditNotes(lead.notes || '');
     setEditPhone(lead.phone || '');
     setEditCompany(lead.company_name || '');
+    setEditVat(lead.vat_number || '');
     setEditTags(lead.tags || []);
     setEditIndustry(lead.industry || '');
   };
 
+  // Older values may be in another format, so only a changed number is checked.
+  const vatEditInvalid = !!selectedLead && editVat !== (selectedLead.vat_number || '') && !isValidVat(editVat);
+
   const handleSaveLead = async () => {
     if (!selectedLead) return;
+    if (vatEditInvalid) { toast.error(t('clients.invalidVat')); return; }
     try {
-      await updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, tags: editTags, industry: editIndustry || null } });
-      setSelectedLead({ ...selectedLead, notes: editNotes, phone: editPhone, company_name: editCompany, tags: editTags, industry: editIndustry });
+      await updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry || null } });
+      setSelectedLead({ ...selectedLead, notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry });
       toast.success(t('common.saved'));
     } catch { toast.error(t('common.error')); }
   };
@@ -320,17 +333,19 @@ export default function LeadsPage() {
   };
 
   const handleCreate = async () => {
-    const errors: { name?: string; email?: string; phone?: string } = {};
+    const errors: { name?: string; email?: string; phone?: string; vat_number?: string } = {};
     if (!newLead.name.trim()) errors.name = t('pages.leads.nameRequired');
     if (!newLead.email.trim()) errors.email = t('pages.leads.emailRequired') || 'Email is required';
     else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newLead.email.trim())) errors.email = t('pages.leads.emailInvalid') || 'Invalid email';
     if (newLead.phone && !/^\+?[\d\s().-]{6,20}$/.test(newLead.phone.trim())) errors.phone = t('pages.leads.phoneInvalid');
+    if (!isValidVat(newLead.vat_number)) errors.vat_number = t('clients.invalidVat');
     if (Object.keys(errors).length > 0) { setCreateErrors(errors); return; }
     setCreateErrors({});
     try {
-      await createLead.mutateAsync(newLead);
+      await createLead.mutateAsync({ ...newLead, vat_number: newLead.vat_number.replace(/\s+/g, '').toUpperCase() });
       toast.success(t('pages.leads.created_success'));
-      setNewLead({ name: '', email: '', phone: '', company_name: '' });
+      setNewLead({ name: '', email: '', phone: '', company_name: '', address: '', vat_number: '' });
+      autofill.reset();
       setIsCreateOpen(false);
     } catch (err) {
       if (err instanceof Error && err.message === 'DUPLICATE_LEAD_EMAIL') { setCreateErrors({ email: t('pages.leads.duplicateEmail') }); return; }
@@ -627,12 +642,13 @@ export default function LeadsPage() {
             <DialogTrigger asChild>
               <Button className="h-11 rounded-full bg-workspace-ink px-5 text-white shadow-sm hover:bg-workspace-ink/90"><Plus className="mr-2 h-4 w-4" /> {t('pages.leads.addLead')}</Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>{t('pages.leads.addLead')}</DialogTitle>
                 <DialogDescription>{t('pages.leads.addLeadDesc')}</DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
+                <CvrLookupField onResult={autofill.apply} />
                 <div>
                   <Label>{t('common.name')} *</Label>
                   <Input value={newLead.name} onChange={e => { setNewLead(p => ({ ...p, name: e.target.value })); setCreateErrors(prev => ({ ...prev, name: undefined })); }} className={createErrors.name ? 'border-destructive' : ''} />
@@ -645,6 +661,12 @@ export default function LeadsPage() {
                 </div>
                 <div><Label>{t('common.phone')}</Label><Input value={newLead.phone} onChange={e => { setNewLead(p => ({ ...p, phone: e.target.value })); setCreateErrors(prev => ({ ...prev, phone: undefined })); }} className={createErrors.phone ? 'border-destructive' : ''} />{createErrors.phone && <p className="text-xs text-destructive mt-1">{createErrors.phone}</p>}</div>
                 <div><Label>{t('pages.leads.company')}</Label><Input value={newLead.company_name} onChange={e => setNewLead(p => ({ ...p, company_name: e.target.value }))} /></div>
+                <div>
+                  <Label htmlFor="lead-vat">{t('companySettings.cvr')}/VAT</Label>
+                  <Input id="lead-vat" value={newLead.vat_number} onChange={e => { setNewLead(p => ({ ...p, vat_number: e.target.value })); setCreateErrors(prev => ({ ...prev, vat_number: undefined })); }} placeholder="DK12345678" className={createErrors.vat_number ? 'border-destructive' : ''} />
+                  {createErrors.vat_number && <p className="text-xs text-destructive mt-1">{createErrors.vat_number}</p>}
+                </div>
+                <div><Label htmlFor="lead-address">{t('companySettings.address')}</Label><Input id="lead-address" value={newLead.address} onChange={e => setNewLead(p => ({ ...p, address: e.target.value }))} /></div>
                 <Button onClick={handleCreate} disabled={createLead.isPending} className="w-full">
                   {createLead.isPending ? t('common.saving') : t('pages.leads.addLead')}
                 </Button>
@@ -1174,10 +1196,13 @@ export default function LeadsPage() {
           const dirty = (selectedLead.notes || '') !== editNotes
             || (selectedLead.phone || '') !== editPhone
             || (selectedLead.company_name || '') !== editCompany
+            || (selectedLead.vat_number || '') !== editVat
             || (selectedLead.industry || '') !== editIndustry
             || JSON.stringify(selectedLead.tags || []) !== JSON.stringify(editTags);
           if (dirty) {
-            updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, tags: editTags, industry: editIndustry || null } })
+            // Keep the saved number, but don't lose the other edits.
+            if (vatEditInvalid) toast.error(t('clients.invalidVat'));
+            updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: vatEditInvalid ? selectedLead.vat_number : editVat.trim() || null, tags: editTags, industry: editIndustry || null } })
               .then(() => toast.success(t('common.saved')))
               .catch(() => toast.error(t('common.error')));
           }
@@ -1209,6 +1234,11 @@ export default function LeadsPage() {
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">{t('pages.leads.company')}</Label>
                     <Input value={editCompany} onChange={e => setEditCompany(e.target.value)} placeholder={t('pages.leads.company')} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="lead-edit-vat" className="text-xs text-muted-foreground">{t('companySettings.cvr')}/VAT</Label>
+                    <Input id="lead-edit-vat" value={editVat} onChange={e => setEditVat(e.target.value)} placeholder="DK12345678" className={vatEditInvalid ? 'border-destructive' : ''} />
+                    {vatEditInvalid && <p className="text-xs text-destructive">{t('clients.invalidVat')}</p>}
                   </div>
                 </div>
 

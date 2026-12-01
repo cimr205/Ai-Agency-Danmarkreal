@@ -20,6 +20,33 @@
 export type CompanyStatus = "ACTIVE" | "DISSOLVED" | "BANKRUPTCY" | "RECONSTRUCTION" | "UNKNOWN";
 export type LookupSource = "cvrlookup" | "cvrapi" | "gleif";
 
+export interface CompanyPerson {
+  /** A person, or a company that owns this one. */
+  name: string;
+  /** As written by the source, e.g. "Reel ejer" or "Direktør". Never derived. */
+  role: string | null;
+}
+
+export interface CompanyOwner extends CompanyPerson {
+  /**
+   * Registered interval ("50-66,66%"). Without one, only the lower bound is
+   * known, so `share_is_minimum` is set. Never show that as an exact share.
+   */
+  share: string | null;
+  share_is_minimum: boolean;
+}
+
+/**
+ * Personal data: show it, but don't save it on customers or use it for
+ * marketing. Only what is shown is kept (no addresses or person ids), because
+ * lookups are cached.
+ */
+export interface CompanyPeople {
+  owners: CompanyOwner[];
+  management: CompanyPerson[];
+  signature_rule: string | null;
+}
+
 export interface LookupCompany {
   name: string;
   cvr: string;
@@ -39,6 +66,8 @@ export interface LookupCompany {
   startdate: string | null;
   /** "Reklamebeskyttet": must not be used for marketing. Null = not known. */
   advertising_protected: boolean | null;
+  /** Only from exact lookups, and only when the source has the data. */
+  people?: CompanyPeople;
   source: LookupSource;
 }
 
@@ -196,6 +225,33 @@ function fromCvrlookup(raw: Json): LookupCompany | null {
     advertising_protected: typeof raw.advertisingProtection === "boolean" ? raw.advertisingProtection : null,
     source: "cvrlookup",
   };
+}
+
+/** Drops entries without a name and exact repeats. */
+function named<T extends CompanyPerson>(people: Array<T | null>): T[] {
+  const found = people.filter((person): person is T => person !== null);
+  return [...new Map(found.map((person) => [JSON.stringify(person), person])).values()];
+}
+
+function peopleFromCvrlookup(raw: Json): CompanyPeople | undefined {
+  const owners = named(list(raw.owners).map((owner): CompanyOwner | null => {
+    const name = text(owner.name);
+    if (!name) return null;
+    const interval = text(obj(owner.ownershipInterval).label);
+    const floor = text(owner.ownershipShare);
+    return {
+      name,
+      role: text(owner.role),
+      share: interval ?? floor,
+      share_is_minimum: !interval && floor !== null && !/^100([.,]0+)?\s*%?$/.test(floor),
+    };
+  }));
+  const management = named(list(raw.boardMembers).map((member): CompanyPerson | null => {
+    const name = text(member.name);
+    return name ? { name, role: text(member.title) ?? text(member.role) } : null;
+  }));
+  const signature_rule = text(raw.signatureRule);
+  return owners.length || management.length || signature_rule ? { owners, management, signature_rule } : undefined;
 }
 
 async function cvrlookupGet(ctx: Context, path: string): Promise<Json | null> {
@@ -411,7 +467,8 @@ export async function lookupCompanyByCvr(cvr: string, deps: LookupDeps): Promise
       if (!data) return null;
       const mapped = fromCvrlookup(data);
       if (!mapped) throw new SourceError("unexpected response");
-      return mapped;
+      const people = peopleFromCvrlookup(data);
+      return people ? { ...mapped, people } : mapped;
     });
   }
   if (company === undefined) company = await ask(ctx, "cvrapi", () => cvrapiByCvr(ctx, cvr));

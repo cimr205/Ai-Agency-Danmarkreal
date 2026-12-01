@@ -1,7 +1,9 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useInvoices, useCreateInvoice, useUpdateInvoiceStatus, useBulkMarkInvoicesSent, useDeleteInvoice, useCustomers, useCreateCustomer, useCompanyInfo, useCreateInvoiceCheckout, usePayments, type InvoiceLine, type InvoiceWithCustomer, type Company } from '@/hooks/api/useFinance';
-import { duplicateCustomerMessage } from '@/lib/companyLookup';
+import { duplicateCustomerMessage, type LookupCompany } from '@/lib/companyLookup';
+import { useCompanyAutofill } from '@/hooks/useCompanyLookup';
+import { CvrLookupField } from '@/components/shared/CvrLookupField';
 import { useModuleAvailability, useSyncFinancePayments } from '@/hooks/api/useIntegrations';
 import { useGmailAccount, useConnectGmail, useSendEmail } from '@/hooks/api/useEmail';
 import { supabase } from '@/integrations/supabase/client';
@@ -29,6 +31,7 @@ import { WorkspaceFrame, WorkspaceGradientSurface } from '@/components/workspace
 import { WorkspaceTile } from '@/components/workspace/Tile';
 import { SegmentedControl } from '@/components/workspace/SegmentedControl';
 import { useLeads } from '@/hooks/api/useLeads';
+import type { LeadWithOwner } from '@/hooks/api/useLeads';
 import { useDeals } from '@/hooks/api/useDeals';
 import { RelationshipChip } from '@/components/shared/RelationshipChip';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -42,7 +45,7 @@ import { reportError } from '@/lib/sentry';
 import { dateLocaleTag, t3, tl } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
 
-type Lead = Tables<'leads'>;
+type Lead = LeadWithOwner;
 
 const EU_COUNTRIES = ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'];
 
@@ -136,6 +139,13 @@ export default function InvoicesPage() {
   // Inline customer creation
   const [showNewCustomer, setShowNewCustomer] = useState(false);
   const [newCust, setNewCust] = useState({ name: '', email: '', country: 'DK', customer_type: 'business', vat_number: '', phone: '', address: '' });
+  const autofill = useCompanyAutofill(newCust, (values) => setNewCust((prev) => ({ ...prev, ...values })));
+  const handleCompanyFound = (found: LookupCompany, overwrite?: boolean) => {
+    const kept = autofill.apply(found, overwrite);
+    // These decide the VAT on the invoice, so they must match the CVR number.
+    if (!kept.includes('vat_number')) setNewCust((prev) => ({ ...prev, country: 'DK', customer_type: 'business' }));
+    return kept;
+  };
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Lead search (to invoice from a lead)
@@ -236,6 +246,7 @@ export default function InvoicesPage() {
       setSelectedCustomerId(created.id);
       setShowNewCustomer(false);
       setNewCust({ name: '', email: '', country: 'DK', customer_type: 'business', vat_number: '', phone: '', address: '' });
+      autofill.reset();
       refetchCustomers();
     } catch (error) {
       toast.error(duplicateCustomerMessage(error) ?? t('pages.invoices.created_error'));
@@ -384,12 +395,13 @@ export default function InvoicesPage() {
     }
     // Pre-fill inline form with lead data (address/city are optional)
     setShowNewCustomer(true);
+    autofill.reset();
     setNewCust({
       name: lead.company_name || lead.name,
       email: lead.email,
       country: 'DK',
       customer_type: lead.company_name ? 'business' : 'private',
-      vat_number: '',
+      vat_number: lead.vat_number || '',
       phone: lead.phone || '',
       address: [lead.address, lead.city].filter(Boolean).join(', '),
     });
@@ -668,6 +680,7 @@ export default function InvoicesPage() {
                         </>
                       ) : (
                         <div className="space-y-3 p-3 rounded-lg border border-primary/20 bg-primary/5">
+                          <CvrLookupField onResult={handleCompanyFound} />
                           <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1">
                               <Label className="text-xs">{t('pages.invoices.newCustomerName')} *</Label>

@@ -2,8 +2,14 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Building2, Check, Loader2, Search } from 'lucide-react';
-import { AppError } from '@/lib/functions';
-import { fetchCompanyByCvr, type ClientField, type LookupCompany } from '@/lib/companyLookup';
+import {
+  companyStatusLabel,
+  fetchCompanyByCvr,
+  lookupErrorText,
+  type ClientField,
+  type LookupCompany,
+} from '@/lib/companyLookup';
+import { CompanyPeopleSection } from '@/components/shared/CompanyPeopleSection';
 import { useCompanySearch } from '@/hooks/useCompanyLookup';
 import { t3 } from '@/lib/inlineI18n';
 import { cn } from '@/lib/utils';
@@ -16,6 +22,8 @@ interface CvrLookupFieldProps {
    * Only fills in a form. It must never save anything.
    */
   onResult: (company: LookupCompany, overwrite?: boolean) => ClientField[] | void;
+  /** Show owners and management when known. Off where nobody needs to see them. */
+  showPeople?: boolean;
   className?: string;
 }
 
@@ -26,16 +34,6 @@ interface Selection {
   incomplete: boolean;
 }
 
-function statusLabel(status: string | null | undefined): string {
-  switch (status) {
-    case 'ACTIVE': return t3('Aktiv', 'Active', 'Aktiv');
-    case 'DISSOLVED': return t3('Ophørt', 'Dissolved', 'Aufgelöst');
-    case 'BANKRUPTCY': return t3('Konkurs', 'Bankrupt', 'Insolvent');
-    case 'RECONSTRUCTION': return t3('Under rekonstruktion', 'In reconstruction', 'In Restrukturierung');
-    default: return t3('Ukendt status', 'Unknown status', 'Status unbekannt');
-  }
-}
-
 function fieldLabel(field: ClientField): string {
   switch (field) {
     case 'name': return t3('navn', 'name', 'Name');
@@ -43,6 +41,7 @@ function fieldLabel(field: ClientField): string {
     case 'phone': return t3('telefon', 'phone', 'Telefon');
     case 'address': return t3('adresse', 'address', 'Adresse');
     case 'vat_number': return 'CVR/VAT';
+    case 'company_name': return t3('virksomhed', 'company', 'Unternehmen');
   }
 }
 
@@ -50,14 +49,7 @@ function keptFields(result: ClientField[] | void): ClientField[] {
   return Array.isArray(result) ? result : [];
 }
 
-function errorText(error: unknown): string {
-  if (error instanceof AppError && error.status === 429) {
-    return t3('For mange opslag. Vent et minut, eller udfyld felterne manuelt.', 'Too many lookups. Wait a minute, or fill in the fields manually.', 'Zu viele Abfragen. Warte eine Minute oder fülle die Felder manuell aus.');
-  }
-  return t3('Opslaget er ikke tilgængeligt lige nu. Udfyld felterne manuelt.', 'Lookup is unavailable right now. Fill in the fields manually.', 'Die Suche ist gerade nicht verfügbar. Fülle die Felder manuell aus.');
-}
-
-export function CvrLookupField({ onResult, className }: CvrLookupFieldProps) {
+export function CvrLookupField({ onResult, showPeople = false, className }: CvrLookupFieldProps) {
   const id = useId();
   const [input, setInput] = useState('');
   const [open, setOpen] = useState(false);
@@ -231,7 +223,7 @@ export function CvrLookupField({ onResult, className }: CvrLookupFieldProps) {
                     </span>
                   </span>
                   <span className={cn('shrink-0 text-xs', company.status === 'ACTIVE' ? 'text-emerald-600' : 'opacity-70')}>
-                    {statusLabel(company.status)}
+                    {companyStatusLabel(company.status)}
                   </span>
                 </li>
               ))}
@@ -250,7 +242,7 @@ export function CvrLookupField({ onResult, className }: CvrLookupFieldProps) {
           <>
             <span className="text-emerald-600">{t3('Virksomhedsoplysninger fundet', 'Company details found', 'Firmendaten gefunden')}</span>
             {selection.company.status && !['ACTIVE', 'UNKNOWN'].includes(selection.company.status) && (
-              <span className="text-amber-600"> · {statusLabel(selection.company.status)}</span>
+              <span className="text-amber-600"> · {companyStatusLabel(selection.company.status)}</span>
             )}
             {selection.incomplete && (
               <span> · {t3('kontaktoplysninger kunne ikke hentes', 'contact details could not be loaded', 'Kontaktdaten konnten nicht geladen werden')}</span>
@@ -268,7 +260,7 @@ export function CvrLookupField({ onResult, className }: CvrLookupFieldProps) {
         ) : isLoading ? (
           t3('Søger...', 'Searching...', 'Suche...')
         ) : error ? (
-          errorText(error)
+          lookupErrorText(error)
         ) : query.kind === 'invalidCvr' ? (
           t3('Et CVR-nummer skal have 8 cifre.', 'A CVR number must have 8 digits.', 'Eine CVR-Nummer muss 8 Ziffern haben.')
         ) : notFound ? (
@@ -277,6 +269,8 @@ export function CvrLookupField({ onResult, className }: CvrLookupFieldProps) {
           t3('Oplysningerne hentes automatisk, mens du skriver', 'Details are found automatically as you type', 'Die Daten werden beim Tippen automatisch gesucht')
         )}
       </div>
+
+      {showPeople && selection?.company.people && <CompanyPeopleSection people={selection.company.people} />}
     </div>
   );
 }

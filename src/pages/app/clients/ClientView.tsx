@@ -6,6 +6,8 @@ import { ClientTimeline } from "@/components/clients/ClientTimeline";
 import { ClientDeals } from "@/components/clients/ClientDeals";
 import { ClientLedger } from "@/components/clients/ClientLedger";
 import { ClientRelationshipBar } from "@/components/clients/ClientRelationshipBar";
+import { ClientCompanyCard } from "@/components/clients/ClientCompanyCard";
+import { danishCvr } from "@/lib/companyLookup";
 import { ClientContextSidebar } from "@/components/clients/ClientContextSidebar";
 import { LogActivityForm } from "@/components/clients/LogActivityForm";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -55,6 +57,7 @@ export default function ClientView() {
   }
 
   const { customer, timeline, stats, deals, invoices, quotes, payments } = data;
+  const cvr = danishCvr(customer.vat_number, customer.country);
 
   return (
     <div className="space-y-16 pb-20">
@@ -79,6 +82,8 @@ export default function ClientView() {
         <aside className="lg:sticky lg:top-16 lg:self-start">
           <SectionLabel>{t('clientView.context')}</SectionLabel>
           <ClientContextSidebar signals={intelligence.signals} deals={deals} />
+          {/* Keyed, so it closes when another client is opened. */}
+          {cvr && <ClientCompanyCard key={customer.id} cvr={cvr} />}
         </aside>
       </div>
 

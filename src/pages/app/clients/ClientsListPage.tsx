@@ -12,7 +12,7 @@ import { Search, Building2, ArrowUpRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { CvrLookupField } from "@/components/shared/CvrLookupField";
 import { useCompanyAutofill } from "@/hooks/useCompanyLookup";
-import { duplicateCustomerMessage, DuplicateCustomerError, normalizeVat } from "@/lib/companyLookup";
+import { duplicateCustomerMessage, DuplicateCustomerError, isValidVat, normalizeVat } from "@/lib/companyLookup";
 import { isValidEmail, isValidPhone, MAX_NAME_LENGTH } from "@/lib/validation";
 import { WorkspaceFrame, WorkspaceSurface } from "@/components/workspace/WorkspacePanel";
 import { dateLocaleTag } from '@/lib/inlineI18n';
@@ -54,7 +54,7 @@ export default function ClientsListPage() {
     // Danish CVR = 8 digits (optionally prefixed "DK"); foreign VAT numbers
     // start with a 2-letter country code. "123" used to be accepted.
     const vat = newClient.vat_number.replace(/\s+/g, '').toUpperCase();
-    if (vat && !/^(DK)?\d{8}$/.test(vat) && !/^[A-Z]{2}[0-9A-Z]{6,12}$/.test(vat)) {
+    if (!isValidVat(vat)) {
       toast.error(t('clients.invalidVat'));
       return;
     }
@@ -74,13 +74,13 @@ export default function ClientsListPage() {
       <DialogTrigger asChild>
         <Button size="sm" className="gap-2"><Plus className="h-4 w-4" />{t('clients.newClient')}</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('clients.createTitle')}</DialogTitle>
           <DialogDescription>{t('clients.createSubtitle')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <CvrLookupField onResult={autofill.apply} />
+          <CvrLookupField onResult={autofill.apply} showPeople />
           <div className="space-y-2">
             <Label htmlFor="client-name">{t('pages.leads.name')} *</Label>
             <Input id="client-name" value={newClient.name} maxLength={MAX_NAME_LENGTH} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} placeholder="Firma ApS" />
