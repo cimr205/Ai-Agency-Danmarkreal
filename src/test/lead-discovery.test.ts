@@ -113,6 +113,23 @@ describe('findRelevantPages', () => {
     expect(pages.some((p) => /pdf|evil|169\.254|mailto|ydelser|medarbejder|team|ledelse|people|side-8/.test(p))).toBe(false);
   });
 
+  it.each([
+    ['/kontakt', 'Steam-rens: kontakt'], ['/kontakt', 'Østeam kontakt'], ['/kontakt/dashboard', 'Kontakt'], ['/kontakt/keyboard', 'Kontakt'],
+  ])('reads %s (%s), which only looks like a staff page', (path, label) => {
+    expect(findRelevantPages(`<a href="${path}">${label}</a>`, 'https://firma.dk/')).toEqual([`https://firma.dk${path}`]);
+  });
+
+  it.each([
+    '/om-os/team', '/om-os/teamet', '/kontakt/vores-team', '/om-os/vores_team', '/kontakt/medarbejderliste', '/kontaktpersoner',
+    '/kontaktperson', '/om-os/stifterne', '/about/founders', '/about/board', '/about/board-members', '/about/boardmembers', '/about/our_board',
+  ])('does not follow %s', (path) => {
+    expect(findRelevantPages(`<a href="${path}">Kontakt</a>`, 'https://firma.dk/')).toEqual([]);
+  });
+
+  it('skips a combined contact and staff page, even if that loses its number', () => {
+    expect(findRelevantPages('<a href="/kontakt">Kontakt og medarbejdere</a>', 'https://firma.dk/')).toEqual([]);
+  });
+
   it('has a page budget', () => {
     const html = Array.from({ length: 30 }, (_, i) => `<a href="/kontakt/${i}">Kontakt</a>`).join('');
     expect(findRelevantPages(html, 'https://firma.dk/')).toHaveLength(MAX_PAGES_PER_SITE - 1);
@@ -295,7 +312,7 @@ describe('company data only', () => {
   it('finds a company\'s LinkedIn page, but never a person\'s profile', () => {
     expect(companyLinkedinUrl('<a href="https://www.linkedin.com/in/test-person">x</a>')).toBeNull();
     expect(companyLinkedinUrl('<a href="https://dk.linkedin.com/in/test"></a><a href="https://www.linkedin.com/company/firma-a/">x</a>'))
-      .toBe('https://www.linkedin.com/company/firma-a/');
+      .toBe('https://www.linkedin.com/company/firma-a');
   });
 
   it('gives no points for people', () => {
@@ -303,6 +320,24 @@ describe('company data only', () => {
     expect(scoreLead({ ...company, contact_person_name: 'TEST Person', contact_role: 'CEO', linkedin_url: 'https://www.linkedin.com/in/test' }))
       .toBe(scoreLead(company));
     expect(scoreLead({ ...company, company_linkedin: 'https://www.linkedin.com/company/firma' })).toBe(scoreLead(company) + 5);
+  });
+
+  it('gives the same points for a named person\'s email as for a generic one', () => {
+    for (const email_status of ['verified', 'likely_valid']) {
+      expect(scoreLead({ email_status, email_type: 'personal' })).toBe(scoreLead({ email_status, email_type: 'generic' }));
+    }
+  });
+
+  it('never cuts a company link short, because that can point to another company', () => {
+    const link = (url: string) => companyLinkedinUrl(`<a href="${url}">x</a>`);
+    expect(link('https://www.linkedin.com/company/firma-%C3%A6/about?x=1')).toBe('https://www.linkedin.com/company/firma-%C3%A6');
+    expect(link('https://dk.linkedin.com/company/firma')).toBe('https://dk.linkedin.com/company/firma');
+    expect(link('https://www.linkedin.com/company/firma-æ/')).toBe('https://www.linkedin.com/company/firma-æ');
+    for (const bad of ['firma-%C3', 'firma-%', 'firma&aelig;', 'firma%2Fanden', '']) {
+      expect(link(`https://www.linkedin.com/company/${bad}`)).toBeNull();
+    }
+    expect(link('https://evil.dk/linkedin.com/company/firma')).toBeNull();
+    expect(link('https://www.linkedin.com.evil.dk/company/firma')).toBeNull();
   });
 
   it('does not lose a company that only passed because of a name', () => {

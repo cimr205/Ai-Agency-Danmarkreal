@@ -114,10 +114,12 @@ export function domainEmailVerdict(domainReceivesMail: boolean): "likely_valid" 
 
 const RELEVANT_PAGE = /kontakt|contact|impressum|om-?os|om-?virksomheden|about|ueber-?uns|über-?uns/i;
 const CONTACT_PAGE = /kontakt|contact|impressum/i;
-// Staff pages mostly hold people's names, direct numbers and emails. Only
-// company data is needed, so they are never read.
+// Links recognised as staff pages are not followed: those pages mostly hold
+// people's names, direct numbers and emails, and only company data is needed.
+// Contact pages and the front page can still list people. "team" and "board"
+// need letter boundaries, so "Steam" and "dashboard" don't match.
 const PEOPLE_PAGE =
-  /team|medarbejder|mitarbeiter|employee|people|staff|personale|ansatte|ledelse|management|direktion|bestyrelse|geschäftsführung|geschaeftsfuehrung/i;
+  /(?<!\p{L})team|(?<!\p{L})board(?:members?)?(?!\p{L})|kontaktperson|medarbejder|mitarbeiter|employee|people|staff|personale|ansatte|stifter|founder|ledelse|management|direktion|bestyrelse|geschäftsführung|geschaeftsfuehrung/iu;
 
 function sameSite(a: URL, b: URL): boolean {
   const host = (u: URL) => u.hostname.replace(/^www\./, "");
@@ -126,7 +128,8 @@ function sameSite(a: URL, b: URL): boolean {
 
 /**
  * Pages worth reading, found through the site's own links instead of guessed
- * paths. Contact pages come first, and staff pages are left out.
+ * paths. Contact pages come first, and links recognised as
+ * staff pages are not followed.
  */
 export function findRelevantPages(html: string, baseUrl: string, max = MAX_PAGES_PER_SITE - 1): string[] {
   const base = new URL(baseUrl);
@@ -180,9 +183,18 @@ export function htmlToLines(html: string): string[] {
   ).split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
-/** The company's LinkedIn page. Never a person's profile. */
+/**
+ * The company's LinkedIn page, never a person's profile. A link that cannot be
+ * read in full is left out, because half of it can be another company's page.
+ */
 export function companyLinkedinUrl(html: string): string | null {
-  return /https?:\/\/(?:www\.)?linkedin\.com\/company\/[a-zA-Z0-9_-]+\/?/.exec(html)?.[0] ?? null;
+  const links = html.matchAll(/(https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/company\/)([^\s"'<>/?#\\]+)/gi);
+  for (const [, start, name] of links) {
+    try {
+      if (/^[\p{L}\p{M}\p{N}_.-]+$/u.test(decodeURIComponent(name))) return start + name;
+    } catch { /* incomplete: try the next link */ }
+  }
+  return null;
 }
 
 // ── Score ───────────────────────────────────────────────────────────────
@@ -191,10 +203,9 @@ export function companyLinkedinUrl(html: string): string | null {
 export function scoreLead(r: Record<string, unknown>): number {
   let score = 0;
 
-  // Email quality (max 40)
+  // Email quality (max 35). A named person's email gives no extra points.
   if (r.email_status === "verified") score += 35;
   else if (r.email_status === "likely_valid") score += 25;
-  if (r.email_type === "personal") score += 5;
 
   if (r.company_linkedin) score += 5;
 
