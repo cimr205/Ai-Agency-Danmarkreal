@@ -127,3 +127,11 @@ describe('lead-gen-api — data integrity (fixed 2026-12-01)', () => {
     expect(scrape).not.toMatch(/redirect: "follow"/);
   });
 });
+
+describe('lead-gen-api — company data only', () => {
+  it('never reads, stores, counts or logs people from company websites', () => {
+    expect(SRC).not.toMatch(/contact_person_name|contact_role|website_people|contactPerson|linkedin_url|linkedinUrls|extractContactPersons/);
+    expect(SRC).not.toMatch(/med kontaktperson/);
+    expect(SRC).toMatch(/company_linkedin: webData\.companyLinkedin/);
+  });
+});

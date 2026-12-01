@@ -3,7 +3,7 @@ import {
   buildSearchQueries,
   containsWord,
   domainEmailVerdict,
-  extractContactPersons,
+  companyLinkedinUrl,
   extractPhoneNumbers,
   findDanishTowns,
   findRelevantPages,
@@ -16,8 +16,10 @@ import {
   MAX_PAGES_PER_SITE,
   MAX_SEARCH_QUERIES,
   mentionsSearch,
+  minimumScore,
   parseKeywords,
   pickCompanyName,
+  scoreLead,
   toCrmLead,
   websiteLocationMatch,
 } from '../../supabase/functions/_shared/leadDiscovery';
@@ -92,7 +94,12 @@ describe('findRelevantPages', () => {
       <a href="/ydelser">Ydelser</a>
       <a href="/kontakt-os?x=1#top">Kontakt</a>
       <a href="https://www.firma.dk/om-os/">Om os</a>
-      <a href="/side-7"><span>Vores medarbejdere</span></a>
+      <a href="/side-7"><span>Kontakt os her</span></a>
+      <a href="/medarbejdere">Vores medarbejdere</a>
+      <a href="/team">Kontakt teamet</a>
+      <a href="/om-os/ledelse">Ledelse</a>
+      <a href="/about/people">People</a>
+      <a href="/side-8">Mitarbeiter und Kontakt</a>
       <a href="/%C3%BCber-uns">Firma</a>
       <a href="/kontakt.pdf">Kontakt (PDF)</a>
       <a href="https://evil.example/kontakt">Kontakt</a>
@@ -103,35 +110,12 @@ describe('findRelevantPages', () => {
     expect(pages).toContain('https://www.firma.dk/om-os');
     expect(pages).toContain('https://firma.dk/side-7');
     expect(pages).toContain('https://firma.dk/%C3%BCber-uns');
-    expect(pages.some((p) => /pdf|evil|169\.254|mailto|ydelser/.test(p))).toBe(false);
+    expect(pages.some((p) => /pdf|evil|169\.254|mailto|ydelser|medarbejder|team|ledelse|people|side-8/.test(p))).toBe(false);
   });
 
   it('has a page budget', () => {
-    const html = Array.from({ length: 30 }, (_, i) => `<a href="/team/${i}">Team</a>`).join('');
+    const html = Array.from({ length: 30 }, (_, i) => `<a href="/kontakt/${i}">Kontakt</a>`).join('');
     expect(findRelevantPages(html, 'https://firma.dk/')).toHaveLength(MAX_PAGES_PER_SITE - 1);
-  });
-});
-
-describe('extractContactPersons', () => {
-  const find = (html: string) => extractContactPersons(html, 'https://firma.dk/om-os').map((p) => `${p.name}: ${p.role}`);
-
-  it('finds Danish, English and German titles, and names with special letters', () => {
-    expect(find('<h3>Søren Ærø Ågård</h3><p>Adm. direktør</p>')).toEqual(['Søren Ærø Ågård: Adm. direktør']);
-    expect(find('<p>J&oslash;rgen M&#248;ller, Indehaver</p>')).toEqual(['Jørgen Møller: Indehaver']);
-    expect(find('<li>Geschäftsführer: Jürgen Groß</li>')).toEqual(['Jürgen Groß: Geschäftsführer']);
-    expect(find('<div>Anna Smith - Managing Director</div>')).toEqual(['Anna Smith: Managing Director']);
-  });
-
-  it('keeps the source page', () => {
-    expect(extractContactPersons('<p>Anna Smith, CEO</p>', 'https://firma.dk/team')[0].source_url).toBe('https://firma.dk/team');
-  });
-
-  it('never guesses: no title without a name next to it, and no default owner', () => {
-    expect(find('<p>Vores CEO er stolt.</p><p>Læs mere om vores arbejde</p><h3>Anna Smith</h3><p>Kontorassistent</p>')).toEqual([]);
-    expect(find('<h2>Vores Team</h2><p>Direktør Jens</p><h2>Kontakt Os</h2><p>Direktør</p>')).toEqual([]);
-    expect(find('<p>founded by people in denmark</p>')).toEqual([]);
-    expect(find('<script>"Anna Smith, CEO"</script><p>anna smith, ceo</p>')).toEqual([]);
-    expect(find('<h3>Anna Smith</h3><p>Partnerskaber</p>')).toEqual([]);
   });
 });
 
@@ -142,6 +126,18 @@ describe('toCrmLead', () => {
     const result = { id: 'result-1', company_name: 'Firma ApS' };
     expect(toCrmLead(result, ctx).id).toBe('result-1');
     expect(toCrmLead(result, ctx)).toEqual(toCrmLead(result, ctx));
+  });
+
+  it('never copies people, also not from older results that still have them', () => {
+    const lead = toCrmLead({
+      id: 'r', company_name: 'Firma ApS', contact_person_name: 'TEST Person', contact_role: 'Direktør',
+      linkedin_url: 'https://www.linkedin.com/in/test-person', company_linkedin: 'https://www.linkedin.com/company/firma',
+      metadata: { website_people: [{ name: 'TEST Person' }] },
+    } as Parameters<typeof toCrmLead>[0], ctx);
+    expect(lead.name).toBe('Firma ApS');
+    expect(lead.tags).toEqual(['lead-gen']);
+    expect(JSON.stringify(lead)).not.toMatch(/TEST Person|test-person|Direktør/);
+    expect(lead.notes).toContain('linkedin.com/company/firma');
   });
 
   it('keeps structured fields, and never sets the internal owner', () => {
@@ -292,5 +288,35 @@ describe('duplicates and imported emails', () => {
     expect(toCrmLead({ id: 'r' }, ctx).email).toBe('');
     expect(toCrmLead({ id: 'r', business_email: 'a@b.dk', email_status: 'invalid' }, ctx).email).toBe('');
     expect(toCrmLead({ id: 'r', business_email: 'a@b.dk', email_status: 'likely_valid' }, ctx).email).toBe('a@b.dk');
+  });
+});
+
+describe('company data only', () => {
+  it('finds a company\'s LinkedIn page, but never a person\'s profile', () => {
+    expect(companyLinkedinUrl('<a href="https://www.linkedin.com/in/test-person">x</a>')).toBeNull();
+    expect(companyLinkedinUrl('<a href="https://dk.linkedin.com/in/test"></a><a href="https://www.linkedin.com/company/firma-a/">x</a>'))
+      .toBe('https://www.linkedin.com/company/firma-a/');
+  });
+
+  it('gives no points for people', () => {
+    const company = { website: 'https://firma.dk', phone: '+4586123456' };
+    expect(scoreLead({ ...company, contact_person_name: 'TEST Person', contact_role: 'CEO', linkedin_url: 'https://www.linkedin.com/in/test' }))
+      .toBe(scoreLead(company));
+    expect(scoreLead({ ...company, company_linkedin: 'https://www.linkedin.com/company/firma' })).toBe(scoreLead(company) + 5);
+  });
+
+  it('does not lose a company that only passed because of a name', () => {
+    // A website alone gives 7 points. A name and title used to add 15, and the limit was 15.
+    for (const company of [{ website: 'https://firma.dk' }, { phone: '+4586123456' }, { email_status: 'likely_valid' }]) {
+      expect(scoreLead(company)).toBeGreaterThanOrEqual(minimumScore(undefined, false));
+    }
+  });
+
+  it('keeps the old limit for off-topic pages, and always uses the limit the user chose', () => {
+    expect(minimumScore(undefined, true)).toBe(15);
+    expect(minimumScore(0, false)).toBe(minimumScore(undefined, false));
+    expect(minimumScore(60, false)).toBe(60);
+    expect(minimumScore(60, true)).toBe(60);
+    expect(minimumScore('60', false)).toBe(minimumScore(undefined, false));
   });
 });
