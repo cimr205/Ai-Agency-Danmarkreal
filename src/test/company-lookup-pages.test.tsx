@@ -218,3 +218,31 @@ describe('CVR helpers', () => {
     expect(['123', 'DK123', '123456789'].some(isValidVat)).toBe(false);
   });
 });
+
+describe('Leads without an email', () => {
+  const lead = { id: 'lead-1', name: 'Bo Hansen', company_name: 'Firma ApS', phone: '+4586123456', status: 'new', record_type: 'lead', created_at: '2026-12-01T10:00:00Z' };
+
+  async function openLead(email: string) {
+    db.leads = [{ ...lead, email }];
+    const view = open(<LeadsPage />, 'crm/leads');
+    fireEvent.click((await screen.findAllByText('Bo Hansen'))[0]);
+    return { ...view, panel: await screen.findByRole('dialog') };
+  }
+
+  it('turns off every mail action, says why, and leaves phone actions alone', async () => {
+    const { panel } = await openLead('');
+    expect(document.querySelectorAll('a[href^="mailto:"]')).toHaveLength(0);
+    expect(within(panel).getByRole('button', { name: /Skriv mail/ })).toBeDisabled();
+    expect(within(panel).getByText('Ingen email')).toBeInTheDocument();
+    expect(within(panel).getByText(/Leadet har ingen email/)).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: /AI.*mail/i })).toBeDisabled();
+    expect(document.querySelectorAll('a[href="tel:+4586123456"]').length).toBeGreaterThan(0);
+  });
+
+  it('keeps the mail actions for a lead with an email', async () => {
+    const { panel } = await openLead('bo@firma.dk');
+    expect(document.querySelectorAll('a[href="mailto:bo@firma.dk"]').length).toBeGreaterThan(1);
+    expect(within(panel).getByRole('button', { name: /AI.*mail/i })).toBeEnabled();
+    expect(within(panel).queryByText('Ingen email')).not.toBeInTheDocument();
+  });
+});

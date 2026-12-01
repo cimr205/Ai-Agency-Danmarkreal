@@ -1353,6 +1353,8 @@
       "densityComfortable": "Komfortabel",
       "openLead": "Åbn",
       "callAction": "Ring",
+      "noEmail": "Ingen email",
+      "noEmailHint": "Leadet har ingen email, så du kan ikke skrive til det.",
       "emailAction": "Skriv mail",
       "buildYourList": "Byg din leadliste",
       "buildYourListDesc": "Importér eksisterende kontakter, eller find nye virksomheder.",

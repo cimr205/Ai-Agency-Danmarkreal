@@ -113,7 +113,7 @@ Deno.serve(withSentry("dinero-sync", async (req) => {
       if (!contactGuid && invoice.customers) {
         const contact = await dineroFetch(token, orgId, `/contacts`, {
           method: "POST",
-          body: JSON.stringify({ name: invoice.customers.name, email: invoice.customers.email, vatNumber: invoice.customers.vat_number }),
+          body: JSON.stringify({ name: invoice.customers.name, email: invoice.customers.email || undefined, vatNumber: invoice.customers.vat_number }),
         });
         contactGuid = contact.ContactGuid || contact.contactGuid;
         await supabase.from("customers").update({ dinero_contact_guid: contactGuid }).eq("id", invoice.customer_id);

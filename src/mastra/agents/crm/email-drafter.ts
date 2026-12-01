@@ -74,6 +74,11 @@ export async function proposeEmailDrafts(proposer: Proposer, recipients: Recipie
       out.push({ recipientId: r.id, status: "skipped", reason: "no lawful basis — no cold email" });
       continue;
     }
+    // Left out means the caller did not supply it; empty means there is none.
+    if (r.email !== undefined && !r.email.trim()) {
+      out.push({ recipientId: r.id, status: "skipped", reason: "no email address" });
+      continue;
+    }
     const draft = draftEmail(r, topic);
     await proposer.propose({
       actionName: "tasks.create",

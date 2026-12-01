@@ -1091,9 +1091,11 @@ export default function LeadsPage() {
                           )}
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <a href={`mailto:${lead.email}`}><Button variant="ghost" size="icon" className="h-7 w-7"><Mail className="h-3.5 w-3.5" /></Button></a>
+                              {lead.email
+                                ? <a href={`mailto:${lead.email}`} aria-label={t('pages.leads.emailAction')}><Button variant="ghost" size="icon" className="h-7 w-7"><Mail className="h-3.5 w-3.5" /></Button></a>
+                                : <span><Button variant="ghost" size="icon" className="h-7 w-7" disabled aria-label={t('pages.leads.noEmail')}><Mail className="h-3.5 w-3.5" /></Button></span>}
                             </TooltipTrigger>
-                            <TooltipContent>{t('pages.leads.emailAction')}</TooltipContent>
+                            <TooltipContent>{t(lead.email ? 'pages.leads.emailAction' : 'pages.leads.noEmail')}</TooltipContent>
                           </Tooltip>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -1219,14 +1221,18 @@ export default function LeadsPage() {
                 <a href={`tel:${selectedLead.phone || ''}`} className={!selectedLead.phone ? 'pointer-events-none opacity-40' : ''}>
                   <Button variant="outline" size="sm" className="gap-1.5"><Phone className="h-3.5 w-3.5" /> {t('pages.leads.callAction')}</Button>
                 </a>
-                <a href={selectedLead.email ? `mailto:${selectedLead.email}` : undefined} className={!selectedLead.email ? 'pointer-events-none opacity-40' : ''}>
-                  <Button variant="outline" size="sm" className="gap-1.5"><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
-                </a>
+                {selectedLead.email ? (
+                  <a href={`mailto:${selectedLead.email}`}>
+                    <Button variant="outline" size="sm" className="gap-1.5"><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
+                  </a>
+                ) : (
+                  <Button variant="outline" size="sm" className="gap-1.5" disabled><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
+                )}
               </div>
               <div className="space-y-6 mt-6">
                 {/* Contact Info */}
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-sm"><Mail className="h-4 w-4 text-muted-foreground" /><span>{selectedLead.email}</span></div>
+                  <div className="flex items-center gap-2 text-sm"><Mail className="h-4 w-4 text-muted-foreground" /><span>{selectedLead.email || t('pages.leads.noEmail')}</span></div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">{t('common.phone')}</Label>
                     <Input value={editPhone} onChange={e => setEditPhone(e.target.value)} placeholder={t('common.phone')} />
@@ -1424,9 +1430,12 @@ export default function LeadsPage() {
                 </Button>
 
                 {/* AI Email Writer button */}
-                <Button variant="outline" className="w-full gap-2" onClick={() => { setAiEmailLead({ id: selectedLead.id, name: selectedLead.name, email: selectedLead.email }); setAiEmailOpen(true); }}>
+                <Button variant="outline" className="w-full gap-2" disabled={!selectedLead.email} onClick={() => { setAiEmailLead({ id: selectedLead.id, name: selectedLead.name, email: selectedLead.email }); setAiEmailOpen(true); }}>
                   <Sparkles className="h-4 w-4" /> {t('pages.leads.aiEmailWriter')}
                 </Button>
+                {!selectedLead.email && (
+                  <p className="text-xs text-muted-foreground">{t('pages.leads.noEmailHint')}</p>
+                )}
 
                 {/* Save */}
                 <Button onClick={handleSaveLead} disabled={updateLead.isPending} className="w-full">
