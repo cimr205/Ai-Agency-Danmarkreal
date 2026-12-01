@@ -1219,7 +1219,7 @@ export default function LeadsPage() {
                 <a href={`tel:${selectedLead.phone || ''}`} className={!selectedLead.phone ? 'pointer-events-none opacity-40' : ''}>
                   <Button variant="outline" size="sm" className="gap-1.5"><Phone className="h-3.5 w-3.5" /> {t('pages.leads.callAction')}</Button>
                 </a>
-                <a href={`mailto:${selectedLead.email}`}>
+                <a href={selectedLead.email ? `mailto:${selectedLead.email}` : undefined} className={!selectedLead.email ? 'pointer-events-none opacity-40' : ''}>
                   <Button variant="outline" size="sm" className="gap-1.5"><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
                 </a>
               </div>

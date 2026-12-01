@@ -85,3 +85,45 @@ describe('lead-gen-api — resilience', () => {
     expect(SRC).toMatch(/catch \(error\) \{ console\.warn\("Apify fallback error:", error\); return \[\]; \}/);
   });
 });
+
+describe('lead-gen-api — data integrity (fixed 2026-12-01)', () => {
+  it('never deletes results: not by session id alone (cross-tenant) and not for lacking an email', () => {
+    expect(SRC).not.toMatch(/from\("lead_gen_results"\)\.delete\(\)/);
+  });
+
+  it('deletes a session only for the caller\'s company, and not once its leads are imported', () => {
+    const block = SRC.match(/req\.method === "DELETE" && action === "sessions"[\s\S]*?\n {4}\}\n/)![0];
+    expect(block).toMatch(/\.eq\("company_id", companyId\)\.eq\("imported", true\)/);
+    expect(block).toMatch(/409/);
+    expect(block).toMatch(/from\("lead_gen_sessions"\)\.delete\(\)\s*\.eq\("id", resourceId\)\.eq\("company_id", companyId\)/);
+  });
+
+  it('the worker only writes to a session that is still running, so cancelling sticks', () => {
+    const pipeline = SRC.slice(SRC.indexOf('async function runPipeline'), SRC.indexOf('// ─── Route Handler'));
+    expect(pipeline.match(/from\("lead_gen_sessions"\)\s*\.update\(/g)).toHaveLength(1);
+    expect(pipeline).toMatch(/\.eq\("id", sessionId\)\.eq\("status", "running"\)/);
+  });
+
+  it('import is idempotent, and checks that the folder belongs to the company', () => {
+    expect(SRC).toMatch(/\{ onConflict: "id", ignoreDuplicates: true \}/);
+    expect(SRC).toMatch(/from\("lead_folders"\)\.select\("id"\)\s*\.eq\("id", folder_id\)\.eq\("company_id", companyId\)/);
+  });
+
+  it('compares with customers as well as leads, at search and at import', () => {
+    const helper = SRC.slice(SRC.indexOf('async function loadCrmIdentities'), SRC.indexOf('// ─── Main Pipeline'));
+    expect(helper).toMatch(/\.eq\("company_id", companyId\)/);
+    expect(helper).not.toMatch(/record_type/);
+    expect(SRC.match(/await loadCrmIdentities\(supabase, companyId\)/g)).toHaveLength(2);
+  });
+
+  it('reports an interrupted search as failed, not as done', () => {
+    expect(SRC).not.toMatch(/auto-fuldført/);
+    expect(SRC.match(/error_message: INTERRUPTED_MESSAGE/g)).toHaveLength(2);
+  });
+
+  it('reads company websites only through the SSRF guard', () => {
+    const scrape = SRC.slice(SRC.indexOf('async function scrapeWebsite'), SRC.indexOf('// ─── AI Query Expansion'));
+    expect(scrape).toMatch(/guardedGet\(url/);
+    expect(scrape).not.toMatch(/redirect: "follow"/);
+  });
+});

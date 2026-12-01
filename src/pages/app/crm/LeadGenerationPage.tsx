@@ -206,8 +206,12 @@ export default function LeadGenerationPage() {
       { sessionId: activeSessionId, resultIds: idsToImport, folderId },
       {
         onSuccess: (data) => {
-          const count = data.imported_count || data.data?.imported || idsToImport.length;
-          toast.success(t("leadGen.leadsImported").replace("{count}", String(count)));
+          const count = data.imported_count ?? data.data?.imported ?? 0;
+          if (count > 0) toast.success(t("leadGen.leadsImported").replace("{count}", String(count)));
+          const duplicates = data.duplicates?.length ?? 0;
+          if (duplicates > 0) toast.info(t("leadGen.importDuplicates").replace("{count}", String(duplicates)));
+          const failed = data.failed?.length ?? 0;
+          if (failed > 0) toast.error(t("leadGen.importPartlyFailed").replace("{count}", String(failed)));
           setSelectedIds(new Set());
           setImportFolderDialogOpen(false);
         },
@@ -416,7 +420,7 @@ export default function LeadGenerationPage() {
       )}
 
       {/* ── RESULTS TABLE ───────────────────────────────────── */}
-      {(activeSession?.status === "done" || (activeSession?.status === "running" && results.length > 0)) && results.length > 0 && (
+      {activeSession && results.length > 0 && (
         <Card className="p-0 overflow-hidden animate-fade-in">
           <div className="flex items-center justify-between px-5 py-3 border-b border-border">
             <h2 className="text-sm font-semibold text-foreground">
