@@ -1,0 +1,23 @@
+{
+  "id": "demo-1",
+  "site": "https://www.aiagencydanmark.dk/da",
+  "creator": {
+    "id": "creator-1",
+    "portrait": "/out/photo/portrait_11_5f1673f2.png",
+    "voice": "/out/photo/voice_a.mp4",
+    "voice_text": "Hvor mange kunder glemte I at følge op på i sidste uge? Ved I det egentlig?"
+  },
+  "scenes": [
+    {"kind": "creator", "zoom": 1.05, "text": "Hvor mange kunder glemte I at følge op på i sidste uge? Ved I det egentlig?"},
+    {"kind": "creator", "zoom": 1.13, "text": "Når leads ligger spredt i mails, regneark og på små gule sedler, er det let at miste overblikket."},
+    {"kind": "site", "anchor": "CRM & Salg", "text": "Hos AI Agency Danmark kan I administrere leads, deals og kunderelationer, og følge salgsprocessen fra start til slut."},
+    {"kind": "site", "anchor": "Fakturering", "text": "Og når handlen er lukket, kan I oprette fakturaen og holde øje med betalingen i samme system."},
+    {"kind": "creator", "zoom": 1.05, "text": "Kig forbi vores hjemmeside, og se, om det passer til jeres måde at arbejde på.", "card": "aiagencydanmark.dk"}
+  ],
+  "claims": [
+    {"claim": "administrere leads, deals og kunderelationer", "fact": "Administrer leads, deals og kunderelationer"},
+    {"claim": "følge salgsprocessen fra start til slut", "fact": "Følg salgsprocessen fra start til slut"},
+    {"claim": "oprette fakturaen og holde øje med betalingen", "fact": "Opret fakturaer, track betalinger"},
+    {"claim": "i samme system", "fact": "i samme system, samme kunderegistrering"}
+  ]
+}

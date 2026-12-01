@@ -104,7 +104,7 @@ try:
     best = done[0]
     if stage("asr", 10, PY, "asr.py", "/tmp/jobs.json", "medium", "/tmp/asr.json"):
         wer = json.loads(pathlib.Path("/tmp/asr.json").read_text())
-        best = min(done, key=lambda j: wer[j["id"]])
+        best = min(done, key=lambda j: wer[j["id"]]["wer"])
     print(f"PICK voice {best['id']}", flush=True)
     shutil.rmtree("/tmp/hf", ignore_errors=True)
     # Both portraits get the same voice, so only the face differs.

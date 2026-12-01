@@ -2,7 +2,7 @@
 usage: ditto.py check                        -> loads the models, times one warp + decode
        ditto.py render portrait wav out.mp4  -> animated 1080x1920 clip + stills + audio/mouth measurement
 """
-import io, json, math, pathlib, pickle, subprocess, sys, time, types
+import io, json, math, os, pathlib, pickle, subprocess, sys, time, types
 import numpy as np, cv2
 import onnxruntime as ort
 
@@ -133,10 +133,14 @@ def render(portrait, wav, mp4):
     sdk.audio2motion_queue.put(sdk.wav2feat.wav2feat(audio, sr=16000)); sdk.close()
     took = time.time() - t
     say(step="render", frames=n, s=round(took, 1), s_per_frame=round(took / n, 2))
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sdk.tmp_output_path, "-i", wav, "-vf",
+    # DITTO_RAW=1: no label and no second encode, because the final edit adds the label to every frame.
+    # -shortest could drop frames from a copied stream, and here picture and sound already have the same length.
+    raw = os.environ.get("DITTO_RAW") == "1"
+    picture = ["-c:v", "copy"] if raw else ["-vf",
         "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='AI-genereret':fontsize=34:fontcolor=white:"
-        "box=1:boxcolor=black@0.45:boxborderw=14:x=40:y=150", "-r", "25", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", mp4], check=True)
+        "box=1:boxcolor=black@0.45:boxborderw=14:x=40:y=150", "-r", "25", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p"]
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sdk.tmp_output_path, "-i", wav, *picture,
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", *([] if raw else ["-shortest"]), mp4], check=True)
 
     sync(mp4)
 
