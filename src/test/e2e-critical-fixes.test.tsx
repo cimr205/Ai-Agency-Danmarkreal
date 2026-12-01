@@ -84,10 +84,16 @@ describe('AI errors', () => {
 
   it.each([429, 503])('never shows the provider message (HTTP %i)', async status => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(
-      JSON.stringify({ error: 'Rate limit exceeded: free-models-per-day. Add 10 credits' }), { status })));
+      JSON.stringify({ error: 'AI-fejl / AI error: Rate limit exceeded: free-models-per-day. Add 10 credits' }), { status })));
     const call = streamChat({ messages: [], onDelta: () => {}, onDone: () => {} });
     await expect(call).rejects.toThrow(/AI/);
     await expect(call).rejects.not.toThrow(/credits|free-models/);
+  });
+
+  it('keeps our own message when the company has used its monthly limit', async () => {
+    const error = 'Månedlig AI-grænse nået for jeres virksomhed.';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error }), { status: 500 })));
+    await expect(streamChat({ messages: [], onDelta: () => {}, onDone: () => {} })).rejects.toThrow(error);
   });
 
   it('the backend hides quota, credit and key errors too', () => {
