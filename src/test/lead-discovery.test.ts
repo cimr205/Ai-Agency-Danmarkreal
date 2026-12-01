@@ -197,6 +197,21 @@ describe('extractPhoneNumbers', () => {
     expect(dk('<p>SE-nr. +45 34 08 87 21</p><p>P-nummer: +45 34 08 87 22</p><p>CVR +45 34 08 87 23</p>')).toEqual([]);
   });
 
+  it('rejects a registration number whose label is on the line above', () => {
+    const tel = '<a href="tel:34088721">x</a>';
+    expect(dk(`<p>CVR</p><p>34088721</p>${tel}`)).toEqual([]);
+    expect(dk(`<dl><dt>CVR-nr.</dt><dd>34 08 87 21</dd></dl>${tel}`)).toEqual([]);
+    expect(dk(`<table><tr><td>CVR:</td><td>34088721</td></tr></table>${tel}`)).toEqual([]);
+    expect(dk('<p>CVR: 34088721</p><p>Tlf. 86 12 34 56</p>')).toEqual(['+4586123456']);
+    expect(dk('<p>CVR</p><p>Tlf. 86 12 34 56</p>')).toEqual(['+4586123456']);
+  });
+
+  it('rejects fax numbers, but keeps the phone number next to them', () => {
+    expect(dk('<p>Fax: +45 86 12 34 56</p><dt>Telefax</dt><dd>+45 86 12 34 57</dd>')).toEqual([]);
+    expect(dk('<p>Fax: 86 12 34 56</p><a href="tel:86123456">x</a>')).toEqual([]);
+    expect(dk('<p>Tlf. 86 12 34 50 Fax: 86 12 34 51</p>')).toEqual(['+4586123450']);
+  });
+
   it('reads the short Danish labels', () => {
     expect(dk('<p>Tlf.nr. 86 12 34 56</p>')).toEqual(['+4586123456']);
     expect(dk('<p>T: 86 12 34 56</p>')).toEqual(['+4586123456']);

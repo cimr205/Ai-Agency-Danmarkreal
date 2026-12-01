@@ -307,9 +307,11 @@ export function isOwnEmail(email: string, websiteDomain: string | null): boolean
 
 // ── Phone numbers ───────────────────────────────────────────────────────
 
-// "SE" and "P" are also ordinary letters and words, so they need "nr".
+// Labels of numbers that are not phone numbers (fax included). "SE" and "P" are
+// also ordinary letters and words, so they need "nr". The label can be on the
+// line above the number.
 const REGISTRATION_LABEL =
-  "(?<!\\p{L})(?:(?:cvr|vat|moms|ean|iban|konto|reg|org|ust-?id)(?:[ .-]*(?:nr|nummer|no|number))?|(?:se|p)[ .-]*(?:nr|nummer))[ .:#-]*(?:dk)?[ -]*";
+  "(?<!\\p{L})(?:(?:telefax|fax|cvr|vat|moms|ean|iban|konto|reg|org|ust-?id)(?:[ .-]*(?:nr|nummer|no|number))?|(?:se|p)[ .-]*(?:nr|nummer))[\\s.:#-]*(?:dk)?(?:\\+45|0045)?[\\s-]*";
 const ENDS_WITH_REGISTRATION_LABEL = new RegExp(`${REGISTRATION_LABEL}$`, "iu");
 // Eight digits on one line. Never \s: it would join digits from two lines.
 const EIGHT_DIGITS = "(?:\\d[ \\u00a0.-]{0,2}){7}\\d";
