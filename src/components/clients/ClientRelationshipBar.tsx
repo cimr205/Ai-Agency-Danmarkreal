@@ -3,13 +3,14 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatDistanceToNow } from "date-fns";
 import type { Tables } from "@/integrations/supabase/types";
 import { da, de as deLocale } from "date-fns/locale";
-import { tx } from '@/lib/inlineI18n';
+import { t3, tx } from '@/lib/inlineI18n';
 import { getLocaleFromPath } from '@/lib/i18n';
 
 interface Props {
   customer: Tables<"customers">;
   summary: string;
-  daysSinceTouch: number;
+  /** null when no contact has been logged. */
+  daysSinceTouch: number | null;
   pipelineValue: number;
   invoicedThisYear: number;
   lastTouch?: string;
@@ -30,13 +31,13 @@ export function ClientRelationshipBar({
   customer, summary, daysSinceTouch, pipelineValue, invoicedThisYear, lastTouch,
 }: Props) {
   const { format } = useCurrency();
-  const temp = relationshipTemperature(daysSinceTouch);
+  const temp = daysSinceTouch === null ? null : relationshipTemperature(daysSinceTouch);
 
   return (
     <div className="border-l-2 border-border/60 pl-6 py-2 space-y-5 max-w-3xl">
       <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.18em] text-muted-foreground/60">
-        <span className={`h-1.5 w-1.5 rounded-full ${TEMP_COLOR[temp.tone]}`} />
-        <span>{temp.label} {tx("relation", "relationship")}</span>
+        <span className={`h-1.5 w-1.5 rounded-full ${TEMP_COLOR[temp?.tone ?? "cold"]}`} />
+        <span>{temp ? `${temp.label} ${tx("relation", "relationship")}` : t3("Ingen kontakt registreret", "No contact logged", "Kein Kontakt erfasst")}</span>
       </div>
 
       <p className="text-[16px] sm:text-[17px] text-foreground/90 leading-relaxed font-light">

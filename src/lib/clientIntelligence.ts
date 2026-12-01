@@ -2,7 +2,7 @@
 // No external calls — pure derivations from the data we already have.
 import type { TimelineEvent } from "@/hooks/useClientGraph";
 import type { Tables } from "@/integrations/supabase/types";
-import { tx } from '@/lib/inlineI18n';
+import { t3, tx } from '@/lib/inlineI18n';
 import { getLocaleFromPath } from '@/lib/i18n';
 
 export type Signal = {
@@ -13,6 +13,31 @@ export type Signal = {
 };
 
 const dayMs = 86_400_000;
+
+const CONTACT_ACTIVITIES = new Set(["call", "email_sent", "email_received", "meeting"]);
+
+/**
+ * When we were last actually in contact with the client: an email, a logged
+ * call/email/meeting, or a past meeting linked to the client. Creating a
+ * deal, task, note or invoice is not contact. Meetings that only match on the
+ * client's name are skipped, because a short name matches unrelated events.
+ */
+export function lastContactAt(input: {
+  customerId: string;
+  emails: { received_at: string }[];
+  activities: { type: string; created_at: string }[];
+  meetings: { end_time: string; event_type: string | null; related_type: string | null; related_id: string | null }[];
+}, now = Date.now()): string | undefined {
+  const times = [
+    ...input.emails.map(e => e.received_at),
+    ...input.activities.filter(a => CONTACT_ACTIVITIES.has(a.type)).map(a => a.created_at),
+    ...input.meetings
+      .filter(m => m.related_type === "customer" && m.related_id === input.customerId)
+      .filter(m => !m.event_type || m.event_type === "meeting" || m.event_type === "appointment")
+      .map(m => m.end_time),
+  ].filter(at => new Date(at).getTime() <= now);
+  return times.sort((a, b) => +new Date(b) - +new Date(a))[0];
+}
 
 export function deriveClientSignals(input: {
   customer: Tables<'customers'>;
@@ -43,7 +68,7 @@ export function deriveClientSignals(input: {
       id: "fresh-touch",
       kind: "info",
       title: tx("Aktiv samtale", "Active conversation"),
-      detail: tx("I har talt sammen for nylig — momentum er højt.", "You spoke recently — momentum is high."),
+      detail: t3("Der er registreret kontakt inden for de seneste dage.", "Contact was logged within the last few days.", "In den letzten Tagen wurde ein Kontakt erfasst."),
     });
   }
 

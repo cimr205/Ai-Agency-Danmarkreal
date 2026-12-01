@@ -10,6 +10,12 @@ export type AttendanceLogWithEmployee = Tables<'attendance_logs'> & EmployeeName
 export type PayrollWithEmployee = Tables<'payroll'> & EmployeeName;
 
 // Employees
+export const formatEmployeeId = (n: number) => `EMP-${String(n).padStart(3, '0')}`;
+
+/** Unique violation on the employee number (not on e.g. email or user_id). */
+export const isEmployeeIdTaken = (error: { code?: string; message?: string }) =>
+  error.code === '23505' && /employee_id/.test(error.message ?? '');
+
 export function useEmployees() {
   return useQuery({
     queryKey: ['employees'],
@@ -75,7 +81,6 @@ export function useCreateEmployee() {
         const m = /^EMP-(\d{1,5})$/.exec(e.employee_id ?? '');
         return m ? Math.max(max, Number(m[1])) : max;
       }, 0);
-      const nextId = `EMP-${String(lastNum + 1).padStart(3, '0')}`;
 
       // If someone with this email already has portal access in this company,
       // link the new employee record to their account so they show up as
@@ -91,19 +96,23 @@ export function useCreateEmployee() {
         .ilike('email', escapedEmail)
         .maybeSingle();
 
-      const { data, error } = await supabase
-        .from('employee_profiles')
-        .insert({
-          ...input,
-          employee_id: nextId,
-          company_id: profile.company_id,
-          created_by: session.user.id,
-          user_id: matchingProfile?.user_id ?? null,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      return data;
+      // Two admins adding people at the same time compute the same number, so
+      // a taken number moves on to the next one instead of failing.
+      for (let attempt = 1; ; attempt++) {
+        const { data, error } = await supabase
+          .from('employee_profiles')
+          .insert({
+            ...input,
+            employee_id: formatEmployeeId(lastNum + attempt),
+            company_id: profile.company_id,
+            created_by: session.user.id,
+            user_id: matchingProfile?.user_id ?? null,
+          })
+          .select()
+          .single();
+        if (!error) return data;
+        if (attempt >= 5 || !isEmployeeIdTaken(error)) throw error;
+      }
     },
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['employees'] });
