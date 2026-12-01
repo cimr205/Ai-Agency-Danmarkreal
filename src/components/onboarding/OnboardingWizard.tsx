@@ -2,7 +2,7 @@
  * Onboarding Wizard: company + applicant role + team size + module/seat allocation, then Stripe Checkout.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Building2, Check, ArrowLeft, ArrowRight, Users, LayoutGrid, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -76,6 +76,8 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
   const [companyName, setCompanyName] = useState('');
   const [cvr, setCvr] = useState('');
+  // The name the lookup filled in, so it can be told apart from typed text.
+  const lookedUpName = useRef('');
   const [country, setCountry] = useState('DK');
   const [timezone, setTimezone] = useState(detectTimezone);
   const [companySize, setCompanySize] = useState('');
@@ -261,7 +263,11 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
               {country === 'DK' && (
                 <CvrLookupField
                   onResult={result => {
-                    if (result.name && !companyName) setCompanyName(result.name);
+                    // Keep a name the user typed, but never one from another company.
+                    if (result.name && (!companyName.trim() || companyName === lookedUpName.current)) {
+                      setCompanyName(result.name);
+                      lookedUpName.current = result.name;
+                    }
                     setCvr(result.cvr);
                   }}
                 />

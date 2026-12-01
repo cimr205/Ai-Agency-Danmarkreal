@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -8,14 +9,14 @@ import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { Copy, RefreshCw, KeyRound, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { CreditCard, UserPlus, Copy, RefreshCw, KeyRound, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { toast as sonnerToast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { AccountingConnections } from '@/components/settings/AccountingConnections';
 import { getErrorMessage } from '@/lib/errors';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { Skeleton } from '@/components/ui/skeleton';
-import { tx } from '@/lib/inlineI18n';
+import { t3, tx } from '@/lib/inlineI18n';
 
 export default function CompanySettingsPage() {
   const { t, locale } = useI18n();
@@ -106,6 +107,17 @@ export default function CompanySettingsPage() {
         <h1 className="text-2xl font-semibold">{t('settings.companyTitle')}</h1>
         <p className="text-sm text-muted-foreground">{t('settings.companySubtitle')}</p>
       </div>
+
+      {isAdmin && (
+        <div className="flex flex-wrap gap-3">
+          <Button asChild variant="outline">
+            <Link to={`/${locale}/app/settings/invitations`}><UserPlus className="h-4 w-4 mr-2" />{t3('Invitationer', 'Invitations', 'Einladungen')}</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to={`/${locale}/app/subscription`}><CreditCard className="h-4 w-4 mr-2" />{t('subscription.manageSubscription')}</Link>
+          </Button>
+        </div>
+      )}
 
       {/* Setup Progress Banner */}
       {!isComplete && isAdmin && (
