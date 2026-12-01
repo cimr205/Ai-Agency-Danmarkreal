@@ -530,7 +530,8 @@ export async function searchCompaniesByName(name: string, deps: LookupDeps): Pro
 // ── Lead research ───────────────────────────────────────────────────────
 
 export type LeadLookupResult =
-  | { status: "ok"; results: LookupCompany[] }
+  /** fetched_at: when cvrlookup.dk answered (ISO). A cached answer keeps its original time. */
+  | { status: "ok"; results: LookupCompany[]; fetched_at: string }
   | { status: "unavailable"; reason: UnavailableReason };
 
 export interface LeadLookupDeps extends LookupDeps {
@@ -556,7 +557,7 @@ async function leadLookup(
 ): Promise<LeadLookupResult> {
   if (!deps.env("CVRLOOKUP_API_KEY")) return { status: "unavailable", reason: "not_configured" };
   const cached = await deps.cache.get(cacheKey);
-  if (cached) return { status: "ok", results: cached as LookupCompany[] };
+  if (cached) return { status: "ok", ...(cached as { results: LookupCompany[]; fetched_at: string }) };
 
   const paused = await deps.cache.get("pause:cvrlookup");
   // Older pause markers are `true` and don't say why.
@@ -571,9 +572,11 @@ async function leadLookup(
   if (!reserved) return { status: "unavailable", reason: "budget_denied" };
 
   try {
-    const results = await run(createContext(deps));
-    await deps.cache.set(cacheKey, results, ttl(results));
-    return { status: "ok", results };
+    const ctx = createContext(deps);
+    const results = await run(ctx);
+    const answer = { results, fetched_at: new Date(ctx.now()).toISOString() };
+    await deps.cache.set(cacheKey, answer, ttl(results));
+    return { status: "ok", ...answer };
   } catch (err) {
     if (!(err instanceof SourceError)) throw err;
     console.warn(`company-lookup: cvrlookup unavailable for leads: ${err.message}`);

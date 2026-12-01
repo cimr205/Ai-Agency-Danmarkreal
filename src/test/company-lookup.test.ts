@@ -276,6 +276,19 @@ describe('lead lookups', () => {
     expect(countTo('cvrlookup.dk')).toBe(1);
   });
 
+  it('keeps the original fetch time for a cached answer, also when nothing was found', async () => {
+    for (const [cvr, routes] of [['10000001', found], ['99999999', { '/company/': { status: 404, body: { error: { code: 'COMPANY_NOT_FOUND' } } } }]] as const) {
+      const { deps } = setup(routes, KEY);
+      const reserve = allow();
+      let now = Date.parse('2026-12-01T10:00:00Z');
+      const run = () => lookupLeadCompanyByCvr(cvr, { ...deps, reserve, now: () => now });
+      expect(await run()).toMatchObject({ status: 'ok', fetched_at: '2026-12-01T10:00:00.000Z' });
+      now = Date.parse('2026-12-01T20:00:00Z');
+      expect(await run()).toMatchObject({ status: 'ok', fetched_at: '2026-12-01T10:00:00.000Z' });
+      expect(reserve).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it.each([
     ['is refused', async () => false],
     ['fails', async () => { throw new Error('database down'); }],
@@ -303,7 +316,7 @@ describe('lead lookups', () => {
 
   it('tells a missing company from an unavailable source', async () => {
     const missing = setup({ '/company/': { status: 404, body: { error: { code: 'COMPANY_NOT_FOUND' } } } }, KEY);
-    expect(await lookupLeadCompanyByCvr('99999999', { ...missing.deps, reserve: allow() })).toEqual({ status: 'ok', results: [] });
+    expect(await lookupLeadCompanyByCvr('99999999', { ...missing.deps, reserve: allow() })).toEqual({ status: 'ok', results: [], fetched_at: expect.any(String) });
     const wrong = setup({ '/company/': { body: cvrlookupCompany } }, KEY);
     expect(await lookupLeadCompanyByCvr('99999999', { ...wrong.deps, reserve: allow() })).toEqual({ status: 'unavailable', reason: 'error' });
   });
