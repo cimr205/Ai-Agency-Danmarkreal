@@ -41,6 +41,8 @@ export interface CalendarItem {
   allDay: boolean;
   editable: boolean;
   url?: string | null;
+  /** The client this event belongs to, if any. */
+  customerId?: string;
   /** Persisted calendar_events row, when the item is one. */
   row?: CalendarEventRow;
 }
@@ -66,6 +68,7 @@ export function fromEventRow(row: CalendarEventRow, currentUserId: string | unde
     attendeeIds: row.attendee_ids ?? [],
     allDay: false,
     editable: !!currentUserId && row.created_by === currentUserId,
+    customerId: row.related_type === 'customer' ? row.related_id ?? undefined : undefined,
     row,
   };
 }

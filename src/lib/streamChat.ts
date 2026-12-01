@@ -37,6 +37,14 @@ export async function streamChat({
   });
 
   if (!resp.ok) {
+    // Provider quota/outage: never show the provider's own message.
+    if (resp.status === 429 || resp.status >= 500) {
+      throw new Error(t3(
+        "AI-assistenten er midlertidigt ikke tilgængelig. Prøv igen senere.",
+        "The AI assistant is temporarily unavailable. Try again later.",
+        "Der KI-Assistent ist vorübergehend nicht verfügbar. Versuche es später erneut.",
+      ));
+    }
     const errBody = await resp.json().catch(() => ({ error: "Netværksfejl" }));
     throw new Error(errBody.error || `${t3("Fejl", "Error", "Fehler")} ${resp.status}`);
   }

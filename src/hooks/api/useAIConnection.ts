@@ -2,12 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { invokeFunction } from "@/lib/functions";
 import { explainError } from "@/lib/errors";
 
-// AI runs on one shared, self-hosted Ollama instance (approved stack:
-// Ollama/llama.cpp only — no OpenAI, no Groq, no other hosted LLM API).
-// There is no more per-company "connect your AI provider" step — every
+// AI runs on one shared, platform-level endpoint (see
+// supabase/functions/_shared/aiConnection.ts), currently an external
+// provider. Don't call it self-hosted in the UI. There is no per-company "connect your AI provider" step — every
 // company gets AI automatically. This just reports whether the shared
-// model is currently reachable, via the same resolve+call path every
-// real AI feature uses (ai-actions, a near-zero-cost call).
+// model is reachable (ai-health). That does not prove requests
+// succeed: a used-up quota still reports as reachable.
 export interface AIStatus {
   online: boolean;
   detail: string;
@@ -19,7 +19,7 @@ export function useAIStatus() {
     queryFn: async (): Promise<AIStatus> => {
       try {
         const data = await invokeFunction<{ model?: string } | null>("ai-health", { body: {} });
-        return { online: true, detail: data?.model ?? "Ollama" };
+        return { online: true, detail: data?.model ?? "AI" };
       } catch (error) {
         return { online: false, detail: explainError(error, { action: "check the AI connection" }).message };
       }
