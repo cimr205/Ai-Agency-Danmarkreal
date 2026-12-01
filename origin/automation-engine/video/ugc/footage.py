@@ -1,4 +1,5 @@
-"""Real footage of the public website. No login, no customer data, no changes to the page content.
+"""Real footage of the public website. No login, no customer data. Page text is never changed;
+only floating widgets (chat button, call pop-up) are hidden, because they cover the text. The page header stays.
 usage: footage.py facts job.json            -> fails unless every claim's source text and every anchor is visible on the live page
        footage.py shoot job.json shots.json -> shots: [{"anchor", "frames", "dir"}], one JPEG per video frame"""
 import json, math, pathlib, re, sys, time
@@ -21,6 +22,15 @@ def open_page(p):
         page.evaluate("y => scrollTo(0, y)", y); page.wait_for_timeout(120)
     page.evaluate("scrollTo(0, 0)"); page.wait_for_timeout(500)
     return b, page
+
+# Runs before every frame: the call pop-up appears on a timer, so hiding once is not enough.
+FRAME = """y => new Promise(done => {
+  scrollTo(0, y)
+  for (const e of document.querySelectorAll('body *')) {
+    if (getComputedStyle(e).position === 'fixed' && e.getBoundingClientRect().top > 250) e.style.setProperty('display', 'none', 'important')
+  }
+  requestAnimationFrame(() => requestAnimationFrame(done))
+})"""
 
 def anchor_y(page, text):
     loc = page.get_by_text(text, exact=True)
@@ -45,7 +55,7 @@ with sync_playwright() as p:
             y0, y1 = (min(max(0, v), top) for v in (y - 330, y - 190))
             for i in range(n):
                 k = (1 - math.cos(math.pi * i / max(1, n - 1))) / 2     # ease in and out
-                page.evaluate("y => new Promise(r => { scrollTo(0, y); requestAnimationFrame(() => requestAnimationFrame(r)) })", y0 + (y1 - y0) * k)
+                page.evaluate(FRAME, y0 + (y1 - y0) * k)
                 page.screenshot(path=str(d / f"{i:05d}.jpg"), type="jpeg", quality=95)
             print("SITE " + json.dumps({"shot": shot["anchor"], "frames": n, "s": round(time.time() - t, 1)}, ensure_ascii=False), flush=True)
     b.close()

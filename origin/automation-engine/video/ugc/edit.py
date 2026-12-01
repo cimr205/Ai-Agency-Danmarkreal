@@ -15,7 +15,9 @@ WrapStyle: 0
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Cap,Inter,72,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,2,2,100,160,560,1
 Style: AI,Inter,34,&H00FFFFFF,&H00FFFFFF,&H73000000,&H73000000,-1,0,0,0,100,100,0,0,3,14,0,7,40,40,150,1
-Style: Card,Inter,60,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,22,0,8,80,80,262,1
+Style: CapBox,Inter,72,&H00FFFFFF,&H00FFFFFF,&H1A000000,&H1A000000,-1,0,0,0,100,100,0,0,3,20,0,2,100,160,560,1
+Style: Src,Inter,34,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,14,0,9,40,40,150,1
+Style: Card,Inter,60,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,22,0,2,100,160,430,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -49,9 +51,9 @@ for s in TL:
     if cur: groups.append(cur)
     for i, g in enumerate(groups):           # each caption stays until the next one, so nothing flickers
         end = groups[i + 1][0][1] if i + 1 < len(groups) else min(dur, g[-1][2] + 0.25)
-        ass += line("Cap", t0 + g[0][1], t0 + end, " ".join(x[0] for x in g))
+        ass += line("CapBox" if s["kind"] == "site" else "Cap", t0 + g[0][1], t0 + end, " ".join(x[0] for x in g))
     if s.get("card"): ass += line("Card", t0, t0 + dur, s["card"])
-    if s["kind"] == "site": ass += line("Card", t0, t0 + dur, "Fra vores hjemmeside")
+    if s["kind"] == "site": ass += line("Src", t0, t0 + dur, "Fra vores hjemmeside")
     t0 += dur
 pathlib.Path("/tmp/edit.ass").write_text(ass)
 sf.write("/tmp/edit.wav", np.concatenate(audio), 48000)
