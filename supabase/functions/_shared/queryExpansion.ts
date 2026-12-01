@@ -6,6 +6,8 @@
 export const MAX_VARIANTS = 18;
 const TIMEOUT_MS = 8_000;
 const MAX_VARIANT_LENGTH = 100;
+/** Far more than max_tokens allows. Keeps reading a strange answer fast. */
+const MAX_ANSWER_LENGTH = 8_000;
 
 /**
  * What happened, in codes that are safe to log: never the search, the prompt,
@@ -23,6 +25,7 @@ export type ExpansionReason =
   | "http_error"
   | "invalid_response" // not the expected API format
   | "empty_answer"
+  | "cut_off_empty" // the token limit was reached before any text
   | "no_list" // text without any usable variants
   | "no_new_variants"; // only the user's own search
 
@@ -44,38 +47,52 @@ const SYSTEM_PROMPT =
 
 Example: "plumbers" → ["plumbers","plumbing contractors","emergency plumber","drain cleaning services","pipe repair","water heater installation","bathroom plumbing","commercial plumbing","residential plumber","sewer repair","plumbing maintenance","gas plumber","boiler repair","leak detection","water pump services","plumbing and heating"]`;
 
-/** The first JSON array in the text, or the complete strings of a cut-off one. */
+/**
+ * The first array in the text that holds a string. A broken or cut-off array
+ * gives its complete top-level strings, never half of one or text from inside
+ * an object.
+ */
 function readList(answer: string): { items: unknown[]; complete: boolean } | null {
   for (let start = answer.indexOf("["); start >= 0; start = answer.indexOf("[", start + 1)) {
-    // Only a list that starts with a string can hold variants, not "[15]".
-    if (!/^\[\s*"/.test(answer.slice(start))) continue;
-    let inString = false;
+    // Skips prose such as "[see below]".
+    if (!/^\[\s*(?:["{[]|-?\d|null\b|true\b|false\b)/.test(answer.slice(start, start + 200))) continue;
+
+    const strings: string[] = [];
     let depth = 0;
     let end = -1;
+    let previous = ""; // last character before this one that is not a space
     for (let i = start; i < answer.length && end < 0; i++) {
       const char = answer[i];
-      if (inString) {
-        if (char === "\\") i++;
-        else if (char === '"') inString = false;
-      } else if (char === '"') inString = true;
-      else if (char === "[") depth++;
-      else if (char === "]" && --depth === 0) end = i;
+      if (/\s/.test(char)) continue;
+      if (char === '"') {
+        const from = i++;
+        while (i < answer.length && answer[i] !== '"') i += answer[i] === "\\" ? 2 : 1;
+        if (i >= answer.length) break; // cut off inside this string
+        const next = answer.slice(i + 1).trimStart()[0];
+        if (depth === 1 && /[[,]/.test(previous) && (next === undefined || next === "," || next === "]")) {
+          strings.push(answer.slice(from, i + 1));
+        }
+      } else if (char === "[" || char === "{") depth++;
+      else if ((char === "]" || char === "}") && --depth === 0) end = i;
+      previous = char;
     }
+
     if (end >= 0) {
       try {
-        const items = JSON.parse(answer.slice(start, end + 1));
-        if (Array.isArray(items)) return { items, complete: true };
-      } catch { /* read the strings instead */ }
+        const items: unknown = JSON.parse(answer.slice(start, end + 1));
+        if (Array.isArray(items)) {
+          if (items.some((item) => typeof item === "string" && item.trim())) return { items, complete: true };
+          continue;
+        }
+      } catch { /* use the complete strings instead */ }
     }
-    const items: unknown[] = [];
-    const body = answer.slice(start + 1, end >= 0 ? end : undefined);
-    // A string only counts when something follows it, so one that was cut off
-    // is never used.
-    for (const match of body.matchAll(/("(?:[^"\\\n]|\\.)*")\s*(?=,|$)/g)) {
+    const items = strings.flatMap((text): unknown[] => {
       try {
-        items.push(JSON.parse(match[1]));
-      } catch { /* not a valid string */ }
-    }
+        return [JSON.parse(text)];
+      } catch {
+        return [];
+      }
+    });
     if (items.length > 0) return { items, complete: false };
   }
   return null;
@@ -83,8 +100,8 @@ function readList(answer: string): { items: unknown[]; complete: boolean } | nul
 
 /** Reads the variants from the model's answer. One bad item never costs the rest. */
 export function parseVariants(query: string, answer: string, cutOff = false): Expansion {
-  if (!answer.trim()) return { variants: [query], reason: "empty_answer" };
-  const list = readList(answer);
+  if (!answer.trim()) return { variants: [query], reason: cutOff ? "cut_off_empty" : "empty_answer" };
+  const list = readList(answer.slice(0, MAX_ANSWER_LENGTH));
   if (!list) return { variants: [query], reason: "no_list" };
   const usable = list.items
     .filter((item): item is string => typeof item === "string")
@@ -96,7 +113,7 @@ export function parseVariants(query: string, answer: string, cutOff = false): Ex
   for (const item of usable) if (!unique.has(item.toLowerCase())) unique.set(item.toLowerCase(), item);
   const variants = [...unique.values()].slice(0, MAX_VARIANTS);
   if (variants.length === 1) return { variants, reason: "no_new_variants" };
-  const complete = list.complete && !cutOff && usable.length === list.items.length;
+  const complete = list.complete && !cutOff && answer.length <= MAX_ANSWER_LENGTH && usable.length === list.items.length;
   return { variants, reason: complete ? "ok" : "partial_answer" };
 }
 

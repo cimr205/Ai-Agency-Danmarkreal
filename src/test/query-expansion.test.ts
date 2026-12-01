@@ -31,6 +31,26 @@ describe('parseVariants', () => {
     expect(parseVariants('VVS', '["a", "b",]')).toEqual({ variants: ['VVS', 'a', 'b'], reason: 'partial_answer' });
   });
 
+  it.each(['null', '5', '-1.5', 'true', '{"x": "not a variant", "y": 1}', '["nested"]'])('keeps the rest when the first item is %s', (first) => {
+    expect(parseVariants('VVS', `Here are [15] ideas [see below]: [${first}, "a", "b"]`))
+      .toEqual({ variants: ['VVS', 'a', 'b'], reason: 'partial_answer' });
+    expect(parseVariants('VVS', `[${first}, "a", "b", "half`, true))
+      .toEqual({ variants: ['VVS', 'a', 'b'], reason: 'partial_answer' });
+  });
+
+  it('never uses text from inside an object, also when the answer is cut off', () => {
+    expect(parseVariants('VVS', '[{"x": "wrong", "y": "wrong too"}, {"z": "also wrong", "half', true))
+      .toEqual({ variants: ['VVS'], reason: 'no_list' });
+    expect(parseVariants('VVS', '[see "this"] then ["a"]')).toEqual({ variants: ['VVS', 'a'], reason: 'ok' });
+  });
+
+  it('stays fast, and reports a partial answer, when the answer is far too long', () => {
+    const started = performance.now();
+    expect(parseVariants('VVS', '['.repeat(50_000)).reason).toBe('no_list');
+    expect(parseVariants('VVS', `["a"]${' '.repeat(50_000)}`).reason).toBe('partial_answer');
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
   it('handles quotes and brackets inside a variant', () => {
     expect(parseVariants('VVS', '["a [b]", "c \\"d\\""]')).toEqual({ variants: ['VVS', 'a [b]', 'c "d"'], reason: 'ok' });
   });
@@ -55,6 +75,11 @@ describe('expandQuery', () => {
     const body = JSON.parse(vi.mocked(fetchFn).mock.calls[0][1]!.body as string);
     expect(body).toMatchObject({ model: 'm', models: ['m', 'fallback'] });
     expect(body.messages.at(-1)).toEqual({ role: 'user', content: 'VVS' });
+  });
+
+  it.each(['', null])('tells an answer cut off before any text (%j) from a normal empty one', async (content) => {
+    expect((await expandQuery('VVS', ai, answer(content, 'length'))).reason).toBe('cut_off_empty');
+    expect((await expandQuery('VVS', ai, answer(content, 'stop'))).reason).toBe('empty_answer');
   });
 
   it('makes no request when no AI is configured', async () => {
