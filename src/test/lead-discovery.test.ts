@@ -4,14 +4,22 @@ import {
   containsWord,
   domainEmailVerdict,
   extractContactPersons,
+  extractPhoneNumbers,
+  findDanishTowns,
   findRelevantPages,
   hasExcludedKeyword,
+  identityKeys,
   isDirectoryResult,
+  isOwnEmail,
+  isPlausiblePhone,
   locationMatch,
   MAX_PAGES_PER_SITE,
   MAX_SEARCH_QUERIES,
+  mentionsSearch,
   parseKeywords,
+  pickCompanyName,
   toCrmLead,
+  websiteLocationMatch,
 } from '../../supabase/functions/_shared/leadDiscovery';
 
 const variants = Array.from({ length: 18 }, (_, i) => `variant${i}`);
@@ -147,5 +155,93 @@ describe('toCrmLead', () => {
     });
     expect(lead.notes).toContain('https://firma.dk');
     expect(lead).not.toHaveProperty('owner_id');
+  });
+});
+
+describe('extractPhoneNumbers', () => {
+  const dk = (html: string) => extractPhoneNumbers(html, 'dk');
+
+  it('keeps all 8 digits of a Danish number (the live baseline cut off the last pair)', () => {
+    for (const text of ['+45 20 74 51 22', '+4520745122', '0045 20 74 51 22', '+45 2074 5122', '(+45) 20745122']) {
+      expect(dk(`<p>${text}</p>`)).toEqual(['+4520745122']);
+    }
+    expect(dk('<p>+45 20 74 51 22 86 12 34 56</p>')).not.toContain('+452074512286');
+    expect(dk('<p>+45 20 74 51</p><p>22 00</p>')).toEqual([]);
+  });
+
+  it('finds labelled Danish numbers and tel: links', () => {
+    expect(dk('<p>Tlf. 86 12 34 56</p>')).toEqual(['+4586123456']);
+    expect(dk('<p>Ring til os på: 86123456</p>')).toEqual(['+4586123456']);
+    expect(dk('<a href="tel:86%2012%2034%2056">Ring</a>')).toEqual(['+4586123456']);
+  });
+
+  it('never returns a CVR or P-number, even when it is also presented as a phone number', () => {
+    expect(dk('VVS i Aarhus. CVR 12345678. Ring 86 12 34 56')).toEqual(['+4586123456']);
+    expect(dk('<p>CVR-nr.: DK 34 08 87 21</p>')).toEqual([]);
+    expect(dk('<p>CVR: 34088721</p><a href="tel:34088721">x</a>')).toEqual([]);
+    expect(dk('<p>P-nummer 1004546494, pris 34088721</p>')).toEqual([]);
+  });
+
+  it('does not treat 8 unmarked digits as Danish in other countries', () => {
+    expect(extractPhoneNumbers('<p>Tlf. 22 33 44 55</p><a href="tel:22334455">x</a>', 'no')).toEqual([]);
+    expect(extractPhoneNumbers('<p>+47 22 33 44 55</p>', 'no')).toEqual(['+4722334455']);
+  });
+
+  it.each(['+45207451', '+00000000', '+4555555555', '+45555555', '+4512345678'])('rejects %s', (n) => {
+    expect(isPlausiblePhone(n)).toBe(false);
+  });
+});
+
+describe('what a website says about its company', () => {
+  it('uses the company name instead of the page title', () => {
+    expect(pickCompanyName('<footer>© 2026 Eksempel VVS ApS</footer>', 'Forside', 'x.dk')).toBe('Eksempel VVS ApS');
+    expect(pickCompanyName('<meta property="og:site_name" content="Eksempel &amp; Søn">', 'Kontakt', 'x.dk')).toBe('Eksempel & Søn');
+    expect(pickCompanyName('', 'Kontakt Nord', 'nord.dk')).toBe('nord.dk');
+    expect(pickCompanyName('', 'Eksempel VVS', 'x.dk')).toBe('Eksempel VVS');
+  });
+
+  it('reads towns only from addresses, not years or counts', () => {
+    const towns = findDanishTowns('<p>Testvej 5A</p><p>8920 Randers NV</p><p>Copyright 2026 Firma</p><p>4000 Kunder</p>');
+    expect(towns).toEqual(['Randers NV']);
+    expect(websiteLocationMatch(towns, 'Randers')).toBe('match');
+    expect(websiteLocationMatch(['Odense C'], 'Randers')).toBe('mismatch');
+    expect(websiteLocationMatch([], 'Randers')).toBe('unknown');
+  });
+
+  it('rejects pages that never mention the search, but not short ones', () => {
+    const football = `<p>${'Randers FC live scores and results. '.repeat(10)}</p>`;
+    expect(mentionsSearch(football, ['VVS'], 'Randers')).toBe(false);
+    expect(mentionsSearch(`${football}<p>VVS-installatør</p>`, ['VVS'], 'Randers')).toBe(true);
+    expect(mentionsSearch('<p>Loading</p>', ['VVS'], 'Randers')).toBe(true);
+  });
+
+  it('rejects template addresses and other companies\' emails', () => {
+    expect(isOwnEmail('info@firma.dk', 'firma.dk')).toBe(true);
+    expect(isOwnEmail('firma@mail.dk', 'firma.dk')).toBe(true);
+    expect(isOwnEmail('info@webbureau.dk', 'firma.dk')).toBe(false);
+    expect(isOwnEmail('eksempel@email.com', 'firma.dk')).toBe(false);
+  });
+
+  it('blocks the sites seen in the baseline', () => {
+    expect(isDirectoryResult('https://lb.kompass.com/x', 'Firma')).toBe(true);
+    expect(isDirectoryResult('https://www.starofservice.dk/', 'VVS')).toBe(true);
+  });
+});
+
+describe('duplicates and imported emails', () => {
+  it('matches on domain, email, phone and CVR, but never on shared mail domains', () => {
+    const site = identityKeys({ website: 'https://www.Firma.dk/kontakt', phone: '86 12 34 56' });
+    expect(site).toEqual(['domain:firma.dk', 'phone:+4586123456']);
+    expect(identityKeys({ email: 'info@firma.dk' })).toContain('domain:firma.dk');
+    expect(identityKeys({ email: 'firma@gmail.com' })).toEqual(['email:firma@gmail.com']);
+    expect(identityKeys({ cvr: 'DK 34 08 87 21' })).toEqual(identityKeys({ cvr: '34088721' }));
+    expect(identityKeys({ email: 'noemail-1@placeholder.local' })).toEqual([]);
+  });
+
+  it('never imports an invented or failed email', () => {
+    const ctx = { companyId: 'c', userId: 'u' };
+    expect(toCrmLead({ id: 'r' }, ctx).email).toBe('');
+    expect(toCrmLead({ id: 'r', business_email: 'a@b.dk', email_status: 'invalid' }, ctx).email).toBe('');
+    expect(toCrmLead({ id: 'r', business_email: 'a@b.dk', email_status: 'likely_valid' }, ctx).email).toBe('a@b.dk');
   });
 });

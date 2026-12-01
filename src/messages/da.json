@@ -2529,6 +2529,7 @@
     "noSavedSearches": "Ingen gemte søgninger",
     "searchLoaded": "Søgning indlæst",
     "leadsImported": "{count} leads importeret",
+    "importDuplicates": "{count} leads blev sprunget over, fordi de allerede findes i CRM.",
     "importPartlyFailed": "{count} leads kunne ikke importeres. Prøv igen.",
     "errorSearchFailed": "Søgning fejlede",
     "errorRetry": "Prøv igen om et øjeblik",

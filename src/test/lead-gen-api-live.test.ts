@@ -109,6 +109,18 @@ describe('lead-gen-api — data integrity (fixed 2026-12-01)', () => {
     expect(SRC).toMatch(/from\("lead_folders"\)\.select\("id"\)\s*\.eq\("id", folder_id\)\.eq\("company_id", companyId\)/);
   });
 
+  it('compares with customers as well as leads, at search and at import', () => {
+    const helper = SRC.slice(SRC.indexOf('async function loadCrmIdentities'), SRC.indexOf('// ─── Main Pipeline'));
+    expect(helper).toMatch(/\.eq\("company_id", companyId\)/);
+    expect(helper).not.toMatch(/record_type/);
+    expect(SRC.match(/await loadCrmIdentities\(supabase, companyId\)/g)).toHaveLength(2);
+  });
+
+  it('reports an interrupted search as failed, not as done', () => {
+    expect(SRC).not.toMatch(/auto-fuldført/);
+    expect(SRC.match(/error_message: INTERRUPTED_MESSAGE/g)).toHaveLength(2);
+  });
+
   it('reads company websites only through the SSRF guard', () => {
     const scrape = SRC.slice(SRC.indexOf('async function scrapeWebsite'), SRC.indexOf('// ─── AI Query Expansion'));
     expect(scrape).toMatch(/guardedGet\(url/);

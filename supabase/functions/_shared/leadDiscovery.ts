@@ -3,6 +3,8 @@
  * imports), so vitest can run it.
  */
 
+import { normalizePhoneNumber } from "./normalizePhone.ts";
+
 /** Upper bound on paid web searches per Lead Generation session. */
 export const MAX_SEARCH_QUERIES = 24;
 /** Pages read per company website, including the front page. */
@@ -61,7 +63,7 @@ const NOT_A_COMPANY_SITE = [
   "tripadvisor.dk", "trustpilot.com", "google.com", "krak.dk", "degulesider.dk", "118.dk", "proff.dk",
   "virk.dk", "cvrapi.dk", "ownr.dk", "jobindex.dk", "indeed.com", "glassdoor.com", "ofir.dk", "jobnet.dk",
   "3byggetilbud.dk", "handyhand.dk", "anmeld-haandvaerker.dk", "findsmiley.dk", "dba.dk", "clutch.co",
-  "sortlist.com", "gulesider.no", "proff.no", "proff.se", "hitta.se", "eniro.se", "allabolag.se",
+  "sortlist.com", "starofservice.dk", "kompass.com", "flashscore.com", "flashscoreusa.com", "skysports.com", "gulesider.no", "proff.no", "proff.se", "hitta.se", "eniro.se", "allabolag.se",
   "gelbeseiten.de", "wlw.de", "kununu.com", "yell.com", "checkatrade.com",
 ];
 
@@ -217,6 +219,169 @@ export function extractContactPersons(html: string, sourceUrl: string, max = 5):
   return [...people.values()];
 }
 
+// ── What a website says about its company ───────────────────────────────
+
+const GENERIC_NAME =
+  /^(?:forside|hjem|home|startseite|velkommen|welcome|kontakt|contact|om os|about|about us|über uns|erhverv|privat|priser|ydelser|services|medarbejdere|team)(?!\p{L})/iu;
+
+/**
+ * The company's own name for itself. Search results only give a page title
+ * ("Forside", "VVS i Randers"), which is the last resort.
+ */
+export function pickCompanyName(html: string, title: string, domain: string | null): string {
+  const meta = /<meta\b[^>]*property\s*=\s*["']og:site_name["'][^>]*>/i.exec(html)?.[0];
+  const siteName = meta && /content\s*=\s*"([^"]*)"|content\s*=\s*'([^']*)'/i.exec(meta);
+  const legal = htmlToLines(html).map((line) =>
+    /^(?:©|copyright)?\s*(?:\d{4})?\s*(\p{Lu}[\p{L}\p{N}&.,'’ -]{1,60}?\s(?:ApS|A\/S|I\/S|K\/S|IVS|GmbH|Ltd\.?|AB|AS))(?![\p{L}/])/u.exec(line)?.[1]
+  ).find(Boolean);
+  const candidates = [legal, siteName ? decodeEntities(siteName[1] ?? siteName[2] ?? "") : null, title];
+  for (const candidate of candidates) {
+    const name = candidate?.replace(/\s+/g, " ").trim();
+    if (name && name.length > 2 && name.length <= 100 && !GENERIC_NAME.test(name)) return name;
+  }
+  return domain ?? title;
+}
+
+/** Town names in postal addresses: a street, a house number, a postcode and a town. */
+export function findDanishTowns(html: string): string[] {
+  const text = htmlToLines(html).join("\n");
+  const address =
+    /\p{L}{3,}\.?\s+\d{1,3}\s?[A-Z]?(?:,[^\n,]{1,12})?[,\s]+(?:DK-?\s?)?[1-9]\d{3}\s+(\p{Lu}[\p{L}.]+(?:[ ]\p{Lu}\p{L}*)?)/gu;
+  return [...new Set([...text.matchAll(address)].map((match) => match[1]))];
+}
+
+/** As locationMatch, but for the addresses that a company's own website shows. */
+export function websiteLocationMatch(towns: string[], city: string | undefined): "match" | "mismatch" | "unknown" {
+  if (!city || towns.length === 0) return "unknown";
+  return towns.some((town) => containsWord(town, city)) ? "match" : "mismatch";
+}
+
+const COMMON_WORDS = new Set([
+  "og", "der", "den", "det", "til", "med", "for", "som", "har", "find", "virksomhed", "virksomheder", "firma",
+  "firmaer", "and", "the", "with", "that", "company", "companies", "business", "businesses", "und", "die",
+  "das", "mit", "unternehmen", "danmark", "denmark",
+]);
+
+/**
+ * False only when a readable website never mentions anything that was searched
+ * for, such as a football page for "VVS Randers". It shows topic, not fit.
+ */
+export function mentionsSearch(html: string, searches: string[], city?: string): boolean {
+  const text = fold(htmlToLines(html).join(" "));
+  const ignore = new Set([...COMMON_WORDS, ...fold(city ?? "").split(/\s+/)]);
+  const words = new Set(
+    searches.flatMap((search) => fold(search).split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length > 2 && !ignore.has(w)),
+  );
+  if (text.length < 200 || words.size === 0) return true;
+  return [...words].some((word) => text.includes(word));
+}
+
+/**
+ * Whether an email found on a website can belong to the company. Addresses on
+ * another company's domain are usually the web agency's or a partner's.
+ */
+export function isOwnEmail(email: string, websiteDomain: string | null): boolean {
+  const [user, domain] = email.toLowerCase().split("@");
+  if (!domain || /^(?:eksempel|example|navn|name|email|mail|din|your|test)$/.test(user) && domain !== websiteDomain) return false;
+  if (!websiteDomain) return false;
+  return domain === websiteDomain || domain.endsWith(`.${websiteDomain}`) ||
+    websiteDomain.endsWith(`.${domain}`) || SHARED_MAIL_DOMAINS.has(domain);
+}
+
+// ── Phone numbers ───────────────────────────────────────────────────────
+
+const NOT_A_PHONE_LABEL =
+  /(?:cvr|se|vat|moms|p|ean|iban|reg|konto|kontonr|ust-?id|org)[\s.-]*(?:nr|nummer|no|number)?[\s.:#-]*(?:dk)?[\s-]*$/iu;
+// Danish numbers have exactly 8 digits, so a second number after the first is
+// never included. Separators never include a line break.
+const INTERNATIONAL =
+  /(?<![\d+])(?:(?:\+|00)45(?:[ \u00a0.()-]{0,2}\d){8}|(?:\+|00)(?!45)[1-9]\d{0,2}(?:[ \u00a0.()-]{0,2}\d){7,11})(?!\d)/g;
+const LABELLED_DANISH =
+  /(?<!\p{L})(?:telefonnummer|telefon|tlf|mobil|mobile|phone|tel|ring|call)(?:\s+(?:nr|til|os|på|us|on))*[\s.:]*((?:\d[\s.-]?){7}\d)(?![\s.-]?\d)/giu;
+
+/** Rejects truncated Danish numbers and placeholders such as 55555555. */
+export function isPlausiblePhone(number: string): boolean {
+  const digits = number.replace(/^\+45/, "").replace(/\D/g, "");
+  if (number.startsWith("+45") && !/^[2-9]\d{7}$/.test(digits)) return false;
+  return !number.startsWith("+0") && !/^(\d)\1+$/.test(digits) && digits !== "12345678";
+}
+
+/**
+ * Phone numbers that the text clearly presents as phone numbers: tel: links,
+ * international format or, for Denmark, 8 digits right after a phone label.
+ * Registration numbers (CVR, P-number, ...) are never returned. A number found
+ * here is published on the page, not verified.
+ */
+export function extractPhoneNumbers(html: string, country: string): string[] {
+  const text = htmlToLines(html).join("\n");
+  const registrations = new Set(
+    [...text.matchAll(/(?<!\p{L})(?:cvr|se|p|vat)[\s.-]*(?:nr|nummer|no)?[\s.:#-]*(?:dk)?[\s-]*((?:\d[\s.-]?){7}\d)(?!\d)/giu)]
+      .map((match) => `+45${match[1].replace(/\D/g, "")}`),
+  );
+  const found = new Set<string>();
+  const add = (raw: string, isDanish: boolean) => {
+    const international = /^(?:\+|00)/.test(raw.trim());
+    if (!international && !isDanish) return;
+    const number = normalizePhoneNumber(raw);
+    if (number && isPlausiblePhone(number) && !registrations.has(number)) found.add(number);
+  };
+  const danish = country.toLowerCase() === "dk";
+  for (const match of html.matchAll(/href\s*=\s*["']tel:([^"'?;]+)/gi)) {
+    let raw = match[1];
+    try {
+      raw = decodeURIComponent(raw);
+    } catch { /* keep the raw value */ }
+    add(raw, danish);
+  }
+  for (const match of text.matchAll(INTERNATIONAL)) {
+    if (!NOT_A_PHONE_LABEL.test(text.slice(Math.max(0, match.index - 25), match.index))) add(match[0], danish);
+  }
+  if (danish) for (const match of text.matchAll(LABELLED_DANISH)) add(match[1], true);
+  return [...found];
+}
+
+// ── Duplicates ──────────────────────────────────────────────────────────
+
+const SHARED_MAIL_DOMAINS = new Set([
+  "gmail.com", "googlemail.com", "outlook.com", "outlook.dk", "hotmail.com", "hotmail.dk", "live.com", "live.dk",
+  "msn.com", "yahoo.com", "yahoo.dk", "icloud.com", "me.com", "mail.com", "mail.dk", "gmx.com", "gmx.de", "web.de",
+  "t-online.de", "protonmail.com", "proton.me", "zoho.com", "aol.com", "jubii.dk", "stofanet.dk", "youmail.dk",
+  "placeholder.local", "ukendt.dk",
+]);
+
+export interface CompanyIdentity {
+  website?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  cvr?: string | null;
+}
+
+/**
+ * Values that identify a company. Two records that share one are duplicates.
+ * A name is deliberately not among them: different companies share names.
+ */
+export function identityKeys(company: CompanyIdentity): string[] {
+  const keys = new Set<string>();
+  if (company.website?.trim()) {
+    try {
+      const raw = company.website.trim();
+      const host = new URL(/^https?:/i.test(raw) ? raw : `https://${raw}`).hostname.toLowerCase().replace(/^www\./, "");
+      if (host.includes(".")) keys.add(`domain:${host}`);
+    } catch { /* not a website */ }
+  }
+  const email = company.email?.trim().toLowerCase() ?? "";
+  const domain = email.split("@")[1];
+  if (domain && domain !== "placeholder.local" && domain !== "ukendt.dk") {
+    keys.add(`email:${email}`);
+    if (!SHARED_MAIL_DOMAINS.has(domain)) keys.add(`domain:${domain}`);
+  }
+  const phone = normalizePhoneNumber(company.phone);
+  if (phone) keys.add(`phone:${phone}`);
+  const cvr = (company.cvr ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^DK(?=\d{8}$)/, "");
+  if (/^\d{8}$/.test(cvr)) keys.add(`cvr:${cvr}`);
+  return [...keys];
+}
+
 // ── Import ──────────────────────────────────────────────────────────────
 
 export interface ImportableResult {
@@ -224,6 +389,7 @@ export interface ImportableResult {
   company_name?: string | null;
   registration_number?: string | null;
   business_email?: string | null;
+  email_status?: string | null;
   phone?: string | null;
   website?: string | null;
   address?: string | null;
@@ -256,7 +422,9 @@ export function toCrmLead(r: ImportableResult, ctx: { companyId: string; userId:
     status: "new",
     name: r.contact_person_name || r.company_name || "Unknown Lead",
     company_name: r.company_name ?? null,
-    email: r.business_email || `noemail-${r.id}@placeholder.local`,
+    // The column is required. Empty means unknown: never invent an address,
+    // and never import one that failed its check.
+    email: r.business_email && ["verified", "likely_valid"].includes(r.email_status ?? "") ? r.business_email : "",
     phone: r.phone ?? null,
     address: r.address ?? null,
     city: r.city ?? null,

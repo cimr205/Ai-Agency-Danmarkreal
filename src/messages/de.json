@@ -2529,6 +2529,7 @@
     "noSavedSearches": "Keine gespeicherten Suchen",
     "searchLoaded": "Suche geladen",
     "leadsImported": "{count} Leads importiert",
+    "importDuplicates": "{count} Leads wurden übersprungen, weil sie bereits im CRM sind.",
     "importPartlyFailed": "{count} Leads konnten nicht importiert werden. Versuche es erneut.",
     "errorSearchFailed": "Suche fehlgeschlagen",
     "errorRetry": "Versuchen Sie es gleich erneut",

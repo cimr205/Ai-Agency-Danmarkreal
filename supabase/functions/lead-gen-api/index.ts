@@ -10,12 +10,20 @@ import {
   containsWord,
   domainEmailVerdict,
   extractContactPersons,
+  extractPhoneNumbers,
+  findDanishTowns,
   findRelevantPages,
   hasExcludedKeyword,
+  identityKeys,
   isDirectoryResult,
+  isOwnEmail,
+  isPlausiblePhone,
   locationMatch,
+  mentionsSearch,
   parseKeywords,
+  pickCompanyName,
   toCrmLead,
+  websiteLocationMatch,
   type ContactPerson,
   type ImportableResult,
 } from "../_shared/leadDiscovery.ts";
@@ -35,6 +43,8 @@ const FIRECRAWL_API_KEY = Deno.env.get("FIRECRAWL_API_KEY") || "";
 
 const WORKER_DEADLINE_MS = 140_000; // 2m20s — close to Deno's hard limit
 const STUCK_SESSION_THRESHOLD_MS = 3 * 60 * 1000;
+const INTERRUPTED_MESSAGE =
+  "Søgningen blev afbrudt, før den var færdig. / The search stopped before it was finished.";
 
 // ─── Helpers ────────────────────────────────────────────────
 
@@ -249,19 +259,6 @@ function extractEmailsFromHtml(html: string): string[] {
   }).map(e => e.toLowerCase()))];
 }
 
-function extractPhonesFromHtml(html: string): string[] {
-  const phones: string[] = [];
-  const intlMatches = html.match(
-    /(?:\+1[\s.-]?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}|\+(?:45|47|44|46|49|33|34|31|39|43|41|32|48|420|351|353|358|30|36|7|61|64|65|81|82|86|91|52|55|27|971|966|972)[\s.-]?\d{2,4}[\s.-]?\d{2,4}[\s.-]?\d{2,4})/g
-  );
-  if (intlMatches) phones.push(...intlMatches);
-  if (phones.length === 0) {
-    const usMatches = html.match(/\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g);
-    if (usMatches) phones.push(...usMatches);
-  }
-  return [...new Set(phones)];
-}
-
 function extractLinkedinUrls(html: string): { profiles: string[]; company: string | null } {
   const profileUrls: string[] = [];
   let companyUrl: string | null = null;
@@ -289,20 +286,33 @@ function detectTechnologies(html: string): string[] {
   return techs;
 }
 
+interface FoundPhone {
+  number: string;
+  source_url: string;
+}
+
 interface ScrapedData {
   emails: string[];
-  phones: string[];
+  phones: FoundPhone[];
   description: string | null;
   contactPersons: ContactPerson[];
   linkedinUrls: string[];
   companyLinkedin: string | null;
   technologies: string[];
   sources: string[];
+  /** All HTML that was read, to check the name, the location and the topic. */
+  html: string;
+  frontHtml: string;
 }
 
-async function scrapeWebsite(baseUrl: string): Promise<ScrapedData> {
+async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedData> {
   const allEmails = new Set<string>();
-  const allPhones = new Set<string>();
+  const allPhones = new Map<string, FoundPhone>();
+  const addPhones = (text: string, url: string) => {
+    const numbers = extractPhoneNumbers(text, country);
+    for (const number of numbers) if (!allPhones.has(number)) allPhones.set(number, { number, source_url: url });
+    return numbers;
+  };
   let description: string | null = null;
   const allPersons: ContactPerson[] = [];
   const allLinkedinProfiles: string[] = [];
@@ -313,7 +323,7 @@ async function scrapeWebsite(baseUrl: string): Promise<ScrapedData> {
   const normalizedBase = baseUrl.startsWith("http") ? baseUrl : `https://${baseUrl}`;
   let origin: string;
   try { origin = new URL(normalizedBase).origin; } catch {
-    return { emails: [], phones: [], description: null, contactPersons: [], linkedinUrls: [], companyLinkedin: null, technologies: [], sources: [] };
+    return { emails: [], phones: [], description: null, contactPersons: [], linkedinUrls: [], companyLinkedin: null, technologies: [], sources: [], html: "", frontHtml: "" };
   }
 
   // Every URL comes from outside, so all requests (and each redirect) go
@@ -336,8 +346,7 @@ async function scrapeWebsite(baseUrl: string): Promise<ScrapedData> {
 
     const emails = extractEmailsFromHtml(html);
     for (const e of emails) allEmails.add(e);
-    const phones = extractPhonesFromHtml(html);
-    for (const p of phones) allPhones.add(p);
+    const phones = addPhones(html, url);
 
     if (pathName === "/" && !description) {
       const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i);
@@ -380,8 +389,7 @@ async function scrapeWebsite(baseUrl: string): Promise<ScrapedData> {
         if (md) {
           const emails = extractEmailsFromHtml(md);
           for (const e of emails) allEmails.add(e);
-          const phones = extractPhonesFromHtml(md);
-          for (const p of phones) allPhones.add(p);
+          const phones = addPhones(md, origin);
           if (emails.length > 0 || phones.length > 0) sources.push("firecrawl_scrape");
         }
       } else { await fcRes.text().catch(() => {}); }
@@ -390,13 +398,15 @@ async function scrapeWebsite(baseUrl: string): Promise<ScrapedData> {
 
   return {
     emails: Array.from(allEmails),
-    phones: Array.from(allPhones),
+    phones: Array.from(allPhones.values()),
     description,
     contactPersons: allPersons.slice(0, 5),
     linkedinUrls: [...new Set(allLinkedinProfiles)].slice(0, 3),
     companyLinkedin,
     technologies: Array.from(allTechs),
     sources: [...new Set(sources)],
+    html: results.map((r) => r.status === "fulfilled" ? r.value?.html ?? "" : "").join("\n"),
+    frontHtml: front?.html ?? "",
   };
 }
 
@@ -482,12 +492,6 @@ function scoreLead(r: Record<string, unknown>): number {
   return Math.min(score, 100);
 }
 
-function qualifyLead(score: number): "hot" | "warm" | "cold" {
-  if (score >= 60) return "hot";
-  if (score >= 35) return "warm";
-  return "cold";
-}
-
 const AUTO_REJECT_THRESHOLD = 15; // Only skip truly useless leads
 
 // ─── Place Types ────────────────────────────────────────────
@@ -567,7 +571,7 @@ interface FirecrawlItem {
   markdown?: string;
 }
 
-function parseFirecrawlResult(item: FirecrawlItem, searchQuery: string): PlaceResult | null {
+function parseFirecrawlResult(item: FirecrawlItem, country: string): PlaceResult | null {
   const title = item.title || "";
   const url = item.url || "";
   const description = item.description || "";
@@ -581,9 +585,8 @@ function parseFirecrawlResult(item: FirecrawlItem, searchQuery: string): PlaceRe
     website = parsed.origin;
   } catch { website = url; }
 
-  // Try to extract phone from description
-  const phoneMatch = description.match(/(?:\+\d{1,3}[\s.-]?)?\(?\d{2,4}\)?[\s.-]?\d{3,4}[\s.-]?\d{3,4}/);
-  const phone = phoneMatch ? phoneMatch[0] : null;
+  // Only used when the company's own website has no number.
+  const phone = extractPhoneNumbers(description, country)[0] ?? null;
 
   // Try to extract address from description
   const addressPatterns = [
@@ -660,7 +663,7 @@ async function searchViaFirecrawl(
 
           const places: PlaceResult[] = [];
           for (const item of data.data) {
-            const place = parseFirecrawlResult(item, query);
+            const place = parseFirecrawlResult(item, country);
             if (place) places.push(place);
 
             // Also extract emails from scraped markdown content
@@ -899,6 +902,25 @@ async function reacherVerify(email: string, reacherUrl: string): Promise<"verifi
   } catch { return "unknown"; }
 }
 
+// ─── Known companies (duplicates) ───────────────────────────
+
+/** Leads and customers already in the tenant's CRM: identity key → record id. */
+async function loadCrmIdentities(supabase: ReturnType<typeof createClient>, companyId: string) {
+  const keys = new Map<string, string>();
+  const names = new Set<string>();
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.from("customers")
+      .select("id, name, company_name, email, phone, vat_number")
+      .eq("company_id", companyId).order("id").range(offset, offset + 999);
+    if (error) throw new Error(error.message);
+    for (const c of data) {
+      for (const name of [c.company_name, c.name]) if (name) names.add(name.toLowerCase().trim());
+      for (const key of identityKeys({ email: c.email, phone: c.phone, cvr: c.vat_number })) keys.set(key, c.id);
+    }
+    if (data.length < 1000) return { keys, names };
+  }
+}
+
 // ─── Main Pipeline ──────────────────────────────────────────
 
 async function runPipeline(
@@ -941,47 +963,22 @@ async function runPipeline(
 
     // ── Phase 2: Load existing names for dedup ──
     await updateProgress(8, "Indlæser eksisterende data til deduplikering...");
-    const existingNames = new Set<string>();
-    const [prevNames, crmNames] = await Promise.all([
-      (async () => {
-        const names: string[] = [];
-        let offset = 0;
-        while (true) {
-          const { data } = await supabase.from("lead_gen_results")
-            .select("company_name, website").eq("company_id", companyId)
-            .neq("session_id", sessionId).range(offset, offset + 999);
-          if (!data || data.length === 0) break;
-          for (const r of data) {
-            if (r.company_name) names.push(r.company_name.toLowerCase().trim());
-            const knownDomain = extractDomainFromWebsite(r.website);
-            if (knownDomain) names.push(`domain:${knownDomain}`);
-          }
-          if (data.length < 1000) break;
-          offset += 1000;
-        }
-        return names;
-      })(),
-      (async () => {
-        const names: string[] = [];
-        let offset = 0;
-        while (true) {
-          const { data } = await supabase.from("customers")
-            .select("name, company_name").eq("company_id", companyId).eq("record_type", "lead")
-            .range(offset, offset + 999);
-          if (!data || data.length === 0) break;
-          for (const l of data) {
-            if (l.company_name) names.push(l.company_name.toLowerCase().trim());
-            if (l.name) names.push(l.name.toLowerCase().trim());
-          }
-          if (data.length < 1000) break;
-          offset += 1000;
-        }
-        return names;
-      })(),
-    ]);
-    for (const n of prevNames) existingNames.add(n);
-    for (const n of crmNames) existingNames.add(n);
-    console.log(`Dedup: ${existingNames.size} known names`);
+    const known = await loadCrmIdentities(supabase, companyId);
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await supabase.from("lead_gen_results")
+        .select("company_name, website, business_email, phone, registration_number")
+        .eq("company_id", companyId).neq("session_id", sessionId)
+        .order("id").range(offset, offset + 999);
+      if (error) throw new Error(error.message);
+      for (const r of data) {
+        if (r.company_name) known.names.add(r.company_name.toLowerCase().trim());
+        for (const key of identityKeys({
+          website: r.website, email: r.business_email, phone: r.phone, cvr: r.registration_number,
+        })) known.keys.set(key, "");
+      }
+      if (data.length < 1000) break;
+    }
+    console.log(`Dedup: ${known.keys.size} known identities`);
 
     // ── Phase 3: Discover Places ──
     await updateProgress(12, `Søger virksomheder med ${queryVariants.length} varianter...`);
@@ -1008,11 +1005,13 @@ async function runPipeline(
     let totalInserted = 0;
     let totalSkipped = 0;
     let totalDedup = 0;
+    let stoppedEarly = false;
     const ENRICH_BATCH = 20; // Small enough to stop quickly and save as we go
 
     for (let i = 0; i < places.length; i += ENRICH_BATCH) {
       if (timeLeftMs(startTime) < 30_000) {
         console.log(`Time limit reached at ${i}/${places.length}`);
+        stoppedEarly = true;
         break;
       }
 
@@ -1032,7 +1031,7 @@ async function runPipeline(
       });
 
       const scrapeResults = await Promise.allSettled(
-        websites.map(url => url ? scrapeWebsite(url) : Promise.resolve(null))
+        websites.map(url => url ? scrapeWebsite(url, country) : Promise.resolve(null))
       );
 
       const toInsert: Record<string, unknown>[] = [];
@@ -1043,19 +1042,32 @@ async function runPipeline(
         const details = detailsBatch[j]?.status === "fulfilled" ? (detailsBatch[j] as PromiseFulfilledResult<PlaceDetails>).value : ({} as PlaceDetails);
         const webData: ScrapedData = scrapeResults[j]?.status === "fulfilled" && (scrapeResults[j] as PromiseFulfilledResult<ScrapedData | null>).value
           ? (scrapeResults[j] as PromiseFulfilledResult<ScrapedData>).value
-          : { emails: [], phones: [], description: null, contactPersons: [], linkedinUrls: [], companyLinkedin: null, technologies: [], sources: [] };
+          : { emails: [], phones: [], description: null, contactPersons: [], linkedinUrls: [], companyLinkedin: null, technologies: [], sources: [], html: "", frontHtml: "" };
 
         const website = details.website || place.website || null;
         const websiteDomain = extractDomainFromWebsite(website);
 
+        // A page about something else, or a company in another town.
+        if (webData.html && !mentionsSearch(webData.html, queryVariants, city)) { totalSkipped++; continue; }
+        const listedLocation = locationMatch(place.formatted_address, city);
+        const location = listedLocation === "unknown" && country === "dk"
+          ? websiteLocationMatch(findDanishTowns(webData.html), city)
+          : listedLocation;
+        if (location === "mismatch") { totalSkipped++; continue; }
+        const companyName = place.source === "firecrawl"
+          ? pickCompanyName(webData.frontHtml, place.name, websiteDomain)
+          : place.name;
+
         // Find best email
-        const scrapedEmails = [...new Set([...(place.email ? [place.email] : []), ...webData.emails])].filter(e => isValidEmailFormat(e));
+        const scrapedEmails = [...new Set([...(place.email ? [place.email] : []), ...webData.emails])].filter(e => isValidEmailFormat(e) && isOwnEmail(e, websiteDomain));
         const rankedEmails = rankEmails(scrapedEmails, websiteDomain);
-        const candidateEmail = rankedEmails.length > 0 ? rankedEmails[0] : null;
+        const foundEmail = rankedEmails.length > 0 ? rankedEmails[0] : null;
 
         // Validate email
-        const emailVerdict = candidateEmail ? await validateEmail(candidateEmail) : "missing";
-        const hasUsableEmail = emailVerdict === "verified" || emailVerdict === "likely_valid" || emailVerdict === "catch_all";
+        const emailVerdict = foundEmail ? await validateEmail(foundEmail) : "missing";
+        const hasUsableEmail = emailVerdict === "verified" || emailVerdict === "likely_valid";
+        // An address that failed the check is not stored.
+        const candidateEmail = hasUsableEmail ? foundEmail : null;
         // Normalize before use — raw scraped/API phone strings come in with
         // inconsistent punctuation, missing/extra digits, etc. (#008); an
         // unparseable one becomes null (never a guess) rather than garbage
@@ -1063,9 +1075,12 @@ async function runPipeline(
         // hasPhone reflects the same normalized value so a lead with nothing
         // but unparseable phone text doesn't skip the "nothing useful" check
         // below and get saved with every contact field empty.
-        const phone = normalizePhoneNumber(
-          details.international_phone_number || details.formatted_phone_number || place.phone || webData.phones[0]
+        // The company's own website comes before maps and search snippets.
+        const sitePhone = webData.phones[0];
+        const listedPhone = normalizePhoneNumber(
+          details.international_phone_number || details.formatted_phone_number || place.phone
         );
+        const phone = sitePhone?.number ?? (listedPhone && isPlausiblePhone(listedPhone) ? listedPhone : null);
         const hasPhone = !!phone;
         const hasWebsite = !!(details.website || place.website);
 
@@ -1100,22 +1115,20 @@ async function runPipeline(
         if (hasExcludedKeyword([webData.description], excluded)) { totalSkipped++; continue; }
 
         // Dedup check
-        const cNameKey = (place.name || "").toLowerCase().trim();
-        const domainKey = domain ? `domain:${domain}` : "";
-        if ((cNameKey && existingNames.has(cNameKey)) || (domainKey && existingNames.has(domainKey))) {
-          totalDedup++;
-          continue;
-        }
-        if (cNameKey) existingNames.add(cNameKey);
-        if (domainKey) existingNames.add(domainKey);
+        const keys = identityKeys({ website, email: candidateEmail, phone });
+        if (keys.some((key) => known.keys.has(key))) { totalDedup++; continue; }
+        for (const key of keys) known.keys.set(key, "");
+        const nameKey = companyName.toLowerCase().trim();
+        const possibleDuplicate = !!nameKey && known.names.has(nameKey);
+        if (nameKey) known.names.add(nameKey);
 
         const result: Record<string, unknown> = {
           session_id: sessionId,
           company_id: companyId,
-          company_name: place.name || "Unknown",
+          company_name: companyName || "Unknown",
           website,
           business_email: candidateEmail,
-          email_status: emailVerdict,
+          email_status: candidateEmail ? emailVerdict : "missing",
           email_type: emailType,
           email_confidence: emailConf,
           domain_confidence: domainConf,
@@ -1142,15 +1155,19 @@ async function runPipeline(
           lead_score: 0,
           active_status: "uncertain",
           metadata: {
-            location_match: locationMatch(place.formatted_address, city),
+            location_match: location,
             // Titles as written on the website. Not evidence of ownership.
             website_people: webData.contactPersons,
+            phone: phone ? {
+              source_url: sitePhone?.source_url ?? details.url ?? place.url ?? null,
+              fetched_at: nowIso(),
+            } : null,
+            // Same name as a known company, but nothing else in common.
+            possible_duplicate: possibleDuplicate,
           },
         };
 
         result.lead_score = scoreLead(result);
-        const quality = qualifyLead(result.lead_score as number);
-        result.active_status = quality === "hot" ? "active_likely" : quality === "warm" ? "active_likely" : "uncertain";
 
         // Auto-reject very low quality leads
         const threshold = (filters.score_threshold as number) || AUTO_REJECT_THRESHOLD;
@@ -1256,8 +1273,10 @@ async function runPipeline(
     } else if (total === 0) {
       doneLabel = "Ingen relevante virksomheder fundet. Prøv en bredere søgning.";
     } else {
-      doneLabel = `${total} leads fundet — 🔥 ${hotLeads} hot leads, ✅ ${verified} SMTP-verificerede emails, 👤 ${withPerson} med kontaktperson`;
+      doneLabel = `${total} leads fundet — 📇 ${hotLeads} med mange kontaktoplysninger, ✅ ${verified} SMTP-verificerede emails, 👤 ${withPerson} med kontaktperson`;
     }
+
+    if (stoppedEarly) doneLabel += " (delvist: tidsgrænsen blev nået)";
 
     await updateSession({
       status: "done", progress: 100, progress_label: doneLabel,
@@ -1338,10 +1357,9 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
           const age = now - new Date(s.created_at).getTime();
           if (age > STUCK_SESSION_THRESHOLD_MS) {
             await supabase.from("lead_gen_sessions").update({
-              status: "done", progress: 100,
-              progress_label: `Fandt ${s.results_count || 0} leads (auto-fuldført)`,
+              status: "failed", error_message: INTERRUPTED_MESSAGE,
               completed_at: nowIso(), updated_at: nowIso(),
-            }).eq("id", s.id);
+            }).eq("id", s.id).in("status", ["pending", "running"]);
           } else blocked = true;
         }
         if (blocked) return errorResponse("A session is already running", 409);
@@ -1394,15 +1412,13 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
       if ((session.status === "running" || session.status === "pending")) {
         const age = Date.now() - new Date(session.created_at).getTime();
         if (age > STUCK_SESSION_THRESHOLD_MS) {
-          session.status = "done";
-          session.progress = 100;
-          session.progress_label = `Fandt ${session.results_count || 0} leads (auto-fuldført)`;
+          session.status = "failed";
+          session.error_message = INTERRUPTED_MESSAGE;
           session.completed_at = nowIso();
           await supabase.from("lead_gen_sessions").update({
-            status: "done", progress: 100,
-            progress_label: session.progress_label,
+            status: "failed", error_message: INTERRUPTED_MESSAGE,
             completed_at: session.completed_at, updated_at: nowIso(),
-          }).eq("id", resourceId);
+          }).eq("id", resourceId).eq("company_id", companyId).in("status", ["pending", "running"]);
         }
       }
 
@@ -1461,8 +1477,19 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
       // marked as imported once its lead has been saved.
       let importedCount = 0;
       const failed: string[] = [];
-      for (let i = 0; i < allResults.length; i += 50) {
-        const batch = allResults.slice(i, i + 50);
+      const duplicates: string[] = [];
+      // Checked again here: the CRM can have changed since the search.
+      const crm = await loadCrmIdentities(supabase, companyId);
+      const importable = allResults.filter((r) => {
+        const lead = toCrmLead(r, { companyId, userId });
+        const keys = identityKeys({ website: r.website, email: lead.email, phone: lead.phone, cvr: lead.vat_number });
+        const isDuplicate = keys.some((key) => crm.keys.has(key) && crm.keys.get(key) !== r.id);
+        if (isDuplicate) duplicates.push(r.id);
+        else for (const key of keys) crm.keys.set(key, r.id);
+        return !isDuplicate;
+      });
+      for (let i = 0; i < importable.length; i += 50) {
+        const batch = importable.slice(i, i + 50);
         const { error } = await supabase.from("customers").upsert(
           batch.map((r) => toCrmLead(r, { companyId, userId, folderId: folder_id })),
           { onConflict: "id", ignoreDuplicates: true },
@@ -1481,9 +1508,9 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
           else failed.push(batch[j].id);
         });
       }
-      if (importedCount === 0) return errorResponse("Import failed", 500);
+      if (importedCount === 0 && failed.length > 0) return errorResponse("Import failed", 500);
 
-      return jsonResponse({ imported_count: importedCount, failed });
+      return jsonResponse({ imported_count: importedCount, failed, duplicates });
     }
 
     // ── Saved Searches ──
