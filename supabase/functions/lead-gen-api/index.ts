@@ -1047,8 +1047,10 @@ async function runPipeline(
         const website = details.website || place.website || null;
         const websiteDomain = extractDomainFromWebsite(website);
 
-        // A page about something else, or a company in another town.
-        if (webData.html && !mentionsSearch(webData.html, queryVariants, city)) { totalSkipped++; continue; }
+        // A page about something else, or a company in another town. Without
+        // AI synonyms the topic check is too narrow, so it only lowers the score.
+        const offTopic = !!webData.html && !mentionsSearch(webData.html, queryVariants, city);
+        if (offTopic && queryVariants.length >= 5) { totalSkipped++; continue; }
         const listedLocation = locationMatch(place.formatted_address, city);
         const location = listedLocation === "unknown" && country === "dk"
           ? websiteLocationMatch(findDanishTowns(webData.html), city)
@@ -1156,6 +1158,7 @@ async function runPipeline(
           active_status: "uncertain",
           metadata: {
             location_match: location,
+            topic_match: webData.html ? !offTopic : null,
             // Titles as written on the website. Not evidence of ownership.
             website_people: webData.contactPersons,
             phone: phone ? {
@@ -1167,7 +1170,7 @@ async function runPipeline(
           },
         };
 
-        result.lead_score = scoreLead(result);
+        result.lead_score = Math.max(0, scoreLead(result) - (offTopic ? 30 : 0));
 
         // Auto-reject very low quality leads
         const threshold = (filters.score_threshold as number) || AUTO_REJECT_THRESHOLD;
@@ -1473,7 +1476,9 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
       if (allResults.length === 0) return errorResponse("No importable results found");
 
       // A lead has the same id as its result, so retries and double clicks
-      // find the existing lead instead of creating a new one. A result is only
+      // find the existing lead instead of creating a new one. Two simultaneous
+      // imports of different results for one company can still create two
+      // leads, because the duplicate check and the insert are separate. A result is only
       // marked as imported once its lead has been saved.
       let importedCount = 0;
       const failed: string[] = [];

@@ -18,6 +18,11 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** "Århus" and "Aarhus" are the same place. */
+function foldPlace(value: string): string {
+  return fold(value).replace(/å/g, "aa");
+}
+
 /** Whole-word match that also works next to æ, ø and å (unlike \b). */
 export function containsWord(text: string, word: string): boolean {
   if (!word.trim()) return false;
@@ -52,7 +57,7 @@ export function buildSearchQueries(
  */
 export function locationMatch(address: string | null | undefined, city: string | undefined): "match" | "mismatch" | "unknown" {
   if (!city || !address?.trim()) return "unknown";
-  return containsWord(address, city) ? "match" : "mismatch";
+  return containsWord(foldPlace(address), foldPlace(city)) ? "match" : "mismatch";
 }
 
 // Directories, job boards, marketplaces and social media list companies, but
@@ -69,6 +74,13 @@ const NOT_A_COMPANY_SITE = [
 
 const LISTICLE_TITLE =
   /^(?:(?:top|de|die|the)\s+)?\d{1,3}\s+(?:bedste|billigste|beste|besten|best|top)(?!\p{L})|^(?:bedste|billigste|die besten|best)\s/iu;
+
+// The path, not the host, says which company it is.
+const SHARED_HOSTS = [...NOT_A_COMPANY_SITE, "fb.com", "linktr.ee", "g.page", "business.site", "linkin.bio"];
+
+function isSharedHost(host: string): boolean {
+  return SHARED_HOSTS.some((d) => host === d || (d !== "business.site" && host.endsWith(`.${d}`)));
+}
 
 /** True for web results that are about companies, not a company's own site. */
 export function isDirectoryResult(url: string, title: string): boolean {
@@ -250,10 +262,14 @@ export function findDanishTowns(html: string): string[] {
   return [...new Set([...text.matchAll(address)].map((match) => match[1]))];
 }
 
-/** As locationMatch, but for the addresses that a company's own website shows. */
+/**
+ * As locationMatch, but for the addresses on a company's own website. They can
+ * include branches and partners, so only a single other town is a mismatch.
+ */
 export function websiteLocationMatch(towns: string[], city: string | undefined): "match" | "mismatch" | "unknown" {
   if (!city || towns.length === 0) return "unknown";
-  return towns.some((town) => containsWord(town, city)) ? "match" : "mismatch";
+  if (towns.some((town) => containsWord(foldPlace(town), foldPlace(city)))) return "match";
+  return towns.length === 1 ? "mismatch" : "unknown";
 }
 
 const COMMON_WORDS = new Set([
@@ -264,7 +280,8 @@ const COMMON_WORDS = new Set([
 
 /**
  * False only when a readable website never mentions anything that was searched
- * for, such as a football page for "VVS Randers". It shows topic, not fit.
+ * for, such as a football page for "VVS Randers". Synonyms can be missed, so on its
+ * own it is only a reason to drop a page when the search has many variants.
  */
 export function mentionsSearch(html: string, searches: string[], city?: string): boolean {
   const text = fold(htmlToLines(html).join(" "));
@@ -290,14 +307,22 @@ export function isOwnEmail(email: string, websiteDomain: string | null): boolean
 
 // ── Phone numbers ───────────────────────────────────────────────────────
 
-const NOT_A_PHONE_LABEL =
-  /(?:cvr|se|vat|moms|p|ean|iban|reg|konto|kontonr|ust-?id|org)[\s.-]*(?:nr|nummer|no|number)?[\s.:#-]*(?:dk)?[\s-]*$/iu;
+// "SE" and "P" are also ordinary letters and words, so they need "nr".
+const REGISTRATION_LABEL =
+  "(?<!\\p{L})(?:(?:cvr|vat|moms|ean|iban|konto|reg|org|ust-?id)(?:[ .-]*(?:nr|nummer|no|number))?|(?:se|p)[ .-]*(?:nr|nummer))[ .:#-]*(?:dk)?[ -]*";
+const ENDS_WITH_REGISTRATION_LABEL = new RegExp(`${REGISTRATION_LABEL}$`, "iu");
+// Eight digits on one line. Never \s: it would join digits from two lines.
+const EIGHT_DIGITS = "(?:\\d[ \\u00a0.-]{0,2}){7}\\d";
+const REGISTRATION = new RegExp(`${REGISTRATION_LABEL}(${EIGHT_DIGITS})(?!\\d)`, "giu");
 // Danish numbers have exactly 8 digits, so a second number after the first is
 // never included. Separators never include a line break.
 const INTERNATIONAL =
   /(?<![\d+])(?:(?:\+|00)45(?:[ \u00a0.()-]{0,2}\d){8}|(?:\+|00)(?!45)[1-9]\d{0,2}(?:[ \u00a0.()-]{0,2}\d){7,11})(?!\d)/g;
-const LABELLED_DANISH =
-  /(?<!\p{L})(?:telefonnummer|telefon|tlf|mobil|mobile|phone|tel|ring|call)(?:\s+(?:nr|til|os|på|us|on))*[\s.:]*((?:\d[\s.-]?){7}\d)(?![\s.-]?\d)/giu;
+const LABELLED_DANISH = new RegExp(
+  "(?<!\\p{L})(?:(?:telefonnummer|telefon|tlf|mobil|mobile|phone|tel|ring|call)(?:[ .]*(?:nr|nummer))?(?:\\s+(?:til|os|på|us|on))*[\\s.:]*|t:\\s*)" +
+    `(${EIGHT_DIGITS})(?![ \\u00a0.-]?\\d)`,
+  "giu",
+);
 
 /** Rejects truncated Danish numbers and placeholders such as 55555555. */
 export function isPlausiblePhone(number: string): boolean {
@@ -315,7 +340,7 @@ export function isPlausiblePhone(number: string): boolean {
 export function extractPhoneNumbers(html: string, country: string): string[] {
   const text = htmlToLines(html).join("\n");
   const registrations = new Set(
-    [...text.matchAll(/(?<!\p{L})(?:cvr|se|p|vat)[\s.-]*(?:nr|nummer|no)?[\s.:#-]*(?:dk)?[\s-]*((?:\d[\s.-]?){7}\d)(?!\d)/giu)]
+    [...text.matchAll(REGISTRATION)]
       .map((match) => `+45${match[1].replace(/\D/g, "")}`),
   );
   const found = new Set<string>();
@@ -334,7 +359,7 @@ export function extractPhoneNumbers(html: string, country: string): string[] {
     add(raw, danish);
   }
   for (const match of text.matchAll(INTERNATIONAL)) {
-    if (!NOT_A_PHONE_LABEL.test(text.slice(Math.max(0, match.index - 25), match.index))) add(match[0], danish);
+    if (!ENDS_WITH_REGISTRATION_LABEL.test(text.slice(Math.max(0, match.index - 25), match.index))) add(match[0], danish);
   }
   if (danish) for (const match of text.matchAll(LABELLED_DANISH)) add(match[1], true);
   return [...found];
@@ -366,7 +391,7 @@ export function identityKeys(company: CompanyIdentity): string[] {
     try {
       const raw = company.website.trim();
       const host = new URL(/^https?:/i.test(raw) ? raw : `https://${raw}`).hostname.toLowerCase().replace(/^www\./, "");
-      if (host.includes(".")) keys.add(`domain:${host}`);
+      if (host.includes(".") && !isSharedHost(host)) keys.add(`domain:${host}`);
     } catch { /* not a website */ }
   }
   const email = company.email?.trim().toLowerCase() ?? "";

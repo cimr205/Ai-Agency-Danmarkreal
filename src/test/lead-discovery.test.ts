@@ -182,6 +182,27 @@ describe('extractPhoneNumbers', () => {
     expect(dk('<p>P-nummer 1004546494, pris 34088721</p>')).toEqual([]);
   });
 
+  it('never builds a number from two lines', () => {
+    expect(dk('<p>Tlf. 86 12 34</p><p>56 Kunder</p>')).toEqual([]);
+    expect(dk('<p>Tlf. 86 12</p><p>34 56</p>')).toEqual([]);
+    expect(dk('<p>+45 86 12</p><p>34 56</p>')).toEqual([]);
+    expect(dk('<dt>Telefon</dt><dd>86&nbsp;12&nbsp;34&nbsp;56</dd>')).toEqual(['+4586123456']);
+  });
+
+  it('does not mistake the end of a word for a registration label', () => {
+    for (const text of ['WhatsApp:', 'Hjælp', 'Kundeservice Odense', 'Se', 'Se:']) {
+      expect(dk(`<p>${text} +45 20 74 51 22</p>`)).toEqual(['+4520745122']);
+    }
+    expect(extractPhoneNumbers('<p>WhatsApp +49 30 1234567</p>', 'de')).toEqual(['+49301234567']);
+    expect(dk('<p>SE-nr. +45 34 08 87 21</p><p>P-nummer: +45 34 08 87 22</p><p>CVR +45 34 08 87 23</p>')).toEqual([]);
+  });
+
+  it('reads the short Danish labels', () => {
+    expect(dk('<p>Tlf.nr. 86 12 34 56</p>')).toEqual(['+4586123456']);
+    expect(dk('<p>T: 86 12 34 56</p>')).toEqual(['+4586123456']);
+    expect(dk('<p>Budget: 86 12 34 56</p>')).toEqual([]);
+  });
+
   it('does not treat 8 unmarked digits as Danish in other countries', () => {
     expect(extractPhoneNumbers('<p>Tlf. 22 33 44 55</p><a href="tel:22334455">x</a>', 'no')).toEqual([]);
     expect(extractPhoneNumbers('<p>+47 22 33 44 55</p>', 'no')).toEqual(['+4722334455']);
@@ -206,6 +227,10 @@ describe('what a website says about its company', () => {
     expect(websiteLocationMatch(towns, 'Randers')).toBe('match');
     expect(websiteLocationMatch(['Odense C'], 'Randers')).toBe('mismatch');
     expect(websiteLocationMatch([], 'Randers')).toBe('unknown');
+    expect(websiteLocationMatch(['Århus C'], 'Aarhus')).toBe('match');
+    expect(locationMatch('Vestergade 1, 8000 Aarhus C', 'Århus')).toBe('match');
+    // Could be a branch or a partner, so it is not clearly elsewhere.
+    expect(websiteLocationMatch(['Odense C', 'Vejle'], 'Randers')).toBe('unknown');
   });
 
   it('rejects pages that never mention the search, but not short ones', () => {
@@ -236,6 +261,15 @@ describe('duplicates and imported emails', () => {
     expect(identityKeys({ email: 'firma@gmail.com' })).toEqual(['email:firma@gmail.com']);
     expect(identityKeys({ cvr: 'DK 34 08 87 21' })).toEqual(identityKeys({ cvr: '34088721' }));
     expect(identityKeys({ email: 'noemail-1@placeholder.local' })).toEqual([]);
+  });
+
+  it('does not identify a company by a host that many companies share', () => {
+    for (const host of ['facebook.com', 'www.instagram.com', 'da-dk.facebook.com', 'sites.google.com', 'linktr.ee', 'krak.dk']) {
+      expect(identityKeys({ website: `https://${host}/firma-a` })).toEqual([]);
+    }
+    expect(identityKeys({ website: 'https://firma-a.wixsite.com/site' })).not.toEqual(
+      identityKeys({ website: 'https://firma-b.wixsite.com/site' }),
+    );
   });
 
   it('never imports an invented or failed email', () => {
