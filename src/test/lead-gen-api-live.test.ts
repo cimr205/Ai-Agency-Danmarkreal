@@ -122,8 +122,16 @@ describe('lead-gen-api — data integrity (fixed 2026-12-01)', () => {
   });
 
   it('reads company websites only through the SSRF guard', () => {
-    const scrape = SRC.slice(SRC.indexOf('async function scrapeWebsite'), SRC.indexOf('// ─── AI Query Expansion'));
+    const scrape = SRC.slice(SRC.indexOf('async function scrapeWebsite'), SRC.indexOf('// ─── Scoring & Quality'));
     expect(scrape).toMatch(/guardedGet\(url/);
     expect(scrape).not.toMatch(/redirect: "follow"/);
+  });
+});
+
+describe('lead-gen-api — AI search variants', () => {
+  it('logs only a reason code and a count, never the search', () => {
+    const logs = SRC.split('\n').filter((line) => /console\.(log|warn|error)/.test(line));
+    expect(logs.filter((line) => /cleanQuery|\$\{query\}/.test(line))).toEqual([]);
+    expect(SRC).toMatch(/reason=\$\{expansionReason\} variants=\$\{queryVariants\.length\}/);
   });
 });
