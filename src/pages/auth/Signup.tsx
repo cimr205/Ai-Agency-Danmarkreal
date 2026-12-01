@@ -41,9 +41,13 @@ export default function SignupPage() {
   // toast is easy to miss and the user has no other way forward.
   const [confirmEmail, setConfirmEmail] = useState('');
   const [resendWait, setResendWait] = useState(0);
+  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
   const stuckTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => () => clearTimeout(stuckTimerRef.current), []);
+
+  // The form is gone, so move keyboard and screen reader users to the new step.
+  useEffect(() => { if (confirmEmail) confirmHeadingRef.current?.focus(); }, [confirmEmail]);
 
   useEffect(() => {
     if (resendWait <= 0) return;
@@ -127,8 +131,8 @@ export default function SignupPage() {
     return (
       <AuthLayout>
         <div className="min-h-screen grid place-items-center px-4">
-          <div role="status" className="w-full max-w-md rounded-2xl border border-border bg-card/80 backdrop-blur p-8 space-y-4">
-            <h1 className="text-2xl font-semibold">{t('auth.checkEmail')}</h1>
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card/80 backdrop-blur p-8 space-y-4">
+            <h1 ref={confirmHeadingRef} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">{t('auth.checkEmail')}</h1>
             <p className="text-sm text-muted-foreground break-words">
               {t3('Åbn linket i bekræftelsesmailen til', 'Open the link in the confirmation email for', 'Öffne den Link in der Bestätigungs-E-Mail für')} <strong className="text-foreground">{confirmEmail}</strong>.{' '}
               {t3('Kig også i spam. Har du allerede en konto, skal du logge ind i stedet.', 'Check your spam folder too. If you already have an account, sign in instead.', 'Sieh auch im Spam-Ordner nach. Wenn du schon ein Konto hast, melde dich stattdessen an.')}

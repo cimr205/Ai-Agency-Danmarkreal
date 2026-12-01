@@ -121,6 +121,7 @@ it('sign-up: keeps showing that the email must be confirmed', async () => {
   await waitFor(() => expect(h.signup).toHaveBeenCalledTimes(1));
   expect(await screen.findByText('t@example.invalid')).toBeInTheDocument();
   expect(container.textContent).toMatch(/bekræftelsesmailen/);
+  expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   expect(container.querySelector('input[type="password"]')).toBeNull();
   // Resending has to wait, so it can't be used to flood an inbox.
   expect(screen.getByRole('button', { name: /Send mailen igen/ })).toBeDisabled();
