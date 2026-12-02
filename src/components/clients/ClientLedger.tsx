@@ -1,6 +1,7 @@
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { Tables } from "@/integrations/supabase/types";
 import { dateLocaleTag, tx } from '@/lib/inlineI18n';
+import { isInvoicePastDue } from "@/lib/invoiceStatus";
 
 const STATUS_TONE: Record<string, string> = {
   paid: "text-emerald-500/90",
@@ -30,7 +31,7 @@ export function ClientLedger({ invoices, payments, quotes }: { invoices: Tables<
     });
   }
   for (const i of invoices) {
-    const overdue = i.status !== "paid" && i.due_date && new Date(i.due_date) < new Date();
+    const overdue = isInvoicePastDue(i);
     rows.push({
       id: `i-${i.id}`,
       date: i.issued_at || i.created_at,
