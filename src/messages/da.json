@@ -1402,7 +1402,7 @@
       "totalDeals": "Total Deals",
       "pipelineValue": "Pipeline Værdi",
       "wonValue": "Vundet Værdi",
-      "avgDealValue": "Gns. Deal Værdi",
+      "avgDealValue": "Gns. værdi af åbne deals",
       "created": "Oprettet",
       "titleRequired": "Titel og værdi er påkrævet",
       "created_success": "Deal oprettet",
@@ -2487,6 +2487,9 @@
     }
   },
   "leadGen": {
+    "sessionStatus": {"done": "Færdig", "running": "Kører", "pending": "Venter", "failed": "Fejlede", "cancelled": "Annulleret"},
+    "colSources": "Kilder",
+    "reviewCount": "{count} anmeldelser",
     "title": "Find nye leads med AI",
     "subtitle": "Find virksomheder, og berig dem med kontaktoplysninger fra deres egne hjemmesider",
     "searchPlaceholder": "f.eks. vinduespolering i København",

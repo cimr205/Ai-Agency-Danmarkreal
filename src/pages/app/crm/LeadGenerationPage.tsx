@@ -26,7 +26,7 @@ import {
   Search, Loader2, Sparkles, X, Check, ChevronDown, History,
   Trash2, BookmarkPlus, Play, Eye, Ban, Download, FolderPlus, FolderOpen,
   ExternalLink, Globe, ShieldCheck, ShieldAlert, ShieldX, ShieldQuestion,
-  Link2, Linkedin,
+  Link2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
@@ -42,7 +42,6 @@ import {
   type LeadGenResult,
 } from "@/hooks/api/useLeadGen";
 import { useLeadFolders, useCreateLeadFolder } from "@/hooks/api/useLeads";
-import { useQueueLinkedInOutreach } from "@/hooks/api/useLinkedInOutreach";
 import type { Tables } from "@/integrations/supabase/types";
 import { WorkspaceFrame, WorkspaceGradientSurface, WorkspacePillButton } from "@/components/workspace/WorkspacePanel";
 import { dateLocaleTag } from '@/lib/inlineI18n';
@@ -122,7 +121,6 @@ export default function LeadGenerationPage() {
   // Active session
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const queueLinkedIn = useQueueLinkedInOutreach();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
@@ -432,17 +430,6 @@ export default function LeadGenerationPage() {
                 {importResults.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                 {t("leadGen.importAll") || "Import all"} ({results.filter(r => !r.imported).length})
               </Button>
-              <Button size="sm" variant="outline" disabled={selectedIds.size === 0 || queueLinkedIn.isPending} className="gap-1.5"
-                onClick={() => queueLinkedIn.mutate(Array.from(selectedIds), {
-                  onSuccess: (r) => {
-                    if (r.queued) toast.success(t("linkedinOutreach.queued").replace("{count}", String(r.queued)));
-                    else toast.info(t("linkedinOutreach.nothingQueued"));
-                    if (r.noProfile) toast.info(t("linkedinOutreach.noProfile").replace("{count}", String(r.noProfile)));
-                  },
-                })}>
-                {queueLinkedIn.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Linkedin className="h-3.5 w-3.5" />}
-                {t("linkedinOutreach.queueSelected")}
-              </Button>
               <Button size="sm" onClick={handleImport} disabled={selectedIds.size === 0 || importResults.isPending} className="gap-1.5">
                 {importResults.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                 {t("leadGen.importSelected")} ({selectedIds.size})
@@ -455,13 +442,12 @@ export default function LeadGenerationPage() {
                 <TableRow>
                   <TableHead className="w-10"><Checkbox checked={allSelected} onCheckedChange={toggleAll} /></TableHead>
                   <TableHead>{t("leadGen.colCompany")}</TableHead>
-                  <TableHead>Kontaktperson</TableHead>
                   <TableHead>{t("common.email")}</TableHead>
                   <TableHead>{t("common.phone")}</TableHead>
                   <TableHead>{t("leadGen.colWebsite")}</TableHead>
                   <TableHead>{t("leadGen.colCity")}</TableHead>
                   <TableHead>{t("leadGen.colScore")}</TableHead>
-                  <TableHead>Kilder</TableHead>
+                  <TableHead>{t("leadGen.colSources")}</TableHead>
                   <TableHead className="w-10"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -483,24 +469,10 @@ export default function LeadGenerationPage() {
                           {r.niche && <span className="block text-[11px] text-muted-foreground">{r.niche}</span>}
                           {r.review_count > 0 && (
                             <span className="block text-[10px] text-muted-foreground">
-                              ⭐ {r.rating || "?"} ({r.review_count} reviews)
+                              ⭐ {r.rating || "?"} ({t("leadGen.reviewCount").replace("{count}", String(r.review_count))})
                             </span>
                           )}
                         </div>
-                      </TableCell>
-                      <TableCell>
-                        {r.contact_person_name ? (
-                          <div>
-                            <span className="text-sm font-medium">{r.contact_person_name}</span>
-                            {r.contact_role && <span className="block text-[10px] text-muted-foreground">{r.contact_role}</span>}
-                            {r.linkedin_url && (
-                              <a href={r.linkedin_url} target="_blank" rel="noopener noreferrer"
-                                className="text-[10px] text-primary hover:underline">LinkedIn</a>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">—</span>
-                        )}
                       </TableCell>
                       <TableCell>
                         {email ? (
@@ -618,7 +590,7 @@ export default function LeadGenerationPage() {
                       <TableCell className="text-sm text-muted-foreground">{new Date(s.created_at).toLocaleDateString(dateLocaleTag())}</TableCell>
                       <TableCell className="text-sm">{s.results_count}</TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${statusBadge(s.status)}`}>{s.status}</Badge>
+                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${statusBadge(s.status)}`}>{t(`leadGen.sessionStatus.${s.status}`) || s.status}</Badge>
                       </TableCell>
                       <TableCell>
                         <Button size="sm" variant="ghost" onClick={() => { setActiveSessionId(s.id); setSelectedIds(new Set()); }} className="gap-1">

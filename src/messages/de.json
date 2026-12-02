@@ -1402,7 +1402,7 @@
       "totalDeals": "Deals gesamt",
       "pipelineValue": "Pipeline-Wert",
       "wonValue": "Gewonnener Wert",
-      "avgDealValue": "Ø Deal-Wert",
+      "avgDealValue": "Ø Wert offener Deals",
       "created": "Erstellt",
       "titleRequired": "Titel und Wert sind erforderlich",
       "created_success": "Deal erstellt",
@@ -2487,6 +2487,9 @@
     }
   },
   "leadGen": {
+    "sessionStatus": {"done": "Fertig", "running": "Läuft", "pending": "Wartet", "failed": "Fehlgeschlagen", "cancelled": "Abgebrochen"},
+    "colSources": "Quellen",
+    "reviewCount": "{count} Bewertungen",
     "title": "Neue Leads mit KI finden",
     "subtitle": "Finde Unternehmen und ergänze sie um Kontaktdaten von ihren eigenen Websites",
     "searchPlaceholder": "z.B. Fensterputzer in Kopenhagen",
