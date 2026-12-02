@@ -81,6 +81,13 @@ vi.mock('@/hooks/useAdvertisingProtection', () => ({
   },
 }));
 
+const createStrategy = vi.fn();
+vi.mock('@/hooks/api/useCallOutcomeStats', () => ({ useCallOutcomeStats: () => ({ data: undefined, isLoading: true, error: null }) }));
+vi.mock('@/hooks/api/useCallStrategy', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/api/useCallStrategy')>()),
+  useCreateCallStrategy: () => ({ mutate: createStrategy, isPending: false, isError: false, error: null }),
+}));
+
 function renderPage() {
   return render(
     <MemoryRouter>
@@ -347,5 +354,13 @@ describe('Device Power Dialer page', () => {
       expect(protectionChecks.filter((c) => c.check).every((c) => c.leadId === 'lead-poul')).toBe(true);
       expect(protectionChecks.some((c) => c.leadId === 'lead-anna' && !c.check)).toBe(true);
     });
+  });
+
+  it('shows the call strategy panel for the current lead and builds one on request', () => {
+    renderPage();
+    expect(screen.getByRole('region', { name: 'Call strategy' })).toBeInTheDocument();
+    expect(screen.getByText(/No strategy yet/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create strategy' }));
+    expect(createStrategy).toHaveBeenCalledWith('lead-poul', expect.anything());
   });
 });

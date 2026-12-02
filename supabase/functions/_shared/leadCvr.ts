@@ -1,0 +1,212 @@
+/**
+ * Ties a lead found on the web to its CVR record, and confirms its phone
+ * number and owners from the register. Only cvrlookup.dk is used (see
+ * companyLookup.ts for why).
+ *
+ * Nothing here is guessed: a CVR number is only kept when at least two
+ * independent facts agree, and a phone number is only "confirmed" when the
+ * register and the company's own website give the same number.
+ */
+import {
+  lookupLeadCompanyByCvr,
+  searchLeadCompaniesByName,
+  type LeadLookupDeps,
+  type LookupCompany,
+  type UnavailableReason,
+} from "./companyLookup.ts";
+import { identityKeys } from "./leadDiscovery.ts";
+import { normalizePhoneNumber } from "./normalizePhone.ts";
+
+export interface CvrLeadInput {
+  company_name: string;
+  website: string | null;
+  email: string | null;
+  /** The number chosen for the lead, plus the other numbers on its website. */
+  phones: string[];
+  /** Full address, e.g. "Vej 12, 8900 Randers, Denmark". */
+  address: string | null;
+}
+
+export type MatchSignal = "name" | "domain" | "phone" | "address";
+
+export type PhoneCheck =
+  | { status: "confirmed"; number: string }
+  | { status: "conflict"; register: string; website: string[] }
+  | { status: "register_only"; number: string }
+  | { status: "website_only" }
+  | { status: "none" };
+
+export interface CvrOwner {
+  name: string;
+  share: string | null;
+  share_is_minimum: boolean;
+  /** The owner is itself a company, so the person behind it is not known. */
+  is_company: boolean;
+}
+
+export type CvrEnrichment =
+  | {
+    status: "matched";
+    cvr: string;
+    name: string;
+    matched_on: MatchSignal[];
+    advertising_protected: boolean | null;
+    company_status: string;
+    phone: PhoneCheck;
+    owners: CvrOwner[];
+    /** Owners could not be fetched, so an empty list means unknown. */
+    owners_unknown: boolean;
+    fetched_at: string;
+    source: "cvrlookup.dk";
+  }
+  | { status: "no_match" | "ambiguous"; fetched_at: string; source: "cvrlookup.dk" }
+  | { status: "unavailable"; reason: UnavailableReason };
+
+const COMPANY_FORMS =
+  /\b(aps|a\/s|as|i\/s|is|ivs|k\/s|ks|p\/s|ps|amba|a\.m\.b\.a|smba|fmba|enkeltmandsvirksomhed)\b\.?/g;
+
+/** "Holm Rådgivning ApS" and "HOLM RÅDGIVNING" compare as equal. */
+export function foldCompanyName(name: string): string {
+  return name.toLowerCase()
+    .replace(COMPANY_FORMS, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+function domainKeys(website: string | null, email: string | null): Set<string> {
+  return new Set(identityKeys({ website, email }).filter((key) => key.startsWith("domain:")));
+}
+
+function streetName(address: string | null): string {
+  // "Vestergade 12, 2. tv" → "vestergade"
+  return (address ?? "").toLowerCase().split(/\d/)[0].replace(/[^\p{L}]+/gu, " ").trim();
+}
+
+/** Which independent facts the lead and a CVR record share. */
+export function matchSignals(lead: CvrLeadInput, company: LookupCompany): MatchSignal[] {
+  const signals: MatchSignal[] = [];
+
+  const name = foldCompanyName(lead.company_name);
+  if (name && name === foldCompanyName(company.name)) signals.push("name");
+
+  const leadDomains = domainKeys(lead.website, lead.email);
+  if ([...domainKeys(company.website, company.email)].some((key) => leadDomains.has(key))) signals.push("domain");
+
+  const register = normalizePhoneNumber(company.phone);
+  if (register && lead.phones.some((phone) => normalizePhoneNumber(phone) === register)) signals.push("phone");
+
+  const address = (lead.address ?? "").toLowerCase();
+  const street = streetName(company.address);
+  if (company.zipcode && street && new RegExp(`\\b${company.zipcode}\\b`).test(address) && address.includes(street)) {
+    signals.push("address");
+  }
+  return signals;
+}
+
+/**
+ * The CVR record for the lead: at least two shared facts, at least one of them
+ * not the name, and no other record that fits as well.
+ */
+export function pickCvrMatch(
+  lead: CvrLeadInput,
+  candidates: LookupCompany[],
+): { company: LookupCompany; signals: MatchSignal[] } | "ambiguous" | null {
+  const fits = candidates
+    .map((company) => ({ company, signals: matchSignals(lead, company) }))
+    .filter(({ signals }) => signals.length >= 2 && signals.some((s) => s !== "name"))
+    .sort((a, b) => b.signals.length - a.signals.length);
+  if (fits.length === 0) return null;
+  if (fits.length > 1 && fits[1].signals.length === fits[0].signals.length && fits[1].company.cvr !== fits[0].company.cvr) {
+    return "ambiguous";
+  }
+  return fits[0];
+}
+
+/** Compares the register's number with the numbers on the company's website. */
+export function checkPhone(registerPhone: string | null, websitePhones: string[]): PhoneCheck {
+  const register = normalizePhoneNumber(registerPhone);
+  const website = [...new Set(websitePhones.map((p) => normalizePhoneNumber(p)).filter((p): p is string => !!p))];
+  if (register && website.includes(register)) return { status: "confirmed", number: register };
+  if (register && website.length > 0) return { status: "conflict", register, website };
+  if (register) return { status: "register_only", number: register };
+  return website.length > 0 ? { status: "website_only" } : { status: "none" };
+}
+
+const COMPANY_OWNER = /\b(aps|a\/s|i\/s|ivs|k\/s|p\/s|amba|holding|fond|ltd|gmbh|ab|as)\b/i;
+
+/**
+ * Searches CVR by the lead's name, keeps a record only when it matches, and
+ * then fetches that record's owners. Uses one or two lookups.
+ */
+export async function enrichWithCvr(lead: CvrLeadInput, deps: LeadLookupDeps): Promise<CvrEnrichment> {
+  const search = await searchLeadCompaniesByName(lead.company_name, deps);
+  if (search.status !== "ok") return search;
+
+  const match = pickCvrMatch(lead, search.results);
+  if (match === null || match === "ambiguous") {
+    return { status: match === null ? "no_match" : "ambiguous", fetched_at: search.fetched_at, source: "cvrlookup.dk" };
+  }
+
+  const exact = await lookupLeadCompanyByCvr(match.company.cvr, deps);
+  const company = exact.status === "ok" && exact.results[0] ? exact.results[0] : match.company;
+  const owners = exact.status === "ok"
+    ? (company.people?.owners ?? []).map((owner) => ({
+      name: owner.name,
+      share: owner.share,
+      share_is_minimum: owner.share_is_minimum,
+      is_company: COMPANY_OWNER.test(owner.name),
+    }))
+    : [];
+
+  return {
+    status: "matched",
+    cvr: company.cvr,
+    name: company.name,
+    matched_on: match.signals,
+    advertising_protected: company.advertising_protected,
+    company_status: company.status,
+    phone: checkPhone(company.phone, lead.phones),
+    owners,
+    owners_unknown: exact.status !== "ok",
+    fetched_at: exact.status === "ok" ? exact.fetched_at : search.fetched_at,
+    source: "cvrlookup.dk",
+  };
+}
+
+/**
+ * Spaces out requests: at most `perMinute` in any minute of this run, and an
+ * approximate shared count per minute across runs (the cache is not atomic).
+ * Returns false when the next free slot is after the deadline.
+ */
+export function createPacer(opts: {
+  perMinute: number;
+  deadline: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  shared?: { get(key: string): Promise<unknown>; set(key: string, value: unknown, ttlSeconds: number): Promise<void> };
+}): () => Promise<boolean> {
+  const now = opts.now ?? Date.now;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sent: number[] = [];
+
+  return async () => {
+    for (;;) {
+      const t = now();
+      while (sent.length && t - sent[0] >= 60_000) sent.shift();
+      let wait = sent.length >= opts.perMinute ? sent[0] + 60_000 - t : 0;
+
+      const minute = Math.floor(t / 60_000);
+      if (wait === 0 && opts.shared) {
+        const count = Number(await opts.shared.get(`lead-cvr-rate:${minute}`)) || 0;
+        if (count >= opts.perMinute) wait = (minute + 1) * 60_000 - t;
+        else await opts.shared.set(`lead-cvr-rate:${minute}`, count + 1, 120);
+      }
+      if (wait === 0) {
+        sent.push(t);
+        return true;
+      }
+      if (t + wait > opts.deadline) return false;
+      await sleep(wait);
+    }
+  };
+}
