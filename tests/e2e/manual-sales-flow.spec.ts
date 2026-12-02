@@ -157,8 +157,8 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
     await expect(page).toHaveURL(/\/app\/clients\/[0-9a-f-]+/, { timeout: 10_000 });
     await expectAppMounted(page);
     // Finance ledger lists the invoice and the payment; the deal shows in its section.
-    await expect(page.getByText(/Faktura #/i).first()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText(/^Betaling$/).first()).toBeVisible();
+    await expect(page.getByText(/(Invoice|Faktura) #/i).first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/^(Payment|Betaling)$/).first()).toBeVisible();
     await expect(page.getByText(new RegExp(`Deal: ${leadName}`)).first()).toBeVisible();
   });
 
