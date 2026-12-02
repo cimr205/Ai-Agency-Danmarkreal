@@ -1,0 +1,43 @@
+// PGlite check of sql/006_video_factory.sql on top of 005: idempotent, constraints, RLS, rollback.
+// Run: node tests/video-factory-migration.mjs  (needs @electric-sql/pglite resolvable)
+import { PGlite } from '@electric-sql/pglite';
+import fs from 'node:fs';
+const dir = new URL('../sql/', import.meta.url);
+const read = (f) => fs.readFileSync(new URL(f, dir), 'utf8');
+const db = new PGlite();
+let ok = 0, fail = 0; const check = (c, m) => { c ? ok++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+const throws = async (sql, p = []) => { try { await db.query(sql, p); return false; } catch { return true; } };
+await db.exec(`CREATE TABLE tenants (id text PRIMARY KEY, name text NOT NULL);
+INSERT INTO tenants VALUES ('tenant_test','Test'),('tenant_demo','Demo');
+CREATE ROLE origin_app NOBYPASSRLS;`);
+await db.exec(read('005_trend_radar.sql'));
+await db.exec(read('006_video_factory.sql')); await db.exec(read('006_video_factory.sql'));
+check(true, '006 applies twice on top of 005 (idempotent)');
+await db.exec(`INSERT INTO topic_signals (tenant_id, source, title, dedupe_key) VALUES ('tenant_test','google_trends_dk','AI','k1'),('tenant_demo','google_trends_dk','AI','k1');
+INSERT INTO topic_analyses (tenant_id, topic_id, prompt_version, model, b2b_relevance, viral_potential, brand_fit, risk, priority, decision)
+  VALUES ('tenant_test',1,'v','m',8,8,8,2,8,'pursue'),('tenant_demo',2,'v','m',8,8,8,2,8,'pursue');`);
+await db.exec(`INSERT INTO video_jobs (tenant_id, analysis_id) VALUES ('tenant_test',1)`);
+check(await throws(`INSERT INTO video_jobs (tenant_id, analysis_id) VALUES ('tenant_test',1)`), 'one job per idea (dedupe)');
+check(await throws(`INSERT INTO video_jobs (tenant_id, analysis_id) VALUES ('tenant_test',2)`), 'job cannot point at another tenant\'s analysis');
+check(await throws(`UPDATE video_jobs SET status='published' WHERE id=1`), 'no publish status exists');
+check(await throws(`UPDATE video_jobs SET status='approved', decided_at=now(), decided_by='owner' WHERE id=1`), 'cannot approve while rights unverified (publish_ok=false)');
+check(await throws(`UPDATE video_jobs SET status='rejected' WHERE id=1`), 'decision requires who/when');
+await db.exec(`UPDATE video_jobs SET status='rejected', decided_at=now(), decided_by='owner' WHERE id=1`);
+check(true, 'reject with who/when accepted');
+check(await throws(`UPDATE video_jobs SET iterations=4 WHERE id=1`), 'max 3 QC iterations');
+const file = `INSERT INTO video_files (tenant_id, job_id, version, bytes, sha256, duration_s, width, height, script) VALUES ($1,1,$2,$3,repeat('a',64),20,1080,1920,'{}')`;
+await db.query(file, ['tenant_test', 1, Buffer.alloc(2000)]);
+check(await throws(file, ['tenant_test', 4, Buffer.alloc(2000)]), 'max 3 file versions');
+check(await throws(file, ['tenant_demo', 2, Buffer.alloc(2000)]), 'file cannot attach to another tenant\'s job');
+check(await throws(file, ['tenant_test', 2, Buffer.alloc(10)]), 'empty/garbage file rejected');
+check((await db.query(`select has_table_privilege('origin_app','video_files','DELETE') d`)).rows[0].d === false, 'origin_app cannot delete videos');
+await db.exec(`SET ROLE origin_app; SELECT set_config('app.tenant_id','tenant_demo',false);`);
+check((await db.query('select count(*)::int n from video_jobs')).rows[0].n === 0, 'RLS: tenant_demo sees no tenant_test jobs');
+check((await db.query('select count(*)::int n from video_files')).rows[0].n === 0, 'RLS: tenant_demo sees no tenant_test files');
+await db.exec(`SELECT set_config('app.tenant_id','tenant_test',false);`);
+check((await db.query('select count(*)::int n from video_files')).rows[0].n === 1, 'RLS: tenant_test sees its own file');
+await db.exec('RESET ROLE');
+await db.exec(read('006_video_factory.down.sql'));
+const left = (await db.query(`select tablename from pg_tables where schemaname='public' order by 1`)).rows.map((r) => r.tablename).join(',');
+check(left === 'radar_runs,tenants,topic_analyses,topic_signals', `down removes only 006 tables (left: ${left})`);
+console.log(`\n${ok} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

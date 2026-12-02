@@ -1,0 +1,13 @@
+{
+  "name": "origin-trend-radar",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node run.mjs --loop",
+    "once": "node run.mjs --once",
+    "dry": "node run.mjs --dry-run",
+    "test": "node --test radar.test.mjs"
+  },
+  "dependencies": { "pg": "^8.13.1" }
+}
