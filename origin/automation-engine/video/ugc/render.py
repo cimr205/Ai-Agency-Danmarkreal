@@ -17,7 +17,8 @@ DEADLINE = time.time() + 80 * 60
 CPU_S, GB_S = 20 / (30 * 86400), 10 / (30 * 86400)     # Railway list prices
 TAKES = ((42, 10), (7, 25))                            # (seed, steps)
 MAX_WER = 0.34                                         # brand names are often misheard, so this is not 0
-summary, report = [], {"job": JOB["id"], "publish_ok": False}
+summary, report = [], {"job": JOB["id"], "publish_ok": False, "edit_style": os.environ.get("EDIT_STYLE", "clean"),
+                   "ditto_gain": {"lip": os.environ.get("DITTO_LIP_GAIN", "1"), "pose": os.environ.get("DITTO_POSE_GAIN", "1")}}
 digest = lambda *parts: hashlib.sha256("|".join(map(str, parts)).encode()).hexdigest()[:12]
 file_hash = lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 
@@ -158,9 +159,11 @@ try:
     # Creator clips (the slow part), without a label and without an extra encode.
     os.environ["DITTO_RAW"] = "1"; fetched, report["lips"] = False, []
     code = file_hash("ditto.py")
+    gains = [g for g in (os.environ.get('DITTO_LIP_GAIN', '1'), os.environ.get('DITTO_POSE_GAIN', '1')) if g != '1'] and \
+            [os.environ.get('DITTO_LIP_GAIN', '1'), os.environ.get('DITTO_POSE_GAIN', '1')]   # gain 1 keeps the old cache keys
     for i, s in enumerate(line):
         if s["kind"] != "creator": continue
-        clip = CACHE / f"clip_{digest('v1', code, fh, file_hash(s['wav']))}.mp4"
+        clip = CACHE / f"clip_{digest('v1', code, fh, file_hash(s['wav']), *gains)}.mp4"
         def animate(tmp, i=i, s=s):
             global fetched
             if not fetched: stage("fetch ditto", 10, PY, "fetch.py", "ditto"); fetched = True
