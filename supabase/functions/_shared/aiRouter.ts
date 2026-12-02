@@ -154,7 +154,10 @@ export async function routeChat(
       last = { status: res.status, text };
       continue;
     }
-    if (!shouldFallBack(res.status)) {
+    // OpenRouter 400s are usually about its own model list (a retired id in
+    // `models`), so Groq, which gets a cleaned body, is still worth a try.
+    const badOnlyHere = res.status === 400 && step.upstream.multiModel;
+    if (!shouldFallBack(res.status) && !badOnlyHere) {
       return new Response(text, { status: res.status, headers: { "Content-Type": res.headers.get("content-type") ?? "application/json" } });
     }
     deps.log(`ai-router: ${step.key} answered ${res.status}, trying next`);

@@ -61,12 +61,20 @@ Deno.test("exhausted providers are skipped on the next request", async () => {
   assertEquals(calls.map((c) => c.body.model), ["g1"]);
 });
 
-Deno.test("a bad request is not retried elsewhere", async () => {
+Deno.test("a bad request on Groq is not retried elsewhere", async () => {
   resetRouterState();
   const calls: Call[] = [];
-  const res = await routeChat({ messages: [] }, cfg(), deps(fakeFetch([400], calls)));
+  const res = await routeChat({ messages: [] }, cfg(), deps(fakeFetch([429, 400], calls)));
   assertEquals(res.status, 400);
-  assertEquals(calls.length, 1);
+  assertEquals(calls.length, 2);
+});
+
+Deno.test("an OpenRouter 400 (e.g. retired model id) still tries Groq", async () => {
+  resetRouterState();
+  const calls: Call[] = [];
+  const res = await routeChat({ messages: [] }, cfg(), deps(fakeFetch([400, 200], calls)));
+  assertEquals(res.status, 200);
+  assertEquals(calls.map((c) => c.body.model), ["a/free-1:free", "g1"]);
 });
 
 Deno.test("invalid model output tries the next model", async () => {
