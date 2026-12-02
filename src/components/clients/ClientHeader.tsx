@@ -110,7 +110,7 @@ export function ClientHeader({ customer, stats }: Props) {
 
   const actions = [
     { icon: Mail,      label: "Mail",     onClick: () => customer.email && (window.location.href = `mailto:${customer.email}`) },
-    { icon: Phone,     label: tx("Ring", "Call"),     onClick: () => customer.phone && (window.location.href = `tel:${customer.phone}`) },
+    { icon: Phone,     label: tx("Ring", "Call"),     onClick: () => customer.phone && navigate(`${base}/marketing/cold-caller?lead=${encodeURIComponent(customer.id)}`) },
     { icon: Calendar,  label: tx("Møde", "Meeting"),     onClick: () => navigate(`${base}/work/calendar?create=true&customer=${customer.id}`) },
     { icon: Briefcase, label: tx("Ny deal", "New deal"),  onClick: () => navigate(`${base}/crm/deals?create=true&customer=${customer.id}`) },
     { icon: FileText,  label: tx("Faktura", "Invoice"),  onClick: () => navigate(`${base}/finance/invoices?create=true&customer=${customer.id}`) },

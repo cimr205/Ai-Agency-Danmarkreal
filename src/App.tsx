@@ -72,6 +72,7 @@ const AdminContactSubmissions = lazy(() => import("@/pages/app/admin/AdminContac
 const AdminDataDeletionRequests = lazy(() => import("@/pages/app/admin/AdminDataDeletionRequests"));
 const AdminUsersPage = lazy(() => import("@/pages/app/admin/AdminUsers"));
 const AdminSettingsPage = lazy(() => import("@/pages/app/admin/AdminSettings"));
+const AdminPhoneVerificationPage = lazy(() => import("@/pages/app/admin/AdminPhoneVerification"));
 const OnboardingPage = lazy(() => import("@/pages/app/Onboarding"));
 const QuotesPage = lazy(() => import("@/pages/app/finance/QuotesPage"));
 const EmailTemplatesPage = lazy(() => import("@/pages/app/email/EmailTemplatesPage"));
@@ -288,6 +289,7 @@ const App = () => (
                     <Route path="data-deletion-requests" element={<AdminDataDeletionRequests />} />
                     <Route path="users" element={<AdminUsersPage />} />
                     <Route path="settings" element={<AdminSettingsPage />} />
+                    <Route path="phone-verification" element={<AdminPhoneVerificationPage />} />
                   </Route>
                 </Route>
                 <Route path="auth/login" element={<LoginPage />} />

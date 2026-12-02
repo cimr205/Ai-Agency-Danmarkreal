@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PhoneNumberVerification } from '@/components/power-dialer/PhoneNumberVerification';
 import { useCreatePhonePairingSession, usePhoneDevices, useRevokePhoneDevice } from '@/hooks/api/usePhoneDeviceRelay';
 import { toast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errors';
@@ -93,6 +94,9 @@ export function PhoneDeviceConnection({ platform, connectedPhone, onConnectionCh
           }}>
             {revokeDevice.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}{t('devicePowerDialer.pairing.changePhone')}
           </Button>
+        </div>
+        <div className="mt-4">
+          <PhoneNumberVerification deviceId={onlineDevice.id} />
         </div>
       </Card>
     );

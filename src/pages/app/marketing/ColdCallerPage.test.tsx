@@ -6,7 +6,11 @@ import ColdCallerPage from './ColdCallerPage';
 
 const logCall = vi.fn();
 const createPairingSession = vi.fn();
+const createCallCommand = vi.fn();
+const authorizeDirectCall = vi.fn();
 let phoneDevices: Array<Record<string, unknown>> = [];
+let callingLine: Record<string, unknown> | null = null;
+let commandState: Record<string, unknown> | null = null;
 
 const leads = [
   {
@@ -67,8 +71,34 @@ vi.mock('@/hooks/api/usePhoneDeviceRelay', () => ({
   usePhoneDevices: () => ({ data: phoneDevices, error: null }),
   useCreatePhonePairingSession: () => ({ data: null, isPending: false, mutate: createPairingSession }),
   useRevokePhoneDevice: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  useCreatePhoneCallCommand: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useCreatePhoneCallCommand: () => ({ isPending: false, mutateAsync: createCallCommand }),
 }));
+
+vi.mock('@/hooks/api/usePhoneVerification', () => {
+  const mutation = () => ({ isPending: false, mutate: vi.fn(), mutateAsync: vi.fn() });
+  return {
+    useMyCallingLine: () => ({ data: { can_place_calls: true, line: callingLine }, refetch: vi.fn() }),
+    useCallTarget: () => ({ data: null }),
+    usePhoneCallCommand: () => ({ data: commandState }),
+    useAuthorizeDirectLeadCall: () => ({ isPending: false, mutateAsync: authorizeDirectCall }),
+    usePhoneVerificationStatus: () => ({
+      isLoading: false,
+      error: null,
+      data: {
+        configured: true, gateway_online: true, verification_line: '+4511223344', line_label: 'Flexii', can_place_calls: true,
+        open_request: null, verified: null, last_request: null,
+      },
+    }),
+    useCreatePhoneVerificationRequest: mutation,
+    useCancelPhoneVerificationRequest: mutation,
+    useResendVerificationCode: mutation,
+    useRedeemVerificationCode: mutation,
+    useRevokePhoneNumberVerification: mutation,
+    useCompanyPhoneVerifications: () => ({ data: [], isLoading: false, error: null }),
+  };
+});
+
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ isAdmin: false }) }));
 
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
 
@@ -114,7 +144,14 @@ beforeEach(() => {
   logCall.mockReset();
   logCall.mockResolvedValue('new-call-id');
   createPairingSession.mockReset();
+  createCallCommand.mockReset();
+  createCallCommand.mockResolvedValue({ command_id: 'command-1', status: 'queued' });
+  authorizeDirectCall.mockReset();
+  authorizeDirectCall.mockResolvedValue({ command_id: 'command-2', phone: '+4512345678', verified_line_masked: '+45••••44' });
   phoneDevices = [];
+  // A phone whose seller has a server-verified number.
+  callingLine = { device_id: 'iphone-device', device_name: 'iPhone', device_online: true, phone_masked: '+45••••44', verified_at: new Date().toISOString() };
+  commandState = null;
 });
 
 describe('Device Power Dialer page', () => {
@@ -129,10 +166,10 @@ describe('Device Power Dialer page', () => {
     expect(screen.queryByText(/Twilio/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/keypad/i)).not.toBeInTheDocument();
     expect(screen.getByText('Phone ready')).toBeInTheDocument();
+    expect(screen.getByText(/verified line \+45••••44/)).toBeInTheDocument();
 
     openSetupView();
-    expect(screen.getByText('Phone connected')).toBeInTheDocument();
-    expect(screen.getByText('+4511223344')).toBeInTheDocument();
+    expect(screen.getByText('Verified line +45••••44')).toBeInTheDocument();
   });
 
   it('stores the handoff, logs one of four outcomes, and advances to the next lead', async () => {
@@ -140,10 +177,14 @@ describe('Device Power Dialer page', () => {
 
     const callLink = getCallLink('+4512345678');
     expect(callLink).not.toBeNull();
-    callLink?.addEventListener('click', (event) => event.preventDefault());
-    fireEvent.click(callLink as HTMLAnchorElement);
+    await act(async () => {
+      fireEvent.click(callLink as HTMLAnchorElement);
+    });
 
-    expect(window.sessionStorage.getItem('crm-power-dialer-pending-v1')).toContain('lead-poul');
+    // The server authorizes the call and supplies the number before the dialer opens.
+    expect(authorizeDirectCall).toHaveBeenCalledWith('lead-poul');
+    await waitFor(() => expect(window.sessionStorage.getItem('crm-power-dialer-pending-v1')).toContain('lead-poul'));
+    expect(screen.getByText(/You set the outcome manually/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'No answer' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Callback' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Interested' })).toBeInTheDocument();
@@ -219,25 +260,24 @@ describe('Device Power Dialer page', () => {
     expect(screen.getAllByText('No answer').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('connects an iPhone number locally before enabling the call action', () => {
-    window.localStorage.clear();
+  it('keeps calling locked on the phone until the server reports a verified number', () => {
+    callingLine = null;
     renderPage();
 
     expect(getCallLink('+4512345678')).not.toBeInTheDocument();
-    openSetupView();
-    fireEvent.change(screen.getByLabelText('Your own mobile number'), {
-      target: { value: '+45 20 30 40 50' },
+    expect(screen.getAllByText('Verify your number to call').length).toBeGreaterThan(0);
+  });
+
+  it('does not open the dialer when the server refuses the call', async () => {
+    authorizeDirectCall.mockRejectedValue({ message: 'phone_verification_required' });
+    renderPage();
+
+    await act(async () => {
+      fireEvent.click(getCallLink('+4512345678') as HTMLAnchorElement);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect this phone' }));
 
-    expect(window.localStorage.getItem('crm-power-dialer-phone-v1')).toContain('+4520304050');
-    expect(screen.getByText('Phone connected')).toBeInTheDocument();
-
-    // The call link lives in the Queue tab; Setup stays open until the user
-    // switches back, matching the design requirement that setup no longer
-    // occupies the main call screen.
-    fireEvent.click(screen.getByRole('tab', { name: 'Queue' }));
-    expect(getCallLink('+4512345678')).toBeInTheDocument();
+    expect(authorizeDirectCall).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.getItem('crm-power-dialer-pending-v1')).toBeNull();
   });
 
   it('starts secure desktop pairing without unlocking calls from a checklist', () => {
@@ -262,14 +302,15 @@ describe('Device Power Dialer page', () => {
     expect(getCallLink('+4512345678')).not.toBeInTheDocument();
   });
 
-  it('unlocks desktop calling only when the backend reports a fresh phone heartbeat', async () => {
+  it('requires number verification even when a paired phone is online', async () => {
     window.localStorage.clear();
     Object.defineProperty(window.navigator, 'userAgent', {
       configurable: true,
       value: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
     });
+    callingLine = null;
     phoneDevices = [{
-      id: 'verified-android',
+      id: 'paired-android',
       display_name: 'Sales Android',
       platform: 'android',
       status: 'online',
@@ -278,9 +319,45 @@ describe('Device Power Dialer page', () => {
     }];
     renderPage();
 
-    await waitFor(() => expect(getCallLink('+4512345678')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Verify your number to call')).toBeInTheDocument());
+    expect(getCallLink('+4512345678')).not.toBeInTheDocument();
     openSetupView();
-    expect(screen.getByText('Verified phone online')).toBeInTheDocument();
-    expect(screen.getByText(/Sales Android/)).toBeInTheDocument();
+    expect(screen.getByText('Phone paired and online')).toBeInTheDocument();
+    expect(screen.getByText('Verify my number')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send code' })).toBeInTheDocument();
+    expect(screen.getByText('Phone paired')).toBeInTheDocument();
+    expect(screen.getByText('SMS sent')).toBeInTheDocument();
+  });
+
+  it('unlocks desktop calling for the verified, online phone and reports honest status', async () => {
+    window.localStorage.clear();
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+    });
+    callingLine = { device_id: 'verified-android', device_name: 'Sales Android', device_online: true, phone_masked: '+45••••50', verified_at: new Date().toISOString() };
+    phoneDevices = [{
+      id: 'verified-android',
+      display_name: 'Sales Android',
+      platform: 'android',
+      status: 'online',
+      paired_at: new Date().toISOString(),
+      last_heartbeat_at: new Date().toISOString(),
+    }];
+    commandState = { id: 'command-1', status: 'dialer_opened', failure_code: null, dialer_opened_at: new Date().toISOString(), connected_at: null, expires_at: new Date().toISOString() };
+    renderPage();
+
+    await waitFor(() => expect(getCallLink('+4512345678')).toBeInTheDocument());
+    const link = getCallLink('+4512345678') as HTMLAnchorElement;
+    await act(async () => {
+      fireEvent.click(link);
+      fireEvent.click(link);
+    });
+
+    // A double click sends one command, bound to the lead and the verified device.
+    expect(createCallCommand).toHaveBeenCalledOnce();
+    expect(createCallCommand).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'verified-android', leadId: 'lead-poul' }));
+    await waitFor(() => expect(screen.getByText('Dialer opened on the phone')).toBeInTheDocument());
+    expect(screen.queryByText('The customer answered')).not.toBeInTheDocument();
   });
 });

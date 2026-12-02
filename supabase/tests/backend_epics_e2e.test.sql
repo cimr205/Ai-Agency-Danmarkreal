@@ -169,6 +169,14 @@ begin
     v_device_id, v_company_id, v_user_id, 'Contract Android', 'android', encode(digest(v_suffix, 'sha256'), 'hex'),
     'online', '{"direct_carrier_call":true}'::jsonb, now(), now()
   );
+  -- Sales calls require a calling role, a lead with a number, and a verified
+  -- number for the device (see 20261202120000_flexii_phone_number_verification).
+  insert into public.user_roles (user_id, role, company_id) values (v_user_id, 'employee', v_company_id)
+  on conflict do nothing;
+  update public.customers set phone = '20304051' where id = v_search_lead;
+  insert into public.phone_number_verifications (
+    id, company_id, user_id, device_id, phone_e164, reference, status, request_expires_at, verified_at
+  ) values (gen_random_uuid(), v_company_id, v_user_id, v_device_id, '+4520304099', 'AAD-TST1', 'verified', now(), now());
   v_command := public.create_phone_call_command(v_device_id, '20304050', v_search_lead,
     'Searchable', 'call-' || v_suffix, '{}'::jsonb);
   v_command_repeat := public.create_phone_call_command(v_device_id, '20304050', v_search_lead,
