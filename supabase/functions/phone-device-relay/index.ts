@@ -1,8 +1,9 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { corsHeaders } from '../_shared/cors.ts'
 
 type RelayRequest = {
-  action?: 'claim' | 'heartbeat' | 'poll' | 'event'
+  action?: 'claim' | 'heartbeat' | 'poll' | 'event' | 'open_dialer'
   pairing_session_id?: string
   pairing_secret?: string
   short_code?: string
@@ -28,7 +29,7 @@ type PairingSession = {
 }
 
 function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 }
 
 function hex(bytes: ArrayBuffer): string {
@@ -50,7 +51,20 @@ function randomToken(): string {
   return hex(crypto.getRandomValues(new Uint8Array(32)).buffer)
 }
 
+// Statuses in which a command has not yet reached the phone's dialer. Every
+// command in one of these is re-authorized (membership, role, verification,
+// lead) before the phone may act on it.
+const NOT_YET_DIALED = ['queued', 'delivered', 'acknowledged', 'awaiting_confirmation']
+
+// A browser companion cannot observe the carrier call. Only a native client
+// that declares observes_call_state may report ringing/connected.
+function observesCallState(capabilities: unknown): boolean {
+  return Boolean(capabilities && typeof capabilities === 'object'
+    && (capabilities as Record<string, unknown>).observes_call_state === true)
+}
+
 Deno.serve(withSentry("phone-device-relay", async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
   const body = await req.json().catch(() => ({})) as RelayRequest
   const supabase = createClient(
@@ -132,15 +146,55 @@ Deno.serve(withSentry("phone-device-relay", async (req) => {
     await supabase.from('phone_devices').update({ status: 'online', last_seen_at: now, updated_at: now }).eq('id', device.id)
     await supabase.from('phone_call_commands').update({ status: 'expired', ended_at: now, updated_at: now })
       .eq('device_id', device.id).in('status', ['queued', 'delivered']).lt('expires_at', now)
-    const activeStatuses = ['queued', 'delivered', 'acknowledged', 'awaiting_confirmation', 'ringing', 'connected']
-    const { data: commands, error } = await supabase.from('phone_call_commands')
-      .select('id,lead_id,phone_number,normalized_phone,display_name,status,requires_confirmation,expires_at,metadata,created_at')
+    const activeStatuses = [...NOT_YET_DIALED, 'dialer_opened', 'ringing', 'connected']
+    const { data: polled, error } = await supabase.from('phone_call_commands')
+      .select('id,kind,lead_id,phone_number,normalized_phone,display_name,status,requires_confirmation,expires_at,metadata,created_at')
       .eq('device_id', device.id).in('status', activeStatuses).gt('expires_at', now).order('created_at').limit(10)
     if (error) return json({ error: 'Unable to poll commands' }, 500)
-    const ids = (commands ?? []).map((command) => command.id)
+    const commands = []
+    for (const command of polled ?? []) {
+      if (NOT_YET_DIALED.includes(command.status)) {
+        const { data: authorized } = await supabase.rpc('phone_command_is_authorized', { p_command_id: command.id })
+        if (!authorized) {
+          await supabase.from('phone_call_commands').update({
+            status: 'cancelled', ended_at: now, failure_code: 'not_authorized', updated_at: now,
+          }).eq('id', command.id).in('status', NOT_YET_DIALED)
+          continue
+        }
+      }
+      commands.push(command)
+    }
+    const ids = commands.map((command) => command.id)
     if (ids.length) await supabase.from('phone_call_commands').update({ status: 'delivered', delivered_at: now, updated_at: now })
       .eq('device_id', device.id).in('id', ids).eq('status', 'queued')
-    return json({ commands: (commands ?? []).map((command) => command.status === 'queued' ? { ...command, status: 'delivered' } : command), server_time: now })
+    return json({ commands: commands.map((command) => command.status === 'queued' ? { ...command, status: 'delivered' } : command), server_time: now })
+  }
+
+  if (body.action === 'open_dialer') {
+    // The phone asks for permission right before it opens its dialer. The
+    // number it may dial is the one stored on the command (lead row or the
+    // configured verification line), never one supplied by the phone.
+    if (!body.command_id) return json({ error: 'Invalid request' }, 400)
+    const now = new Date().toISOString()
+    const { data: authorized } = await supabase.rpc('phone_command_is_authorized', { p_command_id: body.command_id })
+    const { data: command } = await supabase.from('phone_call_commands').select('id,device_id,status,normalized_phone')
+      .eq('id', body.command_id).eq('device_id', device.id).maybeSingle()
+    if (!command) return json({ error: 'Call command not found' }, 404)
+    if (!authorized) {
+      await supabase.from('phone_call_commands').update({
+        status: 'cancelled', ended_at: now, failure_code: 'not_authorized', updated_at: now,
+      }).eq('id', command.id).in('status', NOT_YET_DIALED)
+      return json({ error: 'not_authorized' }, 403)
+    }
+    const { data: opened } = await supabase.from('phone_call_commands').update({
+      status: 'dialer_opened', dialer_opened_at: now, acknowledged_at: now, updated_at: now,
+    }).eq('id', command.id).eq('device_id', device.id).in('status', NOT_YET_DIALED).select('id').maybeSingle()
+    if (!opened) return json({ error: 'Call command is no longer pending' }, 409)
+    await supabase.from('phone_call_events').insert({
+      company_id: device.company_id, command_id: command.id, device_id: device.id,
+      event_id: `open_dialer:${command.id}`, event_type: 'dialer_opened', payload: {}, occurred_at: now,
+    })
+    return json({ ok: true, status: 'dialer_opened', phone: command.normalized_phone })
   }
 
   if (body.action === 'event') {
@@ -156,6 +210,9 @@ Deno.serve(withSentry("phone-device-relay", async (req) => {
     }
     const nextStatus = statusMap[eventType]
     if (!nextStatus) return json({ error: 'Unsupported call event' }, 400)
+    if ((nextStatus === 'ringing' || nextStatus === 'connected') && !observesCallState(device.capabilities)) {
+      return json({ error: 'This device cannot observe call state' }, 422)
+    }
     const terminal = ['completed', 'failed', 'rejected', 'cancelled', 'expired'].includes(command.status)
     if (terminal && command.status !== nextStatus) return json({ error: 'Call command is already terminal' }, 409)
     const allowedTransitions: Record<string, string[]> = {
@@ -163,6 +220,7 @@ Deno.serve(withSentry("phone-device-relay", async (req) => {
       delivered: ['acknowledged', 'awaiting_confirmation', 'ringing', 'failed', 'rejected', 'cancelled'],
       acknowledged: ['awaiting_confirmation', 'ringing', 'failed', 'rejected', 'cancelled'],
       awaiting_confirmation: ['ringing', 'failed', 'rejected', 'cancelled'],
+      dialer_opened: ['ringing', 'connected', 'completed', 'failed', 'cancelled'],
       ringing: ['connected', 'completed', 'failed', 'rejected', 'cancelled'],
       connected: ['completed', 'failed', 'cancelled'],
     }
@@ -191,7 +249,7 @@ Deno.serve(withSentry("phone-device-relay", async (req) => {
     await supabase.from('phone_devices').update({ last_seen_at: new Date().toISOString(), status: 'online' }).eq('id', device.id)
 
     const outcome = body.payload?.outcome
-    if (nextStatus === 'completed' && command.lead_id && typeof outcome === 'string'
+    if (nextStatus === 'completed' && command.kind === 'lead_call' && command.lead_id && typeof outcome === 'string'
       && ['no_answer', 'callback', 'interested', 'not_interested'].includes(outcome)) {
       const duration = command.connected_at
         ? Math.max(0, Math.round((new Date(occurredAt).getTime() - new Date(command.connected_at).getTime()) / 1000)) : 0
@@ -201,6 +259,7 @@ Deno.serve(withSentry("phone-device-relay", async (req) => {
         callback_at: outcome === 'callback' ? body.payload?.callback_at ?? null : null,
         duration_seconds: duration, platform: device.platform,
         handoff_method: device.platform === 'android' ? 'android_native' : 'system_tel',
+        outcome_source: 'manual',
       })
     }
     return json({ ok: true, idempotent_replay: false, status: nextStatus })
