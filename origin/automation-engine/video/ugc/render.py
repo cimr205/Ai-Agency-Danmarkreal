@@ -101,8 +101,15 @@ try:
     stage("claims on live site", 4, PY, "footage.py", "facts", sys.argv[1])
 
     # Voice: the approved recording where the text is the same; otherwise two takes in the same voice.
-    jobs = []
+    jobs, ENGINE = [], os.environ.get("TTS_ENGINE", "voxcpm")
+    report["tts"] = {"engine": ENGINE, "voice_id": os.environ.get("ELEVENLABS_VOICE_ID") if ENGINE == "elevenlabs" else None}
     for i, s in enumerate(JOB["scenes"]):
+        if ENGINE == "elevenlabs":
+            for seed in (11, 22):
+                j = {"id": f"{i}-el{seed}", "scene": i, "text": s["text"], "seed": seed, "engine": "elevenlabs"}
+                j["out"] = str(CACHE / f"el_{digest('el1', os.environ.get('ELEVENLABS_VOICE_ID'), os.environ.get('ELEVENLABS_MODEL', 'eleven_multilingual_v2'), s['text'], seed)}.wav")
+                jobs.append(j)
+            continue
         if s["text"] == c["voice_text"]:
             jobs.append({"id": f"{i}-approved", "scene": i, "text": s["text"], "out": str(voice)}); continue
         for seed, steps in TAKES:
@@ -110,6 +117,9 @@ try:
             j["out"] = str(CACHE / f"tts_{digest('v1', vh, s['text'], seed, steps)}.wav"); jobs.append(j)
     for j in jobs:
         def speak(tmp, j=j):
+            if j.get("engine") == "elevenlabs":
+                pathlib.Path("/tmp/line.txt").write_text(j["text"], encoding="utf-8")
+                return stage(f"voice {j['id']}", 3, PY, "elevenlabs.py", "/tmp/line.txt", str(j["seed"]), str(tmp))
             pathlib.Path("/tmp/one.json").write_text(json.dumps([{**j, "out": str(tmp)}]))
             stage(f"voice {j['id']}", 12, PY, "tts.py", "/tmp/one.json", "0")
         cached(pathlib.Path(j["out"]), speak)
