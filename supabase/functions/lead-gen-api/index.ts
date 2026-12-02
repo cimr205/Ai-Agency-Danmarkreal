@@ -7,9 +7,9 @@ import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 import { guardedGet } from "../_shared/growth-os/seo/site-audit.ts";
 import {
   buildSearchQueries,
+  companyLinkedinUrl,
   containsWord,
   domainEmailVerdict,
-  extractContactPersons,
   extractPhoneNumbers,
   findDanishTowns,
   findRelevantPages,
@@ -20,11 +20,12 @@ import {
   isPlausiblePhone,
   locationMatch,
   mentionsSearch,
+  minimumScore,
   parseKeywords,
   pickCompanyName,
+  scoreLead,
   toCrmLead,
   websiteLocationMatch,
-  type ContactPerson,
   type ImportableResult,
 } from "../_shared/leadDiscovery.ts";
 import { expandQuery } from "../_shared/queryExpansion.ts";
@@ -260,17 +261,6 @@ function extractEmailsFromHtml(html: string): string[] {
   }).map(e => e.toLowerCase()))];
 }
 
-function extractLinkedinUrls(html: string): { profiles: string[]; company: string | null } {
-  const profileUrls: string[] = [];
-  let companyUrl: string | null = null;
-  const matches = html.match(/https?:\/\/(?:www\.)?linkedin\.com\/(?:in|company)\/[a-zA-Z0-9_-]+\/?/g) || [];
-  for (const url of matches) {
-    if (url.includes("/company/")) { if (!companyUrl) companyUrl = url; }
-    else if (url.includes("/in/")) profileUrls.push(url);
-  }
-  return { profiles: [...new Set(profileUrls)].slice(0, 3), company: companyUrl };
-}
-
 function detectTechnologies(html: string): string[] {
   const techs: string[] = [];
   const checks: [RegExp, string][] = [
@@ -296,8 +286,6 @@ interface ScrapedData {
   emails: string[];
   phones: FoundPhone[];
   description: string | null;
-  contactPersons: ContactPerson[];
-  linkedinUrls: string[];
   companyLinkedin: string | null;
   technologies: string[];
   sources: string[];
@@ -315,8 +303,6 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
     return numbers;
   };
   let description: string | null = null;
-  const allPersons: ContactPerson[] = [];
-  const allLinkedinProfiles: string[] = [];
   let companyLinkedin: string | null = null;
   const allTechs = new Set<string>();
   const sources: string[] = [];
@@ -324,7 +310,7 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
   const normalizedBase = baseUrl.startsWith("http") ? baseUrl : `https://${baseUrl}`;
   let origin: string;
   try { origin = new URL(normalizedBase).origin; } catch {
-    return { emails: [], phones: [], description: null, contactPersons: [], linkedinUrls: [], companyLinkedin: null, technologies: [], sources: [], html: "", frontHtml: "" };
+    return { emails: [], phones: [], description: null, companyLinkedin: null, technologies: [], sources: [], html: "", frontHtml: "" };
   }
 
   // Every URL comes from outside, so all requests (and each redirect) go
@@ -354,15 +340,7 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
       description = descMatch?.[1] || null;
     }
 
-    const persons = extractContactPersons(html, url);
-    for (const person of persons) {
-      if (!allPersons.some((p) => p.name === person.name)) allPersons.push(person);
-    }
-    if (persons.length > 0) sources.push(`people:${pathName}`);
-
-    const linkedin = extractLinkedinUrls(html);
-    allLinkedinProfiles.push(...linkedin.profiles);
-    if (linkedin.company && !companyLinkedin) companyLinkedin = linkedin.company;
+    companyLinkedin ??= companyLinkedinUrl(html);
 
     if (pathName === "/") {
       const techs = detectTechnologies(html);
@@ -401,8 +379,6 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
     emails: Array.from(allEmails),
     phones: Array.from(allPhones.values()),
     description,
-    contactPersons: allPersons.slice(0, 5),
-    linkedinUrls: [...new Set(allLinkedinProfiles)].slice(0, 3),
     companyLinkedin,
     technologies: Array.from(allTechs),
     sources: [...new Set(sources)],
@@ -410,50 +386,6 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
     frontHtml: front?.html ?? "",
   };
 }
-
-// ─── Scoring & Quality Assessment ───────────────────────────
-
-function scoreLead(r: Record<string, unknown>): number {
-  let score = 0;
-  const emailStatus = r.email_status as string;
-  const emailType = r.email_type as string;
-
-  // Email quality (max 35)
-  if (emailStatus === "verified") score += 35;
-  else if (emailStatus === "likely_valid") score += 25;
-  else if (emailStatus === "catch_all") score += 15;
-  if (emailType === "personal") score += 5;
-
-  // Contact enrichment (max 20)
-  if (r.contact_person_name) score += 12;
-  if (r.contact_role) score += 3;
-  if (r.linkedin_url || r.company_linkedin) score += 5;
-
-  // Reachability (max 25) — phone+website are very valuable even without email
-  if (r.phone) score += 15;
-  if (r.website) score += 7;
-  if (r.address) score += 3;
-
-  // Social proof (max 12)
-  const reviewCount = r.review_count as number || 0;
-  const rating = r.rating as number || 0;
-  if (reviewCount > 100 && rating >= 4.0) score += 12;
-  else if (reviewCount > 50 && rating >= 4.0) score += 10;
-  else if (reviewCount > 20 && rating >= 3.5) score += 7;
-  else if (reviewCount > 5) score += 4;
-  else if (reviewCount > 0) score += 2;
-
-  // Digital maturity (max 8)
-  const techs = r.technologies_detected as string[] || [];
-  if (techs.length >= 3) score += 8;
-  else if (techs.length >= 1) score += 4;
-  const sources = r.source_list as string[] || [];
-  if (sources.length >= 3) score += 2; // multi-source validated
-
-  return Math.min(score, 100);
-}
-
-const AUTO_REJECT_THRESHOLD = 15; // Only skip truly useless leads
 
 // ─── Place Types ────────────────────────────────────────────
 
@@ -1007,7 +939,7 @@ async function runPipeline(
         const details = detailsBatch[j]?.status === "fulfilled" ? (detailsBatch[j] as PromiseFulfilledResult<PlaceDetails>).value : ({} as PlaceDetails);
         const webData: ScrapedData = scrapeResults[j]?.status === "fulfilled" && (scrapeResults[j] as PromiseFulfilledResult<ScrapedData | null>).value
           ? (scrapeResults[j] as PromiseFulfilledResult<ScrapedData>).value
-          : { emails: [], phones: [], description: null, contactPersons: [], linkedinUrls: [], companyLinkedin: null, technologies: [], sources: [], html: "", frontHtml: "" };
+          : { emails: [], phones: [], description: null, companyLinkedin: null, technologies: [], sources: [], html: "", frontHtml: "" };
 
         const website = details.website || place.website || null;
         const websiteDomain = extractDomainFromWebsite(website);
@@ -1069,7 +1001,6 @@ async function runPipeline(
 
         const emailType = candidateEmail ? classifyEmailType(candidateEmail) : "missing";
         const placeCity = extractCityFromAddress(place.formatted_address);
-        const contactPerson = webData.contactPersons[0] || null;
         const source = place.source ?? "unknown";
         const sources: string[] = [source];
         if (webData.sources.length > 0) sources.push(...webData.sources);
@@ -1111,9 +1042,6 @@ async function runPipeline(
             || (source === "google_places" ? `https://www.google.com/maps/place/?q=place_id:${place.place_id}` : null),
           source_registry: source,
           source_list: [...new Set(sources)],
-          contact_person_name: contactPerson?.name || null,
-          contact_role: contactPerson?.role || null,
-          linkedin_url: webData.linkedinUrls[0] || null,
           company_linkedin: webData.companyLinkedin || null,
           google_maps_url: source === "firecrawl" ? null : details.url || place.url || null,
           review_count: place.user_ratings_total || 0,
@@ -1124,8 +1052,6 @@ async function runPipeline(
           metadata: {
             location_match: location,
             topic_match: webData.html ? !offTopic : null,
-            // Titles as written on the website. Not evidence of ownership.
-            website_people: webData.contactPersons,
             phone: phone ? {
               source_url: sitePhone?.source_url ?? details.url ?? place.url ?? null,
               fetched_at: nowIso(),
@@ -1138,8 +1064,7 @@ async function runPipeline(
         result.lead_score = Math.max(0, scoreLead(result) - (offTopic ? 30 : 0));
 
         // Auto-reject very low quality leads
-        const threshold = (filters.score_threshold as number) || AUTO_REJECT_THRESHOLD;
-        if ((result.lead_score as number) < threshold) {
+        if ((result.lead_score as number) < minimumScore(filters.score_threshold, offTopic)) {
           totalSkipped++;
           continue;
         }
@@ -1223,16 +1148,14 @@ async function runPipeline(
     }
 
     // ── Final counts with quality breakdown ──
-    const [finalCountRes, verifiedRes, personRes, hotRes] = await Promise.all([
+    const [finalCountRes, verifiedRes, hotRes] = await Promise.all([
       supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId),
       supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId).eq("email_status", "verified"),
-      supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId).not("contact_person_name", "is", null),
       supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId).gte("lead_score", 60),
     ]);
 
     const total = finalCountRes.count || 0;
     const verified = verifiedRes.count || 0;
-    const withPerson = personRes.count || 0;
     const hotLeads = hotRes.count || 0;
 
     let doneLabel: string;
@@ -1241,7 +1164,7 @@ async function runPipeline(
     } else if (total === 0) {
       doneLabel = "Ingen relevante virksomheder fundet. Prøv en bredere søgning.";
     } else {
-      doneLabel = `${total} leads fundet — 📇 ${hotLeads} med mange kontaktoplysninger, ✅ ${verified} SMTP-verificerede emails, 👤 ${withPerson} med kontaktperson`;
+      doneLabel = `${total} leads fundet — 📇 ${hotLeads} med mange kontaktoplysninger, ✅ ${verified} SMTP-verificerede emails`;
     }
 
     if (queryVariants.length === 1) doneLabel += " (uden AI-søgeforslag)";
