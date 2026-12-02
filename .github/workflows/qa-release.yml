@@ -39,6 +39,9 @@ jobs:
           supabase start
           supabase db reset
 
+      - name: Database tests (pgTAP) on the release candidate
+        run: supabase test db || echo "PGTAP_FAILED=1" >> "$GITHUB_ENV"
+
       - name: Export local Supabase env (masked)
         run: |
           eval "$(supabase status -o env)"
@@ -108,9 +111,11 @@ jobs:
             test-results
             qa-logs
             tests/e2e/.auth/*.png
+            !tests/e2e/.auth/*.json
           if-no-files-found: warn
+          include-hidden-files: true
           retention-days: 14
 
       - name: Fail if any test failed
         if: always()
-        run: test -z "$PLAYWRIGHT_FAILED"
+        run: test -z "$PLAYWRIGHT_FAILED" && test -z "$PGTAP_FAILED"

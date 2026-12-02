@@ -55,7 +55,9 @@ async function createTenant(baseURL: string, key: string, company: string) {
     await page.getByRole("button", { name: "Have an access code?" }).click();
     await page.locator("#access-code").fill(ACCESS_CODE);
     await page.getByRole("button", { name: "Create with code" }).click();
-    await page.waitForURL(/\/app\/(dashboard|welcome)?/, { timeout: 30_000 });
+    // Wait for the real outcome, not just any /app URL (onboarding is one).
+    await page.getByText("Code accepted – you now have full access").first().waitFor({ timeout: 30_000 });
+    await page.waitForURL((u) => !/\/onboarding/.test(u.pathname), { timeout: 30_000 });
     await page.goto("/en/app/dashboard");
     await page.waitForTimeout(2500);
     if (/onboarding|subscription|auth\/login/.test(page.url())) {
