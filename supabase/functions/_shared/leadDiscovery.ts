@@ -421,6 +421,36 @@ export function identityKeys(company: CompanyIdentity): string[] {
   return [...keys];
 }
 
+// ── Email type ──────────────────────────────────────────────────────────
+
+/** Shared mailboxes, in the order they are preferred. Danish, English and German. */
+export const GENERIC_MAILBOXES = [
+  "info", "kontakt", "kontor", "contact", "hello", "hej", "mail", "post", "office", "salg", "sales",
+  "kundeservice", "service", "support", "ordre", "booking", "butik", "shop", "faktura", "bogholderi",
+  "regnskab", "admin", "kontakt-os", "kontakt_os", "buero", "buro", "verkauf", "vvs", "el", "tømrer",
+];
+
+/**
+ * "personal" only for a first.last address. Any other address, like kontor@
+ * or a one-word mailbox, is treated as the company's: a single word can't
+ * prove that it belongs to a person.
+ */
+export function classifyEmailType(email: string | null): "personal" | "generic" | "missing" {
+  if (!email) return "missing";
+  const prefix = email.split("@")[0]?.toLowerCase() ?? "";
+  return /^\p{L}+([.-]\p{L}+)+$/u.test(prefix) && !GENERIC_MAILBOXES.includes(prefix) ? "personal" : "generic";
+}
+
+/** Company mailboxes first, in GENERIC_MAILBOXES order, and addresses of named people last. */
+export function compareEmails(a: string, b: string): number {
+  const rank = (email: string) => {
+    if (classifyEmailType(email) === "personal") return 1_000;
+    const index = GENERIC_MAILBOXES.indexOf(email.split("@")[0].toLowerCase());
+    return index >= 0 ? index : 500;
+  };
+  return rank(a) - rank(b);
+}
+
 // ── Import ──────────────────────────────────────────────────────────────
 
 export interface ImportableResult {
