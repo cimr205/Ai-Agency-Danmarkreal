@@ -145,3 +145,15 @@ describe('lead-call-strategy function', async () => {
     for (const line of src.split('\n').filter((l) => /console\./.test(l))) expect(line).not.toMatch(/lead\.|notes|name/);
   });
 });
+
+describe('protected leads on the server', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync('supabase/migrations/20261202130000_block_calls_to_protected_leads.sql', 'utf8');
+
+  it('refuses call commands for a tagged lead or its number, before anything is queued', () => {
+    const check = sql.indexOf("'reklamebeskyttet' = any");
+    expect(check).toBeGreaterThan(0);
+    expect(check).toBeLessThan(sql.indexOf('insert into public.phone_call_commands'));
+    expect(sql).toMatch(/id = p_lead_id or normalized_phone = v_phone/);
+  });
+});
