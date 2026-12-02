@@ -72,6 +72,12 @@ vi.mock('@/hooks/api/usePhoneDeviceRelay', () => ({
 
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
 
+const createStrategy = vi.fn();
+vi.mock('@/hooks/api/useCallStrategy', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/api/useCallStrategy')>()),
+  useCreateCallStrategy: () => ({ mutate: createStrategy, isPending: false, isError: false, error: null }),
+}));
+
 function renderPage() {
   return render(
     <MemoryRouter>
@@ -282,5 +288,13 @@ describe('Device Power Dialer page', () => {
     openSetupView();
     expect(screen.getByText('Verified phone online')).toBeInTheDocument();
     expect(screen.getByText(/Sales Android/)).toBeInTheDocument();
+  });
+
+  it('shows the call strategy panel for the current lead and builds one on request', () => {
+    renderPage();
+    expect(screen.getByRole('region', { name: 'Call strategy' })).toBeInTheDocument();
+    expect(screen.getByText(/No strategy yet/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create strategy' }));
+    expect(createStrategy).toHaveBeenCalledWith('lead-poul', expect.anything());
   });
 });

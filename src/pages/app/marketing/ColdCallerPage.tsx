@@ -16,6 +16,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PhoneDeviceConnection } from '@/components/power-dialer/PhoneDeviceConnection';
+import { CallStrategyPanel } from '@/components/power-dialer/CallStrategyPanel';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
@@ -573,6 +574,8 @@ export default function ColdCallerPage() {
                     <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{activeLead.notes}</p>
                   </div>
                 ) : null}
+
+                {!demo && <CallStrategyPanel lead={activeLead} />}
 
                 {!pendingCall && canDialFromThisDevice ? (
                   <div className="mt-7 space-y-3">

@@ -4438,6 +4438,54 @@ export type Database = {
           },
         ]
       }
+      tenant_offers: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          name: string
+          not_included: string
+          price_note: string | null
+          status: string
+          target_customers: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name: string
+          not_included?: string
+          price_note?: string | null
+          status?: string
+          target_customers?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name?: string
+          not_included?: string
+          price_note?: string | null
+          status?: string
+          target_customers?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       icp_profiles: {
         Row: {
           budget_level: string | null
