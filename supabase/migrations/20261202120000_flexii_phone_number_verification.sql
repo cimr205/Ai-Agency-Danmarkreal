@@ -421,7 +421,8 @@ begin
       coalesce(nullif(trim(p_idempotency_key), ''), gen_random_uuid()::text) || ':verification',
       v_line, v_line, coalesce(v_label, 'Flexii') || ' · ' || v_request.reference,
       true, 'verification_call', v_request.id,
-      jsonb_build_object('source', 'phone_verification', 'reference', v_request.reference)
+      jsonb_build_object('source', 'phone_verification', 'reference', v_request.reference,
+        'line_label', coalesce(v_label, 'Flexii'), 'caller_line_masked', public.mask_phone_e164(v_request.phone_e164))
     )
     on conflict (company_id, idempotency_key) do update set updated_at = public.phone_call_commands.updated_at
     returning * into v_command;
@@ -809,6 +810,7 @@ begin
       v_device.platform = 'ios' or coalesce((v_device.capabilities->>'direct_carrier_call')::boolean, false) = false,
       'lead_call', v_verification.id,
       coalesce(p_metadata, '{}'::jsonb)
+        || jsonb_build_object('caller_line_masked', public.mask_phone_e164(v_verification.phone_e164))
     )
     on conflict (company_id, idempotency_key) do update
       set updated_at = public.phone_call_commands.updated_at

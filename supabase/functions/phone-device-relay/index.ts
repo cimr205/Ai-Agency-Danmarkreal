@@ -220,7 +220,7 @@ Deno.serve(withSentry("phone-device-relay", async (req) => {
       delivered: ['acknowledged', 'awaiting_confirmation', 'ringing', 'failed', 'rejected', 'cancelled'],
       acknowledged: ['awaiting_confirmation', 'ringing', 'failed', 'rejected', 'cancelled'],
       awaiting_confirmation: ['ringing', 'failed', 'rejected', 'cancelled'],
-      dialer_opened: ['ringing', 'connected', 'completed', 'failed', 'cancelled'],
+      dialer_opened: ['ringing', 'connected', 'completed', 'failed', 'rejected', 'cancelled'],
       ringing: ['connected', 'completed', 'failed', 'rejected', 'cancelled'],
       connected: ['completed', 'failed', 'cancelled'],
     }

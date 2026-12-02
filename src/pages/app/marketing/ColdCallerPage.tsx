@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   PhoneCall,
   PhoneOff,
   RotateCcw,
+  ShieldCheck,
   Smartphone,
   ThumbsDown,
   ThumbsUp,
@@ -16,6 +17,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PhoneDeviceConnection } from '@/components/power-dialer/PhoneDeviceConnection';
+import { TeamPhoneVerifications } from '@/components/power-dialer/TeamPhoneVerifications';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
@@ -37,6 +39,13 @@ import {
   type CallOutcome,
 } from '@/hooks/api/usePowerDialer';
 import { useCreatePhoneCallCommand } from '@/hooks/api/usePhoneDeviceRelay';
+import {
+  useAuthorizeDirectLeadCall,
+  useCallTarget,
+  useMyCallingLine,
+  usePhoneCallCommand,
+} from '@/hooks/api/usePhoneVerification';
+import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/hooks/use-toast';
 import {
   getDevicePlatform,
@@ -49,6 +58,7 @@ import {
 import { getErrorMessage } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
 import { isDialerConnectionReady, loadConnectedPhone, type ConnectedPhone } from '@/lib/phoneDevice';
+import { fill, getCommandDisplayState, isCommandFinal, phoneVerificationErrorKey } from '@/lib/phoneVerification';
 import { cn } from '@/lib/utils';
 
 const PENDING_CALL_KEY = 'crm-power-dialer-pending-v1';
@@ -77,6 +87,7 @@ interface PendingCall {
   startedAt: number;
   platform: DevicePlatform;
   handoffMethod: DialHandoffMethod;
+  commandId?: string;
 }
 
 const OUTCOMES: Array<{
@@ -177,6 +188,12 @@ export default function ColdCallerPage() {
   const callsError = demo ? null : callsErrorReal;
   const logCall = useLogPowerDialerCall();
   const createCallCommand = useCreatePhoneCallCommand();
+  const authorizeDirectCall = useAuthorizeDirectLeadCall();
+  const { isAdmin } = useAuth();
+  const callingLine = useMyCallingLine(!demo);
+  const [targetLeadId] = useState(() => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('lead')));
+  const callTarget = useCallTarget(demo ? null : targetLeadId);
+  const callInFlight = useRef(false);
 
   const [view, setView] = useState<DialerView>('queue');
   const [platform] = useState<DevicePlatform>(() => getDevicePlatform());
@@ -196,10 +213,16 @@ export default function ColdCallerPage() {
   const [callbackAt, setCallbackAt] = useState('');
   const [now, setNow] = useState(() => Date.now());
 
-  const leadsWithPhone = useMemo(
-    () => (leadsResult?.data ?? []).filter((lead) => Boolean(getTelephoneUri(lead.phone ?? ''))),
-    [leadsResult?.data],
-  );
+  const leadsWithPhone = useMemo(() => {
+    const leads = (leadsResult?.data ?? []).filter((lead) => Boolean(getTelephoneUri(lead.phone ?? '')));
+    const target = callTarget.data;
+    // A contact opened from the CRM (?lead=<id>) goes first, even if it is a
+    // customer rather than a queued lead. The server still decides access.
+    if (target && getTelephoneUri(target.phone ?? '') && !leads.some((lead) => lead.id === target.id)) {
+      return [target as unknown as LeadWithOwner, ...leads];
+    }
+    return leads;
+  }, [callTarget.data, leadsResult?.data]);
 
   const remainingQueue = useMemo(
     () => leadsWithPhone.filter((lead) => !processedLeadIds.has(lead.id)),
@@ -228,6 +251,14 @@ export default function ColdCallerPage() {
     setPendingCall(null);
     storePendingCall(null);
   }, [leadsLoading, pendingCall, pendingLead]);
+
+  useEffect(() => {
+    if (!targetLeadId) return;
+    const index = remainingQueue.findIndex((lead) => lead.id === targetLeadId);
+    if (index > 0) setCurrentLeadIndex(index);
+    // Only on first load of the target; later queue changes keep the user's choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetLeadId, leadsWithPhone.length]);
 
   useEffect(() => {
     if (remainingQueue.length === 0) {
@@ -259,7 +290,16 @@ export default function ColdCallerPage() {
     : platform === 'ios'
       ? t('devicePowerDialer.platform.ios')
       : t('devicePowerDialer.platform.web');
-  const canDialFromThisDevice = isDialerConnectionReady(connectedPhone, platform);
+  const verifiedLine = callingLine.data?.line ?? null;
+  // Web: the paired phone that is online must be the verified one.
+  // Phone: the server authorizes each call against the seller's verified line.
+  const numberVerified = demo || (platform === 'web'
+    ? Boolean(verifiedLine && connectedPhone?.deviceId === verifiedLine.device_id)
+    : Boolean(verifiedLine));
+  const phoneReady = platform === 'web' ? isDialerConnectionReady(connectedPhone, platform) : true;
+  const canDialFromThisDevice = phoneReady && numberVerified;
+  const activeCommand = usePhoneCallCommand(pendingCall?.commandId ?? null);
+  const commandState = activeCommand.data ? getCommandDisplayState(activeCommand.data) : pendingCall?.commandId ? 'sent' : null;
 
   const clearCallForm = useCallback(() => {
     setPendingCall(null);
@@ -269,77 +309,66 @@ export default function ColdCallerPage() {
     setCallbackAt('');
   }, []);
 
+  const showCallError = useCallback((error: unknown) => {
+    toast({
+      title: t('devicePowerDialer.errors.handoffTitle'),
+      description: t(`phoneVerification.errors.${phoneVerificationErrorKey(error)}`),
+      variant: 'destructive',
+    });
+    if (phoneVerificationErrorKey(error) === 'phone_verification_required') void callingLine.refetch();
+  }, [callingLine, t]);
+
   const handleCallHandoff = useCallback(async (event: MouseEvent<HTMLAnchorElement>) => {
-    if (createCallCommand.isPending) {
-      event.preventDefault();
-      return;
-    }
+    // The server decides every call; the link never dials on its own.
+    event.preventDefault();
+    if (callInFlight.current || createCallCommand.isPending || authorizeDirectCall.isPending) return;
     if (!currentLead?.phone || !canDialFromThisDevice) {
-      event.preventDefault();
       if (!canDialFromThisDevice) {
         toast({
           title: t('devicePowerDialer.errors.connectPhoneTitle'),
-          description: t('devicePowerDialer.errors.connectPhoneDescription'),
+          description: t(phoneReady ? 'phoneVerification.errors.phone_verification_required' : 'devicePowerDialer.errors.connectPhoneDescription'),
           variant: 'destructive',
         });
       }
       return;
     }
 
+    callInFlight.current = true;
     const handoffMethod = getExpectedHandoffMethod();
-    const nextPendingCall: PendingCall = {
-      version: 1,
-      leadId: currentLead.id,
-      startedAt: Date.now(),
-      platform,
-      handoffMethod,
-    };
-
-    if (platform === 'web') {
-      event.preventDefault();
-      if (!connectedPhone) return;
-      try {
-        await createCallCommand.mutateAsync({
+    const startedAt = Date.now();
+    try {
+      if (platform === 'web') {
+        if (!connectedPhone) return;
+        const command = await createCallCommand.mutateAsync({
           deviceId: connectedPhone.deviceId,
           phoneNumber: currentLead.phone,
           leadId: currentLead.id,
           displayName: currentLead.name,
-          idempotencyKey: `${currentLead.id}:${nextPendingCall.startedAt}`,
+          idempotencyKey: `${currentLead.id}:${startedAt}`,
           metadata: { source: 'power_dialer_web' },
         });
-      } catch (error) {
-        toast({
-          title: t('devicePowerDialer.errors.handoffTitle'),
-          description: getErrorMessage(error),
-          variant: 'destructive',
-        });
-        return;
-      }
-    }
-
-    setPendingCall(nextPendingCall);
-    storePendingCall(nextPendingCall);
-    setNow(nextPendingCall.startedAt);
-    setOutcome(null);
-    setNotes('');
-    setCallbackAt('');
-
-    if (handoffMethod === 'android_native') {
-      event.preventDefault();
-      try {
-        if (!tryAndroidNativeDialer(currentLead.phone)) {
-          window.location.assign(getTelephoneUri(currentLead.phone));
+        const next: PendingCall = { version: 1, leadId: currentLead.id, startedAt, platform, handoffMethod, commandId: command.command_id };
+        setPendingCall(next);
+        storePendingCall(next);
+      } else {
+        const authorized = await authorizeDirectCall.mutateAsync(currentLead.id);
+        const next: PendingCall = { version: 1, leadId: currentLead.id, startedAt, platform, handoffMethod };
+        setPendingCall(next);
+        storePendingCall(next);
+        if (!(handoffMethod === 'android_native' && tryAndroidNativeDialer(authorized.phone))) {
+          window.location.assign(getTelephoneUri(authorized.phone));
         }
-      } catch (error) {
-        clearCallForm();
-        toast({
-          title: t('devicePowerDialer.errors.handoffTitle'),
-          description: getErrorMessage(error),
-          variant: 'destructive',
-        });
       }
+      setNow(startedAt);
+      setOutcome(null);
+      setNotes('');
+      setCallbackAt('');
+    } catch (error) {
+      showCallError(error);
+    } finally {
+      callInFlight.current = false;
     }
-  }, [canDialFromThisDevice, clearCallForm, connectedPhone, createCallCommand, currentLead, platform, t]);
+  }, [authorizeDirectCall, canDialFromThisDevice, connectedPhone, createCallCommand, currentLead, phoneReady, platform, showCallError, t]);
 
   const handleOutcomeChange = useCallback((nextOutcome: CallOutcome) => {
     setOutcome(nextOutcome);
@@ -579,9 +608,10 @@ export default function ColdCallerPage() {
                     <a
                       href={getTelephoneUri(activeLead.phone ?? '')}
                       onClick={handleCallHandoff}
+                      aria-disabled={createCallCommand.isPending || authorizeDirectCall.isPending}
                       className={cn(
                         'flex h-16 w-full items-center justify-center gap-2 rounded-full bg-workspace-ink text-lg font-semibold text-white transition-opacity',
-                        createCallCommand.isPending && 'pointer-events-none opacity-50',
+                        (createCallCommand.isPending || authorizeDirectCall.isPending) && 'pointer-events-none opacity-50',
                       )}
                     >
                       <PhoneCall className="h-6 w-6" />
@@ -592,15 +622,23 @@ export default function ColdCallerPage() {
                         ? t('devicePowerDialer.relay.callConfirmation')
                         : t('devicePowerDialer.callConfirmation')}
                     </p>
+                    {verifiedLine ? (
+                      <p className="flex items-center justify-center gap-1.5 text-center text-xs text-workspace-surface-label">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        {fill(t('devicePowerDialer.verifiedLineHint'), { line: verifiedLine.phone_masked })}
+                      </p>
+                    ) : null}
                   </div>
                 ) : !pendingCall ? (
                   <div className="mt-7 rounded-2xl border border-dashed border-workspace-accent/40 bg-workspace-accent/5 p-5 text-center">
                     <Smartphone className="mx-auto h-7 w-7 text-workspace-accent" />
-                    <p className="mt-3 text-sm font-semibold">{t('devicePowerDialer.pairing.callLockedTitle')}</p>
+                    <p className="mt-3 text-sm font-semibold">
+                      {phoneReady ? t('phoneVerification.lockedTitle') : t('devicePowerDialer.pairing.callLockedTitle')}
+                    </p>
                     <p className="mt-1 text-xs text-workspace-surface-label">
-                      {platform === 'web'
-                        ? t('devicePowerDialer.relay.callLockedDesktop')
-                        : t('devicePowerDialer.pairing.callLockedMobile')}
+                      {phoneReady
+                        ? t(platform === 'web' ? 'phoneVerification.lockedDescription' : 'phoneVerification.lockedMobile')
+                        : t('devicePowerDialer.relay.callLockedDesktop')}
                     </p>
                     <Button variant="outline" size="sm" className="mt-4" onClick={() => setView('setup')}>
                       {t('devicePowerDialer.views.setup')}
@@ -608,6 +646,15 @@ export default function ColdCallerPage() {
                   </div>
                 ) : (
                   <div className="mt-7 space-y-6">
+                    {commandState ? (
+                      <div role="status" aria-live="polite" className="rounded-xl border border-workspace-surface-line bg-black/5 px-4 py-3">
+                        <p className="text-sm font-semibold">{t(`devicePowerDialer.callStatus.${commandState}.title`)}</p>
+                        <p className="text-xs text-workspace-surface-label">{t(`devicePowerDialer.callStatus.${commandState}.description`)}</p>
+                        {activeCommand.data && isCommandFinal(activeCommand.data.status) && activeCommand.data.status !== 'completed' ? (
+                          <Button variant="outline" size="sm" className="mt-2" onClick={clearCallForm}>{t('devicePowerDialer.callStatus.tryAgain')}</Button>
+                        ) : null}
+                      </div>
+                    ) : null}
                     <div className="flex items-center justify-between rounded-xl border border-workspace-accent/30 bg-workspace-accent/5 px-4 py-3">
                       <div>
                         <p className="text-sm font-semibold">{t('devicePowerDialer.logging.title')}</p>
@@ -620,7 +667,8 @@ export default function ColdCallerPage() {
                     </div>
 
                     <fieldset>
-                      <legend className="mb-3 text-sm font-semibold">{t('devicePowerDialer.logging.outcome')}</legend>
+                      <legend className="mb-1 text-sm font-semibold">{t('devicePowerDialer.logging.outcome')}</legend>
+                      <p className="mb-3 text-xs text-workspace-surface-label">{t('devicePowerDialer.logging.manualNote')}</p>
                       <div className="grid gap-2 sm:grid-cols-2">
                         {OUTCOMES.map((option) => {
                           const Icon = option.icon;
@@ -730,8 +778,18 @@ export default function ColdCallerPage() {
           <div className={cn('p-5 sm:p-7', view === 'setup' ? undefined : 'hidden')}>
             {/* TEMP — demo mode skips the real device-polling component so the
                 fake connected state above isn't immediately reset by it. */}
-            {!demo && <PhoneDeviceConnection platform={platform} connectedPhone={connectedPhone} onConnectionChange={setConnectedPhone} />}
+            {!demo && platform === 'web' && <PhoneDeviceConnection platform={platform} connectedPhone={connectedPhone} onConnectionChange={setConnectedPhone} />}
+            {!demo && platform !== 'web' ? (
+              <div className="rounded-2xl border border-workspace-surface-line p-4">
+                <p className="flex items-center gap-2 text-sm font-semibold">
+                  <ShieldCheck className={cn('h-4 w-4', verifiedLine ? 'text-emerald-600' : 'text-workspace-surface-label')} />
+                  {verifiedLine ? fill(t('phoneVerification.mobileVerified'), { line: verifiedLine.phone_masked }) : t('phoneVerification.lockedTitle')}
+                </p>
+                <p className="mt-1 text-xs text-workspace-surface-label">{verifiedLine ? t('phoneVerification.mobileVerifiedHint') : t('phoneVerification.lockedMobile')}</p>
+              </div>
+            ) : null}
             <p className="mt-3 text-xs text-workspace-surface-label">{platformMessage}</p>
+            {!demo && isAdmin ? <div className="mt-5"><TeamPhoneVerifications /></div> : null}
           </div>
         </WorkspaceSurface>
       </WorkspaceGradientSurface>

@@ -1992,9 +1992,14 @@
     "callAction": "Åbn telefonappen og ring",
     "completed": "Opkald afsluttet",
     "reject": "Afvis",
-    "confirmation": "iPhone og web-companion kræver ét tryk før mobilopkaldet. En native Android-companion kan ringe direkte, når tilladelsen er givet.",
+    "confirmation": "Telefonen åbner kun opkaldsappen. Du starter selv opkaldet dér, og siden kan ikke se, om modtageren svarer.",
     "waitingTitle": "Venter på et opkald",
-    "waitingDescription": "Hold siden åben og telefonen i nærheden. Tryk Ring på computeren, når du er klar."
+    "waitingDescription": "Hold siden åben og telefonen i nærheden. Tryk Ring på computeren, når du er klar.",
+    "verificationIncoming": "Nummerverificering",
+    "sayReference": "Oplys sagsreferencen:",
+    "dualSim": "Ring fra linjen",
+    "dialerOpened": "Opkaldsappen er åbnet. Tryk Opkald afsluttet her, når du har lagt på.",
+    "notAuthorized": "Opkaldet er ikke længere tilladt. Adgangen eller verificeringen er ændret."
   },
   "devicePowerDialer": {
     "title": "Power Dialer",
@@ -2045,7 +2050,7 @@
       "step3": "Hold companion åben; Ring låses automatisk op her.",
       "manualCode": "Manuel parringskode",
       "waiting": "Venter på telefonens verificerede heartbeat…",
-      "connectedTitle": "Verificeret telefon online",
+      "connectedTitle": "Telefon parret og online",
       "connectedDescription": "Opkald sendes nu gennem den sikre relay til telefonen og bruger dens mobilabonnement.",
       "privacy": "Parringshemmeligheder udløber efter ti minutter og kan kun bruges én gang. Enhedstokens gemmes hashet på serveren og kan altid tilbagekaldes.",
       "pairError": "Parringen kunne ikke oprettes",
@@ -2198,7 +2203,8 @@
       "notes": "Opkaldsnoter",
       "notesPlaceholder": "Hvad talte I om? Tilføj nyttig kontekst til næste kontakt...",
       "cancel": "Annuller uden at logge",
-      "saveAndNext": "Gem og gå til næste"
+      "saveAndNext": "Gem og gå til næste",
+      "manualNote": "Udfaldet angives manuelt af dig. CRM'et kan ikke se, om kunden svarede."
     },
     "saved": {
       "title": "Opkald logget",
@@ -2227,6 +2233,50 @@
       "saveTitle": "Opkaldet kunne ikke gemmes",
       "historyTitle": "Opkaldshistorikken er ikke tilgængelig",
       "historyDescription": "Kør Power Dialer-databasemigreringen, før resultatlogning tages i brug."
+    },
+    "verifiedLineHint": "Opkaldet går fra din verificerede linje {line}. Har telefonen to SIM-kort, så vælg den linje.",
+    "callStatus": {
+      "sent": {
+        "title": "Sendt til telefonen",
+        "description": "Venter på, at din parrede telefon henter opkaldet."
+      },
+      "delivered": {
+        "title": "Modtaget på telefonen",
+        "description": "Tryk Ring på telefonen for at åbne opkaldsappen."
+      },
+      "dialer_opened": {
+        "title": "Opkaldsappen er åbnet på telefonen",
+        "description": "Telefonen ringer op fra dit eget abonnement. CRM'et kan ikke se, om kunden svarer."
+      },
+      "answered": {
+        "title": "Kunden har svaret",
+        "description": "Telefonen har rapporteret, at opkaldet er forbundet."
+      },
+      "ended_manual": {
+        "title": "Afsluttet på telefonen",
+        "description": "Markeret som afsluttet på telefonen (manuelt angivet)."
+      },
+      "ended": {
+        "title": "Opkaldet blev annulleret",
+        "description": "Kommandoen blev annulleret, før opkaldet startede."
+      },
+      "declined": {
+        "title": "Afvist på telefonen",
+        "description": "Opkaldet blev afvist på telefonen."
+      },
+      "expired": {
+        "title": "Udløbet",
+        "description": "Telefonen hentede ikke opkaldet i tide. Er companion-siden åben?"
+      },
+      "blocked": {
+        "title": "Opkaldet blev stoppet",
+        "description": "Adgangen til at ringe er ændret (verificering, telefon eller medlemskab). Opkaldet blev ikke startet."
+      },
+      "failed": {
+        "title": "Opkaldet mislykkedes",
+        "description": "Telefonen rapporterede en fejl."
+      },
+      "tryAgain": "Prøv igen"
     }
   },
   "voiceAgent": {
@@ -4344,5 +4394,129 @@
     "alreadySubscribed": "Virksomheden har allerede et betalt abonnement",
     "failed": "Koden kunne ikke indløses",
     "grantedByCode": "Fuld adgang via adgangskode"
+  },
+  "phoneVerification": {
+    "loading": "Henter verificeringsstatus…",
+    "stepsLabel": "Trin i nummerverificeringen",
+    "steps": {
+      "paired": "Telefon parret",
+      "call": "Ring til Flexii",
+      "callback": "Afventer tilbagekald",
+      "code": "Indtast kode",
+      "verified": "Nummer verificeret"
+    },
+    "notConfiguredTitle": "Nummerverificering er ikke klar endnu",
+    "notConfiguredDescription": "AI Agency Danmarks verificeringsnummer er ikke sat op på serveren. Du kan ikke verificere dit nummer eller ringe til leads, før det er på plads. Kontakt AI Agency Danmark.",
+    "startTitle": "Verificér mit nummer",
+    "startDescription": "Før du kan ringe til leads fra CRM'et, skal du bekræfte, at du har adgang til det mobilnummer, telefonen ringer fra.",
+    "numberLabel": "Dit mobilnummer",
+    "willVerify": "Vi verificerer {phone}",
+    "usage": {
+      "purpose": "Nummeret knyttes til dig, din virksomhed og den parrede telefon. Det bruges kun til at give dig adgang til “Ring” i CRM'et.",
+      "ownSubscription": "Salgskald foretages fra din egen telefon og går over dit eget mobilabonnement. Modtageren ser det nummer, telefonen ringer fra.",
+      "flexii": "For at bekræfte nummeret ringer du til AI Agency Danmarks {label}-nummer. Vi ringer tilbage til nummeret ovenfor og læser en engangskode op."
+    },
+    "startAction": "Verificér mit nummer",
+    "keepCurrent": "Behold nuværende nummer",
+    "numberBeingVerified": "Nummer der verificeres",
+    "lineLabel": "AI Agency Danmark · {label}",
+    "reference": "Sagsreference",
+    "instructions": {
+      "call": "Ring fra dit mobilnummer (linjen der slutter på {digits}) til {label}-nummeret.",
+      "reference": "Oplys sagsreferencen til den, der tager telefonen.",
+      "callback": "Læg på. Vi ringer tilbage til dit nummer og læser en sekscifret kode op."
+    },
+    "callVerificationLine": "Ring til verificering",
+    "callSentToPhone": "Sendt til din telefon. Tryk Ring på telefonen og oplys sagsreferencen.",
+    "phoneOfflineHint": "Telefonen er ikke online. Du kan også ringe manuelt fra telefonen til nummeret ovenfor.",
+    "callbackInProgress": "Afventer tilbagekald fra AI Agency Danmark …",
+    "requestExpiresIn": "Anmodningen udløber om {time}.",
+    "enterCodeDescription": "Indtast den sekscifrede kode, som blev læst op i tilbagekaldet.",
+    "confirmCode": "Bekræft kode",
+    "codeExpiresIn": "Koden udløber om {time} · {count} forsøg tilbage.",
+    "fixNumber": "Ret nummer",
+    "cancel": "Annullér",
+    "verifiedTitle": "Nummer verificeret",
+    "verifiedMeaning": "Du har bekræftet, at du havde adgang til dette nummer, da verificeringen blev gennemført. Det er ikke dokumentation for, hvem der juridisk ejer abonnementet.",
+    "dualSimHint": "Har telefonen to SIM-kort, så ring fra linjen der slutter på {digits}. CRM'et kan ikke se eller vælge SIM-linjen for dig.",
+    "changeNumber": "Skift nummer",
+    "removeVerification": "Fjern verificering",
+    "ended": {
+      "expired": "Din forrige anmodning er udløbet. Start forfra.",
+      "failed": "Din forrige anmodning blev lukket. Start forfra.",
+      "locked": "For mange forkerte koder. Start en ny verificering."
+    },
+    "lockedTitle": "Verificér dit nummer for at ringe",
+    "lockedDescription": "Telefonen er parret. Gennemfør nummerverificeringen under Opsætning, før du kan ringe.",
+    "lockedMobile": "Verificér dit nummer fra computeren: par telefonen under Opsætning, og følg trinnene til Flexii-verificering.",
+    "mobileVerified": "Verificeret linje {line}",
+    "mobileVerifiedHint": "Ring fra den verificerede linje. Hvis telefonen spørger, hvilket SIM-kort der skal bruges, så vælg den linje.",
+    "team": {
+      "title": "Sælgernes verificerede numre",
+      "description": "Du kan fjerne en sælgers verificering. Sælgeren kan så ikke ringe fra CRM'et, før nummeret er verificeret igen.",
+      "empty": "Ingen sælgere har verificeret et nummer endnu.",
+      "status": {
+        "verified": "Verificeret",
+        "awaiting_call": "Venter på opkald",
+        "callback_in_progress": "Tilbagekald i gang"
+      },
+      "revoke": "Fjern",
+      "revoked": "Verificeringen er fjernet"
+    },
+    "errors": {
+      "load": "Verificeringsstatus kunne ikke hentes. Prøv igen.",
+      "verification_line_not_configured": "Verificeringsnummeret er ikke sat op endnu. Kontakt AI Agency Danmark.",
+      "verification_not_configured": "Kodetjenesten er ikke sat op på serveren endnu.",
+      "invalid_phone_number": "Indtast et gyldigt mobilnummer, fx 20 30 40 50 eller +45 20 30 40 50.",
+      "too_many_requests": "Du har startet for mange verificeringer. Vent lidt, og prøv igen.",
+      "device_not_paired": "Telefonen er ikke længere parret. Par den igen.",
+      "calling_not_permitted": "Din rolle i virksomheden giver ikke adgang til at ringe fra CRM'et.",
+      "phone_verification_required": "Dit nummer skal verificeres for denne telefon, før du kan ringe.",
+      "phone_offline": "Telefonen er offline. Åbn companion-siden på telefonen, og prøv igen.",
+      "verification_request_not_open": "Anmodningen er ikke længere aktiv. Start forfra.",
+      "lead_has_no_valid_phone": "Leadet har ikke et gyldigt telefonnummer.",
+      "lead_required": "Vælg et lead først.",
+      "lead_not_found": "Leadet findes ikke, eller du har ikke adgang til det.",
+      "too_many_codes": "Der er udstedt for mange koder til denne anmodning. Sælgeren skal starte forfra.",
+      "not_authorized": "Du har ikke adgang til denne handling.",
+      "unknown": "Noget gik galt. Prøv igen.",
+      "wrongCode": "Forkert kode. {count} forsøg tilbage.",
+      "redeem_locked": "For mange forkerte koder. Start en ny verificering.",
+      "redeem_expired": "Koden er udløbet. Bed om en ny kode i tilbagekaldet, eller start forfra.",
+      "redeem_no_code": "Der er ikke udstedt en kode endnu. Vent på tilbagekaldet.",
+      "redeem_not_found": "Anmodningen blev ikke fundet.",
+      "redeem_wrong_session": "Koden skal indtastes i den samme login-session, som startede verificeringen.",
+      "redeem_not_open": "Anmodningen er ikke længere aktiv. Start forfra."
+    }
+  },
+  "phoneVerificationOperator": {
+    "title": "Flexii-verificering",
+    "description": "Når en sælger ringer ind og oplyser en sagsreference, så find den her og ring tilbage fra Flexii-telefonen til præcis det viste nummer. Læs koden op i tilbagekaldet. Du kan ikke selv godkende nummeret; det sker først, når sælgeren indtaster koden.",
+    "notOperatorTitle": "Ingen adgang",
+    "notOperatorDescription": "Kun platformoperatører, som er tildelt Flexii-verificering, kan se køen.",
+    "lineTitle": "Verificeringsnummer",
+    "lineCurrent": "Sælgerne ringer til {line} ({label}).",
+    "lineMissing": "Intet verificeringsnummer er sat op. Sælgerne kan ikke verificere, før det er på plads.",
+    "lineInput": "Flexii-nummer",
+    "lineSave": "Gem nummer",
+    "lineSaved": "Verificeringsnummeret er gemt",
+    "queueTitle": "Kø ({count})",
+    "searchPlaceholder": "Søg på sagsreference eller nummer",
+    "empty": "Ingen åbne anmodninger.",
+    "status": {
+      "awaiting_call": "Venter på opkald",
+      "callback_in_progress": "Tilbagekald i gang"
+    },
+    "expiresIn": "Udløber om {time}",
+    "codesIssued": "{count} kode(r) udstedt, {attempts} forsøg på seneste",
+    "callBack": "Ring tilbage og vis kode",
+    "newCode": "Ny kode",
+    "closeNoAnswer": "Luk: intet svar",
+    "closeMismatch": "Luk: passer ikke",
+    "callbackTo": "Ring tilbage fra Flexii · {reference}",
+    "codeToRead": "Læs denne kode op",
+    "codeExpires": "Udløber om {time}",
+    "codeRules": "Koden vises kun her og kun én gang. Læs den kun op i tilbagekaldet til nummeret ovenfor, og giv den aldrig videre på anden måde.",
+    "hideCode": "Skjul kode"
   }
 }

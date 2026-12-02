@@ -21,6 +21,8 @@ interface DeviceCredentials {
 
 interface CallCommand {
   id: string;
+  kind?: 'lead_call' | 'verification_call';
+  metadata?: { reference?: string; line_label?: string; caller_line_masked?: string } | null;
   phone_number: string;
   normalized_phone: string;
   display_name: string | null;
@@ -68,6 +70,7 @@ export default function PhoneCompanionPage() {
   const [credentials, setCredentials] = useState<DeviceCredentials | null>(() => loadCredentials());
   const [command, setCommand] = useState<CallCommand | null>(null);
   const [isPairing, setIsPairing] = useState(false);
+  const [isOpening, setIsOpening] = useState(false);
   const [connectionError, setConnectionError] = useState('');
   const [lastHeartbeat, setLastHeartbeat] = useState<string | null>(null);
   const platform = useMemo(() => detectPhonePlatform(), []);
@@ -164,17 +167,30 @@ export default function PhoneCompanionPage() {
     }
   };
 
-  const startCall = () => {
-    if (!command) return;
-    setCommand({ ...command, status: 'ringing' });
-    void sendEvent(command, 'ringing');
-    window.location.assign(getTelephoneUri(command.normalized_phone));
+  // The server re-checks membership, role and number verification right
+  // before the dialer opens, and returns the only number this command may dial.
+  const startCall = async () => {
+    if (!command || !credentials || isOpening) return;
+    setIsOpening(true);
+    setConnectionError('');
+    try {
+      const response = await invokeRelay<{ ok: boolean; phone: string }>({ action: 'open_dialer', command_id: command.id }, credentials.deviceToken);
+      setCommand({ ...command, status: 'dialer_opened' });
+      window.location.assign(getTelephoneUri(response.phone));
+    } catch (error) {
+      const serverMessage = (error as { serverMessage?: string } | null)?.serverMessage;
+      setConnectionError(serverMessage === 'not_authorized' ? t('phoneCompanion.notAuthorized') : getErrorMessage(error));
+      setCommand(null);
+    } finally {
+      setIsOpening(false);
+    }
   };
 
   const finishCommand = async (eventType: 'completed' | 'rejected') => {
     if (!command) return;
     try {
-      await sendEvent(command, eventType);
+      // A browser cannot observe the call, so "completed" is the seller's own report.
+      await sendEvent(command, eventType, { source: 'manual' });
       setCommand(null);
     } catch (error) {
       setConnectionError(getErrorMessage(error));
@@ -208,12 +224,24 @@ export default function PhoneCompanionPage() {
         </Card>
         {command ? (
           <Card className="p-6 text-center">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('phoneCompanion.incoming')}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {command.kind === 'verification_call' ? t('phoneCompanion.verificationIncoming') : t('phoneCompanion.incoming')}
+            </p>
             <h2 className="mt-3 text-2xl font-bold">{command.display_name || command.normalized_phone}</h2>
             <p className="mt-1 font-mono text-lg text-muted-foreground">{command.normalized_phone}</p>
-            <Button className="mt-6 h-14 w-full gap-2 bg-emerald-600 text-lg text-white hover:bg-emerald-700" onClick={startCall}><PhoneCall className="h-5 w-5" />{t('phoneCompanion.callAction')}</Button>
+            {command.kind === 'verification_call' && command.metadata?.reference ? (
+              <p className="mt-3 rounded-lg border bg-muted/40 p-3 text-sm">{t('phoneCompanion.sayReference')} <span className="font-mono text-lg font-bold">{command.metadata.reference}</span></p>
+            ) : null}
+            {command.metadata?.caller_line_masked ? (
+              <p className="mt-3 text-xs text-muted-foreground">{t('phoneCompanion.dualSim')} <span className="font-mono">{command.metadata.caller_line_masked}</span></p>
+            ) : null}
+            {command.status === 'dialer_opened' ? (
+              <p className="mt-4 text-sm text-muted-foreground">{t('phoneCompanion.dialerOpened')}</p>
+            ) : (
+              <Button className="mt-6 h-14 w-full gap-2 bg-emerald-600 text-lg text-white hover:bg-emerald-700" disabled={isOpening} onClick={startCall}>{isOpening ? <Loader2 className="h-5 w-5 animate-spin" /> : <PhoneCall className="h-5 w-5" />}{t('phoneCompanion.callAction')}</Button>
+            )}
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {['ringing', 'connected'].includes(command.status) ? <Button variant="outline" onClick={() => finishCommand('completed')}><CheckCircle2 className="h-4 w-4" />{t('phoneCompanion.completed')}</Button> : null}
+              {['dialer_opened', 'ringing', 'connected'].includes(command.status) ? <Button variant="outline" onClick={() => finishCommand('completed')}><CheckCircle2 className="h-4 w-4" />{t('phoneCompanion.completed')}</Button> : null}
               <Button variant="outline" onClick={() => finishCommand('rejected')}><PhoneOff className="h-4 w-4" />{t('phoneCompanion.reject')}</Button>
             </div>
             <p className="mt-4 text-xs text-muted-foreground">{t('phoneCompanion.confirmation')}</p>

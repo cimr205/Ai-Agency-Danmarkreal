@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState, useCallback, useRef } from 'react';
 import { useLeads, useCreateLead, useUpdateLeadScore, useDeleteLead, useUpdateLead } from '@/hooks/api/useLeads';
 import type { Tables, Enums } from '@/integrations/supabase/types';
@@ -34,7 +35,7 @@ type SortField = 'created_at' | 'name' | 'status' | 'score';
 type SortDir = 'asc' | 'desc';
 
 export default function LeadsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -413,7 +414,7 @@ export default function LeadsPage() {
                   {selectedLead.phone && (
                     <div className="flex items-center gap-3 text-sm">
                       <Phone className="h-4 w-4 text-muted-foreground shrink-0" />
-                      <a href={`tel:${selectedLead.phone}`} className="hover:underline">{selectedLead.phone}</a>
+                      <Link to={`/${locale}/app/marketing/cold-caller?lead=${encodeURIComponent(selectedLead.id)}`} className="hover:underline">{selectedLead.phone}</Link>
                     </div>
                   )}
                   {selectedLead.company_name && (

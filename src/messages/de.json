@@ -1992,9 +1992,14 @@
     "callAction": "Telefon-App öffnen und anrufen",
     "completed": "Anruf beendet",
     "reject": "Ablehnen",
-    "confirmation": "iPhone und Web-Companion benötigen eine Bestätigung vor dem Mobilfunkanruf. Native Android-Apps können mit erteilter Berechtigung direkt anrufen.",
+    "confirmation": "Das Telefon öffnet nur die Telefon-App. Sie starten den Anruf dort, und diese Seite sieht nicht, ob der Empfänger abnimmt.",
     "waitingTitle": "Warten auf einen Anruf",
-    "waitingDescription": "Lassen Sie diese Seite geöffnet und das Telefon in der Nähe. Drücken Sie am Computer auf Anrufen."
+    "waitingDescription": "Lassen Sie diese Seite geöffnet und das Telefon in der Nähe. Drücken Sie am Computer auf Anrufen.",
+    "verificationIncoming": "Nummernverifizierung",
+    "sayReference": "Nennen Sie die Vorgangsreferenz:",
+    "dualSim": "Von Leitung anrufen",
+    "dialerOpened": "Die Telefon-App ist geöffnet. Tippen Sie hier auf Anruf beendet, wenn Sie aufgelegt haben.",
+    "notAuthorized": "Dieser Anruf ist nicht mehr erlaubt. Zugriff oder Verifizierung haben sich geändert."
   },
   "devicePowerDialer": {
     "title": "Power Dialer",
@@ -2045,7 +2050,7 @@
       "step3": "Companion geöffnet lassen; Anrufen wird hier automatisch freigeschaltet.",
       "manualCode": "Manueller Kopplungscode",
       "waiting": "Warten auf den verifizierten Telefon-Heartbeat…",
-      "connectedTitle": "Verifiziertes Telefon online",
+      "connectedTitle": "Telefon gekoppelt und online",
       "connectedDescription": "Anrufanforderungen laufen jetzt sicher an dieses Telefon und verwenden seinen Mobilfunktarif.",
       "privacy": "Kopplungsgeheimnisse laufen nach zehn Minuten ab und funktionieren einmal. Gerätetokens werden auf dem Server gehasht gespeichert und können widerrufen werden.",
       "pairError": "Kopplung konnte nicht erstellt werden",
@@ -2198,7 +2203,8 @@
       "notes": "Anrufnotizen",
       "notesPlaceholder": "Was wurde besprochen? Fügen Sie nützlichen Kontext für den nächsten Kontakt hinzu...",
       "cancel": "Ohne Erfassung abbrechen",
-      "saveAndNext": "Speichern & nächster Lead"
+      "saveAndNext": "Speichern & nächster Lead",
+      "manualNote": "Sie tragen das Ergebnis manuell ein. Das CRM sieht nicht, ob der Kunde abgenommen hat."
     },
     "saved": {
       "title": "Anruf erfasst",
@@ -2227,6 +2233,50 @@
       "saveTitle": "Anruf konnte nicht gespeichert werden",
       "historyTitle": "Anrufverlauf ist nicht verfügbar",
       "historyDescription": "Führen Sie die Power-Dialer-Datenbankmigration aus, bevor Sie Ergebnisse erfassen."
+    },
+    "verifiedLineHint": "Der Anruf erfolgt von Ihrer verifizierten Leitung {line}. Bei zwei SIM-Karten wählen Sie diese Leitung.",
+    "callStatus": {
+      "sent": {
+        "title": "An das Telefon gesendet",
+        "description": "Warten, bis Ihr gekoppeltes Telefon den Anruf abholt."
+      },
+      "delivered": {
+        "title": "Auf dem Telefon empfangen",
+        "description": "Tippen Sie auf dem Telefon auf Anrufen, um die Telefon-App zu öffnen."
+      },
+      "dialer_opened": {
+        "title": "Telefon-App auf dem Telefon geöffnet",
+        "description": "Das Telefon wählt über Ihren eigenen Tarif. Das CRM sieht nicht, ob der Kunde abnimmt."
+      },
+      "answered": {
+        "title": "Der Kunde hat abgenommen",
+        "description": "Das Telefon hat gemeldet, dass der Anruf verbunden ist."
+      },
+      "ended_manual": {
+        "title": "Auf dem Telefon beendet",
+        "description": "Auf dem Telefon als beendet markiert (manuell angegeben)."
+      },
+      "ended": {
+        "title": "Der Anruf wurde abgebrochen",
+        "description": "Der Befehl wurde abgebrochen, bevor der Anruf startete."
+      },
+      "declined": {
+        "title": "Auf dem Telefon abgelehnt",
+        "description": "Der Anruf wurde auf dem Telefon abgelehnt."
+      },
+      "expired": {
+        "title": "Abgelaufen",
+        "description": "Das Telefon hat den Anruf nicht rechtzeitig abgeholt. Ist die Companion-Seite offen?"
+      },
+      "blocked": {
+        "title": "Der Anruf wurde gestoppt",
+        "description": "Der Zugriff hat sich geändert (Verifizierung, Telefon oder Mitgliedschaft). Der Anruf wurde nicht gestartet."
+      },
+      "failed": {
+        "title": "Der Anruf ist fehlgeschlagen",
+        "description": "Das Telefon hat einen Fehler gemeldet."
+      },
+      "tryAgain": "Erneut versuchen"
     }
   },
   "voiceAgent": {
@@ -4344,5 +4394,129 @@
     "alreadySubscribed": "Dieses Unternehmen hat bereits ein bezahltes Abonnement",
     "failed": "Der Code konnte nicht eingelöst werden",
     "grantedByCode": "Voller Zugang per Zugangscode"
+  },
+  "phoneVerification": {
+    "loading": "Verifizierungsstatus wird geladen…",
+    "stepsLabel": "Schritte der Nummernverifizierung",
+    "steps": {
+      "paired": "Telefon gekoppelt",
+      "call": "Flexii anrufen",
+      "callback": "Warten auf Rückruf",
+      "code": "Code eingeben",
+      "verified": "Nummer verifiziert"
+    },
+    "notConfiguredTitle": "Nummernverifizierung ist noch nicht bereit",
+    "notConfiguredDescription": "Die Verifizierungsnummer von AI Agency Danmark ist auf dem Server nicht eingerichtet. Bis dahin können Sie Ihre Nummer nicht verifizieren und keine Leads anrufen. Kontaktieren Sie AI Agency Danmark.",
+    "startTitle": "Meine Nummer verifizieren",
+    "startDescription": "Bevor Sie Leads aus dem CRM anrufen können, bestätigen Sie, dass Sie Zugriff auf die Mobilnummer haben, von der Ihr Telefon anruft.",
+    "numberLabel": "Ihre Mobilnummer",
+    "willVerify": "Wir verifizieren {phone}",
+    "usage": {
+      "purpose": "Die Nummer wird mit Ihnen, Ihrem Unternehmen und dem gekoppelten Telefon verknüpft. Sie dient nur dazu, „Anrufen“ im CRM freizuschalten.",
+      "ownSubscription": "Verkaufsanrufe erfolgen von Ihrem eigenen Telefon über Ihren eigenen Mobilfunktarif. Der Empfänger sieht die Nummer, von der Ihr Telefon anruft.",
+      "flexii": "Zur Bestätigung rufen Sie die {label}-Nummer von AI Agency Danmark an. Wir rufen die Nummer oben zurück und lesen einen Einmalcode vor."
+    },
+    "startAction": "Meine Nummer verifizieren",
+    "keepCurrent": "Aktuelle Nummer behalten",
+    "numberBeingVerified": "Zu verifizierende Nummer",
+    "lineLabel": "AI Agency Danmark · {label}",
+    "reference": "Vorgangsreferenz",
+    "instructions": {
+      "call": "Rufen Sie von Ihrer Mobilnummer (Leitung endet auf {digits}) die {label}-Nummer an.",
+      "reference": "Nennen Sie der Person am Telefon die Vorgangsreferenz.",
+      "callback": "Legen Sie auf. Wir rufen Ihre Nummer zurück und lesen einen sechsstelligen Code vor."
+    },
+    "callVerificationLine": "Verifizierung anrufen",
+    "callSentToPhone": "An Ihr Telefon gesendet. Tippen Sie dort auf Anrufen und nennen Sie die Vorgangsreferenz.",
+    "phoneOfflineHint": "Das Telefon ist nicht online. Sie können die Nummer oben auch manuell vom Telefon wählen.",
+    "callbackInProgress": "Warten auf den Rückruf von AI Agency Danmark …",
+    "requestExpiresIn": "Die Anfrage läuft in {time} ab.",
+    "enterCodeDescription": "Geben Sie den sechsstelligen Code ein, der beim Rückruf vorgelesen wurde.",
+    "confirmCode": "Code bestätigen",
+    "codeExpiresIn": "Der Code läuft in {time} ab · noch {count} Versuche.",
+    "fixNumber": "Nummer korrigieren",
+    "cancel": "Abbrechen",
+    "verifiedTitle": "Nummer verifiziert",
+    "verifiedMeaning": "Sie haben bestätigt, dass Sie zum Zeitpunkt der Verifizierung Zugriff auf diese Nummer hatten. Das ist kein Nachweis darüber, wem der Vertrag rechtlich gehört.",
+    "dualSimHint": "Hat das Telefon zwei SIM-Karten, rufen Sie von der Leitung an, die auf {digits} endet. Das CRM kann die SIM-Leitung nicht sehen oder auswählen.",
+    "changeNumber": "Nummer ändern",
+    "removeVerification": "Verifizierung entfernen",
+    "ended": {
+      "expired": "Ihre vorherige Anfrage ist abgelaufen. Beginnen Sie neu.",
+      "failed": "Ihre vorherige Anfrage wurde geschlossen. Beginnen Sie neu.",
+      "locked": "Zu viele falsche Codes. Starten Sie eine neue Verifizierung."
+    },
+    "lockedTitle": "Nummer verifizieren, um anzurufen",
+    "lockedDescription": "Ihr Telefon ist gekoppelt. Schließen Sie die Nummernverifizierung unter Einrichtung ab, bevor Sie anrufen.",
+    "lockedMobile": "Verifizieren Sie Ihre Nummer am Computer: Koppeln Sie das Telefon unter Einrichtung und folgen Sie den Flexii-Schritten.",
+    "mobileVerified": "Verifizierte Leitung {line}",
+    "mobileVerifiedHint": "Rufen Sie von der verifizierten Leitung an. Fragt das Telefon nach der SIM, wählen Sie diese Leitung.",
+    "team": {
+      "title": "Verifizierte Nummern der Verkäufer",
+      "description": "Sie können die Verifizierung eines Verkäufers entfernen. Dann kann er erst wieder aus dem CRM anrufen, wenn die Nummer erneut verifiziert ist.",
+      "empty": "Noch hat kein Verkäufer eine Nummer verifiziert.",
+      "status": {
+        "verified": "Verifiziert",
+        "awaiting_call": "Wartet auf Anruf",
+        "callback_in_progress": "Rückruf läuft"
+      },
+      "revoke": "Entfernen",
+      "revoked": "Verifizierung entfernt"
+    },
+    "errors": {
+      "load": "Verifizierungsstatus konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "verification_line_not_configured": "Die Verifizierungsnummer ist noch nicht eingerichtet. Kontaktieren Sie AI Agency Danmark.",
+      "verification_not_configured": "Der Code-Dienst ist auf dem Server noch nicht eingerichtet.",
+      "invalid_phone_number": "Geben Sie eine gültige Mobilnummer ein, z. B. +45 20 30 40 50.",
+      "too_many_requests": "Sie haben zu viele Verifizierungen gestartet. Warten Sie kurz und versuchen Sie es erneut.",
+      "device_not_paired": "Das Telefon ist nicht mehr gekoppelt. Koppeln Sie es erneut.",
+      "calling_not_permitted": "Ihre Rolle im Unternehmen erlaubt keine Anrufe aus dem CRM.",
+      "phone_verification_required": "Ihre Nummer muss für dieses Telefon verifiziert sein, bevor Sie anrufen können.",
+      "phone_offline": "Das Telefon ist offline. Öffnen Sie die Companion-Seite auf dem Telefon und versuchen Sie es erneut.",
+      "verification_request_not_open": "Die Anfrage ist nicht mehr aktiv. Beginnen Sie neu.",
+      "lead_has_no_valid_phone": "Der Lead hat keine gültige Telefonnummer.",
+      "lead_required": "Wählen Sie zuerst einen Lead.",
+      "lead_not_found": "Der Lead existiert nicht oder Sie haben keinen Zugriff.",
+      "too_many_codes": "Für diese Anfrage wurden zu viele Codes ausgestellt. Der Verkäufer muss neu beginnen.",
+      "not_authorized": "Sie haben keinen Zugriff auf diese Aktion.",
+      "unknown": "Etwas ist schiefgelaufen. Versuchen Sie es erneut.",
+      "wrongCode": "Falscher Code. Noch {count} Versuche.",
+      "redeem_locked": "Zu viele falsche Codes. Starten Sie eine neue Verifizierung.",
+      "redeem_expired": "Der Code ist abgelaufen. Bitten Sie beim Rückruf um einen neuen Code oder beginnen Sie neu.",
+      "redeem_no_code": "Es wurde noch kein Code ausgestellt. Warten Sie auf den Rückruf.",
+      "redeem_not_found": "Die Anfrage wurde nicht gefunden.",
+      "redeem_wrong_session": "Der Code muss in derselben Anmeldesitzung eingegeben werden, die die Verifizierung gestartet hat.",
+      "redeem_not_open": "Die Anfrage ist nicht mehr aktiv. Beginnen Sie neu."
+    }
+  },
+  "phoneVerificationOperator": {
+    "title": "Flexii-Verifizierung",
+    "description": "Wenn ein Verkäufer mit einer Vorgangsreferenz anruft, finden Sie sie hier und rufen Sie vom Flexii-Telefon genau die angezeigte Nummer zurück. Lesen Sie den Code beim Rückruf vor. Sie können die Nummer nicht selbst freigeben; das geschieht erst, wenn der Verkäufer den Code eingibt.",
+    "notOperatorTitle": "Kein Zugriff",
+    "notOperatorDescription": "Nur für die Flexii-Verifizierung zugewiesene Plattformoperatoren sehen die Warteschlange.",
+    "lineTitle": "Verifizierungsnummer",
+    "lineCurrent": "Verkäufer rufen {line} ({label}) an.",
+    "lineMissing": "Keine Verifizierungsnummer eingerichtet. Verkäufer können erst dann verifizieren.",
+    "lineInput": "Flexii-Nummer",
+    "lineSave": "Nummer speichern",
+    "lineSaved": "Verifizierungsnummer gespeichert",
+    "queueTitle": "Warteschlange ({count})",
+    "searchPlaceholder": "Vorgangsreferenz oder Nummer suchen",
+    "empty": "Keine offenen Anfragen.",
+    "status": {
+      "awaiting_call": "Wartet auf Anruf",
+      "callback_in_progress": "Rückruf läuft"
+    },
+    "expiresIn": "Läuft ab in {time}",
+    "codesIssued": "{count} Code(s) ausgestellt, {attempts} Versuche beim letzten",
+    "callBack": "Zurückrufen und Code zeigen",
+    "newCode": "Neuer Code",
+    "closeNoAnswer": "Schließen: keine Antwort",
+    "closeMismatch": "Schließen: passt nicht",
+    "callbackTo": "Von Flexii zurückrufen · {reference}",
+    "codeToRead": "Diesen Code vorlesen",
+    "codeExpires": "Läuft ab in {time}",
+    "codeRules": "Der Code wird nur hier und nur einmal angezeigt. Lesen Sie ihn nur beim Rückruf an die Nummer oben vor und geben Sie ihn nie anders weiter.",
+    "hideCode": "Code ausblenden"
   }
 }

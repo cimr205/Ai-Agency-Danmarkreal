@@ -6919,6 +6919,7 @@ export type Database = {
           created_at: string
           delivered_at: string | null
           device_id: string
+          dialer_opened_at: string | null
           display_name: string | null
           ended_at: string | null
           expires_at: string
@@ -6926,6 +6927,7 @@ export type Database = {
           failure_message: string | null
           id: string
           idempotency_key: string
+          kind: string
           lead_id: string | null
           metadata: Json
           normalized_phone: string
@@ -6935,6 +6937,7 @@ export type Database = {
           status: string
           updated_at: string
           user_id: string
+          verification_id: string | null
         }
         Insert: {
           acknowledged_at?: string | null
@@ -6943,6 +6946,7 @@ export type Database = {
           created_at?: string
           delivered_at?: string | null
           device_id: string
+          dialer_opened_at?: string | null
           display_name?: string | null
           ended_at?: string | null
           expires_at?: string
@@ -6950,6 +6954,7 @@ export type Database = {
           failure_message?: string | null
           id?: string
           idempotency_key: string
+          kind?: string
           lead_id?: string | null
           metadata?: Json
           normalized_phone: string
@@ -6959,6 +6964,7 @@ export type Database = {
           status?: string
           updated_at?: string
           user_id: string
+          verification_id?: string | null
         }
         Update: {
           acknowledged_at?: string | null
@@ -6967,6 +6973,7 @@ export type Database = {
           created_at?: string
           delivered_at?: string | null
           device_id?: string
+          dialer_opened_at?: string | null
           display_name?: string | null
           ended_at?: string | null
           expires_at?: string
@@ -6974,6 +6981,7 @@ export type Database = {
           failure_message?: string | null
           id?: string
           idempotency_key?: string
+          kind?: string
           lead_id?: string | null
           metadata?: Json
           normalized_phone?: string
@@ -6983,6 +6991,7 @@ export type Database = {
           status?: string
           updated_at?: string
           user_id?: string
+          verification_id?: string | null
         }
         Relationships: [
           {
@@ -7004,6 +7013,13 @@ export type Database = {
             columns: ["lead_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phone_call_commands_verification_id_fkey"
+            columns: ["verification_id"]
+            isOneToOne: false
+            referencedRelation: "phone_number_verifications"
             referencedColumns: ["id"]
           },
         ]
@@ -7197,6 +7213,96 @@ export type Database = {
           },
         ]
       }
+      phone_number_verifications: {
+        Row: {
+          callback_started_at: string | null
+          code_attempts: number
+          code_expires_at: string | null
+          code_hash: string | null
+          codes_issued: number
+          company_id: string
+          created_at: string
+          device_id: string
+          end_reason: string | null
+          ended_at: string | null
+          id: string
+          operator_id: string | null
+          phone_e164: string
+          reference: string
+          request_expires_at: string
+          revoked_by: string | null
+          session_id: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          verified_at: string | null
+          verified_via_line: string | null
+        }
+        Insert: {
+          callback_started_at?: string | null
+          code_attempts?: number
+          code_expires_at?: string | null
+          code_hash?: string | null
+          codes_issued?: number
+          company_id: string
+          created_at?: string
+          device_id: string
+          end_reason?: string | null
+          ended_at?: string | null
+          id?: string
+          operator_id?: string | null
+          phone_e164: string
+          reference: string
+          request_expires_at: string
+          revoked_by?: string | null
+          session_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          verified_at?: string | null
+          verified_via_line?: string | null
+        }
+        Update: {
+          callback_started_at?: string | null
+          code_attempts?: number
+          code_expires_at?: string | null
+          code_hash?: string | null
+          codes_issued?: number
+          company_id?: string
+          created_at?: string
+          device_id?: string
+          end_reason?: string | null
+          ended_at?: string | null
+          id?: string
+          operator_id?: string | null
+          phone_e164?: string
+          reference?: string
+          request_expires_at?: string
+          revoked_by?: string | null
+          session_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          verified_at?: string | null
+          verified_via_line?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phone_number_verifications_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phone_number_verifications_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "phone_devices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       phone_pairing_rate_limits: {
         Row: {
           attempts: number
@@ -7304,6 +7410,48 @@ export type Database = {
           },
         ]
       }
+      phone_verification_operators: {
+        Row: {
+          granted_at: string
+          note: string | null
+          user_id: string
+        }
+        Insert: {
+          granted_at?: string
+          note?: string | null
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          note?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      phone_verification_settings: {
+        Row: {
+          id: boolean
+          line_label: string
+          updated_at: string
+          updated_by: string | null
+          verification_line_e164: string | null
+        }
+        Insert: {
+          id?: boolean
+          line_label?: string
+          updated_at?: string
+          updated_by?: string | null
+          verification_line_e164?: string | null
+        }
+        Update: {
+          id?: boolean
+          line_label?: string
+          updated_at?: string
+          updated_by?: string | null
+          verification_line_e164?: string | null
+        }
+        Relationships: []
+      }
       pipeline_stages: {
         Row: {
           color: string | null
@@ -7351,6 +7499,7 @@ export type Database = {
           lead_id: string
           notes: string | null
           outcome: string
+          outcome_source: string
           phone_number: string
           platform: string
           user_id: string | null
@@ -7366,6 +7515,7 @@ export type Database = {
           lead_id: string
           notes?: string | null
           outcome: string
+          outcome_source?: string
           phone_number: string
           platform: string
           user_id?: string | null
@@ -7381,6 +7531,7 @@ export type Database = {
           lead_id?: string
           notes?: string | null
           outcome?: string
+          outcome_source?: string
           phone_number?: string
           platform?: string
           user_id?: string | null
@@ -9411,6 +9562,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      authorize_direct_lead_call: { Args: { p_lead_id: string }; Returns: Json }
       bootstrap_company: {
         Args: {
           _applicant_role?: string
@@ -9438,6 +9590,11 @@ export type Database = {
         Returns: boolean
       }
       can_manage_shifts: { Args: { _user_id: string }; Returns: boolean }
+      can_place_sales_calls: { Args: { _user_id: string }; Returns: boolean }
+      cancel_phone_verification_request: {
+        Args: { p_request_id: string }
+        Returns: boolean
+      }
       check_usage_quota: {
         Args: { _company_id: string; _quota_type: string }
         Returns: boolean
@@ -9636,6 +9793,18 @@ export type Database = {
         Returns: Json
       }
       create_phone_pairing_session: { Args: never; Returns: Json }
+      create_phone_verification_request: {
+        Args: { p_device_id: string; p_phone_number: string }
+        Returns: Json
+      }
+      create_verification_call_command: {
+        Args: { p_idempotency_key?: string; p_request_id: string }
+        Returns: Json
+      }
+      current_user_is_phone_verification_operator: {
+        Args: never
+        Returns: boolean
+      }
       delete_draft_invoice: { Args: { p_invoice_id: string }; Returns: boolean }
       emit_workspace_event:
         | {
@@ -9682,6 +9851,7 @@ export type Database = {
         }
         Returns: Json
       }
+      expire_phone_verifications: { Args: never; Returns: undefined }
       find_contact_duplicates: {
         Args: { p_email: string; p_phone: string; p_workspace_id: string }
         Returns: {
@@ -9807,6 +9977,11 @@ export type Database = {
         }[]
       }
       get_meta_connection_status: { Args: never; Returns: Json }
+      get_my_calling_line: { Args: never; Returns: Json }
+      get_phone_verification_status: {
+        Args: { p_device_id?: string }
+        Returns: Json
+      }
       get_seat_usage: {
         Args: never
         Returns: {
@@ -10030,6 +10205,10 @@ export type Database = {
             Returns: Json
           }
       is_company_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_phone_verification_operator: {
+        Args: { _user_id: string }
+        Returns: boolean
+      }
       is_readonly: { Args: { _user_id: string }; Returns: boolean }
       issue_mcp_token: {
         Args: { _name: string }
@@ -10038,6 +10217,15 @@ export type Database = {
           prefix: string
           token: string
         }[]
+      }
+      issue_phone_verification_code: {
+        Args: {
+          p_code_hash: string
+          p_operator_id: string
+          p_request_id: string
+          p_ttl_seconds?: number
+        }
+        Returns: Json
       }
       join_company_by_code: { Args: { _code: string }; Returns: string }
       link_business_entities: {
@@ -10053,6 +10241,7 @@ export type Database = {
         }
         Returns: string
       }
+      list_company_phone_verifications: { Args: never; Returns: Json }
       list_leads: {
         Args: {
           p_campaign_id?: string
@@ -10071,6 +10260,7 @@ export type Database = {
         }
         Returns: Json
       }
+      list_phone_verification_queue: { Args: never; Returns: Json }
       log_activity: {
         Args: {
           _action_type: string
@@ -10100,7 +10290,22 @@ export type Database = {
         Args: { p_error: string; p_step_id: string; p_worker: string }
         Returns: undefined
       }
+      mask_phone_e164: { Args: { p_phone: string }; Returns: string }
       normalize_phone_number: { Args: { p_phone: string }; Returns: string }
+      operator_close_phone_verification: {
+        Args: { p_reason?: string; p_request_id: string }
+        Returns: boolean
+      }
+      phone_command_is_authorized: {
+        Args: { p_command_id: string }
+        Returns: boolean
+      }
+      phone_verification_payload: {
+        Args: {
+          v: Database["public"]["Tables"]["phone_number_verifications"]["Row"]
+        }
+        Returns: Json
+      }
       quote_to_invoice: {
         Args: {
           p_due_date?: string
@@ -10117,6 +10322,15 @@ export type Database = {
           p_payload?: Json
           p_provider_event_id: string
           p_provider_message_id: string
+        }
+        Returns: Json
+      }
+      redeem_phone_verification_code: {
+        Args: {
+          p_code_hash: string
+          p_request_id: string
+          p_session_id?: string
+          p_user_id: string
         }
         Returns: Json
       }
@@ -10219,6 +10433,10 @@ export type Database = {
       }
       revoke_invitation: { Args: { invitation_id: string }; Returns: boolean }
       revoke_phone_device: { Args: { p_device_id: string }; Returns: boolean }
+      revoke_phone_number_verification: {
+        Args: { p_verification_id: string }
+        Returns: boolean
+      }
       route_incoming_email: {
         Args: { p_company_id: string; p_email_id: string }
         Returns: Json
@@ -10226,6 +10444,10 @@ export type Database = {
       set_company_mode: {
         Args: { _company_id: string; _mode: string }
         Returns: boolean
+      }
+      set_phone_verification_line: {
+        Args: { p_label?: string; p_phone_number: string }
+        Returns: Json
       }
       transition_deal_stage: {
         Args: {

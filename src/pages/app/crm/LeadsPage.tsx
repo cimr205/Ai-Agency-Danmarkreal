@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { isLocale } from '@/lib/i18n';
 import { AIEmailWriter } from '@/components/leads/AIEmailWriter';
 import { LeadAiSummaryPanel } from '@/components/leads/LeadAiSummaryPanel';
@@ -126,6 +126,9 @@ export default function LeadsPage() {
   const params = useParams();
   const { user } = useAuth();
   const locale = isLocale(params.locale) ? params.locale : 'en';
+  // Calls from the CRM go through the Power Dialer, where the server checks
+  // membership, role, verified number and lead before the paired phone dials.
+  const callViaDialer = (leadId: string) => `/${locale}/app/marketing/cold-caller?lead=${encodeURIComponent(leadId)}`;
   const { data: pipelineStages } = usePipelineStages();
   const { data: moduleAvailability } = useModuleAvailability();
   const crmSyncModule = moduleAvailability?.modules.find((m) => m.module === 'crmSync');
@@ -1084,7 +1087,7 @@ export default function LeadsPage() {
                           {lead.phone && (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <a href={`tel:${lead.phone}`}><Button variant="ghost" size="icon" className="h-7 w-7"><Phone className="h-3.5 w-3.5" /></Button></a>
+                                <Link to={callViaDialer(lead.id)}><Button variant="ghost" size="icon" className="h-7 w-7"><Phone className="h-3.5 w-3.5" /></Button></Link>
                               </TooltipTrigger>
                               <TooltipContent>{t('pages.leads.callAction')}</TooltipContent>
                             </Tooltip>
@@ -1216,9 +1219,9 @@ export default function LeadsPage() {
                 <SheetTitle className="text-xl">{selectedLead.name}</SheetTitle>
               </SheetHeader>
               <div className="flex items-center gap-2 mt-4">
-                <a href={`tel:${selectedLead.phone || ''}`} className={!selectedLead.phone ? 'pointer-events-none opacity-40' : ''}>
+                <Link to={callViaDialer(selectedLead.id)} aria-disabled={!selectedLead.phone} className={!selectedLead.phone ? 'pointer-events-none opacity-40' : ''}>
                   <Button variant="outline" size="sm" className="gap-1.5"><Phone className="h-3.5 w-3.5" /> {t('pages.leads.callAction')}</Button>
-                </a>
+                </Link>
                 <a href={selectedLead.email ? `mailto:${selectedLead.email}` : undefined} className={!selectedLead.email ? 'pointer-events-none opacity-40' : ''}>
                   <Button variant="outline" size="sm" className="gap-1.5"><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
                 </a>
