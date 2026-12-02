@@ -1,4 +1,4 @@
-import { type Page, type TestInfo, expect } from "@playwright/test";
+import { type Locator, type Page, type TestInfo, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 /** Console/page-error noise that is not a real app fault. */
@@ -20,7 +20,11 @@ export function captureErrors(page: Page): PageErrors {
   const errors: PageErrors = { console: [], page: [] };
   page.on("console", (msg) => {
     if (msg.type() === "error") {
-      const text = msg.text();
+      const url = msg.location()?.url ?? "";
+      // Vercel Analytics/Speed Insights load /_vercel/* scripts that only exist
+      // on Vercel; a local `vite preview` release candidate answers 404.
+      if (/\/_vercel\//.test(url)) return;
+      const text = url ? `${msg.text()} (${url})` : msg.text();
       if (!IGNORED_ERRORS.some((re) => re.test(text))) errors.console.push(text);
     }
   });
@@ -57,4 +61,19 @@ export async function checkA11y(page: Page, info: TestInfo) {
     description: `critical=${critical.length} serious=${serious.length} moderate=${bySeverity("moderate").length} | ${results.violations.map((v) => v.id).join(", ")}`,
   });
   expect(critical, `Critical a11y violations: ${critical.map((v) => v.id).join(", ")}`).toHaveLength(0);
+}
+
+/**
+ * Fill the "Add Lead" dialog by visible label, never by input position: the
+ * dialog gained a company-lookup field at the top, which shifted every
+ * positional fill by one (QA run 2, 2026-12-02).
+ */
+export async function fillLeadForm(
+  dialog: Locator,
+  lead: { name: string; email?: string; phone?: string; company?: string },
+) {
+  await dialog.getByLabel(/^Name/).fill(lead.name);
+  if (lead.email !== undefined) await dialog.getByLabel(/^Email/).fill(lead.email);
+  if (lead.phone !== undefined) await dialog.getByLabel(/^Phone/).fill(lead.phone);
+  if (lead.company !== undefined) await dialog.getByLabel(/^Company$/).fill(lead.company);
 }

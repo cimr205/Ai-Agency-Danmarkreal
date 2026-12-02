@@ -1,0 +1,121 @@
+name: QA release candidate (isolated)
+
+# End-to-end QA of a release candidate against a throwaway local Supabase
+# started inside this job: full migration history, synthetic tenants only,
+# no production URL, keys or secrets. External providers (Stripe, email,
+# telephony, ads, AI) have no credentials here, so nothing leaves the runner.
+on:
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: "Only run tests whose title matches (optional)"
+        required: false
+        default: ""
+  push:
+    branches: ['qa/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with: { version: 2.116.0 }
+
+      - name: Start isolated Supabase
+        run: |
+          supabase start
+          supabase db reset
+
+      - name: Database tests (pgTAP) on the release candidate
+        run: supabase test db || echo "PGTAP_FAILED=1" >> "$GITHUB_ENV"
+
+      - name: Export local Supabase env (masked)
+        run: |
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          {
+            echo "VITE_SUPABASE_URL=$API_URL"
+            echo "VITE_SUPABASE_PUBLISHABLE_KEY=$ANON_KEY"
+            echo "QA_MAILPIT_URL=${INBUCKET_URL:-${MAILPIT_URL:-}}"
+          } >> "$GITHUB_ENV"
+
+      - name: Per-run access code (never stored)
+        run: |
+          CODE="qa-$(openssl rand -hex 16)"
+          echo "::add-mask::$CODE"
+          HASH=$(printf '%s' "$CODE" | sha256sum | cut -d' ' -f1)
+          echo "QA_ACCESS_CODE=$CODE" >> "$GITHUB_ENV"
+          printf 'ACCESS_CODE_SHA256=%s\n' "$HASH" > "$RUNNER_TEMP/functions.env"
+
+      - name: Serve edge functions locally
+        run: |
+          nohup supabase functions serve --env-file "$RUNNER_TEMP/functions.env" > "$RUNNER_TEMP/functions.log" 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$VITE_SUPABASE_URL/functions/v1/redeem-access-code" -X OPTIONS || true)
+            [ "$code" != "000" ] && [ "$code" != "502" ] && [ "$code" != "503" ] && break
+            sleep 3
+          done
+          echo "functions probe: $code"
+
+      - run: npm ci
+
+      - name: Build release candidate against isolated backend
+        run: npm run build
+
+      - name: Install Playwright browser deps
+        run: npx playwright install-deps chromium
+
+      - name: Playwright (desktop, tablet, mobile)
+        env:
+          QA_ISOLATED: "1"
+          QA_BASE_URL: http://localhost:8080
+        run: |
+          npx playwright test ${{ github.event.inputs.grep && format('--grep "{0}"', github.event.inputs.grep) || '' }} || echo "PLAYWRIGHT_FAILED=1" >> "$GITHUB_ENV"
+
+      - name: Summarize
+        if: always()
+        run: node scripts/qa/summarize.mjs || true
+
+      - name: Collect backend logs
+        if: always()
+        run: |
+          mkdir -p qa-logs
+          cp "$RUNNER_TEMP/functions.log" qa-logs/ 2>/dev/null || true
+          for c in $(docker ps --format '{{.Names}}' | grep -E 'supabase_(auth|rest|db|edge_runtime)'); do
+            docker logs "$c" > "qa-logs/$c.log" 2>&1 || true
+          done
+
+      - name: Upload QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-evidence-${{ github.sha }}
+          path: |
+            docs/qa/report
+            docs/qa/results.json
+            docs/qa/results-summary.json
+            test-results
+            qa-logs
+            tests/e2e/.auth/*.png
+            !tests/e2e/.auth/*.json
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 14
+
+      - name: Fail if any test failed
+        if: always()
+        run: test -z "$PLAYWRIGHT_FAILED" && test -z "$PGTAP_FAILED"

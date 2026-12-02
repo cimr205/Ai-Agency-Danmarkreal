@@ -1,7 +1,8 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page, type APIResponse } from "@playwright/test";
 import fs from "node:fs";
 import { LOCALE } from "./registry";
-import { expectAppMounted } from "./helpers";
+import { expectAppMounted, fillLeadForm } from "./helpers";
 
 /**
  * Finance error & edge scenarios — overpayment, invalid amounts, illegal state
@@ -9,7 +10,7 @@ import { expectAppMounted } from "./helpers";
  * tests prove the server-side invariants hold even when a client bypasses the
  * UI (data integrity). Tenant A only; synthetic test data.
  */
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 
 test.use({ storageState: "tests/e2e/.auth/tenantA.json" });
 test.setTimeout(120_000);
@@ -28,11 +29,7 @@ async function createLead(page: Page, name: string, email: string, phone: string
   await expectAppMounted(page);
   const dlg = page.getByRole("dialog");
   await expect(dlg).toBeVisible({ timeout: 10_000 });
-  const inputs = dlg.locator("input");
-  await inputs.nth(0).fill(name);
-  await inputs.nth(1).fill(email);
-  await inputs.nth(2).fill(phone);
-  await inputs.nth(3).fill("QA Co");
+  await fillLeadForm(dlg, { name: name, email: email, phone: phone, company: "QA Co" });
   await dlg.getByRole("button", { name: /add lead/i }).click();
   await expect(dlg).toBeHidden({ timeout: 10_000 });
 }
@@ -61,7 +58,7 @@ async function createInvoiceFor(page: Page, custName: string) {
   await page.getByRole("option", { name: new RegExp(custName) }).click();
   await dlg.getByRole("tab", { name: /invoice lines/i }).click();
   await dlg.getByPlaceholder(/service\/product/i).fill("QA consulting");
-  await dlg.locator('input[type="number"]').nth(1).fill("8000");
+  await dlg.getByLabel("Unit price 1").fill("8000");
   await dlg.getByRole("button", { name: /create invoice/i }).click();
   await expect(dlg).toBeHidden({ timeout: 15_000 });
 }
@@ -158,6 +155,9 @@ test("a non-positive payment amount is rejected and the invoice stays unpaid", a
 test("illegal quote transition (draft → accepted) is rejected server-side", async ({ page }) => {
   const stamp = Date.now();
   const qTitle = `QA EdgeQuote ${stamp}`;
+  // A quote must name a customer or lead before it can be saved.
+  const qCust = `QA QuoteCust ${stamp}`;
+  await createCustomer(page, qCust, `qa.quotecust.${stamp}@example.com`);
   const creds = await supaCreds(page);
 
   // Create a draft quote through the UI.
@@ -165,8 +165,10 @@ test("illegal quote transition (draft → accepted) is rejected server-side", as
   const dlg = page.getByRole("dialog");
   await expect(dlg).toBeVisible({ timeout: 10_000 });
   await dlg.getByPlaceholder("Q-2026-001").fill(qTitle);
+  await dlg.getByLabel(/customer or lead/i).click();
+  await page.getByRole("option", { name: qCust }).click();
   await dlg.getByPlaceholder(/service or product description/i).fill("QA");
-  await dlg.locator('input[type="number"]').nth(1).fill("5000");
+  await dlg.getByLabel("Unit price 1").fill("5000");
   await dlg.getByRole("button", { name: /create quote/i }).click();
   await expect(dlg).toBeHidden({ timeout: 10_000 });
 

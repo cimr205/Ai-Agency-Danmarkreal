@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Shield } from 'lucide-react';
@@ -56,6 +56,22 @@ export function CookieConsent() {
   const [analytics, setAnalytics] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const { t, locale } = useI18n();
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  // The banner is fixed to the bottom. Make room for it, so content at the end
+  // of a page (such as a submit button) can be scrolled clear of it.
+  useEffect(() => {
+    const banner = bannerRef.current;
+    if (!show || !banner) return;
+    const makeRoom = () => { document.body.style.paddingBottom = `${banner.offsetHeight}px`; };
+    makeRoom();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(makeRoom);
+    observer?.observe(banner);
+    return () => {
+      observer?.disconnect();
+      document.body.style.removeProperty('padding-bottom');
+    };
+  }, [show]);
 
   useEffect(() => {
     const stored = readStoredConsent();
@@ -90,7 +106,7 @@ export function CookieConsent() {
   if (!show) return null;
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 p-4" role="dialog" aria-modal="false" aria-labelledby="cookie-consent-title">
+    <div ref={bannerRef} className="fixed bottom-0 left-0 right-0 z-50 p-4" role="dialog" aria-modal="false" aria-labelledby="cookie-consent-title">
       <div className="mx-auto max-w-2xl rounded-xl border border-border bg-card/95 backdrop-blur shadow-lg p-4 space-y-3">
         <div className="flex items-start gap-3">
           <Shield className="h-5 w-5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
