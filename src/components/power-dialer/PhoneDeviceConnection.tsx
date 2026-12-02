@@ -96,7 +96,7 @@ export function PhoneDeviceConnection({ platform, connectedPhone, onConnectionCh
           </Button>
         </div>
         <div className="mt-4">
-          <PhoneNumberVerification deviceId={onlineDevice.id} deviceOnline />
+          <PhoneNumberVerification deviceId={onlineDevice.id} />
         </div>
       </Card>
     );

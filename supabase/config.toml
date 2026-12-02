@@ -84,6 +84,9 @@ verify_jwt = false
 [functions.phone-verification]
 verify_jwt = true
 
+[functions.sms-gateway]
+verify_jwt = false
+
 [functions.process-campaign-email-jobs]
 verify_jwt = true
 

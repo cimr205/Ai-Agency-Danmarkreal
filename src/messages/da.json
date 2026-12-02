@@ -1995,8 +1995,6 @@
     "confirmation": "Telefonen åbner kun opkaldsappen. Du starter selv opkaldet dér, og siden kan ikke se, om modtageren svarer.",
     "waitingTitle": "Venter på et opkald",
     "waitingDescription": "Hold siden åben og telefonen i nærheden. Tryk Ring på computeren, når du er klar.",
-    "verificationIncoming": "Nummerverificering",
-    "sayReference": "Oplys sagsreferencen:",
     "dualSim": "Ring fra linjen",
     "dialerOpened": "Opkaldsappen er åbnet. Tryk Opkald afsluttet her, når du har lagt på.",
     "notAuthorized": "Opkaldet er ikke længere tilladt. Adgangen eller verificeringen er ændret."
@@ -4400,40 +4398,34 @@
     "stepsLabel": "Trin i nummerverificeringen",
     "steps": {
       "paired": "Telefon parret",
-      "call": "Ring til Flexii",
-      "callback": "Afventer tilbagekald",
+      "sms": "SMS sendt",
       "code": "Indtast kode",
       "verified": "Nummer verificeret"
     },
     "notConfiguredTitle": "Nummerverificering er ikke klar endnu",
-    "notConfiguredDescription": "AI Agency Danmarks verificeringsnummer er ikke sat op på serveren. Du kan ikke verificere dit nummer eller ringe til leads, før det er på plads. Kontakt AI Agency Danmark.",
+    "notConfiguredDescription": "AI Agency Danmarks afsendernummer er ikke sat op på serveren. Du kan ikke verificere dit nummer eller ringe til leads, før det er på plads.",
     "startTitle": "Verificér mit nummer",
     "startDescription": "Før du kan ringe til leads fra CRM'et, skal du bekræfte, at du har adgang til det mobilnummer, telefonen ringer fra.",
     "numberLabel": "Dit mobilnummer",
-    "willVerify": "Vi verificerer {phone}",
+    "willVerify": "Vi sender en kode til {phone}",
     "usage": {
       "purpose": "Nummeret knyttes til dig, din virksomhed og den parrede telefon. Det bruges kun til at give dig adgang til “Ring” i CRM'et.",
-      "ownSubscription": "Salgskald foretages fra din egen telefon og går over dit eget mobilabonnement. Modtageren ser det nummer, telefonen ringer fra.",
-      "flexii": "For at bekræfte nummeret ringer du til AI Agency Danmarks {label}-nummer. Vi ringer tilbage til nummeret ovenfor og læser en engangskode op."
+      "ownSubscription": "Salgskald foretages fra din egen telefon over dit eget mobilabonnement. Modtageren ser det nummer, telefonen ringer fra.",
+      "sms": "Du får automatisk en SMS med en sekscifret kode fra AI Agency Danmarks {label}-nummer. Ingen skal ringe dig op."
     },
-    "startAction": "Verificér mit nummer",
+    "startAction": "Send kode",
     "keepCurrent": "Behold nuværende nummer",
-    "numberBeingVerified": "Nummer der verificeres",
-    "lineLabel": "AI Agency Danmark · {label}",
-    "reference": "Sagsreference",
-    "instructions": {
-      "call": "Ring fra dit mobilnummer (linjen der slutter på {digits}) til {label}-nummeret.",
-      "reference": "Oplys sagsreferencen til den, der tager telefonen.",
-      "callback": "Læg på. Vi ringer tilbage til dit nummer og læser en sekscifret kode op."
+    "sms": {
+      "sending": "Sender SMS til {phone} …",
+      "sent": "SMS sendt til {phone}",
+      "failed": "SMS'en kunne ikke sendes til {phone}. Prøv at sende igen.",
+      "from": "Afsender: AI Agency Danmark · {label} {line}"
     },
-    "callVerificationLine": "Ring til verificering",
-    "callSentToPhone": "Sendt til din telefon. Tryk Ring på telefonen og oplys sagsreferencen.",
-    "phoneOfflineHint": "Telefonen er ikke online. Du kan også ringe manuelt fra telefonen til nummeret ovenfor.",
-    "callbackInProgress": "Afventer tilbagekald fra AI Agency Danmark …",
-    "requestExpiresIn": "Anmodningen udløber om {time}.",
-    "enterCodeDescription": "Indtast den sekscifrede kode, som blev læst op i tilbagekaldet.",
+    "enterCodeDescription": "Indtast den sekscifrede kode fra SMS'en.",
     "confirmCode": "Bekræft kode",
     "codeExpiresIn": "Koden udløber om {time} · {count} forsøg tilbage.",
+    "resend": "Send ny kode",
+    "resendIn": "Ny kode om {time}",
     "fixNumber": "Ret nummer",
     "cancel": "Annullér",
     "verifiedTitle": "Nummer verificeret",
@@ -4448,7 +4440,7 @@
     },
     "lockedTitle": "Verificér dit nummer for at ringe",
     "lockedDescription": "Telefonen er parret. Gennemfør nummerverificeringen under Opsætning, før du kan ringe.",
-    "lockedMobile": "Verificér dit nummer fra computeren: par telefonen under Opsætning, og følg trinnene til Flexii-verificering.",
+    "lockedMobile": "Verificér dit nummer fra computeren: par telefonen under Opsætning, og indtast koden fra SMS'en.",
     "mobileVerified": "Verificeret linje {line}",
     "mobileVerifiedHint": "Ring fra den verificerede linje. Hvis telefonen spørger, hvilket SIM-kort der skal bruges, så vælg den linje.",
     "team": {
@@ -4457,18 +4449,19 @@
       "empty": "Ingen sælgere har verificeret et nummer endnu.",
       "status": {
         "verified": "Verificeret",
-        "awaiting_call": "Venter på opkald",
-        "callback_in_progress": "Tilbagekald i gang"
+        "pending": "Venter på kode"
       },
       "revoke": "Fjern",
       "revoked": "Verificeringen er fjernet"
     },
     "errors": {
       "load": "Verificeringsstatus kunne ikke hentes. Prøv igen.",
-      "verification_line_not_configured": "Verificeringsnummeret er ikke sat op endnu. Kontakt AI Agency Danmark.",
+      "verification_line_not_configured": "Afsendernummeret er ikke sat op endnu. Kontakt AI Agency Danmark.",
       "verification_not_configured": "Kodetjenesten er ikke sat op på serveren endnu.",
+      "sms_gateway_offline": "SMS-afsenderen er midlertidigt offline, så der kan ikke sendes koder lige nu. Prøv igen om lidt.",
+      "resend_too_soon": "Vent et øjeblik, før du beder om en ny kode.",
       "invalid_phone_number": "Indtast et gyldigt mobilnummer, fx 20 30 40 50 eller +45 20 30 40 50.",
-      "too_many_requests": "Du har startet for mange verificeringer. Vent lidt, og prøv igen.",
+      "too_many_requests": "Der er bedt om for mange koder. Vent lidt, og prøv igen.",
       "device_not_paired": "Telefonen er ikke længere parret. Par den igen.",
       "calling_not_permitted": "Din rolle i virksomheden giver ikke adgang til at ringe fra CRM'et.",
       "phone_verification_required": "Dit nummer skal verificeres for denne telefon, før du kan ringe.",
@@ -4477,46 +4470,67 @@
       "lead_has_no_valid_phone": "Leadet har ikke et gyldigt telefonnummer.",
       "lead_required": "Vælg et lead først.",
       "lead_not_found": "Leadet findes ikke, eller du har ikke adgang til det.",
-      "too_many_codes": "Der er udstedt for mange koder til denne anmodning. Sælgeren skal starte forfra.",
+      "too_many_codes": "Der er sendt for mange koder til denne anmodning. Start forfra.",
       "not_authorized": "Du har ikke adgang til denne handling.",
       "unknown": "Noget gik galt. Prøv igen.",
       "wrongCode": "Forkert kode. {count} forsøg tilbage.",
       "redeem_locked": "For mange forkerte koder. Start en ny verificering.",
-      "redeem_expired": "Koden er udløbet. Bed om en ny kode i tilbagekaldet, eller start forfra.",
-      "redeem_no_code": "Der er ikke udstedt en kode endnu. Vent på tilbagekaldet.",
+      "redeem_expired": "Koden er udløbet. Send en ny kode.",
+      "redeem_no_code": "Der er ingen aktiv kode. Send en ny kode.",
       "redeem_not_found": "Anmodningen blev ikke fundet.",
       "redeem_wrong_session": "Koden skal indtastes i den samme login-session, som startede verificeringen.",
       "redeem_not_open": "Anmodningen er ikke længere aktiv. Start forfra."
     }
   },
   "phoneVerificationOperator": {
-    "title": "Flexii-verificering",
-    "description": "Når en sælger ringer ind og oplyser en sagsreference, så find den her og ring tilbage fra Flexii-telefonen til præcis det viste nummer. Læs koden op i tilbagekaldet. Du kan ikke selv godkende nummeret; det sker først, når sælgeren indtaster koden.",
+    "title": "Flexii SMS-afsender",
+    "description": "En Android-telefon med Flexii-SIM'et sender automatisk verificeringskoder til sælgerne. Her parrer du telefonen og holder øje med, at den kører. Ingen skal godkende noget; sælgeren verificerer sig selv med koden.",
     "notOperatorTitle": "Ingen adgang",
-    "notOperatorDescription": "Kun platformoperatører, som er tildelt Flexii-verificering, kan se køen.",
-    "lineTitle": "Verificeringsnummer",
-    "lineCurrent": "Sælgerne ringer til {line} ({label}).",
-    "lineMissing": "Intet verificeringsnummer er sat op. Sælgerne kan ikke verificere, før det er på plads.",
+    "notOperatorDescription": "Kun platformoperatører med adgang til Flexii-verificering kan se denne side.",
+    "lineTitle": "Afsendernummer",
+    "lineCurrent": "Koderne sendes fra {line} ({label}).",
+    "lineMissing": "Intet afsendernummer er sat op. Sælgerne kan ikke verificere, før det er på plads.",
     "lineInput": "Flexii-nummer",
     "lineSave": "Gem nummer",
-    "lineSaved": "Verificeringsnummeret er gemt",
-    "queueTitle": "Kø ({count})",
-    "searchPlaceholder": "Søg på sagsreference eller nummer",
-    "empty": "Ingen åbne anmodninger.",
-    "status": {
-      "awaiting_call": "Venter på opkald",
-      "callback_in_progress": "Tilbagekald i gang"
+    "lineSaved": "Afsendernummeret er gemt",
+    "statsTitle": "SMS seneste døgn",
+    "stats": {
+      "sent": "Sendt",
+      "failed": "Fejlet",
+      "waiting": "I kø nu"
     },
-    "expiresIn": "Udløber om {time}",
-    "codesIssued": "{count} kode(r) udstedt, {attempts} forsøg på seneste",
-    "callBack": "Ring tilbage og vis kode",
-    "newCode": "Ny kode",
-    "closeNoAnswer": "Luk: intet svar",
-    "closeMismatch": "Luk: passer ikke",
-    "callbackTo": "Ring tilbage fra Flexii · {reference}",
-    "codeToRead": "Læs denne kode op",
-    "codeExpires": "Udløber om {time}",
-    "codeRules": "Koden vises kun her og kun én gang. Læs den kun op i tilbagekaldet til nummeret ovenfor, og giv den aldrig videre på anden måde.",
-    "hideCode": "Skjul kode"
+    "gatewayTitle": "SMS-telefon",
+    "pairGateway": "Par en telefon",
+    "noGateway": "Ingen SMS-telefon er parret. Der kan ikke sendes koder.",
+    "pairingCode": "Parringskode til appen",
+    "pairingSteps": {
+      "install": "Installér appen “AAD SMS Gateway” på Android-telefonen med Flexii-SIM'et.",
+      "permissions": "Åbn appen og giv lov til at sende SMS og vise notifikationer.",
+      "code": "Indtast parringskoden ovenfor og tryk Par.",
+      "battery": "Slå batterioptimering fra for appen, og lad telefonen stå tændt og til opladning."
+    },
+    "pairingExpires": "Koden virker én gang og udløber {time}.",
+    "lastSeen": "Sidst set {time}",
+    "online": "Online",
+    "offline": "Offline",
+    "removeGateway": "Fjern",
+    "recentTitle": "Seneste verificeringer",
+    "empty": "Ingen verificeringer endnu.",
+    "smsStatus": {
+      "queued": "SMS i kø",
+      "sending": "SMS sendes",
+      "sent": "SMS sendt",
+      "failed": "SMS fejlet",
+      "expired": "SMS udløbet",
+      "cancelled": "SMS annulleret"
+    },
+    "status": {
+      "pending": "Venter på kode",
+      "verified": "Verificeret",
+      "cancelled": "Annulleret",
+      "expired": "Udløbet",
+      "failed": "Mislykkedes",
+      "revoked": "Fjernet"
+    }
   }
 }

@@ -55,7 +55,7 @@ insert into public.phone_devices(id,company_id,user_id,display_name,platform,dev
 values('31000000-0000-0000-0000-000000000003','31000000-0000-0000-0000-000000000001','31000000-0000-0000-0000-000000000002','Race phone','android',repeat('9',64),'online',now());
 insert into public.phone_number_verifications(id,company_id,user_id,device_id,phone_e164,reference,status,request_expires_at,code_hash,code_expires_at,codes_issued)
 values('31000000-0000-0000-0000-000000000004','31000000-0000-0000-0000-000000000001','31000000-0000-0000-0000-000000000002','31000000-0000-0000-0000-000000000003',
-  '+4520304050','AAD-RACE','callback_in_progress',now()+interval '15 minutes',repeat('c',64),now()+interval '10 minutes',1);
+  '+4520304050','AAD-RACE','pending',now()+interval '15 minutes',repeat('c',64),now()+interval '10 minutes',1);
 SQL
 race_dir="$(mktemp -d)"
 for n in $(seq 1 10); do

@@ -9,3 +9,4 @@
 !/supabase/functions/_shared
 /supabase/functions/_shared/*
 !/supabase/functions/_shared/growth-os
+/android

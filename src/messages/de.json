@@ -1995,8 +1995,6 @@
     "confirmation": "Das Telefon öffnet nur die Telefon-App. Sie starten den Anruf dort, und diese Seite sieht nicht, ob der Empfänger abnimmt.",
     "waitingTitle": "Warten auf einen Anruf",
     "waitingDescription": "Lassen Sie diese Seite geöffnet und das Telefon in der Nähe. Drücken Sie am Computer auf Anrufen.",
-    "verificationIncoming": "Nummernverifizierung",
-    "sayReference": "Nennen Sie die Vorgangsreferenz:",
     "dualSim": "Von Leitung anrufen",
     "dialerOpened": "Die Telefon-App ist geöffnet. Tippen Sie hier auf Anruf beendet, wenn Sie aufgelegt haben.",
     "notAuthorized": "Dieser Anruf ist nicht mehr erlaubt. Zugriff oder Verifizierung haben sich geändert."
@@ -4400,40 +4398,34 @@
     "stepsLabel": "Schritte der Nummernverifizierung",
     "steps": {
       "paired": "Telefon gekoppelt",
-      "call": "Flexii anrufen",
-      "callback": "Warten auf Rückruf",
+      "sms": "SMS gesendet",
       "code": "Code eingeben",
       "verified": "Nummer verifiziert"
     },
     "notConfiguredTitle": "Nummernverifizierung ist noch nicht bereit",
-    "notConfiguredDescription": "Die Verifizierungsnummer von AI Agency Danmark ist auf dem Server nicht eingerichtet. Bis dahin können Sie Ihre Nummer nicht verifizieren und keine Leads anrufen. Kontaktieren Sie AI Agency Danmark.",
+    "notConfiguredDescription": "Die Absendernummer von AI Agency Danmark ist auf dem Server nicht eingerichtet. Bis dahin können Sie Ihre Nummer nicht verifizieren und keine Leads anrufen.",
     "startTitle": "Meine Nummer verifizieren",
     "startDescription": "Bevor Sie Leads aus dem CRM anrufen können, bestätigen Sie, dass Sie Zugriff auf die Mobilnummer haben, von der Ihr Telefon anruft.",
     "numberLabel": "Ihre Mobilnummer",
-    "willVerify": "Wir verifizieren {phone}",
+    "willVerify": "Wir senden einen Code an {phone}",
     "usage": {
       "purpose": "Die Nummer wird mit Ihnen, Ihrem Unternehmen und dem gekoppelten Telefon verknüpft. Sie dient nur dazu, „Anrufen“ im CRM freizuschalten.",
       "ownSubscription": "Verkaufsanrufe erfolgen von Ihrem eigenen Telefon über Ihren eigenen Mobilfunktarif. Der Empfänger sieht die Nummer, von der Ihr Telefon anruft.",
-      "flexii": "Zur Bestätigung rufen Sie die {label}-Nummer von AI Agency Danmark an. Wir rufen die Nummer oben zurück und lesen einen Einmalcode vor."
+      "sms": "Sie erhalten automatisch eine SMS mit einem sechsstelligen Code von der {label}-Nummer von AI Agency Danmark. Niemand muss Sie anrufen."
     },
-    "startAction": "Meine Nummer verifizieren",
+    "startAction": "Code senden",
     "keepCurrent": "Aktuelle Nummer behalten",
-    "numberBeingVerified": "Zu verifizierende Nummer",
-    "lineLabel": "AI Agency Danmark · {label}",
-    "reference": "Vorgangsreferenz",
-    "instructions": {
-      "call": "Rufen Sie von Ihrer Mobilnummer (Leitung endet auf {digits}) die {label}-Nummer an.",
-      "reference": "Nennen Sie der Person am Telefon die Vorgangsreferenz.",
-      "callback": "Legen Sie auf. Wir rufen Ihre Nummer zurück und lesen einen sechsstelligen Code vor."
+    "sms": {
+      "sending": "SMS an {phone} wird gesendet …",
+      "sent": "SMS an {phone} gesendet",
+      "failed": "Die SMS an {phone} konnte nicht gesendet werden. Senden Sie erneut.",
+      "from": "Absender: AI Agency Danmark · {label} {line}"
     },
-    "callVerificationLine": "Verifizierung anrufen",
-    "callSentToPhone": "An Ihr Telefon gesendet. Tippen Sie dort auf Anrufen und nennen Sie die Vorgangsreferenz.",
-    "phoneOfflineHint": "Das Telefon ist nicht online. Sie können die Nummer oben auch manuell vom Telefon wählen.",
-    "callbackInProgress": "Warten auf den Rückruf von AI Agency Danmark …",
-    "requestExpiresIn": "Die Anfrage läuft in {time} ab.",
-    "enterCodeDescription": "Geben Sie den sechsstelligen Code ein, der beim Rückruf vorgelesen wurde.",
+    "enterCodeDescription": "Geben Sie den sechsstelligen Code aus der SMS ein.",
     "confirmCode": "Code bestätigen",
     "codeExpiresIn": "Der Code läuft in {time} ab · noch {count} Versuche.",
+    "resend": "Neuen Code senden",
+    "resendIn": "Neuer Code in {time}",
     "fixNumber": "Nummer korrigieren",
     "cancel": "Abbrechen",
     "verifiedTitle": "Nummer verifiziert",
@@ -4448,7 +4440,7 @@
     },
     "lockedTitle": "Nummer verifizieren, um anzurufen",
     "lockedDescription": "Ihr Telefon ist gekoppelt. Schließen Sie die Nummernverifizierung unter Einrichtung ab, bevor Sie anrufen.",
-    "lockedMobile": "Verifizieren Sie Ihre Nummer am Computer: Koppeln Sie das Telefon unter Einrichtung und folgen Sie den Flexii-Schritten.",
+    "lockedMobile": "Verifizieren Sie Ihre Nummer am Computer: Koppeln Sie das Telefon unter Einrichtung und geben Sie den Code aus der SMS ein.",
     "mobileVerified": "Verifizierte Leitung {line}",
     "mobileVerifiedHint": "Rufen Sie von der verifizierten Leitung an. Fragt das Telefon nach der SIM, wählen Sie diese Leitung.",
     "team": {
@@ -4457,18 +4449,19 @@
       "empty": "Noch hat kein Verkäufer eine Nummer verifiziert.",
       "status": {
         "verified": "Verifiziert",
-        "awaiting_call": "Wartet auf Anruf",
-        "callback_in_progress": "Rückruf läuft"
+        "pending": "Wartet auf Code"
       },
       "revoke": "Entfernen",
       "revoked": "Verifizierung entfernt"
     },
     "errors": {
       "load": "Verifizierungsstatus konnte nicht geladen werden. Versuchen Sie es erneut.",
-      "verification_line_not_configured": "Die Verifizierungsnummer ist noch nicht eingerichtet. Kontaktieren Sie AI Agency Danmark.",
+      "verification_line_not_configured": "Die Absendernummer ist noch nicht eingerichtet. Kontaktieren Sie AI Agency Danmark.",
       "verification_not_configured": "Der Code-Dienst ist auf dem Server noch nicht eingerichtet.",
+      "sms_gateway_offline": "Der SMS-Absender ist vorübergehend offline, daher können gerade keine Codes gesendet werden. Versuchen Sie es gleich erneut.",
+      "resend_too_soon": "Warten Sie einen Moment, bevor Sie einen neuen Code anfordern.",
       "invalid_phone_number": "Geben Sie eine gültige Mobilnummer ein, z. B. +45 20 30 40 50.",
-      "too_many_requests": "Sie haben zu viele Verifizierungen gestartet. Warten Sie kurz und versuchen Sie es erneut.",
+      "too_many_requests": "Es wurden zu viele Codes angefordert. Warten Sie kurz und versuchen Sie es erneut.",
       "device_not_paired": "Das Telefon ist nicht mehr gekoppelt. Koppeln Sie es erneut.",
       "calling_not_permitted": "Ihre Rolle im Unternehmen erlaubt keine Anrufe aus dem CRM.",
       "phone_verification_required": "Ihre Nummer muss für dieses Telefon verifiziert sein, bevor Sie anrufen können.",
@@ -4477,46 +4470,67 @@
       "lead_has_no_valid_phone": "Der Lead hat keine gültige Telefonnummer.",
       "lead_required": "Wählen Sie zuerst einen Lead.",
       "lead_not_found": "Der Lead existiert nicht oder Sie haben keinen Zugriff.",
-      "too_many_codes": "Für diese Anfrage wurden zu viele Codes ausgestellt. Der Verkäufer muss neu beginnen.",
+      "too_many_codes": "Für diese Anfrage wurden zu viele Codes gesendet. Beginnen Sie neu.",
       "not_authorized": "Sie haben keinen Zugriff auf diese Aktion.",
       "unknown": "Etwas ist schiefgelaufen. Versuchen Sie es erneut.",
       "wrongCode": "Falscher Code. Noch {count} Versuche.",
       "redeem_locked": "Zu viele falsche Codes. Starten Sie eine neue Verifizierung.",
-      "redeem_expired": "Der Code ist abgelaufen. Bitten Sie beim Rückruf um einen neuen Code oder beginnen Sie neu.",
-      "redeem_no_code": "Es wurde noch kein Code ausgestellt. Warten Sie auf den Rückruf.",
+      "redeem_expired": "Der Code ist abgelaufen. Senden Sie einen neuen Code.",
+      "redeem_no_code": "Es gibt keinen aktiven Code. Senden Sie einen neuen Code.",
       "redeem_not_found": "Die Anfrage wurde nicht gefunden.",
       "redeem_wrong_session": "Der Code muss in derselben Anmeldesitzung eingegeben werden, die die Verifizierung gestartet hat.",
       "redeem_not_open": "Die Anfrage ist nicht mehr aktiv. Beginnen Sie neu."
     }
   },
   "phoneVerificationOperator": {
-    "title": "Flexii-Verifizierung",
-    "description": "Wenn ein Verkäufer mit einer Vorgangsreferenz anruft, finden Sie sie hier und rufen Sie vom Flexii-Telefon genau die angezeigte Nummer zurück. Lesen Sie den Code beim Rückruf vor. Sie können die Nummer nicht selbst freigeben; das geschieht erst, wenn der Verkäufer den Code eingibt.",
+    "title": "Flexii-SMS-Absender",
+    "description": "Ein Android-Telefon mit der Flexii-SIM sendet Verifizierungscodes automatisch an die Verkäufer. Hier koppeln Sie das Telefon und behalten es im Blick. Niemand muss etwas freigeben; Verkäufer verifizieren sich selbst mit dem Code.",
     "notOperatorTitle": "Kein Zugriff",
-    "notOperatorDescription": "Nur für die Flexii-Verifizierung zugewiesene Plattformoperatoren sehen die Warteschlange.",
-    "lineTitle": "Verifizierungsnummer",
-    "lineCurrent": "Verkäufer rufen {line} ({label}) an.",
-    "lineMissing": "Keine Verifizierungsnummer eingerichtet. Verkäufer können erst dann verifizieren.",
+    "notOperatorDescription": "Nur Plattformoperatoren mit Zugriff auf die Flexii-Verifizierung sehen diese Seite.",
+    "lineTitle": "Absendernummer",
+    "lineCurrent": "Codes werden von {line} ({label}) gesendet.",
+    "lineMissing": "Keine Absendernummer eingerichtet. Verkäufer können erst dann verifizieren.",
     "lineInput": "Flexii-Nummer",
     "lineSave": "Nummer speichern",
-    "lineSaved": "Verifizierungsnummer gespeichert",
-    "queueTitle": "Warteschlange ({count})",
-    "searchPlaceholder": "Vorgangsreferenz oder Nummer suchen",
-    "empty": "Keine offenen Anfragen.",
-    "status": {
-      "awaiting_call": "Wartet auf Anruf",
-      "callback_in_progress": "Rückruf läuft"
+    "lineSaved": "Absendernummer gespeichert",
+    "statsTitle": "SMS der letzten 24 Stunden",
+    "stats": {
+      "sent": "Gesendet",
+      "failed": "Fehlgeschlagen",
+      "waiting": "Jetzt in Warteschlange"
     },
-    "expiresIn": "Läuft ab in {time}",
-    "codesIssued": "{count} Code(s) ausgestellt, {attempts} Versuche beim letzten",
-    "callBack": "Zurückrufen und Code zeigen",
-    "newCode": "Neuer Code",
-    "closeNoAnswer": "Schließen: keine Antwort",
-    "closeMismatch": "Schließen: passt nicht",
-    "callbackTo": "Von Flexii zurückrufen · {reference}",
-    "codeToRead": "Diesen Code vorlesen",
-    "codeExpires": "Läuft ab in {time}",
-    "codeRules": "Der Code wird nur hier und nur einmal angezeigt. Lesen Sie ihn nur beim Rückruf an die Nummer oben vor und geben Sie ihn nie anders weiter.",
-    "hideCode": "Code ausblenden"
+    "gatewayTitle": "SMS-Telefon",
+    "pairGateway": "Telefon koppeln",
+    "noGateway": "Kein SMS-Telefon gekoppelt. Es können keine Codes gesendet werden.",
+    "pairingCode": "Kopplungscode für die App",
+    "pairingSteps": {
+      "install": "Installieren Sie die App „AAD SMS Gateway“ auf dem Android-Telefon mit der Flexii-SIM.",
+      "permissions": "Öffnen Sie die App und erlauben Sie SMS-Versand und Benachrichtigungen.",
+      "code": "Geben Sie den Kopplungscode oben ein und tippen Sie auf Koppeln.",
+      "battery": "Deaktivieren Sie die Akkuoptimierung für die App und lassen Sie das Telefon eingeschaltet und am Ladegerät."
+    },
+    "pairingExpires": "Der Code funktioniert einmal und läuft {time} ab.",
+    "lastSeen": "Zuletzt gesehen {time}",
+    "online": "Online",
+    "offline": "Offline",
+    "removeGateway": "Entfernen",
+    "recentTitle": "Letzte Verifizierungen",
+    "empty": "Noch keine Verifizierungen.",
+    "smsStatus": {
+      "queued": "SMS in Warteschlange",
+      "sending": "SMS wird gesendet",
+      "sent": "SMS gesendet",
+      "failed": "SMS fehlgeschlagen",
+      "expired": "SMS abgelaufen",
+      "cancelled": "SMS abgebrochen"
+    },
+    "status": {
+      "pending": "Wartet auf Code",
+      "verified": "Verifiziert",
+      "cancelled": "Abgebrochen",
+      "expired": "Abgelaufen",
+      "failed": "Fehlgeschlagen",
+      "revoked": "Entfernt"
+    }
   }
 }

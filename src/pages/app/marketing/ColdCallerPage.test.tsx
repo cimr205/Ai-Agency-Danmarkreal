@@ -85,13 +85,13 @@ vi.mock('@/hooks/api/usePhoneVerification', () => {
       isLoading: false,
       error: null,
       data: {
-        configured: true, verification_line: '+4511223344', line_label: 'Flexii', can_place_calls: true,
+        configured: true, gateway_online: true, verification_line: '+4511223344', line_label: 'Flexii', can_place_calls: true,
         open_request: null, verified: null, last_request: null,
       },
     }),
     useCreatePhoneVerificationRequest: mutation,
     useCancelPhoneVerificationRequest: mutation,
-    useCreateVerificationCall: mutation,
+    useResendVerificationCode: mutation,
     useRedeemVerificationCode: mutation,
     useRevokePhoneNumberVerification: mutation,
     useCompanyPhoneVerifications: () => ({ data: [], isLoading: false, error: null }),
@@ -323,9 +323,10 @@ describe('Device Power Dialer page', () => {
     expect(getCallLink('+4512345678')).not.toBeInTheDocument();
     openSetupView();
     expect(screen.getByText('Phone paired and online')).toBeInTheDocument();
-    expect(screen.getAllByText('Verify my number').length).toBeGreaterThan(0);
+    expect(screen.getByText('Verify my number')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send code' })).toBeInTheDocument();
     expect(screen.getByText('Phone paired')).toBeInTheDocument();
-    expect(screen.getByText('Call Flexii')).toBeInTheDocument();
+    expect(screen.getByText('SMS sent')).toBeInTheDocument();
   });
 
   it('unlocks desktop calling for the verified, online phone and reports honest status', async () => {

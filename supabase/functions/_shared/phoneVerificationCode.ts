@@ -1,4 +1,5 @@
-// One-time codes for Flexii phone-number verification.
+// One-time codes for Flexii phone-number verification (sent as SMS by the
+// Flexii SMS gateway phone).
 //
 // The code is generated with a CSPRNG and stored only as
 // HMAC-SHA256(pepper, "<request id>:<code>"). The pepper lives in the edge
@@ -51,4 +52,48 @@ export function sessionIdFromJwt(token: string): string | null {
   } catch {
     return null;
   }
+}
+
+export async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** SMS text for a verification code. Uses only GSM-7 characters (æøå included), so it fits one SMS. */
+export function buildVerificationSms(code: string): string {
+  return `AI Agency Danmark: Din bekræftelseskode er ${code}. Den gælder i 10 minutter. Del den ikke med nogen.`;
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(value: string): Uint8Array {
+  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+
+async function outboxKey(pepper: string): Promise<CryptoKey> {
+  const material = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`aad-sms-outbox-v1:${pepper}`));
+  return crypto.subtle.importKey('raw', material, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+/** Encrypts a queued SMS body so the code is never stored in plaintext. */
+export async function encryptSmsBody(pepper: string, body: string): Promise<{ ciphertext: string; iv: string }> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await outboxKey(pepper), new TextEncoder().encode(body));
+  return { ciphertext: toBase64(new Uint8Array(encrypted)), iv: toBase64(iv) };
+}
+
+export async function decryptSmsBody(pepper: string, ciphertext: string, iv: string): Promise<string> {
+  const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(iv) }, await outboxKey(pepper), fromBase64(ciphertext));
+  return new TextDecoder().decode(decrypted);
+}
+
+/** Gateway pairing codes are 10 characters from an unambiguous alphabet, hashed like the SQL side. */
+export function normalizePairingCode(code: unknown): string | null {
+  if (typeof code !== 'string') return null;
+  const cleaned = code.toUpperCase().replace(/[\s-]/g, '');
+  return /^[A-HJ-NP-Z2-9]{10}$/.test(cleaned) ? cleaned : null;
 }

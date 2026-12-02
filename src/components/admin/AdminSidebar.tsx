@@ -9,7 +9,7 @@ const navItems = [
   { href: 'admin/users', label: 'Brugere', icon: Users },
   { href: 'admin/contacts', label: 'Henvendelser', icon: MessageSquare },
   { href: 'admin/data-deletion-requests', label: 'GDPR-sletteanmodninger', icon: ShieldAlert },
-  { href: 'admin/phone-verification', label: 'Flexii-verificering', icon: PhoneCall },
+  { href: 'admin/phone-verification', label: 'Flexii SMS-afsender', icon: PhoneCall },
   { href: 'admin/settings', label: 'Indstillinger', icon: Settings },
 ];
 

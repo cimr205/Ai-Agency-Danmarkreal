@@ -1975,8 +1975,6 @@
     "confirmation": "The phone only opens the dialer. You start the call there, and this page cannot see whether the recipient answers.",
     "waitingTitle": "Waiting for a call",
     "waitingDescription": "Keep this page open and the phone nearby. Press Call on the computer when you are ready.",
-    "verificationIncoming": "Number verification",
-    "sayReference": "Give the case reference:",
     "dualSim": "Call from line",
     "dialerOpened": "The dialer is open. Tap Call ended here once you have hung up.",
     "notAuthorized": "This call is no longer allowed. Access or verification has changed."
@@ -4400,40 +4398,34 @@
     "stepsLabel": "Number verification steps",
     "steps": {
       "paired": "Phone paired",
-      "call": "Call Flexii",
-      "callback": "Awaiting callback",
+      "sms": "SMS sent",
       "code": "Enter code",
       "verified": "Number verified"
     },
     "notConfiguredTitle": "Number verification is not ready yet",
-    "notConfiguredDescription": "AI Agency Danmark's verification number is not configured on the server. You cannot verify your number or call leads until it is. Contact AI Agency Danmark.",
+    "notConfiguredDescription": "AI Agency Danmark's sender number is not configured on the server. You cannot verify your number or call leads until it is.",
     "startTitle": "Verify my number",
     "startDescription": "Before you can call leads from the CRM, confirm that you have access to the mobile number your phone calls from.",
     "numberLabel": "Your mobile number",
-    "willVerify": "We will verify {phone}",
+    "willVerify": "We will send a code to {phone}",
     "usage": {
       "purpose": "The number is linked to you, your company and the paired phone. It is only used to unlock “Call” in the CRM.",
       "ownSubscription": "Sales calls are placed from your own phone over your own mobile plan. The recipient sees the number your phone calls from.",
-      "flexii": "To confirm the number you call AI Agency Danmark's {label} number. We call back to the number above and read out a one-time code."
+      "sms": "You automatically get an SMS with a six-digit code from AI Agency Danmark's {label} number. Nobody needs to call you."
     },
-    "startAction": "Verify my number",
+    "startAction": "Send code",
     "keepCurrent": "Keep current number",
-    "numberBeingVerified": "Number being verified",
-    "lineLabel": "AI Agency Danmark · {label}",
-    "reference": "Case reference",
-    "instructions": {
-      "call": "Call the {label} number from your mobile number (the line ending in {digits}).",
-      "reference": "Give the case reference to the person who answers.",
-      "callback": "Hang up. We call back to your number and read out a six-digit code."
+    "sms": {
+      "sending": "Sending SMS to {phone} …",
+      "sent": "SMS sent to {phone}",
+      "failed": "The SMS to {phone} could not be sent. Try sending again.",
+      "from": "Sender: AI Agency Danmark · {label} {line}"
     },
-    "callVerificationLine": "Call verification line",
-    "callSentToPhone": "Sent to your phone. Tap Call on the phone and give the case reference.",
-    "phoneOfflineHint": "The phone is not online. You can also dial the number above manually from the phone.",
-    "callbackInProgress": "Waiting for the callback from AI Agency Danmark …",
-    "requestExpiresIn": "The request expires in {time}.",
-    "enterCodeDescription": "Enter the six-digit code that was read out during the callback.",
+    "enterCodeDescription": "Enter the six-digit code from the SMS.",
     "confirmCode": "Confirm code",
     "codeExpiresIn": "The code expires in {time} · {count} attempts left.",
+    "resend": "Send new code",
+    "resendIn": "New code in {time}",
     "fixNumber": "Fix number",
     "cancel": "Cancel",
     "verifiedTitle": "Number verified",
@@ -4448,7 +4440,7 @@
     },
     "lockedTitle": "Verify your number to call",
     "lockedDescription": "Your phone is paired. Complete number verification under Setup before you can call.",
-    "lockedMobile": "Verify your number from the computer: pair the phone under Setup and follow the Flexii verification steps.",
+    "lockedMobile": "Verify your number from the computer: pair the phone under Setup and enter the code from the SMS.",
     "mobileVerified": "Verified line {line}",
     "mobileVerifiedHint": "Call from the verified line. If the phone asks which SIM to use, choose that line.",
     "team": {
@@ -4457,18 +4449,19 @@
       "empty": "No sellers have verified a number yet.",
       "status": {
         "verified": "Verified",
-        "awaiting_call": "Waiting for call",
-        "callback_in_progress": "Callback in progress"
+        "pending": "Waiting for code"
       },
       "revoke": "Remove",
       "revoked": "Verification removed"
     },
     "errors": {
       "load": "Could not load verification status. Try again.",
-      "verification_line_not_configured": "The verification number is not configured yet. Contact AI Agency Danmark.",
+      "verification_line_not_configured": "The sender number is not configured yet. Contact AI Agency Danmark.",
       "verification_not_configured": "The code service is not configured on the server yet.",
+      "sms_gateway_offline": "The SMS sender is temporarily offline, so codes cannot be sent right now. Try again shortly.",
+      "resend_too_soon": "Wait a moment before asking for a new code.",
       "invalid_phone_number": "Enter a valid mobile number, e.g. 20 30 40 50 or +45 20 30 40 50.",
-      "too_many_requests": "You have started too many verifications. Wait a little and try again.",
+      "too_many_requests": "Too many codes have been requested. Wait a little and try again.",
       "device_not_paired": "The phone is no longer paired. Pair it again.",
       "calling_not_permitted": "Your role in the company does not allow calling from the CRM.",
       "phone_verification_required": "Your number must be verified for this phone before you can call.",
@@ -4477,46 +4470,67 @@
       "lead_has_no_valid_phone": "The lead does not have a valid phone number.",
       "lead_required": "Choose a lead first.",
       "lead_not_found": "The lead does not exist or you do not have access to it.",
-      "too_many_codes": "Too many codes have been issued for this request. The seller must start again.",
+      "too_many_codes": "Too many codes have been sent for this request. Start again.",
       "not_authorized": "You do not have access to this action.",
       "unknown": "Something went wrong. Try again.",
       "wrongCode": "Wrong code. {count} attempts left.",
       "redeem_locked": "Too many wrong codes. Start a new verification.",
-      "redeem_expired": "The code has expired. Ask for a new code during the callback, or start again.",
-      "redeem_no_code": "No code has been issued yet. Wait for the callback.",
+      "redeem_expired": "The code has expired. Send a new code.",
+      "redeem_no_code": "There is no active code. Send a new code.",
       "redeem_not_found": "The request was not found.",
       "redeem_wrong_session": "The code must be entered in the same login session that started the verification.",
       "redeem_not_open": "The request is no longer active. Start again."
     }
   },
   "phoneVerificationOperator": {
-    "title": "Flexii verification",
-    "description": "When a seller calls in with a case reference, find it here and call back from the Flexii phone to exactly the number shown. Read out the code during the callback. You cannot approve the number yourself; that only happens when the seller enters the code.",
+    "title": "Flexii SMS sender",
+    "description": "An Android phone with the Flexii SIM automatically sends verification codes to sellers. Here you pair that phone and keep an eye on it. Nobody approves anything; sellers verify themselves with the code.",
     "notOperatorTitle": "No access",
-    "notOperatorDescription": "Only platform operators assigned to Flexii verification can see the queue.",
-    "lineTitle": "Verification number",
-    "lineCurrent": "Sellers call {line} ({label}).",
-    "lineMissing": "No verification number is configured. Sellers cannot verify until it is.",
+    "notOperatorDescription": "Only platform operators with access to Flexii verification can see this page.",
+    "lineTitle": "Sender number",
+    "lineCurrent": "Codes are sent from {line} ({label}).",
+    "lineMissing": "No sender number is configured. Sellers cannot verify until it is.",
     "lineInput": "Flexii number",
     "lineSave": "Save number",
-    "lineSaved": "Verification number saved",
-    "queueTitle": "Queue ({count})",
-    "searchPlaceholder": "Search case reference or number",
-    "empty": "No open requests.",
-    "status": {
-      "awaiting_call": "Waiting for call",
-      "callback_in_progress": "Callback in progress"
+    "lineSaved": "Sender number saved",
+    "statsTitle": "SMS in the last 24 hours",
+    "stats": {
+      "sent": "Sent",
+      "failed": "Failed",
+      "waiting": "Queued now"
     },
-    "expiresIn": "Expires in {time}",
-    "codesIssued": "{count} code(s) issued, {attempts} attempts on the latest",
-    "callBack": "Call back and show code",
-    "newCode": "New code",
-    "closeNoAnswer": "Close: no answer",
-    "closeMismatch": "Close: does not match",
-    "callbackTo": "Call back from Flexii · {reference}",
-    "codeToRead": "Read out this code",
-    "codeExpires": "Expires in {time}",
-    "codeRules": "The code is shown only here and only once. Read it out only during the callback to the number above, and never share it any other way.",
-    "hideCode": "Hide code"
+    "gatewayTitle": "SMS phone",
+    "pairGateway": "Pair a phone",
+    "noGateway": "No SMS phone is paired. Codes cannot be sent.",
+    "pairingCode": "Pairing code for the app",
+    "pairingSteps": {
+      "install": "Install the “AAD SMS Gateway” app on the Android phone with the Flexii SIM.",
+      "permissions": "Open the app and allow it to send SMS and show notifications.",
+      "code": "Enter the pairing code above and tap Pair.",
+      "battery": "Turn off battery optimisation for the app and keep the phone on and charging."
+    },
+    "pairingExpires": "The code works once and expires {time}.",
+    "lastSeen": "Last seen {time}",
+    "online": "Online",
+    "offline": "Offline",
+    "removeGateway": "Remove",
+    "recentTitle": "Recent verifications",
+    "empty": "No verifications yet.",
+    "smsStatus": {
+      "queued": "SMS queued",
+      "sending": "SMS sending",
+      "sent": "SMS sent",
+      "failed": "SMS failed",
+      "expired": "SMS expired",
+      "cancelled": "SMS cancelled"
+    },
+    "status": {
+      "pending": "Waiting for code",
+      "verified": "Verified",
+      "cancelled": "Cancelled",
+      "expired": "Expired",
+      "failed": "Failed",
+      "revoked": "Removed"
+    }
   }
 }

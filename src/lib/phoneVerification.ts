@@ -1,8 +1,7 @@
 import { normalizePhoneNumber } from '@/lib/deviceDialer';
 
 export type VerificationStatus =
-  | 'awaiting_call'
-  | 'callback_in_progress'
+  | 'pending'
   | 'verified'
   | 'cancelled'
   | 'expired'
@@ -16,9 +15,11 @@ export interface PhoneVerificationRequest {
   phone_e164: string;
   reference: string;
   request_expires_at: string;
-  code_issued: boolean;
   code_expires_at: string | null;
   attempts_left: number;
+  codes_left: number;
+  resend_available_at: string | null;
+  sms_status: 'queued' | 'sending' | 'sent' | 'failed' | 'expired' | 'cancelled' | null;
   verified_at: string | null;
   end_reason: string | null;
   created_at: string;
@@ -26,6 +27,7 @@ export interface PhoneVerificationRequest {
 
 export interface PhoneVerificationState {
   configured: boolean;
+  gateway_online: boolean;
   verification_line: string | null;
   line_label: string;
   can_place_calls: boolean;
@@ -34,16 +36,15 @@ export interface PhoneVerificationState {
   last_request: PhoneVerificationRequest | null;
 }
 
-export type VerificationStep = 'paired' | 'call' | 'callback' | 'code' | 'verified';
+export type VerificationStep = 'paired' | 'sms' | 'code' | 'verified';
 
-export const VERIFICATION_STEPS: VerificationStep[] = ['paired', 'call', 'callback', 'code', 'verified'];
+export const VERIFICATION_STEPS: VerificationStep[] = ['paired', 'sms', 'code', 'verified'];
 
-/** Which step of "Telefon parret → … → Nummer verificeret" the seller is on. */
+/** Which step of "Telefon parret → SMS sendt → Indtast kode → Nummer verificeret" the seller is on. */
 export function getVerificationStep(state: PhoneVerificationState | null | undefined): VerificationStep {
   const open = state?.open_request;
-  if (open?.status === 'callback_in_progress' && open.code_issued) return 'code';
-  if (open?.status === 'callback_in_progress') return 'callback';
-  if (open) return 'call';
+  if (open?.sms_status === 'sent') return 'code';
+  if (open) return 'sms';
   if (state?.verified) return 'verified';
   return 'paired';
 }
@@ -74,6 +75,8 @@ export function lastDigits(e164: string | null | undefined, count = 2): string {
 
 const KNOWN_ERRORS = [
   'verification_line_not_configured',
+  'sms_gateway_offline',
+  'resend_too_soon',
   'invalid_phone_number',
   'too_many_requests',
   'device_not_paired',

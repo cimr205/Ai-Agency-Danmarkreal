@@ -28,24 +28,34 @@ export interface CompanyPhoneVerification {
   created_at: string;
 }
 
-export interface QueueRequest {
+export interface VerificationActivityRequest {
   id: string;
   reference: string;
-  phone_e164: string;
+  phone_masked: string;
   company_name: string;
   seller_name: string | null;
-  status: 'awaiting_call' | 'callback_in_progress';
+  status: string;
+  sms_status: string | null;
+  sms_error: string | null;
+  end_reason: string | null;
   created_at: string;
-  request_expires_at: string;
-  code_expires_at: string | null;
-  codes_issued: number;
-  code_attempts: number;
 }
 
-export interface VerificationQueue {
+export interface SmsGateway {
+  id: string;
+  display_name: string;
+  app_version: string | null;
+  last_seen_at: string | null;
+  online: boolean;
+  created_at: string;
+}
+
+export interface VerificationActivity {
   verification_line: string | null;
   line_label: string;
-  requests: QueueRequest[];
+  gateways: SmsGateway[];
+  sms_last_24h: { sent: number; failed: number; waiting: number };
+  requests: VerificationActivityRequest[];
 }
 
 export type RedeemResult =
@@ -91,17 +101,25 @@ function useInvalidateVerification() {
   };
 }
 
+/** Creates the request and queues the SMS code on the Flexii gateway phone. */
 export function useCreatePhoneVerificationRequest() {
   const invalidate = useInvalidateVerification();
   return useMutation({
-    mutationFn: async (input: { deviceId: string; phoneNumber: string }) => {
-      const { data, error } = await supabase.rpc('create_phone_verification_request', {
-        p_device_id: input.deviceId,
-        p_phone_number: input.phoneNumber,
-      });
-      if (error) throw error;
-      return data as unknown as { request: PhoneVerificationRequest; verification_line: string };
-    },
+    mutationFn: async (input: { deviceId: string; phoneNumber: string }) =>
+      invokeFunction<{ request: PhoneVerificationRequest; verification_line: string }>('phone-verification', {
+        body: { action: 'start', device_id: input.deviceId, phone_number: input.phoneNumber },
+      }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useResendVerificationCode() {
+  const invalidate = useInvalidateVerification();
+  return useMutation({
+    mutationFn: async (requestId: string) =>
+      invokeFunction<{ request: PhoneVerificationRequest }>('phone-verification', {
+        body: { action: 'resend', request_id: requestId },
+      }),
     onSuccess: invalidate,
   });
 }
@@ -115,19 +133,6 @@ export function useCancelPhoneVerificationRequest() {
       return data;
     },
     onSuccess: invalidate,
-  });
-}
-
-export function useCreateVerificationCall() {
-  return useMutation({
-    mutationFn: async (input: { requestId: string; idempotencyKey: string }) => {
-      const { data, error } = await supabase.rpc('create_verification_call_command', {
-        p_request_id: input.requestId,
-        p_idempotency_key: input.idempotencyKey,
-      });
-      if (error) throw error;
-      return data as unknown as { command_id: string; status: string; verification_line: string; reference: string };
-    },
   });
 }
 
@@ -167,7 +172,7 @@ export function useCompanyPhoneVerifications(enabled = true) {
   });
 }
 
-// ── Platform operator (AI Agency Danmark, Flexii line) ─────────────────────
+// ── Platform operator (Flexii SMS gateway setup and monitoring) ───────────
 
 export function useIsPhoneVerificationOperator(enabled = true) {
   return useQuery({
@@ -182,43 +187,38 @@ export function useIsPhoneVerificationOperator(enabled = true) {
   });
 }
 
-export function usePhoneVerificationQueue(enabled = true) {
+export function usePhoneVerificationActivity(enabled = true) {
   return useQuery({
-    queryKey: ['phone-verification-queue'],
+    queryKey: ['phone-verification-activity'],
     enabled,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('list_phone_verification_queue');
+      const { data, error } = await supabase.rpc('list_phone_verification_activity');
       if (error) throw error;
-      return data as unknown as VerificationQueue;
+      return data as unknown as VerificationActivity;
     },
-    refetchInterval: 5_000,
+    refetchInterval: 10_000,
   });
 }
 
-export function useIssueVerificationCode() {
-  const queryClient = useQueryClient();
+export function useCreateSmsGatewayPairing() {
   return useMutation({
-    mutationFn: async (requestId: string) =>
-      invokeFunction<{ code: string; phone_e164: string; reference: string; code_expires_at: string; codes_issued: number }>(
-        'phone-verification',
-        { body: { action: 'issue_code', request_id: requestId } },
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['phone-verification-queue'] }),
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc('create_sms_gateway_pairing');
+      if (error) throw error;
+      return data as unknown as { pairing_code: string; expires_at: string };
+    },
   });
 }
 
-export function useOperatorCloseVerification() {
+export function useRevokeSmsGateway() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { requestId: string; reason: 'no_answer' | 'wrong_reference' | 'number_mismatch' | 'operator_closed' }) => {
-      const { data, error } = await supabase.rpc('operator_close_phone_verification', {
-        p_request_id: input.requestId,
-        p_reason: input.reason,
-      });
+    mutationFn: async (gatewayId: string) => {
+      const { data, error } = await supabase.rpc('revoke_sms_gateway', { p_gateway_id: gatewayId });
       if (error) throw error;
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['phone-verification-queue'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['phone-verification-activity'] }),
   });
 }
 
@@ -233,7 +233,7 @@ export function useSetVerificationLine() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['phone-verification-queue'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['phone-verification-activity'] }),
   });
 }
 

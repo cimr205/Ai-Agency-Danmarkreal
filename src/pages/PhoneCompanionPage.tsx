@@ -21,8 +21,7 @@ interface DeviceCredentials {
 
 interface CallCommand {
   id: string;
-  kind?: 'lead_call' | 'verification_call';
-  metadata?: { reference?: string; line_label?: string; caller_line_masked?: string } | null;
+  metadata?: { caller_line_masked?: string } | null;
   phone_number: string;
   normalized_phone: string;
   display_name: string | null;
@@ -225,13 +224,10 @@ export default function PhoneCompanionPage() {
         {command ? (
           <Card className="p-6 text-center">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {command.kind === 'verification_call' ? t('phoneCompanion.verificationIncoming') : t('phoneCompanion.incoming')}
+              {t('phoneCompanion.incoming')}
             </p>
             <h2 className="mt-3 text-2xl font-bold">{command.display_name || command.normalized_phone}</h2>
             <p className="mt-1 font-mono text-lg text-muted-foreground">{command.normalized_phone}</p>
-            {command.kind === 'verification_call' && command.metadata?.reference ? (
-              <p className="mt-3 rounded-lg border bg-muted/40 p-3 text-sm">{t('phoneCompanion.sayReference')} <span className="font-mono text-lg font-bold">{command.metadata.reference}</span></p>
-            ) : null}
             {command.metadata?.caller_line_masked ? (
               <p className="mt-3 text-xs text-muted-foreground">{t('phoneCompanion.dualSim')} <span className="font-mono">{command.metadata.caller_line_masked}</span></p>
             ) : null}

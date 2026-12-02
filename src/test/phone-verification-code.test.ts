@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildVerificationSms,
+  decryptSmsBody,
+  encryptSmsBody,
   generateVerificationCode,
   hashVerificationCode,
   isUsablePepper,
+  normalizePairingCode,
   normalizeSubmittedCode,
   sessionIdFromJwt,
 } from '../../supabase/functions/_shared/phoneVerificationCode';
@@ -38,5 +42,27 @@ describe('phone verification one-time codes', () => {
     const payload = btoa(JSON.stringify({ sub: 'u', session_id: 'sess-1' })).replace(/=+$/, '');
     expect(sessionIdFromJwt(`h.${payload}.s`)).toBe('sess-1');
     expect(sessionIdFromJwt('garbage')).toBeNull();
+  });
+
+  it('encrypts queued SMS so the code is never stored in plaintext', async () => {
+    const pepper = 'p'.repeat(32);
+    const body = buildVerificationSms('123456');
+    const sealed = await encryptSmsBody(pepper, body);
+    expect(sealed.ciphertext).not.toContain('123456');
+    expect(await decryptSmsBody(pepper, sealed.ciphertext, sealed.iv)).toBe(body);
+    await expect(decryptSmsBody('q'.repeat(32), sealed.ciphertext, sealed.iv)).rejects.toThrow();
+  });
+
+  it('keeps the SMS within one GSM-7 message', () => {
+    const body = buildVerificationSms('123456');
+    expect(body.length).toBeLessThanOrEqual(160);
+    // GSM-7 basic set covers Danish letters; nothing else outside ASCII.
+    expect(/^[\x20-\x7EæøåÆØÅ]+$/.test(body)).toBe(true);
+  });
+
+  it('normalizes gateway pairing codes', () => {
+    expect(normalizePairingCode('abcd-efgh-23')).toBe('ABCDEFGH23');
+    expect(normalizePairingCode('ABCDEFGHI0')).toBeNull();
+    expect(normalizePairingCode('short')).toBeNull();
   });
 });

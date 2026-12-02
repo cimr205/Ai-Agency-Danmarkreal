@@ -1,13 +1,15 @@
-// Flexii phone-number verification: code issue (platform operator) and code
-// redemption (the seller's own logged-in session). All state changes happen in
-// SQL (issue_/redeem_phone_verification_code) under a row lock; this function
-// only owns the pepper that turns a 6-digit code into an HMAC.
+// Flexii phone-number verification for sellers: start (queue an SMS code),
+// resend and redeem. The code is created here, stored only as an HMAC, and
+// the SMS text is queued encrypted for the Flexii SMS gateway phone. All state
+// changes happen in SQL under row locks.
 //
 // Never logs codes, tokens or phone numbers.
 import { withSentry } from "../_shared/sentry.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
+  buildVerificationSms,
+  encryptSmsBody,
   generateVerificationCode,
   hashVerificationCode,
   isUsablePepper,
@@ -15,16 +17,34 @@ import {
   sessionIdFromJwt,
 } from "../_shared/phoneVerificationCode.ts";
 
-const CODE_TTL_SECONDS = 600;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CLIENT_ERRORS: Record<string, number> = {
+  verification_line_not_configured: 503,
+  sms_gateway_offline: 503,
+  invalid_phone_number: 400,
+  too_many_requests: 429,
+  resend_too_soon: 429,
+  too_many_codes: 429,
+  device_not_paired: 409,
+  calling_not_permitted: 403,
+  verification_request_not_open: 409,
+};
 
-type Body = { action?: string; request_id?: string; code?: string };
+type Body = { action?: string; request_id?: string; device_id?: string; phone_number?: string; code?: string };
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
+}
+
+function rpcError(error: { code?: string; message?: string }) {
+  const message = error.message ?? "";
+  if (message in CLIENT_ERRORS) return json({ error: message }, CLIENT_ERRORS[message]);
+  if (error.code === "42501") return json({ error: "not_authorized" }, 403);
+  console.error("phone-verification: rpc failed", error.code);
+  return json({ error: "verification_failed" }, 500);
 }
 
 Deno.serve(withSentry("phone-verification", async (req) => {
@@ -49,25 +69,44 @@ Deno.serve(withSentry("phone-verification", async (req) => {
   }
 
   const body = await req.json().catch(() => ({})) as Body;
+  const sessionId = sessionIdFromJwt(token);
+
+  if (body.action === "start") {
+    if (!body.device_id || !UUID_RE.test(body.device_id) || typeof body.phone_number !== "string") {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const requestId = crypto.randomUUID();
+    const code = generateVerificationCode();
+    const sms = await encryptSmsBody(pepper, buildVerificationSms(code));
+    const { data, error } = await supabase.rpc("start_phone_verification", {
+      p_request_id: requestId,
+      p_user_id: user.id,
+      p_session_id: sessionId ?? "",
+      p_device_id: body.device_id,
+      p_phone_number: body.phone_number.slice(0, 40),
+      p_code_hash: await hashVerificationCode(pepper, requestId, code),
+      p_sms_ciphertext: sms.ciphertext,
+      p_sms_iv: sms.iv,
+    });
+    if (error) return rpcError(error);
+    return json(data);
+  }
+
   if (!body.request_id || !UUID_RE.test(body.request_id)) return json({ error: "invalid_request" }, 400);
 
-  if (body.action === "issue_code") {
+  if (body.action === "resend") {
     const code = generateVerificationCode();
-    const codeHash = await hashVerificationCode(pepper, body.request_id, code);
-    const { data, error } = await supabase.rpc("issue_phone_verification_code", {
-      p_operator_id: user.id,
+    const sms = await encryptSmsBody(pepper, buildVerificationSms(code));
+    const { data, error } = await supabase.rpc("resend_phone_verification_code", {
       p_request_id: body.request_id,
-      p_code_hash: codeHash,
-      p_ttl_seconds: CODE_TTL_SECONDS,
+      p_user_id: user.id,
+      p_session_id: sessionId ?? "",
+      p_code_hash: await hashVerificationCode(pepper, body.request_id, code),
+      p_sms_ciphertext: sms.ciphertext,
+      p_sms_iv: sms.iv,
     });
-    if (error) {
-      const known = ["verification_request_not_open", "too_many_codes"].includes(error.message);
-      if (error.code === "42501") return json({ error: "not_authorized" }, 403);
-      if (!known) console.error("phone-verification: issue failed", error.code);
-      return json({ error: known ? error.message : "issue_failed" }, known ? 409 : 500);
-    }
-    // The plaintext code leaves the server exactly once, to the operator.
-    return json({ ...(data as Record<string, unknown>), code });
+    if (error) return rpcError(error);
+    return json(data);
   }
 
   if (body.action === "redeem_code") {
@@ -78,12 +117,9 @@ Deno.serve(withSentry("phone-verification", async (req) => {
       p_user_id: user.id,
       p_request_id: body.request_id,
       p_code_hash: codeHash,
-      p_session_id: sessionIdFromJwt(token),
+      p_session_id: sessionId ?? "",
     });
-    if (error) {
-      console.error("phone-verification: redeem failed", error.code);
-      return json({ error: "redeem_failed" }, 500);
-    }
+    if (error) return rpcError(error);
     return json(data);
   }
 

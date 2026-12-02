@@ -175,8 +175,8 @@ begin
   on conflict do nothing;
   update public.customers set phone = '20304051' where id = v_search_lead;
   insert into public.phone_number_verifications (
-    company_id, user_id, device_id, phone_e164, reference, status, request_expires_at, verified_at
-  ) values (v_company_id, v_user_id, v_device_id, '+4520304099', 'AAD-TST1', 'verified', now(), now());
+    id, company_id, user_id, device_id, phone_e164, reference, status, request_expires_at, verified_at
+  ) values (gen_random_uuid(), v_company_id, v_user_id, v_device_id, '+4520304099', 'AAD-TST1', 'verified', now(), now());
   v_command := public.create_phone_call_command(v_device_id, '20304050', v_search_lead,
     'Searchable', 'call-' || v_suffix, '{}'::jsonb);
   v_command_repeat := public.create_phone_call_command(v_device_id, '20304050', v_search_lead,
