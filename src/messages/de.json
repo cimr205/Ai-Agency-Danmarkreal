@@ -2553,7 +2553,31 @@
     "nichePlaceholder": "z. B. Zahnarzt, Restaurant...",
     "noFolder": "Kein Ordner",
     "noNewResults": "Keine neuen Leads gefunden",
-    "selectFolder": "Ordner wählen"
+    "selectFolder": "Ordner wählen",
+    "cvr": {
+      "colCvr": "CVR & Inhaber",
+      "pending": "CVR-Abfrage läuft…",
+      "notLookedUp": "Nicht abgefragt",
+      "noMatch": "Nicht im CVR gefunden",
+      "ambiguous": "Mehrere mögliche Firmen",
+      "unavailable": "CVR-Abfrage nicht möglich",
+      "protected": "Werbegeschützt – nicht anrufen",
+      "matchedOn": "Bestätigt über",
+      "phoneConfirmed": "Telefon bestätigt (CVR + Website)",
+      "phoneConflict": "CVR hat eine andere Nummer: {number}",
+      "phoneRegisterOnly": "Nummer nur aus CVR",
+      "owner": "Inhaber",
+      "ownerCompany": "Firma",
+      "ownersUnknown": "Inhaber nicht abgerufen",
+      "noOwners": "Kein Inhaber im CVR",
+      "lookUp": "Im CVR abfragen",
+      "lookUpStarted": "CVR-Abfrage gestartet. Die Ergebnisse werden laufend aktualisiert.",
+      "lookUpFailed": "Die CVR-Abfrage konnte nicht gestartet werden",
+      "signal_name": "Name",
+      "signal_domain": "Domain",
+      "signal_phone": "Telefon",
+      "signal_address": "Adresse"
+    }
   },
   "invitations": {
     "title": "Einladungen",

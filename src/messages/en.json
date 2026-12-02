@@ -2533,7 +2533,31 @@
     "statusVerified": "Verified",
     "statusLikelyValid": "Likely valid",
     "statusUnverified": "Unverified",
-    "statusMissing": "Missing"
+    "statusMissing": "Missing",
+    "cvr": {
+      "colCvr": "CVR & owner",
+      "pending": "Looking up in CVR…",
+      "notLookedUp": "Not looked up",
+      "noMatch": "Not found in CVR",
+      "ambiguous": "Several possible companies",
+      "unavailable": "CVR lookup unavailable",
+      "protected": "Reklamebeskyttet – do not call",
+      "matchedOn": "Confirmed by",
+      "phoneConfirmed": "Phone confirmed (CVR + website)",
+      "phoneConflict": "CVR has another number: {number}",
+      "phoneRegisterOnly": "Number from CVR only",
+      "owner": "Owner",
+      "ownerCompany": "company",
+      "ownersUnknown": "Owners not fetched",
+      "noOwners": "No owner in CVR",
+      "lookUp": "Look up in CVR",
+      "lookUpStarted": "CVR lookup started. Results update as they come in.",
+      "lookUpFailed": "Could not start the CVR lookup",
+      "signal_name": "name",
+      "signal_domain": "domain",
+      "signal_phone": "phone",
+      "signal_address": "address"
+    }
   },
   "invitations": {
     "title": "Invitations",

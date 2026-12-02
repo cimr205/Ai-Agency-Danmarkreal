@@ -28,6 +28,8 @@ import {
   websiteLocationMatch,
   type ImportableResult,
 } from "../_shared/leadDiscovery.ts";
+import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
+import { createPacer, enrichWithCvr, type CvrEnrichment } from "../_shared/leadCvr.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -855,6 +857,92 @@ async function loadCrmIdentities(supabase: ReturnType<typeof createClient>, comp
 
 // ─── Main Pipeline ──────────────────────────────────────────
 
+// ─── CVR enrichment ─────────────────────────────────────────
+
+/** Leads per worker run, and runs per search, so one search can't use the whole quota. */
+const CVR_BATCH = 12;
+const CVR_MAX_RUNS = 4;
+/** Lookups per minute for leads. The Basic plan allows 20, shared with autofill. */
+const CVR_PER_MINUTE = 12;
+const CVR_DEADLINE_MS = 125_000;
+/** These reasons won't change within minutes, so stop instead of trying the next lead. */
+const CVR_STOP_REASONS = new Set(["not_configured", "key_rejected", "quota_exceeded", "rate_limited", "budget_denied"]);
+
+function startCvrWorker(sessionId: string, companyId: string, run: number) {
+  if (!Deno.env.get("CVRLOOKUP_API_KEY") || run >= CVR_MAX_RUNS) return;
+  fetch(`${SUPABASE_URL}/functions/v1/lead-gen-api/cvr-worker`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      apikey: SUPABASE_SERVICE_ROLE_KEY,
+    },
+    body: JSON.stringify({ sessionId, companyId, run }),
+  }).catch((e) => console.error("Failed to start CVR worker:", e));
+}
+
+type CvrRow = {
+  id: string; company_name: string | null; website: string | null; business_email: string | null;
+  phone: string | null; address: string | null; metadata: Record<string, unknown> | null;
+};
+
+/**
+ * Looks up the session's best leads in CVR, a batch per run, and starts the
+ * next run while leads are left. A lead's metadata.cvr is "pending" while it
+ * is being looked up, so the page knows to keep refreshing.
+ */
+async function runCvrEnrichment(sessionId: string, companyId: string, run: number) {
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+  const deadline = Date.now() + CVR_DEADLINE_MS;
+  const { data, error } = await supabase.from("lead_gen_results")
+    .select("id, company_name, website, business_email, phone, address, metadata")
+    .eq("session_id", sessionId).eq("company_id", companyId)
+    .order("lead_score", { ascending: false }).limit(200);
+  if (error || !data) { console.warn("CVR worker: could not load results"); return; }
+
+  const todo = (data as CvrRow[]).filter((r) => !r.metadata?.cvr && r.company_name);
+  const batch = todo.slice(0, CVR_BATCH);
+  if (batch.length === 0) return;
+
+  const write = (r: CvrRow, cvr: CvrEnrichment | { status: "pending" } | null, extra: Record<string, unknown> = {}) => {
+    const metadata = { ...(r.metadata ?? {}) };
+    if (cvr) metadata.cvr = cvr; else delete metadata.cvr;
+    r.metadata = metadata;
+    return supabase.from("lead_gen_results").update({ metadata, ...extra }).eq("id", r.id).eq("company_id", companyId);
+  };
+  await Promise.all(batch.map((r) => write(r, { status: "pending" })));
+
+  const lookupDeps = companyLookupDeps(supabase);
+  const deps = { ...lookupDeps, reserve: createPacer({ perMinute: CVR_PER_MINUTE, deadline, shared: lookupDeps.cache }) };
+  let done = 0;
+  let stopped = false;
+  for (const r of batch) {
+    if (stopped || Date.now() > deadline - 10_000) { await write(r, null); continue; }
+    const sitePhones = Array.isArray(r.metadata?.site_phones) ? (r.metadata!.site_phones as string[]) : [];
+    let result: CvrEnrichment;
+    try {
+      result = await enrichWithCvr({
+        company_name: r.company_name!, website: r.website, email: r.business_email,
+        phones: [...new Set([r.phone, ...sitePhones].filter((p): p is string => !!p))], address: r.address,
+      }, deps);
+    } catch (e) {
+      console.warn("CVR worker: lookup failed:", e instanceof Error ? e.message : "unknown");
+      result = { status: "unavailable", reason: "error" };
+    }
+    if (result.status === "unavailable" && CVR_STOP_REASONS.has(result.reason)) {
+      // Not this lead's fault: leave it for a later run.
+      stopped = true;
+      await write(r, null);
+      continue;
+    }
+    await write(r, result, result.status === "matched" ? { registration_number: result.cvr } : {});
+    done++;
+  }
+  // Counts only: names are personal data.
+  console.log(`CVR worker: run ${run}, ${done} of ${batch.length} looked up${stopped ? ", stopped early" : ""}`);
+  if (!stopped && done > 0 && todo.length > batch.length) startCvrWorker(sessionId, companyId, run + 1);
+}
+
 async function runPipeline(
   sessionId: string, companyId: string, _userId: string,
   query: string, filters: Record<string, unknown>
@@ -1091,6 +1179,8 @@ async function runPipeline(
               source_url: sitePhone?.source_url ?? details.url ?? place.url ?? null,
               fetched_at: nowIso(),
             } : null,
+            // Numbers only, no names: used to confirm the number against CVR.
+            site_phones: webData.phones.slice(0, 3).map((p) => p.number),
             // Same name as a known company, but nothing else in common.
             possible_duplicate: possibleDuplicate,
           },
@@ -1210,6 +1300,7 @@ async function runPipeline(
     });
 
     console.log(`Pipeline done: ${total} leads (${hotLeads} hot) in ${Math.round(elapsedMs(startTime) / 1000)}s`);
+    if (total > 0 && country === "dk") startCvrWorker(sessionId, companyId, 0);
   } catch (e) {
     console.error("Pipeline error:", e);
     await updateSession({
@@ -1256,6 +1347,20 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
       if (!session || session.company_id !== companyId) return errorResponse("Session/company mismatch", 403);
 
       await runPipeline(sessionId, session.company_id, userId, query, filters || {});
+      return jsonResponse({ success: true });
+    }
+
+    // ── POST /cvr-worker (internal, same checks as /worker) ──
+    if (req.method === "POST" && action === "cvr-worker") {
+      const authHeader = req.headers.get("Authorization") ?? "";
+      if (!constantTimeEqual(authHeader, `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`)) return errorResponse("Unauthorized", 401);
+      const { sessionId, companyId, run } = await req.json();
+      if (!sessionId || !companyId) return errorResponse("Missing worker params", 400);
+      const workerSupabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+      const { data: session } = await workerSupabase
+        .from("lead_gen_sessions").select("company_id").eq("id", sessionId).single();
+      if (!session || session.company_id !== companyId) return errorResponse("Session/company mismatch", 403);
+      await runCvrEnrichment(sessionId, session.company_id, Number(run) || 0);
       return jsonResponse({ success: true });
     }
 
@@ -1375,6 +1480,16 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         .eq("id", resourceId).eq("company_id", companyId);
       if (error) return errorResponse(error.message, 500);
       return jsonResponse({ success: true });
+    }
+
+    // ── POST /sessions/:id/cvr: look up the leads that are still missing ──
+    if (req.method === "POST" && action === "sessions" && resourceId && subAction === "cvr") {
+      const { data: session } = await supabase.from("lead_gen_sessions").select("id")
+        .eq("id", resourceId).eq("company_id", companyId).maybeSingle();
+      if (!session) return errorResponse("Session not found", 404);
+      if (!Deno.env.get("CVRLOOKUP_API_KEY")) return errorResponse("CVR lookup is not configured", 503);
+      startCvrWorker(resourceId, companyId, 0);
+      return jsonResponse({ started: true }, 202);
     }
 
     // ── POST /sessions/:id/import ──

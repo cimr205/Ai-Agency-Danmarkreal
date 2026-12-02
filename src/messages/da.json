@@ -2553,7 +2553,31 @@
     "statusVerified": "Verificeret",
     "statusLikelyValid": "Sandsynligvis gyldig",
     "statusUnverified": "Ikke verificeret",
-    "statusMissing": "Mangler"
+    "statusMissing": "Mangler",
+    "cvr": {
+      "colCvr": "CVR & ejer",
+      "pending": "Slår op i CVR…",
+      "notLookedUp": "Ikke slået op",
+      "noMatch": "Ikke fundet i CVR",
+      "ambiguous": "Flere mulige firmaer",
+      "unavailable": "CVR-opslag ikke muligt",
+      "protected": "Reklamebeskyttet – ring ikke",
+      "matchedOn": "Bekræftet på",
+      "phoneConfirmed": "Telefon bekræftet (CVR + hjemmeside)",
+      "phoneConflict": "CVR har et andet nummer: {number}",
+      "phoneRegisterOnly": "Nummer kun fra CVR",
+      "owner": "Ejer",
+      "ownerCompany": "selskab",
+      "ownersUnknown": "Ejere ikke hentet",
+      "noOwners": "Ingen ejer i CVR",
+      "lookUp": "Slå op i CVR",
+      "lookUpStarted": "CVR-opslag startet. Resultaterne opdateres løbende.",
+      "lookUpFailed": "Kunne ikke starte CVR-opslaget",
+      "signal_name": "navn",
+      "signal_domain": "domæne",
+      "signal_phone": "telefon",
+      "signal_address": "adresse"
+    }
   },
   "invitations": {
     "title": "Invitationer",

@@ -135,3 +135,25 @@ describe('lead-gen-api — company data only', () => {
     expect(SRC).toMatch(/company_linkedin: webData\.companyLinkedin/);
   });
 });
+
+describe('lead-gen-api — CVR enrichment', () => {
+  it('only lets the function itself start the CVR worker, and checks the session company', () => {
+    const route = SRC.slice(SRC.indexOf('action === "cvr-worker"'), SRC.indexOf('// All other routes need auth'));
+    expect(route).toMatch(/constantTimeEqual\(authHeader, `Bearer \$\{SUPABASE_SERVICE_ROLE_KEY\}`\)/);
+    expect(route).toMatch(/session\.company_id !== companyId/);
+  });
+
+  it('lets users start a lookup only for their own session', () => {
+    const route = SRC.slice(SRC.indexOf('subAction === "cvr"'), SRC.indexOf('// ── POST /sessions/:id/import'));
+    expect(route).toMatch(/\.eq\("company_id", companyId\)/);
+  });
+
+  it('logs counts, never names, and limits lookups per minute and per search', () => {
+    const worker = SRC.slice(SRC.indexOf('async function runCvrEnrichment'), SRC.indexOf('async function runPipeline'));
+    for (const line of worker.split('\n').filter((l) => /console\./.test(l))) {
+      expect(line).not.toMatch(/company_name|owners|\.name\b/);
+    }
+    expect(SRC).toMatch(/const CVR_PER_MINUTE = 12;/);
+    expect(SRC).toMatch(/const CVR_MAX_RUNS = 4;/);
+  });
+});

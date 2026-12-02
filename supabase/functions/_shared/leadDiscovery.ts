@@ -442,6 +442,37 @@ export interface ImportableResult {
   rating?: number | null;
   technologies_detected?: string[] | null;
   lead_score?: number | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+type CvrFacts = {
+  status?: string;
+  cvr?: string;
+  matched_on?: string[];
+  advertising_protected?: boolean | null;
+  phone?: { status?: string; number?: string; register?: string };
+  owners?: Array<{ name?: string; share?: string | null; is_company?: boolean }>;
+  owners_unknown?: boolean;
+  fetched_at?: string;
+};
+
+const MATCH_LABEL: Record<string, string> = { name: "navn", domain: "domæne", phone: "telefon", address: "adresse" };
+
+/** The CVR facts the lead-gen worker found, as note lines with their source and date. */
+function cvrFacts(r: ImportableResult): { notes: string[]; protectedCompany: boolean } {
+  const cvr = (r.metadata?.cvr ?? null) as CvrFacts | null;
+  if (!cvr || cvr.status !== "matched" || !cvr.cvr) return { notes: [], protectedCompany: false };
+  const date = cvr.fetched_at ? cvr.fetched_at.slice(0, 10) : "ukendt dato";
+  const notes = [`CVR: ${cvr.cvr} (bekræftet på ${(cvr.matched_on ?? []).map((m) => MATCH_LABEL[m] ?? m).join(" + ")}, CVR ${date})`];
+  if (cvr.advertising_protected === true) notes.push("REKLAMEBESKYTTET i CVR – ring ikke");
+  if (cvr.phone?.status === "confirmed") notes.push(`Telefon bekræftet: ${cvr.phone.number} (CVR + hjemmeside)`);
+  else if (cvr.phone?.status === "conflict") notes.push(`Telefon i CVR: ${cvr.phone.register} (afviger fra hjemmesiden)`);
+  else if (cvr.phone?.status === "register_only") notes.push(`Telefon i CVR: ${cvr.phone.number} (ikke fundet på hjemmesiden)`);
+  for (const owner of cvr.owners ?? []) {
+    if (!owner.name) continue;
+    notes.push(`Ejer (CVR ${date}): ${owner.name}${owner.is_company ? " (selskab)" : ""}${owner.share ? `, ${owner.share}` : ""}`);
+  }
+  return { notes, protectedCompany: cvr.advertising_protected === true };
 }
 
 /**
@@ -451,6 +482,7 @@ export interface ImportableResult {
  * still have names, titles and personal profiles.
  */
 export function toCrmLead(r: ImportableResult, ctx: { companyId: string; userId: string; folderId?: string | null }) {
+  const cvr = cvrFacts(r);
   return {
     id: r.id,
     company_id: ctx.companyId,
@@ -469,9 +501,10 @@ export function toCrmLead(r: ImportableResult, ctx: { companyId: string; userId:
     industry: r.industry ?? null,
     vat_number: r.registration_number ?? null,
     score: r.lead_score ?? 0,
-    tags: ["lead-gen"],
+    tags: cvr.protectedCompany ? ["lead-gen", "reklamebeskyttet"] : ["lead-gen"],
     folder_id: ctx.folderId || null,
     notes: [
+      ...cvr.notes,
       r.website && `Website: ${r.website}`,
       r.company_linkedin && `Company LinkedIn: ${r.company_linkedin}`,
       r.description && `Beskrivelse: ${r.description}`,
