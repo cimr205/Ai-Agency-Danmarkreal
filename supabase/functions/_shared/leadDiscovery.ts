@@ -112,10 +112,14 @@ export function domainEmailVerdict(domainReceivesMail: boolean): "likely_valid" 
 
 // ── Company websites ────────────────────────────────────────────────────
 
-const RELEVANT_PAGE =
-  /kontakt|contact|impressum|om-?os|om-?virksomheden|about|ueber-?uns|über-?uns|team|medarbejder|mitarbeiter|employee|people|ledelse|management|direktion|geschaeftsfuehrung/i;
-const PERSON_PAGE =
-  /om-?os|about|uns|team|medarbejder|mitarbeiter|employee|people|ledelse|management|direktion|kontakt|contact|impressum|geschaeft/i;
+const RELEVANT_PAGE = /kontakt|contact|impressum|om-?os|om-?virksomheden|about|ueber-?uns|über-?uns/i;
+const CONTACT_PAGE = /kontakt|contact|impressum/i;
+// Links recognised as staff pages are not followed: those pages mostly hold
+// people's names, direct numbers and emails, and only company data is needed.
+// Contact pages and the front page can still list people. "team" and "board"
+// need letter boundaries, so "Steam" and "dashboard" don't match.
+const PEOPLE_PAGE =
+  /(?<!\p{L})team|(?<!\p{L})board(?:members?)?(?!\p{L})|kontaktperson|medarbejder|mitarbeiter|employee|people|staff|personale|ansatte|stifter|founder|ledelse|management|direktion|bestyrelse|geschäftsführung|geschaeftsfuehrung/iu;
 
 function sameSite(a: URL, b: URL): boolean {
   const host = (u: URL) => u.hostname.replace(/^www\./, "");
@@ -124,7 +128,8 @@ function sameSite(a: URL, b: URL): boolean {
 
 /**
  * Pages worth reading, found through the site's own links instead of guessed
- * paths. People and contact pages come first.
+ * paths. Contact pages come first, and links recognised as
+ * staff pages are not followed.
  */
 export function findRelevantPages(html: string, baseUrl: string, max = MAX_PAGES_PER_SITE - 1): string[] {
   const base = new URL(baseUrl);
@@ -147,40 +152,12 @@ export function findRelevantPages(html: string, baseUrl: string, max = MAX_PAGES
     } catch { /* keep the raw path */ }
     const label = match[2].replace(/<[^>]*>/g, " ").trim().replace(/\s+/g, "-");
     const target = `${path} ${label}`;
-    if (!RELEVANT_PAGE.test(target)) continue;
+    if (!RELEVANT_PAGE.test(target) || PEOPLE_PAGE.test(target)) continue;
     const key = url.toString().replace(/\/$/, "");
-    if (!found.has(key)) found.set(key, PERSON_PAGE.test(target) ? 0 : 1);
+    if (!found.has(key)) found.set(key, CONTACT_PAGE.test(target) ? 0 : 1);
   }
   return [...found].sort((a, b) => a[1] - b[1]).map(([url]) => url).slice(0, max);
 }
-
-export interface ContactPerson {
-  name: string;
-  /** As written on the website. Not evidence of legal ownership. */
-  role: string;
-  source_url: string;
-}
-
-const NAME = "\\p{Lu}[\\p{L}'’-]+(?:\\s+\\p{Lu}[\\p{L}'’.-]*){1,3}";
-const TITLES = [
-  // Danish
-  "adm\\.? ?direktør", "administrerende direktør", "direktør", "indehaver", "medindehaver", "ejer", "medejer",
-  "ejerleder", "stifter", "medstifter", "partner", "daglig leder", "salgschef", "salgsdirektør", "driftschef",
-  "økonomichef", "marketingchef", "indkøbschef", "afdelingsleder",
-  // English
-  "ceo", "cto", "cfo", "coo", "cmo", "managing director", "director", "founder", "co-founder", "owner",
-  "co-owner", "president", "head of [\\p{L} ]+", "general manager", "sales manager", "operations manager",
-  // German
-  "geschäftsführer", "geschäftsführerin", "geschäftsführender gesellschafter", "inhaber", "inhaberin",
-  "gründer", "gründerin", "prokurist", "prokuristin", "vertriebsleiter", "vertriebsleiterin",
-].sort((a, b) => b.length - a.length);
-const TITLE_LINE = new RegExp(`^(?:${TITLES.join("|")})(?![\\p{L}])`, "iu");
-const NAME_LINE = new RegExp(`^${NAME}$`, "u");
-const NAME_THEN_TITLE = new RegExp(`^(${NAME})\\s*(?:[,|–—]|\\s-\\s)\\s*(.+)$`, "u");
-const TITLE_THEN_NAME = new RegExp(`^([^:]{2,50}):\\s*(${NAME})$`, "u");
-
-// Headings that look like names ("Vores Team", "Kontakt Os").
-const NOT_A_NAME = /(?<!\p{L})(?:vores|kontakt|om|os|team|medarbejdere|ledelse|ledelsen|our|contact|about|us|meet|the|unser|unsere|über|uns|kontakte|aps|a\/s|gmbh|ltd)(?!\p{L})/iu;
 
 function decodeEntities(text: string): string {
   const named: Record<string, string> = {
@@ -207,28 +184,63 @@ export function htmlToLines(html: string): string[] {
 }
 
 /**
- * People whose title stands right next to their name. A name that only appears
- * near a title elsewhere on the page is not used, and no title is ever guessed.
+ * The company's LinkedIn page, never a person's profile. A link that cannot be
+ * read in full is left out, because half of it can be another company's page.
  */
-export function extractContactPersons(html: string, sourceUrl: string, max = 5): ContactPerson[] {
-  const lines = htmlToLines(html);
-  const people = new Map<string, ContactPerson>();
-  const add = (name: string, role: string) => {
-    const cleanRole = role.trim().slice(0, 80);
-    if (!TITLE_LINE.test(cleanRole) || TITLE_LINE.test(name) || NOT_A_NAME.test(name) || name.length > 60) return;
-    if (!people.has(fold(name)) && people.size < max) {
-      people.set(fold(name), { name, role: cleanRole, source_url: sourceUrl });
-    }
-  };
-  lines.forEach((line, i) => {
-    if (line.length > 140) return;
-    const inline = NAME_THEN_TITLE.exec(line);
-    if (inline) return add(inline[1], inline[2]);
-    const labelled = TITLE_THEN_NAME.exec(line);
-    if (labelled) return add(labelled[2], labelled[1]);
-    if (NAME_LINE.test(line) && lines[i + 1] && lines[i + 1].length <= 80) add(line, lines[i + 1]);
-  });
-  return [...people.values()];
+export function companyLinkedinUrl(html: string): string | null {
+  const links = html.matchAll(/(https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/company\/)([^\s"'<>/?#\\]+)/gi);
+  for (const [, start, name] of links) {
+    try {
+      if (/^[\p{L}\p{M}\p{N}_.-]+$/u.test(decodeURIComponent(name))) return start + name;
+    } catch { /* incomplete: try the next link */ }
+  }
+  return null;
+}
+
+// ── Score ───────────────────────────────────────────────────────────────
+
+/** How easy a company is to contact. It says nothing about fit, and people give no points. */
+export function scoreLead(r: Record<string, unknown>): number {
+  let score = 0;
+
+  // Email quality (max 35). A named person's email gives no extra points.
+  if (r.email_status === "verified") score += 35;
+  else if (r.email_status === "likely_valid") score += 25;
+
+  if (r.company_linkedin) score += 5;
+
+  // Reachability (max 25): phone and website are valuable even without email
+  if (r.phone) score += 15;
+  if (r.website) score += 7;
+  if (r.address) score += 3;
+
+  // Social proof (max 12)
+  const reviewCount = r.review_count as number || 0;
+  const rating = r.rating as number || 0;
+  if (reviewCount > 100 && rating >= 4.0) score += 12;
+  else if (reviewCount > 50 && rating >= 4.0) score += 10;
+  else if (reviewCount > 20 && rating >= 3.5) score += 7;
+  else if (reviewCount > 5) score += 4;
+  else if (reviewCount > 0) score += 2;
+
+  // Digital maturity (max 10)
+  const techs = r.technologies_detected as string[] || [];
+  if (techs.length >= 3) score += 8;
+  else if (techs.length >= 1) score += 4;
+  const sources = r.source_list as string[] || [];
+  if (sources.length >= 3) score += 2; // multi-source validated
+
+  return Math.min(score, 100);
+}
+
+/**
+ * The lowest score that is kept. A name and title used to lift a company with
+ * only a website (7 points) over the limit of 15, so the limit is now 7. Pages
+ * that seem off topic keep the old limit. A limit the user chose always applies.
+ */
+export function minimumScore(chosen: unknown, offTopic: boolean): number {
+  if (typeof chosen === "number" && chosen > 0) return chosen;
+  return offTopic ? 15 : 7;
 }
 
 // ── What a website says about its company ───────────────────────────────
@@ -424,9 +436,6 @@ export interface ImportableResult {
   country?: string | null;
   industry?: string | null;
   description?: string | null;
-  contact_person_name?: string | null;
-  contact_role?: string | null;
-  linkedin_url?: string | null;
   company_linkedin?: string | null;
   source_url?: string | null;
   review_count?: number | null;
@@ -438,7 +447,8 @@ export interface ImportableResult {
 /**
  * The CRM lead for a search result. It reuses the result's id, so importing the
  * same result again can never create a second lead, and the two stay linked
- * even if a request fails halfway.
+ * even if a request fails halfway. People are never copied: older results can
+ * still have names, titles and personal profiles.
  */
 export function toCrmLead(r: ImportableResult, ctx: { companyId: string; userId: string; folderId?: string | null }) {
   return {
@@ -447,7 +457,7 @@ export function toCrmLead(r: ImportableResult, ctx: { companyId: string; userId:
     created_by: ctx.userId,
     record_type: "lead",
     status: "new",
-    name: r.contact_person_name || r.company_name || "Unknown Lead",
+    name: r.company_name || "Unknown Lead",
     company_name: r.company_name ?? null,
     // The column is required. Empty means unknown: never invent an address,
     // and never import one that failed its check.
@@ -459,12 +469,10 @@ export function toCrmLead(r: ImportableResult, ctx: { companyId: string; userId:
     industry: r.industry ?? null,
     vat_number: r.registration_number ?? null,
     score: r.lead_score ?? 0,
-    tags: ["lead-gen", ...(r.contact_person_name ? ["has-contact"] : [])],
+    tags: ["lead-gen"],
     folder_id: ctx.folderId || null,
     notes: [
       r.website && `Website: ${r.website}`,
-      r.contact_person_name && `Kontakt: ${r.contact_person_name} (${r.contact_role || "N/A"})`,
-      r.linkedin_url && `LinkedIn: ${r.linkedin_url}`,
       r.company_linkedin && `Company LinkedIn: ${r.company_linkedin}`,
       r.description && `Beskrivelse: ${r.description}`,
       r.review_count && `Reviews: ${r.review_count} (${r.rating ?? "N/A"})`,
