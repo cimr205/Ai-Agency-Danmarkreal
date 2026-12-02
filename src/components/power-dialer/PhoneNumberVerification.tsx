@@ -237,7 +237,7 @@ export function PhoneNumberVerification({ deviceId, deviceOnline }: PhoneNumberV
         {errorBox}
         <div className="flex flex-wrap gap-2 border-t pt-3">
           <Button variant="outline" size="sm" disabled={cancelRequest.isPending} onClick={() => restart(true)}>{t('phoneVerification.fixNumber')}</Button>
-          <Button variant="ghost" size="sm" disabled={cancelRequest.isPending} onClick={async () => { await restart(false); setEditing(Boolean(verified)); }}>{t('phoneVerification.cancel')}</Button>
+          <Button variant="ghost" size="sm" disabled={cancelRequest.isPending} onClick={async () => { await restart(false); setEditing(false); }}>{t('phoneVerification.cancel')}</Button>
         </div>
       </Card>
     );
