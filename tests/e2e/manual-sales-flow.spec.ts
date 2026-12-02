@@ -167,8 +167,8 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
     const customerId = page.url().match(/\/app\/clients\/([0-9a-f-]+)/)?.[1];
     expect(customerId, "should be on the customer detail page").toBeTruthy();
 
-    await page.getByPlaceholder(/hvad skete der/i).fill(note);
-    await page.getByRole("button", { name: /log aktivitet/i }).click();
+    await page.getByPlaceholder(/what happened|hvad skete der/i).fill(note);
+    await page.getByRole("button", { name: /log activity|log aktivitet/i }).click();
     // Immediately reflected in the customer timeline.
     await expect(page.getByText(note).first()).toBeVisible({ timeout: 10_000 });
 
