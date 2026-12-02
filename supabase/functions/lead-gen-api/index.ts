@@ -7,6 +7,8 @@ import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 import { guardedGet } from "../_shared/growth-os/seo/site-audit.ts";
 import {
   buildSearchQueries,
+  classifyEmailType,
+  compareEmails,
   companyLinkedinUrl,
   containsWord,
   domainEmailVerdict,
@@ -126,7 +128,6 @@ const ROLE_PREFIXES = new Set([
   "webmaster","abuse","spam","bounce","unsubscribe",
 ]);
 
-const PREFERRED_PREFIXES = ["contact","hello","info","office","sales","support","admin"];
 
 // DNS caches
 const mxCache = new Map<string, boolean>();
@@ -211,37 +212,16 @@ function rankEmails(emails: string[], websiteDomain: string | null): string[] {
     if (ROLE_PREFIXES.has(p)) return false;
     return true;
   });
-  return clean.sort((a, b) => {
-    const pa = a.split("@")[0].toLowerCase();
-    const pb = b.split("@")[0].toLowerCase();
-    const aIsPersonal = /^[a-z]+(\.[a-z]+)+$/.test(pa);
-    const bIsPersonal = /^[a-z]+(\.[a-z]+)+$/.test(pb);
-    if (aIsPersonal && !bIsPersonal) return -1;
-    if (!aIsPersonal && bIsPersonal) return 1;
-    const aIdx = PREFERRED_PREFIXES.indexOf(pa);
-    const bIdx = PREFERRED_PREFIXES.indexOf(pb);
-    if (aIdx >= 0 && bIdx >= 0) return aIdx - bIdx;
-    if (aIdx >= 0) return -1;
-    if (bIdx >= 0) return 1;
-    return 0;
-  });
-}
-
-function classifyEmailType(email: string | null): string {
-  if (!email) return "missing";
-  const prefix = email.split("@")[0]?.toLowerCase();
-  if (/^[a-z]+(\.[a-z]+)+$/.test(prefix)) return "personal";
-  if (PREFERRED_PREFIXES.includes(prefix)) return "generic";
-  if (/^[a-z]+$/.test(prefix) && prefix.length > 2) return "personal";
-  return "generic";
+  // The company's own mailboxes first: a named person's address is personal data.
+  return clean.sort(compareEmails);
 }
 
 function calculateEmailConfidence(emailStatus: string, emailType: string, sourceCount: number): number {
   let score = 0;
   if (emailStatus === "verified") score += 50;
   else if (emailStatus === "likely_valid") score += 40;
-  if (emailType === "personal") score += 25;
-  else if (emailType === "generic") score += 10;
+  // A named person's address is not a better lead than the company's own.
+  if (emailType === "personal" || emailType === "generic") score += 15;
   score += Math.min(sourceCount * 5, 25);
   return Math.min(score, 100);
 }

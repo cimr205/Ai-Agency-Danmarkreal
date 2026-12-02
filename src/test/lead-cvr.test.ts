@@ -208,3 +208,25 @@ describe('import with CVR facts', () => {
     }
   });
 });
+
+describe('email type', async () => {
+  const { classifyEmailType, compareEmails } = await import('../../supabase/functions/_shared/leadDiscovery');
+
+  it('treats company mailboxes, including Danish ones, as generic', () => {
+    for (const box of ['kontor', 'kundeservice', 'salg', 'post', 'mail', 'booking', 'faktura', 'vvs', 'info', 'hej', 'firmanavn']) {
+      expect(classifyEmailType(`${box}@firma.dk`)).toBe('generic');
+    }
+  });
+
+  it('only calls a first.last address personal', () => {
+    expect(classifyEmailType('jens.hansen@firma.dk')).toBe('personal');
+    expect(classifyEmailType('søren-ågård@firma.dk')).toBe('personal');
+    expect(classifyEmailType('kontakt-os@firma.dk')).toBe('generic');
+    expect(classifyEmailType(null)).toBe('missing');
+  });
+
+  it('prefers the company mailbox over a named person', () => {
+    expect(['jens.hansen@firma.dk', 'abc@firma.dk', 'kontor@firma.dk', 'info@firma.dk'].sort(compareEmails))
+      .toEqual(['info@firma.dk', 'kontor@firma.dk', 'abc@firma.dk', 'jens.hansen@firma.dk']);
+  });
+});

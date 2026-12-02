@@ -157,3 +157,11 @@ describe('lead-gen-api — CVR enrichment', () => {
     expect(SRC).toMatch(/const CVR_MAX_RUNS = 4;/);
   });
 });
+
+describe('lead-gen-api — email type', () => {
+  it('uses the shared rule, and gives personal and generic addresses the same confidence', () => {
+    expect(SRC).not.toMatch(/function classifyEmailType/);
+    expect(SRC).toMatch(/emailType === "personal" \|\| emailType === "generic"\) score \+= 15/);
+    expect(SRC).toMatch(/clean\.sort\(compareEmails\)/);
+  });
+});
