@@ -22,17 +22,16 @@ async function tok(page: Page) { return page.evaluate(() => { const k = Object.k
 test("create a calendar event; it persists after refresh", async ({ page }) => {
   const stamp = Date.now();
   const title = `QA Meeting ${stamp}`;
-  const d = new Date(); const day = d.toISOString().slice(0, 10);
   await page.goto(`/${LOCALE}/app/work/calendar`, { waitUntil: "domcontentloaded" });
   await expectAppMounted(page);
-  await page.getByRole("button", { name: /new event|ny begivenhed|opret/i }).first().click();
-  const dlg = page.getByRole("dialog");
-  await expect(dlg).toBeVisible({ timeout: 10_000 });
-  await dlg.locator("#title").fill(title);
-  await dlg.locator("#start_time").fill(`${day}T10:00`);
-  await dlg.locator("#end_time").fill(`${day}T11:00`);
-  await dlg.getByRole("button", { name: /create|opret|gem|save/i }).click();
-  await expect(dlg).toBeHidden({ timeout: 10_000 });
+  await page.getByRole("button", { name: /new event|ny begivenhed/i }).first().click();
+  // New events are drafted in a popover anchored to the next free hour;
+  // the title is saved when the popover closes.
+  const titleField = page.getByLabel("Event title");
+  await expect(titleField).toBeVisible({ timeout: 10_000 });
+  await titleField.fill(title);
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(titleField).toBeHidden({ timeout: 10_000 });
 
   await expect(page.getByText(title).first()).toBeVisible({ timeout: 10_000 });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -43,10 +42,10 @@ test("create a calendar event; it persists after refresh", async ({ page }) => {
 test("a scheduled task appears on the calendar (Customer→Task→Calendar)", async ({ page }) => {
   const stamp = Date.now();
   const taskTitle = `QA CalTask ${stamp}`;
-  // Put it on a quiet day of the current month (today's cell is crowded with
-  // accumulated test tasks and truncates to "+N more", hiding the title).
+  // Today: the calendar opens on the current week, and the isolated tenant
+  // has no other tasks to crowd the cell.
   const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-28`;
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   await page.goto(`/${LOCALE}/app/work/calendar`, { waitUntil: "domcontentloaded" });
   await expectAppMounted(page);
   const prof = (await (await page.request.get(`${SUPABASE_URL}/rest/v1/profiles?select=user_id,company_id`, { headers: { apikey: ref.value, Authorization: `Bearer ${await tok(page)}` } })).json())[0];

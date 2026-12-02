@@ -766,9 +766,9 @@ export default function InvoicesPage() {
                     <Label>{t('pages.invoices.invoiceLines')}</Label>
                     {lines.map((line, i) => (
                       <div key={i} className="grid gap-2 grid-cols-[1fr_80px_100px_100px_32px] items-end">
-                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.description')}</Label>}<Input value={line.description} onChange={e => updateLine(i, 'description', e.target.value)} placeholder={t('pages.invoices.productPlaceholder')} /></div>
-                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.quantity')}</Label>}<DecimalInput min={0} value={line.quantity} onValueChange={v => updateLine(i, 'quantity', v)} /></div>
-                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.unitPrice')}</Label>}<DecimalInput min={0} value={line.unit_price} onValueChange={v => updateLine(i, 'unit_price', v)} /></div>
+                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.description')}</Label>}<Input aria-label={`${t('pages.invoices.description')} ${i + 1}`} value={line.description} onChange={e => updateLine(i, 'description', e.target.value)} placeholder={t('pages.invoices.productPlaceholder')} /></div>
+                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.quantity')}</Label>}<DecimalInput aria-label={`${t('pages.invoices.quantity')} ${i + 1}`} min={0} value={line.quantity} onValueChange={v => updateLine(i, 'quantity', v)} /></div>
+                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.unitPrice')}</Label>}<DecimalInput aria-label={`${t('pages.invoices.unitPrice')} ${i + 1}`} min={0} value={line.unit_price} onValueChange={v => updateLine(i, 'unit_price', v)} /></div>
                         <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.lineTotal')}</Label>}<Input value={formatCurrency(line.total)} readOnly className="bg-muted/50" /></div>
                         <Button variant="ghost" size="icon" aria-label={t('common.delete')} onClick={() => removeLine(i)} disabled={lines.length <= 1} className="h-10 w-10"><Trash2 className="h-4 w-4" /></Button>
                       </div>
@@ -1223,12 +1223,12 @@ export default function InvoicesPage() {
                         updated[i] = { ...updated[i], description: e.target.value };
                         setEditingInvoice({ ...editingInvoice, editLines: updated });
                       }} />
-                      <DecimalInput min={0} value={line.quantity} onValueChange={qty => {
+                      <DecimalInput aria-label={`${t('pages.invoices.quantity')} ${i + 1}`} min={0} value={line.quantity} onValueChange={qty => {
                         const updated = [...editingInvoice.editLines];
                         updated[i] = { ...updated[i], quantity: qty, total: qty * updated[i].unit_price };
                         setEditingInvoice({ ...editingInvoice, editLines: updated });
                       }} />
-                      <DecimalInput min={0} value={line.unit_price} onValueChange={price => {
+                      <DecimalInput aria-label={`${t('pages.invoices.unitPrice')} ${i + 1}`} min={0} value={line.unit_price} onValueChange={price => {
                         const updated = [...editingInvoice.editLines];
                         updated[i] = { ...updated[i], unit_price: price, total: updated[i].quantity * price };
                         setEditingInvoice({ ...editingInvoice, editLines: updated });

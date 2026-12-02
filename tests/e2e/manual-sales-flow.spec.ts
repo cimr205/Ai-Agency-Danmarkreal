@@ -1,7 +1,7 @@
 import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE } from "./registry";
-import { expectAppMounted } from "./helpers";
+import { expectAppMounted, fillLeadForm } from "./helpers";
 
 const SUPABASE_URL = qaSupabaseUrl();
 
@@ -65,11 +65,7 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
     await expectAppMounted(page);
     const dlg = page.getByRole("dialog");
     await expect(dlg).toBeVisible({ timeout: 10_000 });
-    const inputs = dlg.locator("input");
-    await inputs.nth(0).fill(leadName);
-    await inputs.nth(1).fill(leadEmail);
-    await inputs.nth(2).fill(leadPhone);
-    await inputs.nth(3).fill("QA Flow Co");
+    await fillLeadForm(dlg, { name: leadName, email: leadEmail, phone: leadPhone, company: "QA Flow Co" });
     await dlg.getByRole("button", { name: /add lead/i }).click();
     await expect(dlg).toBeHidden({ timeout: 10_000 });
   });
@@ -101,7 +97,7 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
     await dlg.getByRole("combobox").click();
     await page.getByRole("option", { name: leadName }).click();
     await dlg.getByPlaceholder(/service or product description/i).fill("QA consulting");
-    await dlg.locator('input[type="number"]').nth(1).fill("8000");
+    await dlg.getByLabel("Unit price 1").fill("8000");
     await dlg.getByRole("button", { name: /create quote/i }).click();
     await expect(dlg).toBeHidden({ timeout: 10_000 });
   });

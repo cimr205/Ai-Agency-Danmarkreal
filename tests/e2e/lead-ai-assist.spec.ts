@@ -1,7 +1,7 @@
 import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE } from "./registry";
-import { expectAppMounted } from "./helpers";
+import { expectAppMounted, fillLeadForm } from "./helpers";
 
 /**
  * AI-ASSISTED milestone — the contextual lead flow, end-to-end in real Chrome:
@@ -52,9 +52,7 @@ async function createLeadAndOpen(page: Page, name: string) {
   await expectAppMounted(page);
   const dlg = page.getByRole("dialog");
   await expect(dlg).toBeVisible({ timeout: 10_000 });
-  const inputs = dlg.locator("input");
-  await inputs.nth(0).fill(name);
-  await inputs.nth(1).fill(`${name.replace(/\s+/g, ".").toLowerCase()}@example.com`);
+  await fillLeadForm(dlg, { name: name, email: `${name.replace(/\s+/g, ".").toLowerCase()}@example.com` });
   await dlg.getByRole("button", { name: /add lead/i }).click();
   await expect(dlg).toBeHidden({ timeout: 10_000 });
   await page.getByPlaceholder(/search/i).first().fill(name);

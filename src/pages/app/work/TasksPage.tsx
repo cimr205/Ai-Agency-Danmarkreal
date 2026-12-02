@@ -10,10 +10,11 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useCustomers } from '@/hooks/api/useFinance';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Plus, Search, Clock, CheckCircle, AlertCircle, User, MoreHorizontal, Archive, Trash2 } from 'lucide-react';
+import { Plus, Search, Clock, CheckCircle, AlertCircle, User, MoreHorizontal, Archive, Trash2, Building2 } from 'lucide-react';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { toast } from 'sonner';
 import { useI18n } from '@/lib/i18n';
@@ -26,6 +27,7 @@ type Task = {
   completed_at?: string | null; created_at: string; archived: boolean;
   source_event_id?: string | null;
   assigned_profile?: { full_name: string | null; email: string } | null;
+  related?: { id: string; name: string; record_type: string } | null;
 };
 
 type ViewKey = 'today' | 'upcoming' | 'overdue' | 'mine' | 'all' | 'completed' | 'archived';
@@ -92,6 +94,8 @@ export default function TasksPage() {
   };
 
   const { data: leadsData } = useLeads({ page: 0 });
+  // Tasks link to a customer or a lead through lead_id (both live in `customers`).
+  const { data: customersData } = useCustomers();
   const { data: dealsData } = useDeals();
   const { data: teamProfiles } = useTeamProfiles();
   const { data, isLoading, error } = useTasks({ archived: view === 'archived' });
@@ -266,6 +270,12 @@ export default function TasksPage() {
                     {assigneeName}
                   </div>
                 )}
+                {task.related?.name && (
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground" title={task.related.record_type === 'customer' ? tx('Kunde', 'Customer') : 'Lead'}>
+                    <Building2 className="h-3 w-3" />
+                    {task.related.name}
+                  </div>
+                )}
                 {task.due_date && (
                   <div className={`flex items-center gap-1 text-xs ${isOverdue ? 'text-destructive' : 'text-muted-foreground'}`}>
                     {isOverdue ? <AlertCircle className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
@@ -337,9 +347,9 @@ export default function TasksPage() {
                 <div className="space-y-2"><Label htmlFor="due_date">{t('pages.tasks.deadline')}</Label><Input id="due_date" type="date" value={newTask.due_date} onChange={(e) => setNewTask({ ...newTask, due_date: e.target.value })} /></div>
               </div>
               <div className="space-y-2">
-                <Label>{t('pages.tasks.assignedTo') || 'Tildelt til'}</Label>
+                <Label htmlFor="task-assignee">{t('pages.tasks.assignedTo') || 'Tildelt til'}</Label>
                 <Select value={newTask.assigned_to} onValueChange={(v) => setNewTask({ ...newTask, assigned_to: v === 'none' ? '' : v })}>
-                  <SelectTrigger><SelectValue placeholder={t('pages.tasks.selectAssignee') || 'Vælg medarbejder'} /></SelectTrigger>
+                  <SelectTrigger id="task-assignee"><SelectValue placeholder={t('pages.tasks.selectAssignee') || 'Vælg medarbejder'} /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">—</SelectItem>
                     {(teamProfiles ?? []).map(p => (
@@ -350,21 +360,34 @@ export default function TasksPage() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>{t('nav.leads')}</Label>
+                  <Label htmlFor="task-related">{tx('Kunde eller lead', 'Customer or lead')}</Label>
                   <Select value={newTask.lead_id} onValueChange={(v) => setNewTask({ ...newTask, lead_id: v === 'none' ? '' : v })}>
-                    <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                    <SelectTrigger id="task-related"><SelectValue placeholder="—" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">—</SelectItem>
-                      {(leadsData?.data || []).slice(0, 50).map(l => (
-                        <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
-                      ))}
+                      {(customersData ?? []).length > 0 && (
+                        <SelectGroup>
+                          <SelectLabel>{tx('Kunder', 'Customers')}</SelectLabel>
+                          {(customersData ?? []).slice(0, 50).map(c => (
+                            <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                          ))}
+                        </SelectGroup>
+                      )}
+                      {(leadsData?.data || []).length > 0 && (
+                        <SelectGroup>
+                          <SelectLabel>{t('nav.leads')}</SelectLabel>
+                          {(leadsData?.data || []).slice(0, 50).map(l => (
+                            <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
+                          ))}
+                        </SelectGroup>
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>{t('nav.deals')}</Label>
+                  <Label htmlFor="task-deal">{t('nav.deals')}</Label>
                   <Select value={newTask.deal_id} onValueChange={(v) => setNewTask({ ...newTask, deal_id: v === 'none' ? '' : v })}>
-                    <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                    <SelectTrigger id="task-deal"><SelectValue placeholder="—" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">—</SelectItem>
                       {(dealsData || []).map((d) => (

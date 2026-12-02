@@ -180,9 +180,9 @@ export default function QuotesPage() {
                 <div className="space-y-2 mt-2">
                   {lines.map((line, idx) => (
                     <div key={idx} className="flex items-center gap-2">
-                      <Input value={line.description} onChange={e => updateLine(idx, 'description', e.target.value)} placeholder={t('quotes.descriptionPlaceholder')} className="flex-1" />
-                      <DecimalInput value={line.quantity} onValueChange={v => updateLine(idx, 'quantity', v)} className="w-20" />
-                      <DecimalInput value={line.unit_price} onValueChange={v => updateLine(idx, 'unit_price', v)} className="w-28" />
+                      <Input aria-label={`${t('pages.invoices.description')} ${idx + 1}`} value={line.description} onChange={e => updateLine(idx, 'description', e.target.value)} placeholder={t('quotes.descriptionPlaceholder')} className="flex-1" />
+                      <DecimalInput aria-label={`${t('pages.invoices.quantity')} ${idx + 1}`} value={line.quantity} onValueChange={v => updateLine(idx, 'quantity', v)} className="w-20" />
+                      <DecimalInput aria-label={`${t('pages.invoices.unitPrice')} ${idx + 1}`} value={line.unit_price} onValueChange={v => updateLine(idx, 'unit_price', v)} className="w-28" />
                       <span className="text-sm font-medium w-24 text-right">{formatCurrency(line.quantity * line.unit_price)}</span>
                       {lines.length > 1 && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => removeLine(idx)}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>}
                     </div>
@@ -199,7 +199,7 @@ export default function QuotesPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div><Label>{t('quotes.validUntil')}</Label><Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} /></div>
-                <div><Label>{t('quotes.vatRate')}</Label><DecimalInput value={vatRate} onValueChange={v => setVatRate(Math.min(100, v))} /></div>
+                <div><Label htmlFor="quote-vat-rate">{t('quotes.vatRate')}</Label><DecimalInput id="quote-vat-rate" value={vatRate} onValueChange={v => setVatRate(Math.min(100, v))} /></div>
               </div>
 
               <div><Label>{t('quotes.notes')}</Label><Textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder={t('quotes.notesPlaceholder')} rows={2} /></div>
