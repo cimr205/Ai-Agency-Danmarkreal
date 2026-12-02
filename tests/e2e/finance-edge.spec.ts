@@ -155,6 +155,9 @@ test("a non-positive payment amount is rejected and the invoice stays unpaid", a
 test("illegal quote transition (draft → accepted) is rejected server-side", async ({ page }) => {
   const stamp = Date.now();
   const qTitle = `QA EdgeQuote ${stamp}`;
+  // A quote must name a customer or lead before it can be saved.
+  const qCust = `QA QuoteCust ${stamp}`;
+  await createCustomer(page, qCust, `qa.quotecust.${stamp}@example.com`);
   const creds = await supaCreds(page);
 
   // Create a draft quote through the UI.
@@ -162,6 +165,8 @@ test("illegal quote transition (draft → accepted) is rejected server-side", as
   const dlg = page.getByRole("dialog");
   await expect(dlg).toBeVisible({ timeout: 10_000 });
   await dlg.getByPlaceholder("Q-2026-001").fill(qTitle);
+  await dlg.getByLabel(/customer or lead/i).click();
+  await page.getByRole("option", { name: qCust }).click();
   await dlg.getByPlaceholder(/service or product description/i).fill("QA");
   await dlg.getByLabel("Unit price 1").fill("5000");
   await dlg.getByRole("button", { name: /create quote/i }).click();

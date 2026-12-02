@@ -62,7 +62,12 @@ export function useCreateTask() {
 export function useUpdateTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, data: updateData }: { id: string; data: Record<string, unknown> }) => {
+    mutationFn: async ({ id, data: input }: { id: string; data: Record<string, unknown> }) => {
+      // A status change must keep completed_at in step (QA RC-020): it was only
+      // set by the bulk action, so tasks completed one by one had no timestamp.
+      const updateData = 'status' in input && !('completed_at' in input)
+        ? { ...input, completed_at: input.status === 'completed' ? new Date().toISOString() : null }
+        : input;
       const { data, error } = await supabase
         .from('tasks')
         .update(updateData)

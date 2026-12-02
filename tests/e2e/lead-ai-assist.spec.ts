@@ -63,7 +63,8 @@ async function createLeadAndOpen(page: Page, name: string) {
 test("prepare → approve: follow-up task is created exactly once, persists, audited", async ({ page }) => {
   const stamp = Date.now();
   const leadName = `QA Assist ${stamp}`;
-  const expectedTitle = `Følg op på ${leadName}`;
+  // The suite runs in English; the default title follows the page language.
+  const expectedTitle = `Follow up with ${leadName}`;
   await createLeadAndOpen(page, leadName);
 
   await test.step("AI prepares a follow-up proposal", async () => {
@@ -72,6 +73,9 @@ test("prepare → approve: follow-up task is created exactly once, persists, aud
     await expect(proposal).toBeVisible({ timeout: 15_000 });
     // The proposal explains what, carries the task fields and a low risk badge.
     await expect(proposal).toContainText(expectedTitle);
+    // What/why must be in the page language too (they were Danish on English pages).
+    await expect(proposal).toContainText("Create an internal task");
+    await expect(proposal).not.toContainText(/Opret en intern opgave|Forberedt opfølgning/);
     await expect(page.getByTestId("followup-risk")).toContainText(/low/i);
   });
 
@@ -116,7 +120,8 @@ test("prepare → approve: follow-up task is created exactly once, persists, aud
 test("prepare → reject: nothing is created", async ({ page }) => {
   const stamp = Date.now();
   const leadName = `QA Reject ${stamp}`;
-  const expectedTitle = `Følg op på ${leadName}`;
+  // The suite runs in English; the default title follows the page language.
+  const expectedTitle = `Follow up with ${leadName}`;
   await createLeadAndOpen(page, leadName);
 
   await page.getByTestId("followup-prepare").click();

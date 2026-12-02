@@ -106,8 +106,8 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
 
   await test.step("accept the quote (draft → sent → accepted)", async () => {
     await expect(quoteRow()).toBeVisible({ timeout: 10_000 });
-    await quoteRow().getByRole("button", { name: /^sent$/i }).click();
-    await quoteRow().getByRole("button", { name: /^accepted$/i }).click();
+    await quoteRow().getByRole("button", { name: /^mark as sent$/i }).click();
+    await quoteRow().getByRole("button", { name: /^mark as accepted$/i }).click();
     await expect(quoteRow()).toContainText(/accepted/i, { timeout: 10_000 });
   });
 

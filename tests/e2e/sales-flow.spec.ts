@@ -80,13 +80,19 @@ test("Quote lifecycle: draft → sent → accepted, persisting after refresh", a
   const stamp = Date.now();
   const qTitle = `QA Quote ${stamp}`;
 
+  const qCust = `QA QuoteCust ${stamp}`;
+
   await test.step("create a draft quote", async () => {
+    // A quote must name a customer or lead before it can be saved.
+    await createCustomer(page, qCust, `qa.quotecust.${stamp}@example.com`);
     await page.goto(`/${LOCALE}/app/finance/quotes`, { waitUntil: "domcontentloaded" });
     await expectAppMounted(page);
     await page.getByRole("button", { name: /new quote/i }).first().click();
     const dlg = page.getByRole("dialog");
     await expect(dlg).toBeVisible({ timeout: 10_000 });
     await dlg.getByPlaceholder("Q-2026-001").fill(qTitle);
+    await dlg.getByLabel(/customer or lead/i).click();
+    await page.getByRole("option", { name: qCust }).click();
     await dlg.getByPlaceholder(/service or product description/i).fill("QA consulting");
     await dlg.getByLabel("Unit price 1").fill("8000");
     await dlg.getByRole("button", { name: /create quote/i }).click();
@@ -97,13 +103,13 @@ test("Quote lifecycle: draft → sent → accepted, persisting after refresh", a
 
   await test.step("draft → sent", async () => {
     await expect(row()).toBeVisible({ timeout: 10_000 });
-    await row().getByRole("button", { name: /^sent$/i }).click();
+    await row().getByRole("button", { name: /^mark as sent$/i }).click();
     // After the transition the row exposes the Accepted action.
-    await expect(row().getByRole("button", { name: /^accepted$/i })).toBeVisible({ timeout: 10_000 });
+    await expect(row().getByRole("button", { name: /^mark as accepted$/i })).toBeVisible({ timeout: 10_000 });
   });
 
   await test.step("sent → accepted", async () => {
-    await row().getByRole("button", { name: /^accepted$/i }).click();
+    await row().getByRole("button", { name: /^mark as accepted$/i }).click();
     await expect(row()).toContainText(/accepted/i, { timeout: 10_000 });
   });
 

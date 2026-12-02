@@ -114,7 +114,7 @@ test.describe("Tenant A — service task lifecycle", () => {
     await test.step("the task is traceable on the customer timeline", async () => {
       await page.goto(`/${LOCALE}/app/clients/${shared.customerId}`, { waitUntil: "domcontentloaded" });
       await expectAppMounted(page);
-      await expect(page.getByText(new RegExp(`Opgave:.*${shared.customerName}`)).first()).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText(new RegExp(`(Task|Opgave): .*${shared.customerName}`)).first()).toBeVisible({ timeout: 10_000 });
     });
   });
 });

@@ -3463,6 +3463,8 @@
     }
   },
   "leadFollowup": {
+    "whatCreateTask": "Interne Aufgabe erstellen",
+    "riskLevel": {"low": "geringes Risiko", "medium": "mittleres Risiko", "high": "hohes Risiko"},
     "defaultTitle": "Nachfassen bei",
     "prepareError": "Die Aktion konnte nicht vorbereitet werden",
     "taskCreated": "Aufgabe erstellt",

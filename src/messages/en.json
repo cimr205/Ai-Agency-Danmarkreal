@@ -3502,6 +3502,8 @@
     }
   },
   "leadFollowup": {
+    "whatCreateTask": "Create an internal task",
+    "riskLevel": {"low": "low risk", "medium": "medium risk", "high": "high risk"},
     "defaultTitle": "Follow up with",
     "prepareError": "Could not prepare the action",
     "taskCreated": "Task created",

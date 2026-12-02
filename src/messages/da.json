@@ -3463,6 +3463,8 @@
     }
   },
   "leadFollowup": {
+    "whatCreateTask": "Opret en intern opgave",
+    "riskLevel": {"low": "lav risiko", "medium": "middel risiko", "high": "høj risiko"},
     "defaultTitle": "Følg op på",
     "prepareError": "Kunne ikke forberede handlingen",
     "taskCreated": "Opgave oprettet",
