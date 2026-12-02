@@ -137,3 +137,21 @@ faster-whisper code and `Systran/faster-whisper-medium`: MIT. openai/whisper: MI
 Inter font: OFL-1.1. MediaPipe repository: Apache-2.0, but whether Ditto's BlazeFace/FaceMesh files come from it is not
 verified. The source of Ditto's HuBERT and landmark203 files and all training data are still unverified, and no
 likeness search was done: `publish_ok` stays false.
+
+## Lip-sync test 1 (deployment c27c3daa, 2026-12-02)
+Same portrait (creator-1), same VoxCPM2 audio (voice a), Ditto "before" = gain 1/1, "after" = DITTO_LIP_GAIN 1.5, DITTO_POSE_GAIN 1.4.
+SyncNet (syncnet_v2.model sha256 961e8696…, MIT code from joonson/syncnet_python @907c0b5; face crop from MediaPipe, not S3FD):
+
+| line | offset before/after (frames) | LSE-C before → after (higher better) | LSE-D before → after (lower better) | max mouth opening before → after |
+|---|---|---|---|---|
+| da_calm | 0 / 0 | 6.87 → 6.29 | 7.88 → 9.04 | 0.057 → 0.078 |
+| da_excited | 0 / 0 | 7.02 → 6.59 | 7.90 → 8.57 | 0.090 → 0.120 |
+| da_pauses | 1 / 1 | 7.04 → 6.50 | 8.17 → 9.11 | |
+| da_mbp | 0 / 0 | 7.66 → 7.48 | 7.41 → 8.13 | → 0.093 |
+| en | 1 / 1 | 7.65 → 7.18 | 7.79 → 8.96 | 0.077 → 0.107 |
+| da_fast (atempo 1.3) | 0 / 0 | 6.65 → 6.04 | 7.87 → 9.01 | 0.065 → 0.099 |
+| da_slow (atempo 0.8) | 0 / 0 | 7.49 → 6.91 | 7.50 → 8.63 | 0.072 → 0.106 |
+
+Finding: Ditto's own timing is already on the beat (offset 0–1 frame, LSE-C 6.6–7.7). Gain 1.5 makes the mouth ~35–50 % more
+open (easier to see at a distance) but SyncNet rates every clip worse, so the larger shapes match the sound less exactly.
+Not yet tested: a milder gain (1.2) and closer framing instead of gain. Ditto ~2.0 s/frame on 8 vCPU in this run.
