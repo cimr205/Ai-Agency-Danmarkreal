@@ -32,6 +32,9 @@ describe('form fields are named by their labels', () => {
       expect(src, id).toContain(`id="${id}"`);
     }
     expect(src).toContain('useCustomers()');
+    // A converted lead is offered only as its customer (QA RC-023).
+    expect(src).toContain('.filter(l => !l.converted_customer_id)');
+    expect(read('src/pages/app/finance/QuotesPage.tsx')).toContain('.filter(l => !l.converted_customer_id)');
     expect(read('src/hooks/api/useTasks.ts')).toContain('related:customers!tasks_lead_id_fkey(id, name, record_type)');
   });
 });

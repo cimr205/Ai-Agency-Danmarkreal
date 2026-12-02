@@ -373,10 +373,10 @@ export default function TasksPage() {
                           ))}
                         </SelectGroup>
                       )}
-                      {(leadsData?.data || []).length > 0 && (
+                      {(leadsData?.data || []).some(l => !l.converted_customer_id) && (
                         <SelectGroup>
                           <SelectLabel>{t('nav.leads')}</SelectLabel>
-                          {(leadsData?.data || []).slice(0, 50).map(l => (
+                          {(leadsData?.data || []).filter(l => !l.converted_customer_id).slice(0, 50).map(l => (
                             <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
                           ))}
                         </SelectGroup>

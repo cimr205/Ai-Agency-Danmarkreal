@@ -94,8 +94,10 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
     await expect(dlg).toBeVisible({ timeout: 10_000 });
     await dlg.getByPlaceholder("Q-2026-001").fill(qTitle);
     // Link the lead (now carrying converted_customer_id) so the quote is billable.
-    await dlg.getByRole("combobox").click();
-    await page.getByRole("option", { name: leadName }).click();
+    // The converted lead is offered once, as the customer it became.
+    await dlg.getByLabel(/customer or lead/i).click();
+    await expect(page.getByRole("option", { name: leadName })).toHaveCount(1);
+    await page.getByRole("group", { name: "Customers" }).getByRole("option", { name: leadName }).click();
     await dlg.getByPlaceholder(/service or product description/i).fill("QA consulting");
     await dlg.getByLabel("Unit price 1").fill("8000");
     await dlg.getByRole("button", { name: /create quote/i }).click();

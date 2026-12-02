@@ -72,7 +72,9 @@ export default function QuotesPage() {
 
   const { data: quotes, isLoading } = useQuotes();
   const { data: leadsResult } = useLeads({ page: 0 });
-  const allLeads = leadsResult?.data ?? [];
+  // A converted lead is billed through its customer; listing it again under Leads
+  // showed the same name twice (QA RC-023).
+  const allLeads = (leadsResult?.data ?? []).filter(l => !l.converted_customer_id);
   // A quote is billed to a customer or a lead (both live in `customers`, linked via lead_id).
   const { data: customersData } = useCustomers();
   const allCustomers = customersData ?? [];
