@@ -105,6 +105,27 @@ def _crop(self, img, last_lmk=None, **kw):
     return r["img_crop"], r["M_c2o"], lmk
 s2i.Source2Info._crop = _crop
 
+# --- 6. Expressiveness. Ditto's lip and head motion is quite small, so it is hard to read at phone distance.
+# DITTO_LIP_GAIN scales how far the 6 lip keypoints move away from the portrait's own mouth (1 = Ditto as is);
+# DITTO_POSE_GAIN does the same for head rotation in degrees. Both act on the audio-driven motion only,
+# so silence stays silence: the gain multiplies a delta that is ~0 when nobody speaks.
+import core.atomic_components.motion_stitch as ms
+LIP_KP, LIP_GAIN, POSE_GAIN = [6, 12, 14, 17, 19, 20], float(os.environ.get("DITTO_LIP_GAIN", "1")), float(os.environ.get("DITTO_POSE_GAIN", "1"))
+_mix = ms._mix_s_d_info
+def mix(x_s_info, x_d_info, use_d_keys=("exp", "pitch", "yaw", "roll", "t"), d0=None):
+    r = _mix(x_s_info, x_d_info, use_d_keys, d0)
+    if LIP_GAIN != 1:
+        e, s = r["exp"].reshape(-1, 21, 3).copy(), x_s_info["exp"].reshape(-1, 21, 3)
+        e[:, LIP_KP] = s[:, LIP_KP] + (e[:, LIP_KP] - s[:, LIP_KP]) * LIP_GAIN
+        r["exp"] = e.reshape(r["exp"].shape).astype(r["exp"].dtype)
+    if POSE_GAIN != 1:
+        for k in ("pitch", "yaw", "roll"):
+            d, s = ms.bin66_to_degree(r[k]), ms.bin66_to_degree(x_s_info[k])
+            r[k] = (s + (d - s) * POSE_GAIN).astype(np.float32)
+    return r
+ms._mix_s_d_info = mix
+say(step="gains", lip=LIP_GAIN, pose=POSE_GAIN)
+
 def check():
     import onnx
     m = onnx.load(M + "warp_network_ori.onnx", load_external_data=False)
@@ -185,4 +206,5 @@ def sync(mp4):
         mouth_open_range=[round(float(np.percentile(mouth, q)), 3) for q in (5, 95)], frames_without_face=miss)
     pathlib.Path(base + "_sync.json").write_text(json.dumps(res)); say(step="sync_proxy", **res)
 
-{"check": check, "render": render, "sync": sync}[sys.argv[1]](*sys.argv[2:])
+if __name__ == "__main__":
+    {"check": check, "render": render, "sync": sync}[sys.argv[1]](*sys.argv[2:])
