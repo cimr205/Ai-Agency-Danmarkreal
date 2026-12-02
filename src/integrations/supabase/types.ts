@@ -7215,7 +7215,6 @@ export type Database = {
       }
       phone_number_verifications: {
         Row: {
-          callback_started_at: string | null
           code_attempts: number
           code_expires_at: string | null
           code_hash: string | null
@@ -7226,7 +7225,7 @@ export type Database = {
           end_reason: string | null
           ended_at: string | null
           id: string
-          operator_id: string | null
+          last_code_sent_at: string | null
           phone_e164: string
           reference: string
           request_expires_at: string
@@ -7239,7 +7238,6 @@ export type Database = {
           verified_via_line: string | null
         }
         Insert: {
-          callback_started_at?: string | null
           code_attempts?: number
           code_expires_at?: string | null
           code_hash?: string | null
@@ -7249,8 +7247,8 @@ export type Database = {
           device_id: string
           end_reason?: string | null
           ended_at?: string | null
-          id?: string
-          operator_id?: string | null
+          id: string
+          last_code_sent_at?: string | null
           phone_e164: string
           reference: string
           request_expires_at: string
@@ -7263,7 +7261,6 @@ export type Database = {
           verified_via_line?: string | null
         }
         Update: {
-          callback_started_at?: string | null
           code_attempts?: number
           code_expires_at?: string | null
           code_hash?: string | null
@@ -7274,7 +7271,7 @@ export type Database = {
           end_reason?: string | null
           ended_at?: string | null
           id?: string
-          operator_id?: string | null
+          last_code_sent_at?: string | null
           phone_e164?: string
           reference?: string
           request_expires_at?: string
@@ -7451,6 +7448,72 @@ export type Database = {
           verification_line_e164?: string | null
         }
         Relationships: []
+      }
+      phone_verification_sms_outbox: {
+        Row: {
+          attempts: number
+          body_ciphertext: string | null
+          body_iv: string | null
+          claimed_at: string | null
+          created_at: string
+          error_code: string | null
+          expires_at: string
+          gateway_id: string | null
+          id: string
+          sent_at: string | null
+          status: string
+          to_e164: string
+          updated_at: string
+          verification_id: string
+        }
+        Insert: {
+          attempts?: number
+          body_ciphertext?: string | null
+          body_iv?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          expires_at: string
+          gateway_id?: string | null
+          id?: string
+          sent_at?: string | null
+          status?: string
+          to_e164: string
+          updated_at?: string
+          verification_id: string
+        }
+        Update: {
+          attempts?: number
+          body_ciphertext?: string | null
+          body_iv?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          expires_at?: string
+          gateway_id?: string | null
+          id?: string
+          sent_at?: string | null
+          status?: string
+          to_e164?: string
+          updated_at?: string
+          verification_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phone_verification_sms_outbox_gateway_id_fkey"
+            columns: ["gateway_id"]
+            isOneToOne: false
+            referencedRelation: "sms_gateway_devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phone_verification_sms_outbox_verification_id_fkey"
+            columns: ["verification_id"]
+            isOneToOne: false
+            referencedRelation: "phone_number_verifications"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       pipeline_stages: {
         Row: {
@@ -8013,6 +8076,80 @@ export type Database = {
             columns: ["department_id"]
             isOneToOne: false
             referencedRelation: "departments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sms_gateway_devices: {
+        Row: {
+          app_version: string | null
+          created_at: string
+          created_by: string | null
+          display_name: string
+          id: string
+          last_seen_at: string | null
+          revoked_at: string | null
+          status: string
+          token_hash: string
+        }
+        Insert: {
+          app_version?: string | null
+          created_at?: string
+          created_by?: string | null
+          display_name: string
+          id?: string
+          last_seen_at?: string | null
+          revoked_at?: string | null
+          status?: string
+          token_hash: string
+        }
+        Update: {
+          app_version?: string | null
+          created_at?: string
+          created_by?: string | null
+          display_name?: string
+          id?: string
+          last_seen_at?: string | null
+          revoked_at?: string | null
+          status?: string
+          token_hash?: string
+        }
+        Relationships: []
+      }
+      sms_gateway_pairings: {
+        Row: {
+          claimed_at: string | null
+          code_hash: string
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          gateway_id: string | null
+          id: string
+        }
+        Insert: {
+          claimed_at?: string | null
+          code_hash: string
+          created_at?: string
+          created_by?: string | null
+          expires_at: string
+          gateway_id?: string | null
+          id?: string
+        }
+        Update: {
+          claimed_at?: string | null
+          code_hash?: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          gateway_id?: string | null
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sms_gateway_pairings_gateway_id_fkey"
+            columns: ["gateway_id"]
+            isOneToOne: false
+            referencedRelation: "sms_gateway_devices"
             referencedColumns: ["id"]
           },
         ]
@@ -9595,6 +9732,10 @@ export type Database = {
         Args: { p_request_id: string }
         Returns: boolean
       }
+      cancel_verification_sms: {
+        Args: { p_verification_id: string }
+        Returns: undefined
+      }
       check_usage_quota: {
         Args: { _company_id: string; _quota_type: string }
         Returns: boolean
@@ -9665,6 +9806,15 @@ export type Database = {
           recipient_name: string
           sender_user_id: string
         }[]
+      }
+      claim_sms_gateway: {
+        Args: {
+          p_app_version?: string
+          p_code_hash: string
+          p_display_name: string
+          p_token_hash: string
+        }
+        Returns: string
       }
       claim_workflow_runs: {
         Args: { p_limit?: number; p_worker: string }
@@ -9793,14 +9943,7 @@ export type Database = {
         Returns: Json
       }
       create_phone_pairing_session: { Args: never; Returns: Json }
-      create_phone_verification_request: {
-        Args: { p_device_id: string; p_phone_number: string }
-        Returns: Json
-      }
-      create_verification_call_command: {
-        Args: { p_idempotency_key?: string; p_request_id: string }
-        Returns: Json
-      }
+      create_sms_gateway_pairing: { Args: never; Returns: Json }
       current_user_is_phone_verification_operator: {
         Args: never
         Returns: boolean
@@ -10218,15 +10361,6 @@ export type Database = {
           token: string
         }[]
       }
-      issue_phone_verification_code: {
-        Args: {
-          p_code_hash: string
-          p_operator_id: string
-          p_request_id: string
-          p_ttl_seconds?: number
-        }
-        Returns: Json
-      }
       join_company_by_code: { Args: { _code: string }; Returns: string }
       link_business_entities: {
         Args: {
@@ -10260,7 +10394,7 @@ export type Database = {
         }
         Returns: Json
       }
-      list_phone_verification_queue: { Args: never; Returns: Json }
+      list_phone_verification_activity: { Args: never; Returns: Json }
       log_activity: {
         Args: {
           _action_type: string
@@ -10292,10 +10426,6 @@ export type Database = {
       }
       mask_phone_e164: { Args: { p_phone: string }; Returns: string }
       normalize_phone_number: { Args: { p_phone: string }; Returns: string }
-      operator_close_phone_verification: {
-        Args: { p_reason?: string; p_request_id: string }
-        Returns: boolean
-      }
       phone_command_is_authorized: {
         Args: { p_command_id: string }
         Returns: boolean
@@ -10376,6 +10506,17 @@ export type Database = {
             }
             Returns: Json
           }
+      resend_phone_verification_code: {
+        Args: {
+          p_code_hash: string
+          p_request_id: string
+          p_session_id: string
+          p_sms_ciphertext: string
+          p_sms_iv: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       reserve_workflow_side_effect: {
         Args: { p_provider: string; p_step_id: string; p_worker: string }
         Returns: Json
@@ -10437,6 +10578,7 @@ export type Database = {
         Args: { p_verification_id: string }
         Returns: boolean
       }
+      revoke_sms_gateway: { Args: { p_gateway_id: string }; Returns: boolean }
       route_incoming_email: {
         Args: { p_company_id: string; p_email_id: string }
         Returns: Json
@@ -10447,6 +10589,33 @@ export type Database = {
       }
       set_phone_verification_line: {
         Args: { p_label?: string; p_phone_number: string }
+        Returns: Json
+      }
+      sms_gateway_claim_messages: {
+        Args: { p_app_version?: string; p_limit?: number; p_token_hash: string }
+        Returns: Json
+      }
+      sms_gateway_online: { Args: never; Returns: boolean }
+      sms_gateway_report: {
+        Args: {
+          p_error_code?: string
+          p_message_id: string
+          p_result: string
+          p_token_hash: string
+        }
+        Returns: boolean
+      }
+      start_phone_verification: {
+        Args: {
+          p_code_hash: string
+          p_device_id: string
+          p_phone_number: string
+          p_request_id: string
+          p_session_id: string
+          p_sms_ciphertext: string
+          p_sms_iv: string
+          p_user_id: string
+        }
         Returns: Json
       }
       transition_deal_stage: {
