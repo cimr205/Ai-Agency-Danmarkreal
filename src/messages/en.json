@@ -4416,5 +4416,19 @@
     "next_agree_meeting": "Next step: agree on a meeting",
     "next_ask_for_right_person": "Next step: ask for the right person",
     "next_call_back_later": "Next step: agree when to call back"
+  },
+  "outcomeStats": {
+    "title": "Results, last 30 days",
+    "leadGen": "Lead Generation leads",
+    "other": "Other leads",
+    "leads": "Leads called",
+    "attempts": "calls",
+    "interested": "Interested",
+    "callback": "Call back",
+    "notInterested": "Not interested",
+    "noAnswer": "No answer",
+    "tooFew": "Rates are shown from {n} leads per group. With fewer, the numbers say little.",
+    "note": "Each lead counts once, by its latest call. Outcomes are what salespeople registered, and a difference doesn't prove why.",
+    "truncated": "Only the newest 5,000 calls are counted."
   }
 }

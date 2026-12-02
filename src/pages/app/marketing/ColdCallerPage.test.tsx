@@ -73,6 +73,7 @@ vi.mock('@/hooks/api/usePhoneDeviceRelay', () => ({
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
 
 const createStrategy = vi.fn();
+vi.mock('@/hooks/api/useCallOutcomeStats', () => ({ useCallOutcomeStats: () => ({ data: undefined, isLoading: true, error: null }) }));
 vi.mock('@/hooks/api/useCallStrategy', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/api/useCallStrategy')>()),
   useCreateCallStrategy: () => ({ mutate: createStrategy, isPending: false, isError: false, error: null }),

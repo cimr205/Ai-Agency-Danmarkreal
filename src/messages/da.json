@@ -4416,5 +4416,19 @@
     "next_agree_meeting": "Næste skridt: aftal et møde",
     "next_ask_for_right_person": "Næste skridt: spørg efter den rette person",
     "next_call_back_later": "Næste skridt: aftal hvornår I ringer igen"
+  },
+  "outcomeStats": {
+    "title": "Resultater, seneste 30 dage",
+    "leadGen": "Leads fra Lead Generation",
+    "other": "Andre leads",
+    "leads": "Leads ringet til",
+    "attempts": "opkald",
+    "interested": "Interesseret",
+    "callback": "Ring tilbage",
+    "notInterested": "Ikke interesseret",
+    "noAnswer": "Intet svar",
+    "tooFew": "Procenter vises fra {n} leads pr. gruppe. Med færre siger tallene ikke meget.",
+    "note": "Hvert lead tæller én gang, efter sit seneste opkald. Resultaterne er det, sælgerne har registreret, og en forskel beviser ikke hvorfor.",
+    "truncated": "Kun de nyeste 5.000 opkald tælles med."
   }
 }
