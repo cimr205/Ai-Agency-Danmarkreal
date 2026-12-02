@@ -1,3 +1,4 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE } from "./registry";
 import { expectAppMounted } from "./helpers";
@@ -7,7 +8,7 @@ import { expectAppMounted } from "./helpers";
  * scheduled task (a task with a due date — the Customer→Task→Calendar link)
  * surfaces on the calendar. Tenant A; synthetic data.
  */
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 test.use({ storageState: "tests/e2e/.auth/tenantA.json" });
 test.setTimeout(90_000);
 

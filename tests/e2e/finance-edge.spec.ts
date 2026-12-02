@@ -1,3 +1,4 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page, type APIResponse } from "@playwright/test";
 import fs from "node:fs";
 import { LOCALE } from "./registry";
@@ -9,7 +10,7 @@ import { expectAppMounted } from "./helpers";
  * tests prove the server-side invariants hold even when a client bypasses the
  * UI (data integrity). Tenant A only; synthetic test data.
  */
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 
 test.use({ storageState: "tests/e2e/.auth/tenantA.json" });
 test.setTimeout(120_000);

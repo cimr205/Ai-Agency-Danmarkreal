@@ -1,8 +1,9 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE } from "./registry";
 import { expectAppMounted } from "./helpers";
 
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 
 /** Read the captured Supabase apikey + the fresh access token from the page. */
 async function supaCreds(page: Page, apikeyRef: { value: string }) {
