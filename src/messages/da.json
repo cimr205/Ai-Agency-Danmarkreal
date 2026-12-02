@@ -2487,6 +2487,11 @@
     }
   },
   "leadGen": {
+    "deleteSearch": "Slet søgning",
+    "deleteSearchTitle": "Slet søgningen?",
+    "deleteSearchDesc": "Søgningen \"{query}\" og alle dens resultater slettes. Det kan ikke fortrydes. Leads, du allerede har importeret, påvirkes ikke.",
+    "searchDeleted": "Søgningen er slettet",
+    "deleteHasImports": "Søgningen kan ikke slettes, fordi der er importeret leads fra den.",
     "sessionStatus": {"done": "Færdig", "running": "Kører", "pending": "Venter", "failed": "Fejlede", "cancelled": "Annulleret"},
     "colSources": "Kilder",
     "reviewCount": "{count} anmeldelser",

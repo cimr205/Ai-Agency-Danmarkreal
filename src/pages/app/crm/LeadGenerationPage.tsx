@@ -35,6 +35,7 @@ import {
   useLeadGenSession,
   useCreateSession,
   useCancelSession,
+  useDeleteSession,
   useImportResults,
   useSavedSearches,
   useSaveSearch,
@@ -45,6 +46,10 @@ import { useLeadFolders, useCreateLeadFolder } from "@/hooks/api/useLeads";
 import type { Tables } from "@/integrations/supabase/types";
 import { WorkspaceFrame, WorkspaceGradientSurface, WorkspacePillButton } from "@/components/workspace/WorkspacePanel";
 import { dateLocaleTag } from '@/lib/inlineI18n';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type LeadFolder = Tables<'lead_folders'>;
 
@@ -120,6 +125,8 @@ export default function LeadGenerationPage() {
 
   // Active session
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [sessionToDelete, setSessionToDelete] = useState<{ id: string; query: string } | null>(null);
+  const deleteSession = useDeleteSession();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
@@ -593,9 +600,17 @@ export default function LeadGenerationPage() {
                         <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${statusBadge(s.status)}`}>{t(`leadGen.sessionStatus.${s.status}`) || s.status}</Badge>
                       </TableCell>
                       <TableCell>
-                        <Button size="sm" variant="ghost" onClick={() => { setActiveSessionId(s.id); setSelectedIds(new Set()); }} className="gap-1">
-                          <Eye className="h-3.5 w-3.5" />{t("leadGen.viewResults")}
-                        </Button>
+                        <div className="flex gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => { setActiveSessionId(s.id); setSelectedIds(new Set()); }} className="gap-1">
+                            <Eye className="h-3.5 w-3.5" />{t("leadGen.viewResults")}
+                          </Button>
+                          <Button size="sm" variant="ghost" aria-label={t("leadGen.deleteSearch")}
+                            disabled={s.status === "running" || s.status === "pending" || deleteSession.isPending}
+                            onClick={() => setSessionToDelete({ id: s.id, query: s.query })}
+                            className="text-destructive hover:text-destructive">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -714,6 +729,34 @@ export default function LeadGenerationPage() {
         </DialogContent>
       </Dialog>
     </div>
+      <AlertDialog open={!!sessionToDelete} onOpenChange={(open) => { if (!open) setSessionToDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("leadGen.deleteSearchTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("leadGen.deleteSearchDesc").replace("{query}", sessionToDelete?.query ?? "")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                const target = sessionToDelete;
+                if (!target) return;
+                deleteSession.mutate(target.id, {
+                  onSuccess: () => {
+                    if (activeSessionId === target.id) setActiveSessionId(null);
+                    toast.success(t("leadGen.searchDeleted"));
+                  },
+                  onError: (e) => toast.error(/imported leads/i.test(e.message) ? t("leadGen.deleteHasImports") : e.message),
+                });
+              }}>
+              {t("common.delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </TooltipProvider>
   );
 }

@@ -2467,6 +2467,11 @@
     }
   },
   "leadGen": {
+    "deleteSearch": "Delete search",
+    "deleteSearchTitle": "Delete this search?",
+    "deleteSearchDesc": "The search \"{query}\" and all its results will be deleted. This cannot be undone. Leads you have already imported are not affected.",
+    "searchDeleted": "Search deleted",
+    "deleteHasImports": "This search cannot be deleted because leads were imported from it.",
     "sessionStatus": {"done": "Done", "running": "Running", "pending": "Waiting", "failed": "Failed", "cancelled": "Cancelled"},
     "colSources": "Sources",
     "reviewCount": "{count} reviews",

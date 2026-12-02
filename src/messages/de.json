@@ -2487,6 +2487,11 @@
     }
   },
   "leadGen": {
+    "deleteSearch": "Suche löschen",
+    "deleteSearchTitle": "Suche löschen?",
+    "deleteSearchDesc": "Die Suche \"{query}\" und alle Ergebnisse werden gelöscht. Das kann nicht rückgängig gemacht werden. Bereits importierte Leads sind nicht betroffen.",
+    "searchDeleted": "Suche gelöscht",
+    "deleteHasImports": "Die Suche kann nicht gelöscht werden, weil daraus Leads importiert wurden.",
     "sessionStatus": {"done": "Fertig", "running": "Läuft", "pending": "Wartet", "failed": "Fehlgeschlagen", "cancelled": "Abgebrochen"},
     "colSources": "Quellen",
     "reviewCount": "{count} Bewertungen",
