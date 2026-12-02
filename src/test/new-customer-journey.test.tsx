@@ -169,6 +169,14 @@ it('onboarding: keeps a company name that the user typed', async () => {
   expect(name).toHaveValue('Mit eget navn');
 });
 
+it('onboarding: every drop-down is named by its visible label', () => {
+  h.user.company_id = null;
+  show(<OnboardingWizard onComplete={() => {}} />, '/da/app/onboarding');
+  for (const label of [/^Land$/, /^Tidszone$/, /^Antal medarbejdere/, /^Din rolle i virksomheden/]) {
+    expect(screen.getByRole('combobox', { name: label })).toBeInTheDocument();
+  }
+});
+
 it('sign-up: can resend the email once the wait is over', async () => {
   h.isAuthenticated = false;
   const { container } = show(<SignupPage />, '/da/auth/signup');

@@ -44,7 +44,7 @@ async function createTenant(baseURL: string, key: string, company: string) {
     // Step 1 — company
     await page.locator("#full-name").fill(`QA Owner ${key}`);
     await page.locator("#company-name").fill(company);
-    await page.getByRole("combobox").filter({ hasText: "Select your role" }).click();
+    await page.getByLabel(/Your role at the company/).click();
     await page.getByRole("option", { name: "Owner", exact: true }).click();
     await page.getByRole("button", { name: "Next" }).click();
     // Step 2 — team size

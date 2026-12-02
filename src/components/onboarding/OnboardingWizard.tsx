@@ -275,18 +275,18 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label>{t('wizard.countryLabel')}</Label>
+                  <Label htmlFor="country">{t('wizard.countryLabel')}</Label>
                   <Select value={country} onValueChange={setCountry}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="country"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {COUNTRIES.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>{t('wizard.timezoneLabel')}</Label>
+                  <Label htmlFor="timezone">{t('wizard.timezoneLabel')}</Label>
                   <Select value={timezone} onValueChange={setTimezone}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="timezone"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {TIMEZONES.map(tz => <SelectItem key={tz} value={tz}>{tz}</SelectItem>)}
                     </SelectContent>
@@ -296,9 +296,9 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label>{t('wizard.companySizeLabel')} <span className="text-muted-foreground font-normal">({t('wizard.optional')})</span></Label>
+                  <Label htmlFor="company-size">{t('wizard.companySizeLabel')} <span className="text-muted-foreground font-normal">({t('wizard.optional')})</span></Label>
                   <Select value={companySize} onValueChange={setCompanySize}>
-                    <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                    <SelectTrigger id="company-size"><SelectValue placeholder="—" /></SelectTrigger>
                     <SelectContent>
                       {COMPANY_SIZES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                     </SelectContent>
@@ -311,9 +311,9 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
               </div>
 
               <div className="space-y-2">
-                <Label>{t('wizard.roleLabel')}</Label>
+                <Label htmlFor="role">{t('wizard.roleLabel')}</Label>
                 <Select value={role} onValueChange={setRole}>
-                  <SelectTrigger>
+                  <SelectTrigger id="role">
                     <SelectValue placeholder={t('wizard.roleSelect')} />
                   </SelectTrigger>
                   <SelectContent>
