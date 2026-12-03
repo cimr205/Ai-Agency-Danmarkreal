@@ -21,6 +21,7 @@ import { AiClientsPanel } from "@/components/workspace/AiClientsPanel";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { isLocale } from "@/lib/i18n";
 import { dateLocaleTag, t3, tx } from '@/lib/inlineI18n';
+import { nativeConnectionPage } from '@/lib/gmailConnection';
 
 // Topic buckets tailored to this app's own modules (CRM, Marketing, Finance,
 // HR, workspace tools) so the same grouping the user already thinks in
@@ -216,7 +217,7 @@ const LIVE_MODULES: LiveModule[] = [
 ];
 
 const catalog: Catalog[] = [
-  { provider: "gmail",          name: "Gmail",           surface: tx("Indbakke · Email · Tråde", "Inbox · Email · Threads"),   icon: Mail,           category: "Communication" },
+  { provider: "gmail",          name: "Gmail",           surface: tx("Workflows · AI-actions", "Workflows · AI actions"),       icon: Mail,           category: "Communication" },
   { provider: "outlook",        name: "Outlook",         surface: "Mail · Kalender",             icon: Mail,           category: "Communication" },
   { provider: "slack",          name: "Slack",           surface: "Beskeder · Notifikationer",   icon: MessagesSquare, category: "Communication" },
   { provider: "googlecalendar", name: "Google Calendar", surface: tx("Møder · Booking", "Meetings · Booking"),             icon: Calendar,       category: "Calendar" },
@@ -548,6 +549,27 @@ function AppRow({
 }
 
 
+// Shown for providers (Gmail) whose module has its own, separate connection.
+// Without it, "Forbundet" here reads as "Smart Indbakke is connected" (ISS-001).
+function SeparateConnectionNote({ provider, name }: { provider: string; name: string }) {
+  const params = useParams();
+  const locale = isLocale(params.locale) ? params.locale : "en";
+  const page = nativeConnectionPage(provider);
+  if (!page) return null;
+  return (
+    <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-relaxed text-muted-foreground">
+      {t3(
+        `Denne forbindelse bruges af workflows og AI-actions. Smart Indbakke har sin egen, personlige ${name}-forbindelse, som skal oprettes separat — den bliver ikke forbundet af dette.`,
+        `This connection is used by workflows and AI actions. Smart Inbox has its own, personal ${name} connection that must be set up separately — connecting here does not connect it.`,
+        `Diese Verbindung wird von Workflows und KI-Aktionen genutzt. Der Smart Posteingang hat eine eigene, persönliche ${name}-Verbindung, die separat eingerichtet werden muss — sie wird hierüber nicht verbunden.`,
+      )}
+      <Link to={`/${locale}/app/${page}`} className="mt-1.5 flex items-center gap-1 text-foreground/80 hover:text-foreground">
+        {tx("Gå til Smart Indbakke", "Go to Smart Inbox")} <ArrowRight className="h-3 w-3" />
+      </Link>
+    </div>
+  );
+}
+
 function ConnectDialog({
   item, existing, canConnect, onClose, onDisconnect,
 }: { item: Catalog | null; existing?: Integration; canConnect: boolean; onClose: () => void; onDisconnect: () => void }) {
@@ -590,6 +612,7 @@ function ConnectDialog({
               )}
               {isPending && <span>{tx("Forbindelsen mangler stadig at blive bekræftet hos", "The connection still has to be confirmed with")} {item.name}.</span>}
             </div>
+            <SeparateConnectionNote provider={item.provider} name={item.name} />
           </div>
 
           <DialogFooter>
@@ -644,6 +667,8 @@ function ConnectDialog({
               {t3(`${item.name} kan ikke forbindes automatisk endnu — denne integration kræver jeres egen OAuth-app registreret hos ${item.name}, ikke bare et login.`, `${item.name} can't be connected automatically yet — this integration needs your own OAuth app registered with ${item.name}, not just a login.`, `${item.name} kann noch nicht automatisch verbunden werden — diese Integration braucht Ihre eigene, bei ${item.name} registrierte OAuth-App, nicht nur ein Login.`)}
             </div>
           )}
+
+          <SeparateConnectionNote provider={item.provider} name={item.name} />
 
           {composioToolkit?.meta?.description && (
             <a
