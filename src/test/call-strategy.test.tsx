@@ -2,7 +2,11 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  learnFromOutcomes,
+  learningPrompt,
+  MIN_REACHED_TOTAL,
   NEXT_STEPS,
+  type OutcomeCall,
   parseStrategy,
   strategyBlock,
   strategyUserPrompt,
@@ -141,6 +145,12 @@ describe('lead-call-strategy function', async () => {
     expect(src.indexOf('increment_usage_quota')).toBeGreaterThan(block);
   });
 
+  it('loads past calls by the caller\'s company, without names, numbers or notes', () => {
+    expect(src).toMatch(/from\("power_dialer_calls"\)[\s\S]*?\.eq\("company_id", companyId\)/);
+    const select = src.match(/from\("power_dialer_calls"\)\s*\.select\("([^"]+)"\)/)?.[1] ?? '';
+    expect(select).not.toMatch(/notes|phone|name/);
+  });
+
   it('logs no lead data', () => {
     for (const line of src.split('\n').filter((l) => /console\./.test(l))) expect(line).not.toMatch(/lead\.|notes|name/);
   });
@@ -155,5 +165,61 @@ describe('protected leads on the server', async () => {
     expect(check).toBeGreaterThan(0);
     expect(check).toBeLessThan(sql.indexOf('insert into public.phone_call_commands'));
     expect(sql).toMatch(/id = p_lead_id or normalized_phone = v_phone/);
+  });
+});
+
+describe('learnFromOutcomes', () => {
+  const strategy = (offers: string[]) => JSON.stringify({ version: 'call_strategy_v1', offers });
+  const call = (i: number, outcome: string, extra: Partial<OutcomeCall> = {}): OutcomeCall => ({
+    lead_id: `l${i}`, outcome, dialed_at: `2026-12-01T10:00:${String(i % 60).padStart(2, '0')}Z`,
+    industry: 'VVS', strategy: strategy(['Hjemmeside']), ...extra,
+  });
+
+  it('learns nothing until enough leads were reached', () => {
+    const calls = Array.from({ length: MIN_REACHED_TOTAL - 1 }, (_, i) => call(i, 'interested'));
+    calls.push(...Array.from({ length: 20 }, (_, i) => call(100 + i, 'no_answer')));
+    expect(learnFromOutcomes(calls, ['Hjemmeside'])).toBeNull();
+    expect(learningPrompt(null)).toMatch(/Too few/);
+  });
+
+  it('counts each lead once, by its latest call', () => {
+    const calls = Array.from({ length: 10 }, (_, i) => call(i, 'not_interested'));
+    calls.push({ ...call(0, 'interested'), dialed_at: '2026-12-02T09:00:00Z' });
+    const learning = learnFromOutcomes(calls, ['Hjemmeside'])!;
+    expect(learning.reached).toBe(10);
+    expect(learning.interested).toBe(1);
+    expect(learning.by_offer).toEqual([{ key: 'Hjemmeside', reached: 10, interested: 1, not_interested: 9 }]);
+    expect(learning.by_industry[0]).toMatchObject({ key: 'vvs', reached: 10 });
+  });
+
+  it('only counts approved offers and hides small groups', () => {
+    const calls = [
+      ...Array.from({ length: 8 }, (_, i) => call(i, 'interested', { strategy: strategy(['Gammelt tilbud']) })),
+      ...Array.from({ length: 4 }, (_, i) => call(50 + i, 'callback', { industry: 'Tømrer' })),
+      call(60, 'interested', { strategy: 'fri tekst, ikke json' }),
+    ];
+    const learning = learnFromOutcomes(calls, ['Hjemmeside'])!;
+    expect(learning.by_offer).toEqual([]);
+    expect(learning.by_industry.map((g) => g.key)).toEqual(['vvs']);
+  });
+
+  it('puts the counts in the prompt, and nothing that identifies a lead', () => {
+    const calls = Array.from({ length: 12 }, (_, i) => call(i, i < 3 ? 'interested' : 'not_interested'));
+    const prompt = learningPrompt(learnFromOutcomes(calls, ['Hjemmeside']));
+    expect(prompt).toMatch(/Hjemmeside: 12 reached, 3 interested, 9 not interested/);
+    expect(prompt).not.toMatch(/l\d/);
+    expect(strategyUserPrompt(
+      { name: 'A', company_name: 'B', industry: null, city: null, notes: null, tags: null },
+      [{ name: 'Hjemmeside', description: 'x', target_customers: '', not_included: '', price_note: null }],
+      null,
+      learnFromOutcomes(calls, ['Hjemmeside']),
+    )).toMatch(/RESULTS SO FAR/);
+  });
+
+  it('records how much the strategy learned from', () => {
+    const offers: StrategyOffer[] = [{ name: 'Hjemmeside', description: 'x', target_customers: '', not_included: '', price_note: null }];
+    const content = JSON.stringify({ status: 'ready_for_review', offers: ['Hjemmeside'], opening: 'Hej', questions: [{ ask: 'Hvordan?', purpose: 'situation' }] });
+    expect(parseStrategy(content, offers, new Date(), 14)?.learned_from).toBe(14);
+    expect(parseStrategy(content, offers, new Date())?.learned_from).toBe(0);
   });
 });

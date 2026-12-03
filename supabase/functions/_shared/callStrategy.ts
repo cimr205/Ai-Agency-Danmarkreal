@@ -48,6 +48,8 @@ export interface CallStrategy {
   next_step: NextStep;
   stop_if: string[];
   unknowns: string[];
+  /** How many reached leads the strategy could learn from (0 = none yet). */
+  learned_from: number;
   generated_at: string;
 }
 
@@ -73,6 +75,7 @@ Rules:
 - Win-win: if the lead doesn't need an offer, the right next step is to end the call politely.
 - If no offer fits the lead, set status to "not_a_fit".
 - Write short sentences a salesperson can say out loud.
+- RESULTS SO FAR are counts from earlier calls. Prefer offers that did better with similar leads, but only among the offers that fit this lead. Never present them as facts about this lead.
 
 Return ONLY a JSON object with these keys:
 {"status":"ready_for_review"|"not_a_fit",
@@ -86,7 +89,12 @@ Return ONLY a JSON object with these keys:
  "stop_if": string[] (max 3),
  "unknowns": string[] (max 4, what the salesperson should find out)}`;
 
-export function strategyUserPrompt(lead: StrategyLead, offers: StrategyOffer[], icp: StrategyIcp | null): string {
+export function strategyUserPrompt(
+  lead: StrategyLead,
+  offers: StrategyOffer[],
+  icp: StrategyIcp | null,
+  learning: OutcomeLearning | null = null,
+): string {
   const leadBlock = [
     `Navn: ${limit(lead.name, 120)}`,
     `Firma: ${limit(lead.company_name, 120) || "ukendt"}`,
@@ -107,7 +115,7 @@ export function strategyUserPrompt(lead: StrategyLead, offers: StrategyOffer[], 
     icp.desired_services?.length && `Ønskede ydelser: ${icp.desired_services.slice(0, 8).map((p) => limit(p, 80)).join("; ")}`,
     icp.target_roles?.length && `Roller: ${icp.target_roles.slice(0, 6).map((p) => limit(p, 60)).join("; ")}`,
   ].filter(Boolean).join("\n") : "Ingen målgruppe angivet.";
-  return `LEAD:\n${leadBlock}\n\nOFFERS:\n${offerBlock}\n\nIDEAL CUSTOMER:\n${icpBlock}`;
+  return `LEAD:\n${leadBlock}\n\nOFFERS:\n${offerBlock}\n\nIDEAL CUSTOMER:\n${icpBlock}\n\n${learningPrompt(learning)}`;
 }
 
 function strings(value: unknown, max: number, length: number): string[] {
@@ -118,7 +126,7 @@ function strings(value: unknown, max: number, length: number): string[] {
  * Checks the model's answer. Returns null when it is unusable. Offers are kept
  * only when their name matches an approved offer exactly.
  */
-export function parseStrategy(content: string, offers: StrategyOffer[], now: Date): CallStrategy | null {
+export function parseStrategy(content: string, offers: StrategyOffer[], now: Date, learnedFrom = 0): CallStrategy | null {
   const start = content.indexOf("{");
   const end = content.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
@@ -164,6 +172,102 @@ export function parseStrategy(content: string, offers: StrategyOffer[], now: Dat
     next_step: NEXT_STEPS.find((s) => s === raw.next_step) ?? (notAFit ? "end_call" : "agree_meeting"),
     stop_if: strings(raw.stop_if, 3, 200),
     unknowns: strings(raw.unknowns, 4, 200),
+    learned_from: learnedFrom,
     generated_at: now.toISOString(),
   };
+}
+
+/**
+ * What the company's own calls say so far. Each lead counts once, by its most
+ * recent call; a lead nobody reached (no answer, busy, wrong number) is left
+ * out, because it says nothing about the offer or the industry.
+ */
+export interface OutcomeCall {
+  lead_id: string;
+  outcome: string;
+  dialed_at: string;
+  industry: string | null;
+  /** The saved strategy on the lead, as stored in customers.ai_recommendation. */
+  strategy: string | null;
+}
+
+export interface OutcomeGroupCount {
+  key: string;
+  reached: number;
+  interested: number;
+  not_interested: number;
+}
+
+export interface OutcomeLearning {
+  reached: number;
+  interested: number;
+  by_offer: OutcomeGroupCount[];
+  by_industry: OutcomeGroupCount[];
+}
+
+/** A group needs this many reached leads before its numbers are shown. */
+export const MIN_REACHED_PER_GROUP = 5;
+/** Below this many reached leads in total, nothing is learned. */
+export const MIN_REACHED_TOTAL = 10;
+
+const REACHED = new Set(["interested", "callback", "not_interested"]);
+
+function savedOffers(strategy: string | null): string[] {
+  if (!strategy) return [];
+  try {
+    const parsed = JSON.parse(strategy);
+    return parsed?.version === STRATEGY_VERSION && Array.isArray(parsed.offers)
+      ? parsed.offers.filter((o: unknown): o is string => typeof o === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function learnFromOutcomes(calls: OutcomeCall[], approvedOffers: string[]): OutcomeLearning | null {
+  const latest = new Map<string, OutcomeCall>();
+  for (const call of calls) {
+    const previous = latest.get(call.lead_id);
+    if (!previous || call.dialed_at > previous.dialed_at) latest.set(call.lead_id, call);
+  }
+  const reached = [...latest.values()].filter((c) => REACHED.has(c.outcome));
+  if (reached.length < MIN_REACHED_TOTAL) return null;
+
+  const approved = new Map(approvedOffers.map((name) => [name.trim().toLowerCase(), name]));
+  const offers = new Map<string, OutcomeGroupCount>();
+  const industries = new Map<string, OutcomeGroupCount>();
+  const add = (groups: Map<string, OutcomeGroupCount>, key: string, outcome: string) => {
+    const group = groups.get(key) ?? { key, reached: 0, interested: 0, not_interested: 0 };
+    group.reached++;
+    if (outcome === "interested") group.interested++;
+    if (outcome === "not_interested") group.not_interested++;
+    groups.set(key, group);
+  };
+  for (const call of reached) {
+    for (const offer of new Set(savedOffers(call.strategy).map((o) => approved.get(o.trim().toLowerCase())).filter((o): o is string => !!o))) {
+      add(offers, offer, call.outcome);
+    }
+    const industry = limit(call.industry, 80).toLowerCase();
+    if (industry) add(industries, industry, call.outcome);
+  }
+  const shown = (groups: Map<string, OutcomeGroupCount>) =>
+    [...groups.values()].filter((g) => g.reached >= MIN_REACHED_PER_GROUP).sort((a, b) => b.reached - a.reached).slice(0, 8);
+
+  return {
+    reached: reached.length,
+    interested: reached.filter((c) => c.outcome === "interested").length,
+    by_offer: shown(offers),
+    by_industry: shown(industries),
+  };
+}
+
+export function learningPrompt(learning: OutcomeLearning | null): string {
+  if (!learning) return "RESULTS SO FAR:\nToo few reached leads yet. Ignore this section.";
+  const line = (g: OutcomeGroupCount) => `- ${g.key}: ${g.reached} reached, ${g.interested} interested, ${g.not_interested} not interested`;
+  return [
+    "RESULTS SO FAR (this company's own calls, counts only; use them to choose which offer to lead with and which questions to ask; never mention them to the lead):",
+    `Total: ${learning.reached} reached, ${learning.interested} interested`,
+    learning.by_offer.length ? `By offer:\n${learning.by_offer.map(line).join("\n")}` : "By offer: not enough data",
+    learning.by_industry.length ? `By industry:\n${learning.by_industry.map(line).join("\n")}` : "By industry: not enough data",
+  ].join("\n");
 }
