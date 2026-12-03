@@ -4430,5 +4430,20 @@
     "tooFew": "Rates are shown from {n} leads per group. With fewer, the numbers say little.",
     "note": "Each lead counts once, by its latest call. Outcomes are what salespeople registered, and a difference doesn't prove why.",
     "truncated": "Only the newest 5,000 calls are counted."
+  },
+  "adProtection": {
+    "protected": "Reklamebeskyttet – do not call",
+    "protectedByName": "Probably reklamebeskyttet – do not call",
+    "protectedHelp": "{company} (CVR {cvr}) is reklamebeskyttet in the CVR register. Calling is blocked.",
+    "protectedByNameHelp": "{company} (CVR {cvr}) has the same name and is reklamebeskyttet. Calling is blocked. Add the right CVR number to the lead if it is another company.",
+    "notProtected": "Not reklamebeskyttet in CVR",
+    "notProtectedByName": "Not reklamebeskyttet in CVR (matched by name)",
+    "checking": "Checking reklamebeskyttelse…",
+    "unknown": "Reklamebeskyttelse not checked",
+    "unknownNoCompany": "The lead has no CVR number or company name. Check it yourself before calling.",
+    "unknownNotFound": "The CVR register did not find the company. Check it yourself before calling.",
+    "unknownSeveral": "Several companies have this name. Add the CVR number to check it.",
+    "unknownNotReported": "The register's answer did not say. Check it yourself before calling.",
+    "unknownFailed": "The lookup failed. Check it yourself before calling."
   }
 }

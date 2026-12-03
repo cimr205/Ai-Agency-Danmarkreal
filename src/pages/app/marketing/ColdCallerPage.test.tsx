@@ -72,6 +72,15 @@ vi.mock('@/hooks/api/usePhoneDeviceRelay', () => ({
 
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
 
+let protection: Record<string, unknown> | null = null;
+const protectionChecks: Array<{ leadId: string; check: boolean }> = [];
+vi.mock('@/hooks/useAdvertisingProtection', () => ({
+  useAdvertisingProtection: (lead: { id: string } | null, check: boolean) => {
+    if (lead) protectionChecks.push({ leadId: lead.id, check });
+    return lead?.id === 'lead-poul' ? protection : null;
+  },
+}));
+
 const createStrategy = vi.fn();
 vi.mock('@/hooks/api/useCallOutcomeStats', () => ({ useCallOutcomeStats: () => ({ data: undefined, isLoading: true, error: null }) }));
 vi.mock('@/hooks/api/useCallStrategy', async (importOriginal) => ({
@@ -119,6 +128,8 @@ beforeEach(() => {
     connectedAt: new Date().toISOString(),
   }));
   logCall.mockReset();
+  protection = null;
+  protectionChecks.length = 0;
   logCall.mockResolvedValue('new-call-id');
   createPairingSession.mockReset();
   phoneDevices = [];
@@ -289,6 +300,60 @@ describe('Device Power Dialer page', () => {
     openSetupView();
     expect(screen.getByText('Verified phone online')).toBeInTheDocument();
     expect(screen.getByText(/Sales Android/)).toBeInTheDocument();
+  });
+
+  describe('reklamebeskyttelse', () => {
+    it('shows a protected company in bold and blocks the call', () => {
+      protection = { state: 'protected', basis: 'cvr', company: 'Poul ApS', cvr: '12345678' };
+      renderPage();
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Reklamebeskyttet – do not call');
+      expect(screen.getByRole('alert')).toHaveTextContent('Poul ApS (CVR 12345678)');
+      expect(screen.getByRole('heading', { name: 'Poul Jensen' })).toHaveClass('font-black');
+      expect(screen.getAllByText('Reklamebeskyttet – do not call').length).toBeGreaterThanOrEqual(2);
+
+      const callLink = getCallLink('+4512345678') as HTMLAnchorElement;
+      expect(callLink).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(callLink);
+      expect(window.sessionStorage.getItem('crm-power-dialer-pending-v1')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Interested' })).not.toBeInTheDocument();
+    });
+
+    it('waits for the check before a call can start', () => {
+      protection = { state: 'checking' };
+      renderPage();
+
+      expect(screen.getByRole('status')).toHaveTextContent('Checking reklamebeskyttelse');
+      fireEvent.click(getCallLink('+4512345678') as HTMLAnchorElement);
+      expect(window.sessionStorage.getItem('crm-power-dialer-pending-v1')).toBeNull();
+    });
+
+    it('warns without blocking when the register could not answer', () => {
+      protection = { state: 'unknown', reason: 'no_company' };
+      renderPage();
+
+      expect(screen.getByText('Reklamebeskyttelse not checked')).toBeInTheDocument();
+      const callLink = getCallLink('+4512345678') as HTMLAnchorElement;
+      expect(callLink).not.toHaveAttribute('aria-disabled');
+      callLink.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(callLink);
+      expect(window.sessionStorage.getItem('crm-power-dialer-pending-v1')).toContain('lead-poul');
+    });
+
+    it('allows the call when the register says the company is not protected', () => {
+      protection = { state: 'not_protected', basis: 'cvr', company: 'Poul ApS', cvr: '12345678' };
+      renderPage();
+
+      expect(screen.getByText('Not reklamebeskyttet in CVR')).toBeInTheDocument();
+      expect(getCallLink('+4512345678')).not.toHaveAttribute('aria-disabled');
+    });
+
+    it('only looks up the lead being called, never the whole queue', () => {
+      renderPage();
+
+      expect(protectionChecks.filter((c) => c.check).every((c) => c.leadId === 'lead-poul')).toBe(true);
+      expect(protectionChecks.some((c) => c.leadId === 'lead-anna' && !c.check)).toBe(true);
+    });
   });
 
   it('shows the call strategy panel for the current lead and builds one on request', () => {

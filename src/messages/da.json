@@ -4430,5 +4430,20 @@
     "tooFew": "Procenter vises fra {n} leads pr. gruppe. Med færre siger tallene ikke meget.",
     "note": "Hvert lead tæller én gang, efter sit seneste opkald. Resultaterne er det, sælgerne har registreret, og en forskel beviser ikke hvorfor.",
     "truncated": "Kun de nyeste 5.000 opkald tælles med."
+  },
+  "adProtection": {
+    "protected": "Reklamebeskyttet – ring ikke",
+    "protectedByName": "Sandsynligvis reklamebeskyttet – ring ikke",
+    "protectedHelp": "{company} (CVR {cvr}) er reklamebeskyttet i CVR. Opkald er spærret.",
+    "protectedByNameHelp": "{company} (CVR {cvr}) har samme navn og er reklamebeskyttet. Opkald er spærret. Tilføj det rigtige CVR-nummer på leadet, hvis det er et andet firma.",
+    "notProtected": "Ikke reklamebeskyttet i CVR",
+    "notProtectedByName": "Ikke reklamebeskyttet i CVR (fundet på navn)",
+    "checking": "Tjekker reklamebeskyttelse…",
+    "unknown": "Reklamebeskyttelse ikke tjekket",
+    "unknownNoCompany": "Leadet har hverken CVR-nummer eller firmanavn. Tjek det selv, før du ringer.",
+    "unknownNotFound": "CVR fandt ikke firmaet. Tjek det selv, før du ringer.",
+    "unknownSeveral": "Flere firmaer har dette navn. Tilføj CVR-nummeret for at tjekke det.",
+    "unknownNotReported": "Registret svarede ikke på det. Tjek det selv, før du ringer.",
+    "unknownFailed": "Opslaget fejlede. Tjek det selv, før du ringer."
   }
 }

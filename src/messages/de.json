@@ -4430,5 +4430,20 @@
     "tooFew": "Prozente werden ab {n} Leads pro Gruppe gezeigt. Mit weniger sagen die Zahlen wenig.",
     "note": "Jeder Lead zählt einmal, nach seinem letzten Anruf. Ergebnisse sind das, was Verkäufer erfasst haben, und ein Unterschied beweist nicht den Grund.",
     "truncated": "Nur die neuesten 5.000 Anrufe werden gezählt."
+  },
+  "adProtection": {
+    "protected": "Werbegeschützt – nicht anrufen",
+    "protectedByName": "Wahrscheinlich werbegeschützt – nicht anrufen",
+    "protectedHelp": "{company} (CVR {cvr}) ist im CVR-Register werbegeschützt. Anrufe sind gesperrt.",
+    "protectedByNameHelp": "{company} (CVR {cvr}) hat denselben Namen und ist werbegeschützt. Anrufe sind gesperrt. Trage die richtige CVR-Nummer ein, wenn es eine andere Firma ist.",
+    "notProtected": "Im CVR nicht werbegeschützt",
+    "notProtectedByName": "Im CVR nicht werbegeschützt (über den Namen gefunden)",
+    "checking": "Werbeschutz wird geprüft…",
+    "unknown": "Werbeschutz nicht geprüft",
+    "unknownNoCompany": "Der Lead hat weder CVR-Nummer noch Firmennamen. Prüfe es selbst, bevor du anrufst.",
+    "unknownNotFound": "Das CVR-Register hat die Firma nicht gefunden. Prüfe es selbst, bevor du anrufst.",
+    "unknownSeveral": "Mehrere Firmen haben diesen Namen. Trage die CVR-Nummer ein, um es zu prüfen.",
+    "unknownNotReported": "Die Antwort des Registers enthielt es nicht. Prüfe es selbst, bevor du anrufst.",
+    "unknownFailed": "Die Abfrage ist fehlgeschlagen. Prüfe es selbst, bevor du anrufst."
   }
 }
