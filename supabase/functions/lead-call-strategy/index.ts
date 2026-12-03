@@ -3,6 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { AI_NOT_CONNECTED_MESSAGE, describeOpenAIError, getCompanyAI } from "../_shared/aiConnection.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 import {
+  learnFromOutcomes,
+  type OutcomeCall,
   parseStrategy,
   STRATEGY_SYSTEM_PROMPT,
   strategyBlock,
@@ -50,11 +52,17 @@ Deno.serve(withSentry("lead-call-strategy", async (req) => {
     .eq("id", leadId).eq("company_id", companyId).maybeSingle();
   if (!lead) return json({ error: "Lead ikke fundet" }, 404);
 
-  const [{ data: offerRows }, { data: icpRows }] = await Promise.all([
+  const since = new Date(Date.now() - 180 * 86_400_000).toISOString();
+  const [{ data: offerRows }, { data: icpRows }, { data: callRows }] = await Promise.all([
     client.from("tenant_offers").select("name, description, target_customers, not_included, price_note")
       .eq("company_id", companyId).eq("status", "approved").order("created_at").limit(10),
     client.from("icp_profiles").select("name, pain_points, desired_services, target_roles, is_default")
       .eq("company_id", companyId).order("is_default", { ascending: false }).limit(1),
+    // Outcomes and the lead's industry and saved strategy only; no names, numbers or notes.
+    client.from("power_dialer_calls")
+      .select("lead_id, outcome, dialed_at, lead:customers!power_dialer_calls_lead_id_fkey(industry, ai_recommendation)")
+      .eq("company_id", companyId).gte("dialed_at", since)
+      .order("dialed_at", { ascending: false }).limit(5000),
   ]);
   const offers = (offerRows ?? []) as StrategyOffer[];
 
@@ -64,6 +72,15 @@ Deno.serve(withSentry("lead-call-strategy", async (req) => {
 
   const { data: withinQuota } = await client.rpc("increment_usage_quota", { _company_id: companyId, _quota_type: "ai_call_script" });
   if (withinQuota === false) return json({ error: "Virksomhedens månedlige AI-grænse er nået" }, 429);
+
+  const calls: OutcomeCall[] = ((callRows ?? []) as Array<{
+    lead_id: string; outcome: string; dialed_at: string;
+    lead: { industry: string | null; ai_recommendation: string | null } | null;
+  }>).map((c) => ({
+    lead_id: c.lead_id, outcome: c.outcome, dialed_at: c.dialed_at,
+    industry: c.lead?.industry ?? null, strategy: c.lead?.ai_recommendation ?? null,
+  }));
+  const learning = learnFromOutcomes(calls, offers.map((o) => o.name));
 
   const ai = await getCompanyAI(client, companyId);
   if (!ai) return json({ error: AI_NOT_CONNECTED_MESSAGE }, 400);
@@ -80,7 +97,7 @@ Deno.serve(withSentry("lead-call-strategy", async (req) => {
       max_tokens: 1500,
       messages: [
         { role: "system", content: STRATEGY_SYSTEM_PROMPT },
-        { role: "user", content: strategyUserPrompt(lead, offers, icpRows?.[0] ?? null) },
+        { role: "user", content: strategyUserPrompt(lead, offers, icpRows?.[0] ?? null, learning) },
       ],
     }),
     });
@@ -92,7 +109,7 @@ Deno.serve(withSentry("lead-call-strategy", async (req) => {
     return json({ error: message }, status);
   }
   const content = (await aiResp.json())?.choices?.[0]?.message?.content;
-  const strategy = typeof content === "string" ? parseStrategy(content, offers, new Date()) : null;
+  const strategy = typeof content === "string" ? parseStrategy(content, offers, new Date(), learning?.reached ?? 0) : null;
   if (!strategy) return json({ error: "AI'ens svar kunne ikke bruges. Prøv igen." }, 502);
 
   const { error } = await client.from("customers")
@@ -100,6 +117,6 @@ Deno.serve(withSentry("lead-call-strategy", async (req) => {
     .eq("id", lead.id).eq("company_id", companyId);
   if (error) return json({ error: "Strategien kunne ikke gemmes" }, 500);
   // Counts only: lead data is personal and commercial data.
-  console.log(`lead-call-strategy: ${strategy.status}, ${strategy.questions.length} questions, ${strategy.offers.length} offers`);
+  console.log(`lead-call-strategy: ${strategy.status}, ${strategy.questions.length} questions, ${strategy.offers.length} offers, learned from ${strategy.learned_from}`);
   return json({ strategy });
 }));

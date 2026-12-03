@@ -4410,6 +4410,8 @@
     "stopIf": "Gespräch beenden, wenn",
     "unknowns": "Herausfinden",
     "offers": "Angebote",
+    "learnedFrom": "Basiert auf {count} früheren Gesprächen",
+    "learnedNothing": "Noch keine früheren Gespräche zum Lernen",
     "reviewNote": "KI-Vorschlag: prüfe ihn vor der Nutzung.",
     "next_end_call": "Nächster Schritt: Gespräch höflich beenden",
     "next_send_agreed_information": "Nächster Schritt: vereinbarte Infos senden",

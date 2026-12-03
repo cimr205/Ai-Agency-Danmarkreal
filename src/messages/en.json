@@ -4410,6 +4410,8 @@
     "stopIf": "Stop the call if",
     "unknowns": "Find out",
     "offers": "Offers",
+    "learnedFrom": "Based on {count} earlier conversations",
+    "learnedNothing": "No earlier conversations to learn from yet",
     "reviewNote": "AI suggestion: check it before you use it.",
     "next_end_call": "Next step: end the call politely",
     "next_send_agreed_information": "Next step: send the information you agreed on",
