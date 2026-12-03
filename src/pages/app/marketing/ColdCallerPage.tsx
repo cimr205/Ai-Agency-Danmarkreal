@@ -16,6 +16,8 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PhoneDeviceConnection } from '@/components/power-dialer/PhoneDeviceConnection';
+import { CallStrategyPanel } from '@/components/power-dialer/CallStrategyPanel';
+import { OutcomeStatsCard } from '@/components/power-dialer/OutcomeStatsCard';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
@@ -574,6 +576,8 @@ export default function ColdCallerPage() {
                   </div>
                 ) : null}
 
+                {!demo && <CallStrategyPanel lead={activeLead} />}
+
                 {!pendingCall && canDialFromThisDevice ? (
                   <div className="mt-7 space-y-3">
                     <a
@@ -691,6 +695,7 @@ export default function ColdCallerPage() {
           </div>
 
           <div className={view === 'history' ? undefined : 'hidden'}>
+            {!demo && view === 'history' && <OutcomeStatsCard />}
             <div>
               {callsError ? (
                 <div className="px-5 py-4 text-sm text-workspace-outcome-negative sm:px-7">

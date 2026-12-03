@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   isMalformedCvr,
   lookupCompanyByCvr,
+  lookupLeadCompanyByCvr,
   LookupUnavailableError,
   normalizeCvr,
   rankCompanies,
   searchCompaniesByName,
+  searchLeadCompaniesByName,
   type LookupCompany,
   type LookupDeps,
 } from '../../supabase/functions/_shared/companyLookup';
@@ -258,4 +260,119 @@ it('ranks exact names first, then active companies, without duplicates', () => {
     company('Eksempel ApS', '4', 'DISSOLVED'),
   ], 'eksempel');
   expect(ranked.map((c) => c.cvr)).toEqual(['4', '3', '1', '2']);
+});
+
+describe('lead lookups', () => {
+  const found = { '/company/10000001': { body: cvrlookupCompany } };
+  const allow = () => vi.fn(async () => true);
+
+  it('returns the company and reserves budget once, not for cached answers', async () => {
+    const { deps, countTo } = setup(found, KEY);
+    const reserve = allow();
+    const first = await lookupLeadCompanyByCvr('10000001', { ...deps, reserve });
+    expect(first).toMatchObject({ status: 'ok', results: [{ cvr: '10000001', advertising_protected: true, source: 'cvrlookup' }] });
+    expect(await lookupLeadCompanyByCvr('10000001', { ...deps, reserve })).toEqual(first);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(countTo('cvrlookup.dk')).toBe(1);
+  });
+
+  it('keeps the original fetch time for a cached answer, also when nothing was found', async () => {
+    for (const [cvr, routes] of [['10000001', found], ['99999999', { '/company/': { status: 404, body: { error: { code: 'COMPANY_NOT_FOUND' } } } }]] as const) {
+      const { deps } = setup(routes, KEY);
+      const reserve = allow();
+      let now = Date.parse('2026-12-01T10:00:00Z');
+      const run = () => lookupLeadCompanyByCvr(cvr, { ...deps, reserve, now: () => now });
+      expect(await run()).toMatchObject({ status: 'ok', fetched_at: '2026-12-01T10:00:00.000Z' });
+      now = Date.parse('2026-12-01T20:00:00Z');
+      expect(await run()).toMatchObject({ status: 'ok', fetched_at: '2026-12-01T10:00:00.000Z' });
+      expect(reserve).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('only caches and returns ordinary owners, but leaves the normal lookup as it is', async () => {
+    const person = (name: string, role?: string) => ({ name, role, ownershipShare: '10%' });
+    const data = {
+      ...cvrlookupCompany.data,
+      owners: [
+        person('Holding ApS', 'Ejer'), person('Lille Ejer', ' EJER '), person('Skjult Reel', 'Reel ejer'),
+        person('Skjult Samlet', 'Ejer, reel ejer'), person('Skjult Engelsk', 'Beneficial owner'),
+        person('Skjult Ukendt', 'Interessent'), person('Skjult Uden Rolle'),
+      ],
+      boardMembers: [{ name: 'Skjult Direktør', role: 'Direktør' }],
+      signatureRule: 'Tegnes af Skjult Navn',
+    };
+    const routes = { '/company/10000001': { body: { success: true, data } } };
+    const { deps, store } = setup(routes, KEY);
+    const result = await lookupLeadCompanyByCvr('10000001', { ...deps, reserve: allow() });
+    if (result.status !== 'ok') throw new Error('expected an answer');
+    expect(result.results[0].people).toMatchObject({ owners: [{ name: 'Holding ApS' }, { name: 'Lille Ejer' }], management: [], signature_rule: null });
+    expect(JSON.stringify([result, ...store.values()])).not.toContain('Skjult');
+
+    const normal = setup(routes, KEY);
+    expect(JSON.stringify(await lookupCompanyByCvr('10000001', normal.deps))).toContain('Skjult Reel');
+  });
+
+  it('leaves people out when no ordinary owner remains', async () => {
+    const data = { ...cvrlookupCompany.data, owners: [{ name: 'Skjult Reel', role: 'Reel ejer' }], boardMembers: [{ name: 'Skjult Direktør', role: 'Direktør' }] };
+    const { deps } = setup({ '/company/10000001': { body: { success: true, data } } }, KEY);
+    const result = await lookupLeadCompanyByCvr('10000001', { ...deps, reserve: allow() });
+    if (result.status !== 'ok') throw new Error('expected an answer');
+    expect(result.results[0]).not.toHaveProperty('people');
+  });
+
+  it.each([
+    ['is refused', async () => false],
+    ['fails', async () => { throw new Error('database down'); }],
+  ])('sends nothing when the budget %s', async (_name, reserve) => {
+    const { deps, calls } = setup(found, KEY);
+    expect(await lookupLeadCompanyByCvr('10000001', { ...deps, reserve })).toEqual({ status: 'unavailable', reason: 'budget_denied' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('never falls back and never uses budget without a key', async () => {
+    const { deps, calls } = setup({ 'cvrapi.dk': { body: cvrapiCompany } });
+    const reserve = allow();
+    expect(await lookupLeadCompanyByCvr('24256790', { ...deps, reserve })).toEqual({ status: 'unavailable', reason: 'not_configured' });
+    expect(reserve).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('ignores answers another source put in the normal cache', async () => {
+    const { deps, store, countTo } = setup(found, KEY);
+    store.set('cvr:10000001', { results: [], total: 0, query: '10000001', partial: false });
+    const result = await lookupLeadCompanyByCvr('10000001', { ...deps, reserve: allow() });
+    expect(result).toMatchObject({ status: 'ok', results: [{ cvr: '10000001' }] });
+    expect(countTo('cvrlookup.dk')).toBe(1);
+  });
+
+  it('tells a missing company from an unavailable source', async () => {
+    const missing = setup({ '/company/': { status: 404, body: { error: { code: 'COMPANY_NOT_FOUND' } } } }, KEY);
+    expect(await lookupLeadCompanyByCvr('99999999', { ...missing.deps, reserve: allow() })).toEqual({ status: 'ok', results: [], fetched_at: expect.any(String) });
+    const wrong = setup({ '/company/': { body: cvrlookupCompany } }, KEY);
+    expect(await lookupLeadCompanyByCvr('99999999', { ...wrong.deps, reserve: allow() })).toEqual({ status: 'unavailable', reason: 'error' });
+  });
+
+  it.each([
+    [429, 'RATE_LIMIT_EXCEEDED', 'rate_limited'],
+    [429, 'QUOTA_EXCEEDED', 'quota_exceeded'],
+    [401, 'UNAUTHORIZED', 'key_rejected'],
+  ])('reports %s %s as %s, and keeps the reason while paused', async (status, code, reason) => {
+    const { deps, calls } = setup({ 'cvrlookup.dk': { status, body: { error: { code } } }, 'cvrapi.dk': { body: cvrapiCompany } }, KEY);
+    const reserve = allow();
+    expect(await lookupLeadCompanyByCvr('24256790', { ...deps, reserve })).toEqual({ status: 'unavailable', reason });
+    expect(await searchLeadCompaniesByName('Novo', { ...deps, reserve })).toEqual({ status: 'unavailable', reason });
+    expect(calls).toHaveLength(1);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    // Autofill respects the same pause and uses its own fallback.
+    expect((await lookupCompanyByCvr('24256790', deps)).results[0].source).toBe('cvrapi');
+  });
+
+  it('searches names at cvrlookup.dk only, without people', async () => {
+    const companies = [{ ...cvrlookupCompany.data, owners: [{ name: 'Ejer Person' }] }];
+    const { deps, countTo } = setup({ '/company/search': { body: { success: true, data: { companies } } } }, KEY);
+    const result = await searchLeadCompaniesByName('  Testselskabet  ', { ...deps, reserve: allow() });
+    expect(result).toMatchObject({ status: 'ok', results: [{ cvr: '10000001' }] });
+    expect(JSON.stringify(result)).not.toContain('Ejer Person');
+    expect(countTo('gleif')).toBe(0);
+  });
 });
