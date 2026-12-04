@@ -1,4 +1,5 @@
 import { withSentry } from "../_shared/sentry.ts";
+import { contactEmail } from "../_shared/emailRecipients.ts";
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
@@ -83,7 +84,7 @@ Deno.serve(withSentry("dinero-sync", async (req) => {
 
       const payload = {
         name: customer.name,
-        email: customer.email || undefined,
+        email: contactEmail(customer.email) ?? undefined,
         phone: customer.phone || undefined,
         address: customer.address || undefined,
         vatNumber: customer.vat_number || undefined,
@@ -113,7 +114,7 @@ Deno.serve(withSentry("dinero-sync", async (req) => {
       if (!contactGuid && invoice.customers) {
         const contact = await dineroFetch(token, orgId, `/contacts`, {
           method: "POST",
-          body: JSON.stringify({ name: invoice.customers.name, email: invoice.customers.email, vatNumber: invoice.customers.vat_number }),
+          body: JSON.stringify({ name: invoice.customers.name, email: contactEmail(invoice.customers.email) ?? undefined, vatNumber: invoice.customers.vat_number }),
         });
         contactGuid = contact.ContactGuid || contact.contactGuid;
         await supabase.from("customers").update({ dinero_contact_guid: contactGuid }).eq("id", invoice.customer_id);
