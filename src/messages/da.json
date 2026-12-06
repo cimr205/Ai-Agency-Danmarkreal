@@ -4410,6 +4410,8 @@
     "stopIf": "Stop samtalen hvis",
     "unknowns": "Find ud af",
     "offers": "Ydelser",
+    "learnedFrom": "Bygger på {count} tidligere samtaler",
+    "learnedNothing": "Ingen tidligere samtaler at lære af endnu",
     "reviewNote": "AI-forslag: tjek det, før du bruger det.",
     "next_end_call": "Næste skridt: afslut samtalen høfligt",
     "next_send_agreed_information": "Næste skridt: send det aftalte materiale",

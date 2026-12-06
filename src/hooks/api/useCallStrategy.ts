@@ -14,6 +14,8 @@ export interface CallStrategy {
   next_step: string;
   stop_if: string[];
   unknowns: string[];
+  /** Reached leads the strategy learned from; missing on older strategies. */
+  learned_from?: number;
   generated_at: string;
 }
 

@@ -97,6 +97,10 @@ export function CallStrategyPanel({ lead }: { lead: { id: string; ai_recommendat
           <p className="text-xs text-muted-foreground">
             {t(`callStrategy.next_${strategy.next_step}`)} · {t('callStrategy.reviewNote')}
             {strategy.offers.length > 0 && ` · ${t('callStrategy.offers')}: ${strategy.offers.join(', ')}`}
+            {' · '}
+            {strategy.learned_from
+              ? t('callStrategy.learnedFrom').replace('{count}', String(strategy.learned_from))
+              : t('callStrategy.learnedNothing')}
           </p>
         </div>
       )}
