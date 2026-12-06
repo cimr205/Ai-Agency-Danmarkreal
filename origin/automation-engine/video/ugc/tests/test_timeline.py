@@ -38,4 +38,4 @@ def test_energy_of_a_frame_past_the_end_is_silence_not_nan():
     sr = 48000; w = np.full(int(sr * 0.1), 0.1, np.float32)     # 2.5 frames of sound, asked for 4 frames
     db = T.frame_energy_db(w, sr, 4)
     assert np.isfinite(db).all() and db[3] == -100.0
-    assert T.vad(np.array([-20.0] * 10 + [np.nan])).sum() == 10  # a NaN never switches the VAD off
+    assert T.vad(np.array([-80.0] * 5 + [-20.0] * 10 + [np.nan])).sum() == 10  # a NaN never switches the VAD off
