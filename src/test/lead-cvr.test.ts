@@ -3,9 +3,12 @@ import type { LookupCompany } from '../../supabase/functions/_shared/companyLook
 import {
   checkPhone,
   createPacer,
+  CVR_MATCHER,
   enrichWithCvr,
   foldCompanyName,
   matchSignals,
+  MAX_DETAIL_LOOKUPS,
+  needsCvrLookup,
   pickCvrMatch,
   type CvrLeadInput,
 } from '../../supabase/functions/_shared/leadCvr';
@@ -99,9 +102,15 @@ describe('enrichWithCvr', () => {
   beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('confirms the CVR number, the phone and the ordinary owners with two lookups', async () => {
+  /** What /company/search really returns: identity only, no phone, email or website. */
+  const hit = (over: Record<string, unknown> = {}) => {
+    const { contact: _contact, advertisingProtection: _ad, ...rest } = raw(over);
+    return rest;
+  };
+
+  it('confirms the CVR number, the phone and the ordinary owners from the full record', async () => {
     const { deps: d, urls, reserve } = deps({
-      '/company/search': { body: { success: true, data: { companies: [raw(), raw({ cvr: '33333333', companyName: 'Holm VVS Holding ApS', contact: {} })] } } },
+      '/company/search': { body: { success: true, data: { companies: [hit(), hit({ cvr: '33333333', companyName: 'Holm VVS Holding ApS' })] } } },
       '/company/11111111': {
         body: {
           success: true,
@@ -117,9 +126,10 @@ describe('enrichWithCvr', () => {
         },
       },
     });
-    const result = await enrichWithCvr(lead(), d);
+    const result = await enrichWithCvr(lead({ address: null }), d);
     expect(result).toMatchObject({
       status: 'matched', cvr: '11111111', advertising_protected: true,
+      matched_on: ['name', 'domain', 'phone'],
       phone: { status: 'confirmed', number: '+4586123456' },
       owners: [
         { name: 'TEST Ejer', share: '50-66,66%', is_company: false },
@@ -129,16 +139,39 @@ describe('enrichWithCvr', () => {
       source: 'cvrlookup.dk',
     });
     expect(JSON.stringify(result)).not.toContain('TEST Skjult');
+    // The holding company's name doesn't fit, so only one full record is fetched.
     expect(urls).toHaveLength(2);
     expect(reserve).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps no CVR number when the facts do not agree', async () => {
+  it('keeps no CVR number when only the name agrees, and marks the answer with the matcher version', async () => {
     const { deps: d, urls } = deps({
-      '/company/search': { body: { success: true, data: { companies: [raw({ contact: {}, address: { fullAddress: 'Andenvej 1, 2100 København Ø', postalCode: '2100' } })] } } },
+      '/company/search': { body: { success: true, data: { companies: [hit()] } } },
+      '/company/11111111': { body: { success: true, data: raw({ contact: { phone: '11223344', website: 'andet.dk' } }) } },
     });
-    expect(await enrichWithCvr(lead({ website: null, phones: [] }), d)).toMatchObject({ status: 'no_match' });
-    expect(urls).toHaveLength(1);
+    expect(await enrichWithCvr(lead({ address: null }), d)).toMatchObject({ status: 'no_match', matcher: CVR_MATCHER });
+    expect(urls).toHaveLength(2);
+  });
+
+  it('fetches at most two full records, and calls two equal fits ambiguous', async () => {
+    const twin = (cvr: string) => ({ body: { success: true, data: raw({ cvr }) } });
+    const { deps: d, urls } = deps({
+      '/company/search': { body: { success: true, data: { companies: [hit(), hit({ cvr: '22222222' }), hit({ cvr: '44444444' })] } } },
+      '/company/11111111': twin('11111111'),
+      '/company/22222222': twin('22222222'),
+      '/company/44444444': twin('44444444'),
+    });
+    expect(await enrichWithCvr(lead({ address: null }), d)).toMatchObject({ status: 'ambiguous' });
+    expect(urls).toHaveLength(1 + MAX_DETAIL_LOOKUPS);
+  });
+
+  it('stops and asks to try later when the budget runs out between lookups', async () => {
+    let calls = 0;
+    const { deps: d } = deps(
+      { '/company/search': { body: { success: true, data: { companies: [hit()] } } } },
+      vi.fn(async () => ++calls === 1),
+    );
+    expect(await enrichWithCvr(lead({ address: null }), d)).toEqual({ status: 'unavailable', reason: 'budget_denied' });
   });
 
   it('sends nothing when the budget says no, and passes the reason on', async () => {
@@ -147,12 +180,12 @@ describe('enrichWithCvr', () => {
     expect(urls).toHaveLength(0);
   });
 
-  it('still uses a match when the owner lookup fails, but says owners are unknown', async () => {
+  it('still matches on name and address when the full record fails, but says owners are unknown', async () => {
     const { deps: d } = deps({
-      '/company/search': { body: { success: true, data: { companies: [raw()] } } },
+      '/company/search': { body: { success: true, data: { companies: [hit()] } } },
       '/company/11111111': { status: 500, body: {} },
     });
-    expect(await enrichWithCvr(lead(), d)).toMatchObject({ status: 'matched', owners: [], owners_unknown: true });
+    expect(await enrichWithCvr(lead(), d)).toMatchObject({ status: 'matched', matched_on: ['name', 'address'], owners: [], owners_unknown: true });
   });
 });
 
@@ -228,5 +261,17 @@ describe('email type', async () => {
   it('prefers the company mailbox over a named person', () => {
     expect(['jens.hansen@firma.dk', 'abc@firma.dk', 'kontor@firma.dk', 'info@firma.dk'].sort(compareEmails))
       .toEqual(['info@firma.dk', 'kontor@firma.dk', 'abc@firma.dk', 'jens.hansen@firma.dk']);
+  });
+});
+
+describe('needsCvrLookup', () => {
+  it('looks up new leads and old no-match answers, and failed ones only when asked', () => {
+    expect(needsCvrLookup(undefined)).toBe(true);
+    expect(needsCvrLookup({ status: 'no_match', fetched_at: 'x' })).toBe(true);
+    expect(needsCvrLookup({ status: 'no_match', matcher: CVR_MATCHER })).toBe(false);
+    expect(needsCvrLookup({ status: 'matched', cvr: '1' })).toBe(false);
+    expect(needsCvrLookup({ status: 'pending' })).toBe(false);
+    expect(needsCvrLookup({ status: 'unavailable', reason: 'error' })).toBe(false);
+    expect(needsCvrLookup({ status: 'unavailable', reason: 'error' }, true)).toBe(true);
   });
 });

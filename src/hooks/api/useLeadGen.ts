@@ -74,12 +74,21 @@ export type LeadCvr =
     owners_unknown: boolean;
     fetched_at: string;
   }
-  | { status: "no_match" | "ambiguous"; fetched_at: string }
+  | { status: "no_match" | "ambiguous"; fetched_at: string; matcher?: number }
   | { status: "unavailable"; reason: string };
 
 export function leadCvr(result: Pick<LeadGenResult, "metadata">): LeadCvr | null {
   const cvr = result.metadata?.cvr;
   return cvr && typeof cvr === "object" && "status" in cvr ? (cvr as LeadCvr) : null;
+}
+
+/** Mirrors needsCvrLookup(cvr, true) in supabase/functions/_shared/leadCvr.ts. */
+export const CVR_MATCHER = 2;
+export function cvrLookupNeeded(result: Pick<LeadGenResult, "metadata">): boolean {
+  const cvr = leadCvr(result);
+  if (!cvr) return true;
+  if (cvr.status === "unavailable") return true;
+  return (cvr.status === "no_match" || cvr.status === "ambiguous") && cvr.matcher !== CVR_MATCHER;
 }
 
 export type SessionWithResults = LeadGenSession & {
