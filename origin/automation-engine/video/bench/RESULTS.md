@@ -176,3 +176,11 @@ per-frame emotion sequence from the AudioPerformanceTimeline. No gain in C. Ditt
   broke the threshold. Those two lines got a flat neutral emotion, so this run does **not** test calm vs excited. Fixed with a
   regression test; those two lines must be rerun.
 - Body and hands: unchanged (Ditto animates the head only). Thresholds are not yet calibrated against real human video.
+
+### Rerun of da_calm / da_excited with the VAD fix (deployment 116aae9c)
+Timeline arousal mean: calm 0.35, excited 0.436, so the voice itself is only moderately more excited.
+| | LSE-C A / B / C | p/b/m closure A / C | mouth motion in pauses vs speech A / B / C (lower is better) | brow std A / C | head roll std A / C |
+|---|---|---|---|---|---|
+| da_calm | 6.87 / 6.29 / **7.55** | 1.00 / 1.00 | 0.47 / 0.75 / **0.01** | .0021 / .0016 | 0.154 / 0.116 |
+| da_excited | 7.02 / 6.59 / **7.35** | 1.00 / 1.00 | 0.51 / 0.57 / **0.39** | .0025 / .0041 | 0.392 / 0.320 |
+Calm-to-excited contrast in brow movement: A 1.2x, C 2.6x. In head roll: A 2.5x, C 2.8x.
