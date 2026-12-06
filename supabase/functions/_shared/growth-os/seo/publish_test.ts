@@ -65,6 +65,22 @@ Deno.test("contentBlockReason: invented prices, trial lengths, outside links and
   assertEquals(contentBlockReason({ slug: "https://evil", title: "T", body: body() }, HOST), "ugyldig sti");
 });
 
+Deno.test("contentBlockReason: product claims the facts don't make are blocked, general advice is not", () => {
+  const ok = (t: string) => assertEquals(contentBlockReason({ slug: "/crm/a", title: "T", body: body(t) }, HOST), null);
+  const blocked = (t: string) => assert(contentBlockReason({ slug: "/crm/a", title: "T", body: body(t) }, HOST)?.includes("produktfakta"), t);
+  blocked("Die Plattform erfüllt alle Anforderungen der DSGVO.");
+  blocked("AI Agency Danmark stores all customer data in secure Danish data centres.");
+  blocked("Vi gemmer alle data på servere i EU.");
+  blocked("Platformen er ISO 27001-certificeret.");
+  blocked("### Er mine data sikre?\nJa, alt krypteres med AES-256.");
+  blocked("Our platform has 99.9 % uptime.");
+  ok("Sørg for, at dit CRM overholder GDPR.");
+  ok("An all-in-one platform simplifies GDPR compliance by centralizing data.");
+  ok("Achten Sie darauf, dass der Anbieter Serverstandorte in der EU hat.");
+  ok("Ist die Plattform DSGVO-konform?");
+  ok("AI Agency Danmark koster 499 kr. pr. bruger og fås på dansk, engelsk og tysk.");
+});
+
 Deno.test("autoPublish: off by default, publishes the best draft, respects the daily cap and logs it", async () => {
   const mem = memoryDb({ growth_seo_drafts: [draft({ id: "low", review_score: 8 }), draft({ id: "best", slug: "/crm/ai-crm", review_score: 10 })], growth_audit_log: [] });
   assertEquals(await autoPublish(mem.db, site({ auto_publish: false }), NOW), []);
