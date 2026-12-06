@@ -1,3 +1,4 @@
+import { MAX_DETAIL_LOOKUPS } from '../../supabase/functions/_shared/leadCvr';
 // Regression coverage for lead-gen-api, the edge function actually backing
 // the live, routed Lead Generation UI (src/pages/app/crm/LeadGenerationPage.tsx
 // via src/hooks/api/useLeadGen.ts). This is the real lead-search feature;
@@ -154,7 +155,12 @@ describe('lead-gen-api — CVR enrichment', () => {
       expect(line).not.toMatch(/company_name|owners|\.name\b/);
     }
     expect(SRC).toMatch(/const CVR_PER_MINUTE = 12;/);
-    expect(SRC).toMatch(/const CVR_MAX_RUNS = 4;/);
+    // At most batch × runs leads per search, each one search plus up to two full records and the match.
+    const batch = Number(SRC.match(/const CVR_BATCH = (\d+);/)?.[1]);
+    const runs = Number(SRC.match(/const CVR_MAX_RUNS = (\d+);/)?.[1]);
+    expect(batch * runs * (1 + MAX_DETAIL_LOOKUPS)).toBeLessThanOrEqual(110);
+    // One run must fit the pace: 12 a minute within the 125 s deadline.
+    expect(batch * (1 + MAX_DETAIL_LOOKUPS)).toBeLessThanOrEqual(24);
   });
 });
 

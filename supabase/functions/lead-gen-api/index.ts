@@ -31,7 +31,7 @@ import {
   type ImportableResult,
 } from "../_shared/leadDiscovery.ts";
 import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
-import { createPacer, enrichWithCvr, type CvrEnrichment } from "../_shared/leadCvr.ts";
+import { createPacer, enrichWithCvr, needsCvrLookup, type CvrEnrichment } from "../_shared/leadCvr.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -840,8 +840,8 @@ async function loadCrmIdentities(supabase: ReturnType<typeof createClient>, comp
 // ─── CVR enrichment ─────────────────────────────────────────
 
 /** Leads per worker run, and runs per search, so one search can't use the whole quota. */
-const CVR_BATCH = 12;
-const CVR_MAX_RUNS = 4;
+const CVR_BATCH = 6;
+const CVR_MAX_RUNS = 6;
 /** Lookups per minute for leads. The Basic plan allows 20, shared with autofill. */
 const CVR_PER_MINUTE = 12;
 const CVR_DEADLINE_MS = 125_000;
@@ -880,7 +880,7 @@ async function runCvrEnrichment(sessionId: string, companyId: string, run: numbe
     .order("lead_score", { ascending: false }).limit(200);
   if (error || !data) { console.warn("CVR worker: could not load results"); return; }
 
-  const todo = (data as CvrRow[]).filter((r) => !r.metadata?.cvr && r.company_name);
+  const todo = (data as CvrRow[]).filter((r) => needsCvrLookup(r.metadata?.cvr, run === 0) && r.company_name);
   const batch = todo.slice(0, CVR_BATCH);
   if (batch.length === 0) return;
 

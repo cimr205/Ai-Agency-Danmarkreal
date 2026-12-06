@@ -40,6 +40,7 @@ import {
   useSaveSearch,
   useDeleteSavedSearch,
   useStartCvrLookup,
+  cvrLookupNeeded,
   leadCvr,
   type LeadGenResult,
 } from "@/hooks/api/useLeadGen";
@@ -152,7 +153,7 @@ export default function LeadGenerationPage() {
   const results = activeSession?.results || [];
   const isRunning = activeSession?.status === "pending" || activeSession?.status === "running";
   const cvrPending = results.some((r) => leadCvr(r)?.status === "pending");
-  const cvrMissing = results.filter((r) => !r.imported && (!leadCvr(r) || leadCvr(r)?.status === "unavailable")).length;
+  const cvrMissing = results.filter((r) => !r.imported && cvrLookupNeeded(r)).length;
 
   const currentFilters = useMemo(() => ({
     city: city || undefined,

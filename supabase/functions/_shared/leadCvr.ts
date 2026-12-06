@@ -59,7 +59,7 @@ export type CvrEnrichment =
     fetched_at: string;
     source: "cvrlookup.dk";
   }
-  | { status: "no_match" | "ambiguous"; fetched_at: string; source: "cvrlookup.dk" }
+  | { status: "no_match" | "ambiguous"; fetched_at: string; source: "cvrlookup.dk"; matcher?: number }
   | { status: "unavailable"; reason: UnavailableReason };
 
 const COMPANY_FORMS =
@@ -135,29 +135,79 @@ export function checkPhone(registerPhone: string | null, websitePhones: string[]
 const COMPANY_OWNER = /\b(aps|a\/s|i\/s|ivs|k\/s|p\/s|amba|holding|fond|ltd|gmbh|ab|as)\b/i;
 
 /**
- * Searches CVR by the lead's name, keeps a record only when it matches, and
- * then fetches that record's owners. Uses one or two lookups.
+ * Version of the matching. A "no_match" or "ambiguous" from an older version
+ * was decided on search hits alone, which have no phone or website, so it is
+ * looked up again.
+ */
+export const CVR_MATCHER = 2;
+
+/**
+ * Whether a lead should be looked up. A lookup that failed ("unavailable") is
+ * only tried again when asked to, so the same failing leads can't fill every
+ * run of a search.
+ */
+export function needsCvrLookup(cvr: unknown, retryFailed = false): boolean {
+  if (!cvr || typeof cvr !== "object") return true;
+  const { status, matcher } = cvr as { status?: string; matcher?: number };
+  if (status === "unavailable") return retryFailed;
+  return (status === "no_match" || status === "ambiguous") && matcher !== CVR_MATCHER;
+}
+
+/** Companies whose name fits are looked up in full; at most this many per lead. */
+export const MAX_DETAIL_LOOKUPS = 2;
+
+/** These mean "try again later", not "this lead has no CVR". */
+const RETRY_LATER = new Set<UnavailableReason>(["not_configured", "key_rejected", "quota_exceeded", "rate_limited", "budget_denied"]);
+
+function ownersOf(company: LookupCompany): CvrOwner[] {
+  return (company.people?.owners ?? []).map((owner) => ({
+    name: owner.name,
+    share: owner.share,
+    share_is_minimum: owner.share_is_minimum,
+    is_company: COMPANY_OWNER.test(owner.name),
+  }));
+}
+
+/**
+ * Searches CVR by the lead's name, then fetches the full record of the
+ * companies whose name fits: a search hit has only CVR, name, address, status
+ * and industry, so the phone and website can only be compared on the full
+ * record. A record is kept only when it matches. Uses one to three lookups.
  */
 export async function enrichWithCvr(lead: CvrLeadInput, deps: LeadLookupDeps): Promise<CvrEnrichment> {
   const search = await searchLeadCompaniesByName(lead.company_name, deps);
   if (search.status !== "ok") return search;
 
-  const match = pickCvrMatch(lead, search.results);
-  if (match === null || match === "ambiguous") {
-    return { status: match === null ? "no_match" : "ambiguous", fetched_at: search.fetched_at, source: "cvrlookup.dk" };
+  const full = new Map<string, LookupCompany>();
+  let fetchedAt = search.fetched_at;
+  const fetchFull = async (cvr: string): Promise<CvrEnrichment | null> => {
+    const exact = await lookupLeadCompanyByCvr(cvr, deps);
+    if (exact.status === "ok" && exact.results[0]) {
+      full.set(cvr, exact.results[0]);
+      fetchedAt = exact.fetched_at;
+    } else if (exact.status === "unavailable" && RETRY_LATER.has(exact.reason)) {
+      return exact;
+    }
+    return null;
+  };
+
+  const sameName = search.results.filter((c) => matchSignals(lead, c).includes("name")).slice(0, MAX_DETAIL_LOOKUPS);
+  for (const company of sameName) {
+    const stop = await fetchFull(company.cvr);
+    if (stop) return stop;
   }
 
-  const exact = await lookupLeadCompanyByCvr(match.company.cvr, deps);
-  const company = exact.status === "ok" && exact.results[0] ? exact.results[0] : match.company;
-  const owners = exact.status === "ok"
-    ? (company.people?.owners ?? []).map((owner) => ({
-      name: owner.name,
-      share: owner.share,
-      share_is_minimum: owner.share_is_minimum,
-      is_company: COMPANY_OWNER.test(owner.name),
-    }))
-    : [];
+  const match = pickCvrMatch(lead, search.results.map((c) => full.get(c.cvr) ?? c));
+  if (match === null || match === "ambiguous") {
+    return { status: match === null ? "no_match" : "ambiguous", fetched_at: fetchedAt, source: "cvrlookup.dk", matcher: CVR_MATCHER };
+  }
+  if (!full.has(match.company.cvr)) {
+    const stop = await fetchFull(match.company.cvr);
+    if (stop) return stop;
+  }
 
+  const record = full.get(match.company.cvr);
+  const company = record ?? match.company;
   return {
     status: "matched",
     cvr: company.cvr,
@@ -166,9 +216,9 @@ export async function enrichWithCvr(lead: CvrLeadInput, deps: LeadLookupDeps): P
     advertising_protected: company.advertising_protected,
     company_status: company.status,
     phone: checkPhone(company.phone, lead.phones),
-    owners,
-    owners_unknown: exact.status !== "ok",
-    fetched_at: exact.status === "ok" ? exact.fetched_at : search.fetched_at,
+    owners: record ? ownersOf(record) : [],
+    owners_unknown: !record,
+    fetched_at: fetchedAt,
     source: "cvrlookup.dk",
   };
 }
