@@ -38,11 +38,12 @@ def resample(w, sr, to):
     return librosa.resample(w, orig_sr=sr, target_sr=to)
 
 def frame_energy_db(w, sr, n):
-    hop = sr // FPS
-    return np.array([10 * np.log10(np.mean(w[i * hop:(i + 1) * hop] ** 2) + 1e-10) for i in range(n)])
+    hop = sr // FPS     # a last frame with no samples left counts as silence (an empty mean would be NaN and poison the VAD)
+    return np.array([10 * np.log10(np.mean(w[i * hop:(i + 1) * hop] ** 2) + 1e-10) if len(w[i * hop:(i + 1) * hop]) else -100.0 for i in range(n)])
 
 def vad(db, min_gap=3, min_run=2):
     """Speech where energy is within 35 dB of the loudest frame and 6 dB above the noise floor; gaps < 120 ms are bridged."""
+    db = np.nan_to_num(np.asarray(db, float), nan=-100.0)
     thr = max(db.max() - 35, np.percentile(db, 10) + 6)
     v = db > thr
     out = v.copy()

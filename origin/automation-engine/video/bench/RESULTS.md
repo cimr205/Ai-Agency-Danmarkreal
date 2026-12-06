@@ -155,3 +155,24 @@ SyncNet (syncnet_v2.model sha256 961e8696…, MIT code from joonson/syncnet_pyth
 Finding: Ditto's own timing is already on the beat (offset 0–1 frame, LSE-C 6.6–7.7). Gain 1.5 makes the mouth ~35–50 % more
 open (easier to see at a distance) but SyncNet rates every clip worse, so the larger shapes match the sound less exactly.
 Not yet tested: a milder gain (1.2) and closer framing instead of gain. Ditto ~2.0 s/frame on 8 vCPU in this run.
+
+## Human Performance Engine v1, test 1 (deployment 588c6fe6, 2026-12-06)
+Same portrait and same audio files as lip-sync test 1. A = Ditto as is, B = lip gain 1.5 / pose gain 1.4, C = Ditto with the
+model's own whole-face expression let through (DITTO_FACE_MIX 0.6 on the 10 keypoints Ditto normally pins to the photo) and a
+per-frame emotion sequence from the AudioPerformanceTimeline. No gain in C. Ditto ran at 1.39–1.42 s/frame.
+
+| line | LSE-C A / B / C | LSE-D A / B / C | offset A/B/C | p/b/m closure A / B / C | brow std A / C | identity drift p95 A / C |
+|---|---|---|---|---|---|---|
+| da_calm | 6.87 / 6.29 / **7.51** | 7.88 / 9.04 / **7.29** | 0/0/0 | 0.83 / 0.83 / 0.83 | .0021 / .0017 | .018 / .013 |
+| da_excited | 7.02 / 6.59 / **7.38** | 7.90 / 8.57 / **7.86** | 0/0/0 | 1.00 / 1.00 / 1.00 | .0025 / .0043 | .016 / .014 |
+| da_pauses | 7.04 / 6.50 / **7.49** | 8.17 / 9.11 / **7.63** | 1/1/1 | 1.00 / 1.00 / 1.00 | .0020 / .0031 | .013 / .012 |
+| da_mbp | 7.66 / 7.48 / **8.01** | 7.41 / 8.13 / **7.01** | 0/0/0 | 0.82 / 0.73 / 0.82 | .0019 / .0018 | .013 / .014 |
+| en | 7.65 / 7.18 / **7.99** | 7.79 / 8.96 / **7.56** | 1/1/**0** | 0.62 / 0.25 / **0.75** | .0022 / .0043 | .014 / .017 |
+| da_fast | 6.65 / 6.04 / **6.89** | 7.87 / 9.01 / **7.56** | 0/0/0 | 0.64 / 0.45 / 0.64 | .0023 / .0015 | .011 / .011 |
+| da_slow | 7.49 / 6.91 / **7.50** | 7.50 / 8.63 / **7.38** | 0/0/0 | 0.73 / 0.55 / **0.82** | .0018 / .0061 | .013 / .015 |
+
+- C has the best SyncNet scores on all 7 lines. B (more mouth) is worst on all 7 and loses p/b/m closures.
+- **Bug found:** the timeline's VAD returned no speech for da_calm and da_excited, because a NaN in the last frame's energy
+  broke the threshold. Those two lines got a flat neutral emotion, so this run does **not** test calm vs excited. Fixed with a
+  regression test; those two lines must be rerun.
+- Body and hands: unchanged (Ditto animates the head only). Thresholds are not yet calibrated against real human video.

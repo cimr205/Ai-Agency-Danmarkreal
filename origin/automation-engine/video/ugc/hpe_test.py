@@ -7,7 +7,7 @@ Output: hpe-compare.mp4 (A | B | C side by side), stills, hpe-report.json. Publi
 import base64, hashlib, json, os, pathlib, shutil, subprocess, sys, time
 import numpy as np
 
-ROOT = pathlib.Path(os.environ.get("OUT_DIR", "/out")); CACHE = ROOT / "ugc-cache"; PREV = ROOT / "lipsync-1"; OUT = ROOT / "hpe-1"
+ROOT = pathlib.Path(os.environ.get("OUT_DIR", "/out")); CACHE = ROOT / "ugc-cache"; PREV = ROOT / "lipsync-1"; OUT = ROOT / os.environ.get("HPE_OUT", "hpe-1")
 marker = ROOT / f"ran_{os.environ.get('RAILWAY_DEPLOYMENT_ID', 'local')}"
 try: marker.touch(exist_ok=False)
 except FileExistsError: print("already ran for this deployment", flush=True); sys.exit(0)
@@ -43,6 +43,8 @@ try:
     for k, (src, tempo) in L.TEMPO.items():
         L.ff("-i", wav[src], "-af", f"atempo={tempo}", "-ar", L.SR, "-ac", 1, f"/tmp/{k}_raw.wav"); wav[k] = f"/tmp/{k}.wav"; L.trim(f"/tmp/{k}_raw.wav", wav[k])
     text = {**L.LINES, **{k: L.LINES[s] for k, (s, _) in L.TEMPO.items()}}
+    only = os.environ.get("HPE_LINES", "").split()          # optional subset, e.g. "da_calm da_excited"
+    if only: wav = {k: v for k, v in wav.items() if k in only}
 
     # 2. Words (recogniser) -> AudioPerformanceTimeline per line, plus the speaker baseline from the approved voice.
     jobs = [{"id": k, "text": text[k], "out": wav[k], "lang": "en" if k == "en" else "da"} for k in wav]

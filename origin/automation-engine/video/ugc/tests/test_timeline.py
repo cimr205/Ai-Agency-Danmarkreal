@@ -33,3 +33,9 @@ def test_emotion_rows_are_distributions_and_calm_is_neutral():
     assert e[0, T.EMO.index("Neutral")] == 1                       # calm: fully neutral
     assert e[4, T.EMO.index("Happy")] > e[2, T.EMO.index("Happy")]  # more aroused: more expressive
     assert e[:, [0, 1, 2, 5, 7]].sum() == 0                         # never angry/disgust/fear/sad/contempt
+
+def test_energy_of_a_frame_past_the_end_is_silence_not_nan():
+    sr = 48000; w = np.full(int(sr * 0.1), 0.1, np.float32)     # 2.5 frames of sound, asked for 4 frames
+    db = T.frame_energy_db(w, sr, 4)
+    assert np.isfinite(db).all() and db[3] == -100.0
+    assert T.vad(np.array([-20.0] * 10 + [np.nan])).sum() == 10  # a NaN never switches the VAD off
