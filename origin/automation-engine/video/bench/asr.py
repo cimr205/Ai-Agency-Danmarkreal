@@ -15,7 +15,7 @@ m = WhisperModel(sys.argv[2] if len(sys.argv) > 2 else "small", device="cpu", co
 scores = {}
 for j in json.load(open(sys.argv[1])):
     t = time.time()
-    segs, _ = m.transcribe(j["out"], language="da", beam_size=5, word_timestamps=True)
+    segs, _ = m.transcribe(j["out"], language=j.get("lang", "da"), beam_size=5, word_timestamps=True)
     segs = list(segs)
     text = " ".join(s.text.strip() for s in segs)
     scores[j["id"]] = {"wer": wer(norm(j["text"]), norm(text)), "heard": text,

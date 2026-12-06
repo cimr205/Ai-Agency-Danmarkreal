@@ -124,7 +124,22 @@ def mix(x_s_info, x_d_info, use_d_keys=("exp", "pitch", "yaw", "roll", "t"), d0=
             r[k] = (s + (d - s) * POSE_GAIN).astype(np.float32)
     return r
 ms._mix_s_d_info = mix
-say(step="gains", lip=LIP_GAIN, pose=POSE_GAIN)
+
+# --- 7. Whole-face performance. For a photo, Ditto applies its generated expression only to the 6 lip and 5 eye
+# keypoints and pins the other 10 (brows, cheeks, face shape) to the photo, which is why only the mouth moves.
+# DITTO_FACE_MIX lets that share of the model's own expression through on those 10 keypoints (0 = Ditto as is).
+FACE_MIX = float(os.environ.get("DITTO_FACE_MIX", "0"))
+_setup = ms.MotionStitch.setup
+def setup(self, *a, **k):
+    r = _setup(self, *a, **k)
+    if FACE_MIX > 0:
+        a1 = self.fix_exp_a1.reshape(21, 3).copy(); a2 = self.fix_exp_a2.reshape(21, 3).copy()
+        other = [i for i in range(21) if i not in LIP_KP + [11, 13, 15, 16, 18]]
+        a1[other] = FACE_MIX; a2[other] = 1 - FACE_MIX
+        self.fix_exp_a1, self.fix_exp_a2 = a1.reshape(1, -1), a2.reshape(1, -1)
+    return r
+ms.MotionStitch.setup = setup
+say(step="gains", lip=LIP_GAIN, pose=POSE_GAIN, face_mix=FACE_MIX, emo_seq=os.environ.get("DITTO_EMO_SEQ") or "neutral")
 
 def check():
     import onnx
@@ -150,7 +165,12 @@ def render(portrait, wav, mp4):
     audio, _ = librosa.load(wav, sr=16000)
     n = math.ceil(len(audio) / 16000 * 25)
     t = time.time()
-    sdk.setup("/tmp/src.png", "/tmp/ditto_out.mp4"); sdk.setup_Nd(N_d=n)
+    # DITTO_EMO_SEQ: per-frame emotion (n x 8, Ditto's order) from the AudioPerformanceTimeline; default neutral (4).
+    emo = os.environ.get("DITTO_EMO_SEQ")
+    emo = np.load(emo).astype(np.float32) if emo else 4
+    if not isinstance(emo, int):
+        emo = np.concatenate([emo, np.repeat(emo[-1:], max(0, n + 80 - len(emo)), 0)])   # Ditto may look past the end
+    sdk.setup("/tmp/src.png", "/tmp/ditto_out.mp4", emo=emo); sdk.setup_Nd(N_d=n)
     sdk.audio2motion_queue.put(sdk.wav2feat.wav2feat(audio, sr=16000)); sdk.close()
     took = time.time() - t
     say(step="render", frames=n, s=round(took, 1), s_per_frame=round(took / n, 2))
