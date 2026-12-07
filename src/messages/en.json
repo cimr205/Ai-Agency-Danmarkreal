@@ -2556,7 +2556,8 @@
       "signal_name": "name",
       "signal_domain": "domain",
       "signal_phone": "phone",
-      "signal_address": "address"
+      "signal_address": "address",
+      "signal_website_cvr": "CVR on website"
     }
   },
   "invitations": {

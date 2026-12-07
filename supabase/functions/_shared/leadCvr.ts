@@ -25,9 +25,12 @@ export interface CvrLeadInput {
   phones: string[];
   /** Full address, e.g. "Vej 12, 8900 Randers, Denmark". */
   address: string | null;
+  /** CVR numbers printed on the company's own website (see findWebsiteCvrs). */
+  site_cvrs?: string[];
 }
 
-export type MatchSignal = "name" | "domain" | "phone" | "address";
+/** "website_cvr": the company's own website states this CVR number. */
+export type MatchSignal = "name" | "domain" | "phone" | "address" | "website_cvr";
 
 export type PhoneCheck =
   | { status: "confirmed"; number: string }
@@ -156,6 +159,9 @@ export function needsCvrLookup(cvr: unknown, retryFailed = false): boolean {
 /** Companies whose name fits are looked up in full; at most this many per lead. */
 export const MAX_DETAIL_LOOKUPS = 2;
 
+/** Website CVR + name search + full records: the most lookups one lead can use. */
+export const MAX_LOOKUPS_PER_LEAD = 1 + 1 + MAX_DETAIL_LOOKUPS;
+
 /** These mean "try again later", not "this lead has no CVR". */
 const RETRY_LATER = new Set<UnavailableReason>(["not_configured", "key_rejected", "quota_exceeded", "rate_limited", "budget_denied"]);
 
@@ -172,9 +178,24 @@ function ownersOf(company: LookupCompany): CvrOwner[] {
  * Searches CVR by the lead's name, then fetches the full record of the
  * companies whose name fits: a search hit has only CVR, name, address, status
  * and industry, so the phone and website can only be compared on the full
- * record. A record is kept only when it matches. Uses one to three lookups.
+ * record. A record is kept only when it matches. A CVR number printed on the
+ * website is tried first. Uses at most MAX_LOOKUPS_PER_LEAD lookups.
  */
 export async function enrichWithCvr(lead: CvrLeadInput, deps: LeadLookupDeps): Promise<CvrEnrichment> {
+  // The number the website gives is the strongest lead, but a site can also
+  // name a sister company or its web agency, so the record must still share
+  // at least one other fact with the lead. One lookup.
+  const siteCvr = lead.site_cvrs?.find((cvr) => /^\d{8}$/.test(cvr));
+  if (siteCvr) {
+    const exact = await lookupLeadCompanyByCvr(siteCvr, deps);
+    if (exact.status === "unavailable" && RETRY_LATER.has(exact.reason)) return exact;
+    const record = exact.status === "ok" ? exact.results.find((c) => c.cvr === siteCvr) : undefined;
+    const signals = record ? matchSignals(lead, record) : [];
+    if (record && signals.length > 0 && exact.status === "ok") {
+      return matched(lead, record, ["website_cvr", ...signals], true, exact.fetched_at);
+    }
+  }
+
   const search = await searchLeadCompaniesByName(lead.company_name, deps);
   if (search.status !== "ok") return search;
 
@@ -207,17 +228,26 @@ export async function enrichWithCvr(lead: CvrLeadInput, deps: LeadLookupDeps): P
   }
 
   const record = full.get(match.company.cvr);
-  const company = record ?? match.company;
+  return matched(lead, record ?? match.company, match.signals, !!record, fetchedAt);
+}
+
+function matched(
+  lead: CvrLeadInput,
+  company: LookupCompany,
+  signals: MatchSignal[],
+  fullRecord: boolean,
+  fetchedAt: string,
+): CvrEnrichment {
   return {
     status: "matched",
     cvr: company.cvr,
     name: company.name,
-    matched_on: match.signals,
+    matched_on: signals,
     advertising_protected: company.advertising_protected,
     company_status: company.status,
     phone: checkPhone(company.phone, lead.phones),
-    owners: record ? ownersOf(record) : [],
-    owners_unknown: !record,
+    owners: fullRecord ? ownersOf(company) : [],
+    owners_unknown: !fullRecord,
     fetched_at: fetchedAt,
     source: "cvrlookup.dk",
   };

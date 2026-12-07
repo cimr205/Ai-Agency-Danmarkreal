@@ -8,6 +8,7 @@ import {
   foldCompanyName,
   matchSignals,
   MAX_DETAIL_LOOKUPS,
+  MAX_LOOKUPS_PER_LEAD,
   needsCvrLookup,
   pickCvrMatch,
   type CvrLeadInput,
@@ -107,6 +108,31 @@ describe('enrichWithCvr', () => {
     const { contact: _contact, advertisingProtection: _ad, ...rest } = raw(over);
     return rest;
   };
+
+  it('looks up the CVR number printed on the website first, and keeps it when another fact agrees', async () => {
+    const { deps: d, urls } = deps({
+      '/company/22222222': { body: { success: true, data: raw({ cvr: '22222222', companyName: 'Christensen Kjærulff ApS' }) } },
+    });
+    // The page title gave a slogan, so a name search could never find it.
+    const result = await enrichWithCvr(lead({ company_name: 'Revision | Regnskab | Rådgivning', site_cvrs: ['22222222'] }), d);
+    expect(result).toMatchObject({ status: 'matched', cvr: '22222222', name: 'Christensen Kjærulff ApS', owners_unknown: false });
+    expect(result.status === 'matched' && result.matched_on).toEqual(['website_cvr', 'domain', 'phone', 'address']);
+    expect(urls.some((u) => u.includes('/company/search'))).toBe(false);
+  });
+
+  it('ignores a website CVR that shares nothing with the lead, such as the web agency', async () => {
+    const { deps: d, urls } = deps({
+      '/company/search': { body: { success: true, data: { companies: [hit()] } } },
+      '/company/99999999': {
+        body: { success: true, data: raw({ cvr: '99999999', companyName: 'Webbureau ApS', address: { fullAddress: 'Andenvej 1, 2100 København Ø', postalCode: '2100' }, contact: { phone: '70000000', website: 'webbureau.dk' } }) },
+      },
+      '/company/11111111': { body: { success: true, data: raw() } },
+    });
+    const result = await enrichWithCvr(lead({ site_cvrs: ['99999999'] }), d);
+    expect(result).toMatchObject({ status: 'matched', cvr: '11111111' });
+    expect(result.status === 'matched' && result.matched_on).not.toContain('website_cvr');
+    expect(urls.filter((u) => u.includes('/company/')).length).toBeLessThanOrEqual(MAX_LOOKUPS_PER_LEAD);
+  });
 
   it('confirms the CVR number, the phone and the ordinary owners from the full record', async () => {
     const { deps: d, urls, reserve } = deps({
