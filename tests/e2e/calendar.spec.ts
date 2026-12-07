@@ -42,8 +42,7 @@ test("create a calendar event; it persists after refresh", async ({ page }) => {
 test("a scheduled task appears on the calendar (Customer→Task→Calendar)", async ({ page }) => {
   const stamp = Date.now();
   const taskTitle = `QA CalTask ${stamp}`;
-  // Today: the calendar opens on the current week, and the isolated tenant
-  // has no other tasks to crowd the cell.
+  // Today: the calendar opens on today's week.
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   await page.goto(`/${LOCALE}/app/work/calendar`, { waitUntil: "domcontentloaded" });
@@ -57,6 +56,9 @@ test("a scheduled task appears on the calendar (Customer→Task→Calendar)", as
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await expectAppMounted(page);
-  // Tasks surface on the calendar prefixed with a clipboard emoji.
+  // The week lane shows three date-only items per day plus a "+N" link, so
+  // with earlier tasks due today this one may sit behind the link. The day
+  // view lists them all (QA RC-024: the lane used to drop them silently).
+  await page.getByRole("tab", { name: /^(Day|Dag)$/ }).click();
   await expect(page.getByText(new RegExp(taskTitle)).first()).toBeVisible({ timeout: 10_000 });
 });

@@ -5,6 +5,10 @@ import type { CompanyMember } from '@/hooks/api/useCalendar';
 import { EventCard } from './EventCard';
 import { EVENT_COLORS, type CalendarItem } from './model';
 import { COL_GAP, GUTTER, columnLeft } from './geometry';
+import { tx } from '@/lib/inlineI18n';
+
+/** Date-only items shown per day in the week lane before a "+N" link. */
+export const ALL_DAY_LIMIT = 3;
 
 export interface TimeGridHandle {
   /** Scrolls so `minutes` after midnight is near the top. */
@@ -24,13 +28,15 @@ interface Props {
   onScroll?: (top: number) => void;
   onSlotClick: (day: Date, minutes: number) => void;
   onEventClick: (item: CalendarItem, el: HTMLElement) => void;
+  /** Opens one day; used by the "+N" link when a week cell has more items. */
+  onDayClick?: (day: Date) => void;
 }
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const TOP_PAD = 20;
 
 export const TimeGrid = forwardRef<TimeGridHandle, Props>(function TimeGrid(
-  { days, colWidth, items, members, locale, hourLabel, timeRange, initialScrollTop, onScroll, onSlotClick, onEventClick },
+  { days, colWidth, items, members, locale, hourLabel, timeRange, initialScrollTop, onScroll, onSlotClick, onEventClick, onDayClick },
   ref,
 ) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -68,9 +74,15 @@ export const TimeGrid = forwardRef<TimeGridHandle, Props>(function TimeGrid(
     <div ref={scroller} onScroll={e => onScroll?.(e.currentTarget.scrollTop)} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-t-[28px] bg-cal-grid-bg" style={{ width }}>
       {allDay.length > 0 && (
         <div className="sticky top-0 z-20 flex gap-2 border-b border-cal-grid-line bg-cal-grid-bg/95 py-1.5 backdrop-blur" style={{ paddingLeft: GUTTER }}>
-          {days.map(day => (
+          {days.map(day => {
+            // The day view lists every date-only item; the week view caps each
+            // cell and says how many more there are, instead of hiding them.
+            const dayItems = allDay.filter(i => isSameDay(i.start, day));
+            const limit = days.length === 1 ? dayItems.length : ALL_DAY_LIMIT;
+            const hidden = dayItems.length - limit;
+            return (
             <div key={day.toISOString()} className="flex shrink-0 flex-col gap-1" style={{ width: colWidth }}>
-              {allDay.filter(i => isSameDay(i.start, day)).slice(0, 3).map(i => (
+              {dayItems.slice(0, limit).map(i => (
                 <button
                   key={i.id}
                   type="button"
@@ -81,8 +93,19 @@ export const TimeGrid = forwardRef<TimeGridHandle, Props>(function TimeGrid(
                   {i.title}
                 </button>
               ))}
+              {hidden > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onDayClick?.(day)}
+                  className="px-2 text-left text-[11px] font-medium text-cal-hour-label hover:underline"
+                  aria-label={tx(`Vis ${hidden} flere for ${format(day, 'd. MMMM', { locale })}`, `Show ${hidden} more on ${format(day, 'MMMM d', { locale })}`)}
+                >
+                  +{hidden}
+                </button>
+              )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
