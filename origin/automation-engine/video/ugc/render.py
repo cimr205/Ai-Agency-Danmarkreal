@@ -10,7 +10,7 @@ try: marker.touch(exist_ok=False)
 except FileExistsError:
     print("UGC already ran for this deployment; exiting without doing any work", flush=True); sys.exit(0)
 
-JOB = json.load(open(sys.argv[1])); JOB["id"] = os.environ.get("UGC_JOB_ID") or JOB["id"]; DIR = ROOT / JOB["id"]; DIR.mkdir(exist_ok=True)
+JOB = json.load(open(sys.argv[1])); JOB["id"] = os.environ.get("UGC_JOB_ID", "").strip() or JOB["id"]; DIR = ROOT / JOB["id"]; DIR.mkdir(exist_ok=True)
 MP4 = DIR / f"{JOB['id']}.mp4"
 FPS, SR, PY = 25, 48000, sys.executable
 DEADLINE = time.time() + 80 * 60
