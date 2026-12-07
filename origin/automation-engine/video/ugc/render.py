@@ -10,7 +10,7 @@ try: marker.touch(exist_ok=False)
 except FileExistsError:
     print("UGC already ran for this deployment; exiting without doing any work", flush=True); sys.exit(0)
 
-JOB = json.load(open(sys.argv[1])); DIR = ROOT / JOB["id"]; DIR.mkdir(exist_ok=True)
+JOB = json.load(open(sys.argv[1])); JOB["id"] = os.environ.get("UGC_JOB_ID") or JOB["id"]; DIR = ROOT / JOB["id"]; DIR.mkdir(exist_ok=True)
 MP4 = DIR / f"{JOB['id']}.mp4"
 FPS, SR, PY = 25, 48000, sys.executable
 DEADLINE = time.time() + 80 * 60
@@ -157,16 +157,30 @@ try:
     stage("website footage", 10, PY, "footage.py", "shoot", sys.argv[1], "/tmp/shots.json")
 
     # Creator clips (the slow part), without a label and without an extra encode.
+    # Human Performance Engine v1 (HPE_FACE_MIX set): whole-face expression + per-frame emotion from the voice.
+    MIX = os.environ.get("HPE_FACE_MIX", "").strip()
+    report["hpe"] = {"face_mix": MIX or None, "scenes": {}}
+    if MIX:
+        stage("speaker baseline", 5, PY, "timeline.py", "baseline", str(voice), "/tmp/baseline.json")
+        for i, s in enumerate(line):
+            if s["kind"] != "creator": continue
+            pathlib.Path(f"/tmp/w_{i}.json").write_text(json.dumps({"words": s["words"], "text": s["text"]}))
+            stage(f"timeline {i}", 6, PY, "timeline.py", "build", s["wav"], f"/tmp/w_{i}.json", f"/tmp/tl_{i}.json", "/tmp/baseline.json")
+            s["emo"] = f"/tmp/tl_{i}.emo.npy"; shutil.copyfile(f"/tmp/tl_{i}.json", DIR / f"timeline_{i}.json")
+        shutil.rmtree("/tmp/hf", ignore_errors=True)
     os.environ["DITTO_RAW"] = "1"; fetched, report["lips"] = False, []
     code = file_hash("ditto.py")
     gains = [g for g in (os.environ.get('DITTO_LIP_GAIN', '1'), os.environ.get('DITTO_POSE_GAIN', '1')) if g != '1'] and \
             [os.environ.get('DITTO_LIP_GAIN', '1'), os.environ.get('DITTO_POSE_GAIN', '1')]   # gain 1 keeps the old cache keys
     for i, s in enumerate(line):
         if s["kind"] != "creator": continue
-        clip = CACHE / f"clip_{digest('v1', code, fh, file_hash(s['wav']), *gains)}.mp4"
+        hpe = [MIX, file_hash(s["emo"])] if MIX else []
+        clip = CACHE / f"clip_{digest('v1', code, fh, file_hash(s['wav']), *gains, *hpe)}.mp4"
         def animate(tmp, i=i, s=s):
             global fetched
             if not fetched: stage("fetch ditto", 10, PY, "fetch.py", "ditto"); fetched = True
+            os.environ.pop("DITTO_EMO_SEQ", None); os.environ.pop("DITTO_FACE_MIX", None)
+            if MIX: os.environ.update(DITTO_FACE_MIX=MIX, DITTO_EMO_SEQ=s["emo"])
             stage(f"creator clip {i}", 25, PY, "ditto.py", "render", str(face), s["wav"], str(tmp))
             (CACHE / f"{tmp.stem}_sync.json").replace(CACHE / (clip.stem + "_sync.json"))
             for still in CACHE.glob(tmp.stem + "_f*.jpg"): still.unlink()
