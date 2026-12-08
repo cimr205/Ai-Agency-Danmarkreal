@@ -34,6 +34,7 @@ import {
 } from "../_shared/leadDiscovery.ts";
 import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
 import { createPacer, enrichWithCvr, needsCvrLookup, type CvrEnrichment } from "../_shared/leadCvr.ts";
+import { expandQuery } from "../_shared/queryExpansion.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -368,46 +369,6 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
     html: results.map((r) => r.status === "fulfilled" ? r.value?.html ?? "" : "").join("\n"),
     frontHtml: front?.html ?? "",
   };
-}
-
-// ─── AI Query Expansion ─────────────────────────────────────
-
-async function aiExpandQuery(query: string, supabase: ReturnType<typeof createClient>, companyId: string): Promise<string[]> {
-  const ai = await getCompanyAI(supabase, companyId);
-  if (!ai) return [query];
-  try {
-    const response = await fetchWithTimeout(ai.url, {
-      timeout: 8000,
-      method: "POST",
-      headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: ai.model, models: ai.models,
-        reasoning: { effort: "none" },
-        messages: [{
-          role: "system",
-          content: `You are a B2B lead generation expert. Expand the search query into 15-20 highly specific sub-niches, synonyms, and related service types that real businesses would use in their names or descriptions. Include the original query. Focus on variations customers would actually search for. Return ONLY a JSON array.
-
-Example: "plumbers" → ["plumbers","plumbing contractors","emergency plumber","drain cleaning services","pipe repair","water heater installation","bathroom plumbing","commercial plumbing","residential plumber","sewer repair","plumbing maintenance","gas plumber","boiler repair","leak detection","water pump services","plumbing and heating"]`
-        }, { role: "user", content: query }],
-        temperature: 0.4,
-        max_tokens: 600,
-      }),
-    });
-    if (!response.ok) { await response.text().catch(() => {}); return [query]; }
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content || "";
-    const match = content.match(/\[[\s\S]*\]/);
-    if (match) {
-      const parsed = JSON.parse(match[0]);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return [...new Set([query, ...parsed.map((s: string) => s.trim()).filter(Boolean)])].slice(0, 18);
-      }
-    }
-    return [query];
-  } catch (e) {
-    console.warn("AI query expansion failed:", e);
-    return [query];
-  }
 }
 
 // ─── Place Types ────────────────────────────────────────────
@@ -967,8 +928,10 @@ async function runPipeline(
     const niche = typeof filters.niche === "string" ? filters.niche.trim() : "";
     const cleanQuery = [normalizeUserQuery(query), niche].filter(Boolean).join(" ");
     const excluded = parseKeywords(filters.exclude_keywords);
-    const queryVariants = await aiExpandQuery(cleanQuery, supabase, companyId);
-    console.log(`AI expanded "${cleanQuery}" → ${queryVariants.length} variants`);
+    const { variants: queryVariants, reason: expansionReason } =
+      await expandQuery(cleanQuery, await getCompanyAI(supabase, companyId));
+    // Only the code and the count: searches can hold personal data.
+    console.log(`Query expansion: reason=${expansionReason} variants=${queryVariants.length}`);
 
     // ── Phase 2: Load existing names for dedup ──
     await updateProgress(8, "Indlæser eksisterende data til deduplikering...");
@@ -1001,7 +964,9 @@ async function runPipeline(
 
     if (places.length === 0) {
       await updateSession({
-        status: "done", progress: 100, progress_label: "Ingen resultater fundet",
+        status: "done", progress: 100, progress_label: queryVariants.length === 1
+          ? "Ingen resultater fundet (uden AI-søgeforslag)"
+          : "Ingen resultater fundet",
         results_count: 0, completed_at: nowIso(),
       });
       return;
@@ -1283,6 +1248,7 @@ async function runPipeline(
       doneLabel = `${total} leads fundet — 📇 ${hotLeads} med mange kontaktoplysninger, ✅ ${verified} SMTP-verificerede emails`;
     }
 
+    if (queryVariants.length === 1) doneLabel += " (uden AI-søgeforslag)";
     if (stoppedEarly) doneLabel += " (delvist: tidsgrænsen blev nået)";
 
     await updateSession({
