@@ -13,9 +13,12 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from 'lucide-react';
+import { AdProtectionLabel, AdProtectionNotice } from '@/components/shared/AdProtectionNotice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PhoneDeviceConnection } from '@/components/power-dialer/PhoneDeviceConnection';
+import { CallStrategyPanel } from '@/components/power-dialer/CallStrategyPanel';
+import { OutcomeStatsCard } from '@/components/power-dialer/OutcomeStatsCard';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
@@ -37,6 +40,7 @@ import {
   type CallOutcome,
 } from '@/hooks/api/usePowerDialer';
 import { useCreatePhoneCallCommand } from '@/hooks/api/usePhoneDeviceRelay';
+import { useAdvertisingProtection } from '@/hooks/useAdvertisingProtection';
 import { toast } from '@/hooks/use-toast';
 import {
   getDevicePlatform,
@@ -161,6 +165,19 @@ function getLeadSubtitle(lead: LeadWithOwner) {
   return lead.company_name || lead.email;
 }
 
+/** Queue row text. Uses only protection answers that are already known, so the queue sends no lookups. */
+function QueueLeadName({ lead }: { lead: LeadWithOwner }) {
+  const protection = useAdvertisingProtection(lead, false);
+  const isProtected = protection?.state === 'protected';
+  return (
+    <div className="min-w-0">
+      <p className={cn('truncate text-[13px] text-workspace-ink-on-dark', isProtected ? 'font-extrabold' : 'font-medium')}>{lead.name}</p>
+      <p className="truncate text-[11px] text-workspace-label-on-dark">{getLeadSubtitle(lead)}</p>
+      <AdProtectionLabel protection={protection} className="mt-1" />
+    </div>
+  );
+}
+
 export default function ColdCallerPage() {
   const { locale, t } = useI18n();
   const demo = isScreenshotDemoMode();
@@ -216,6 +233,10 @@ export default function ColdCallerPage() {
     [leadsWithPhone, pendingCall?.leadId],
   );
   const activeLead = pendingLead ?? currentLead;
+  // Checked before every call. Calling waits for the answer, and is blocked
+  // when the company is reklamebeskyttet.
+  const activeProtection = useAdvertisingProtection(activeLead, true);
+  const callBlocked = activeProtection?.state === 'protected' || activeProtection?.state === 'checking';
 
   useEffect(() => {
     if (!pendingCall) return;
@@ -270,7 +291,7 @@ export default function ColdCallerPage() {
   }, []);
 
   const handleCallHandoff = useCallback(async (event: MouseEvent<HTMLAnchorElement>) => {
-    if (createCallCommand.isPending) {
+    if (createCallCommand.isPending || callBlocked) {
       event.preventDefault();
       return;
     }
@@ -339,7 +360,7 @@ export default function ColdCallerPage() {
         });
       }
     }
-  }, [canDialFromThisDevice, clearCallForm, connectedPhone, createCallCommand, currentLead, platform, t]);
+  }, [callBlocked, canDialFromThisDevice, clearCallForm, connectedPhone, createCallCommand, currentLead, platform, t]);
 
   const handleOutcomeChange = useCallback((nextOutcome: CallOutcome) => {
     setOutcome(nextOutcome);
@@ -437,10 +458,7 @@ export default function ColdCallerPage() {
                       onClick={() => setCurrentLeadIndex(index)}
                     >
                       <div className="flex min-w-0 items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-[13px] font-medium text-workspace-ink-on-dark">{lead.name}</p>
-                          <p className="truncate text-[11px] text-workspace-label-on-dark">{getLeadSubtitle(lead)}</p>
-                        </div>
+                        <QueueLeadName lead={lead} />
                         {selected && <ArrowRight className="h-3.5 w-3.5 shrink-0 text-workspace-ink-on-dark" />}
                       </div>
                     </WorkspaceActiveRow>
@@ -552,7 +570,7 @@ export default function ColdCallerPage() {
                       <Badge variant="outline" className="mb-2 text-[10px] text-workspace-ink border-workspace-surface-line">
                         {pendingCall ? t('devicePowerDialer.current.returned') : t('devicePowerDialer.current.next')}
                       </Badge>
-                      <h2 className="truncate text-2xl font-bold">{activeLead.name}</h2>
+                      <h2 className={cn('truncate text-2xl', activeProtection?.state === 'protected' ? 'font-black text-destructive' : 'font-bold')}>{activeLead.name}</h2>
                       <p className="truncate text-sm text-workspace-surface-label">{getLeadSubtitle(activeLead)}</p>
                       <p className="mt-1 font-mono text-sm">{activeLead.phone}</p>
                     </div>
@@ -565,6 +583,8 @@ export default function ColdCallerPage() {
                   ) : null}
                 </div>
 
+                <AdProtectionNotice protection={activeProtection} className="mt-5" />
+
                 {activeLead.notes ? (
                   <div className="mt-5 rounded-xl border border-workspace-surface-line bg-black/5 p-4">
                     <p className="text-xs font-medium uppercase tracking-wide text-workspace-surface-label">
@@ -574,14 +594,17 @@ export default function ColdCallerPage() {
                   </div>
                 ) : null}
 
+                {!demo && <CallStrategyPanel lead={activeLead} />}
+
                 {!pendingCall && canDialFromThisDevice ? (
                   <div className="mt-7 space-y-3">
                     <a
                       href={getTelephoneUri(activeLead.phone ?? '')}
                       onClick={handleCallHandoff}
+                      aria-disabled={callBlocked || undefined}
                       className={cn(
                         'flex h-16 w-full items-center justify-center gap-2 rounded-full bg-workspace-ink text-lg font-semibold text-white transition-opacity',
-                        createCallCommand.isPending && 'pointer-events-none opacity-50',
+                        (createCallCommand.isPending || callBlocked) && 'pointer-events-none opacity-50',
                       )}
                     >
                       <PhoneCall className="h-6 w-6" />
@@ -691,6 +714,7 @@ export default function ColdCallerPage() {
           </div>
 
           <div className={view === 'history' ? undefined : 'hidden'}>
+            {!demo && view === 'history' && <OutcomeStatsCard />}
             <div>
               {callsError ? (
                 <div className="px-5 py-4 text-sm text-workspace-outcome-negative sm:px-7">

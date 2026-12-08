@@ -12,7 +12,7 @@ import {
 const DEBOUNCE_MS = 400;
 
 /** Shared by all lookups, so the same company is not fetched twice. */
-function lookupQuery(term: string) {
+export function lookupQuery(term: string) {
   return {
     queryKey: ['company-lookup', term.toLowerCase()],
     queryFn: () => searchCompanies(term),

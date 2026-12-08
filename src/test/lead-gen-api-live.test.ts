@@ -1,3 +1,4 @@
+import { MAX_LOOKUPS_PER_LEAD } from '../../supabase/functions/_shared/leadCvr';
 // Regression coverage for lead-gen-api, the edge function actually backing
 // the live, routed Lead Generation UI (src/pages/app/crm/LeadGenerationPage.tsx
 // via src/hooks/api/useLeadGen.ts). This is the real lead-search feature;
@@ -145,5 +146,40 @@ describe('lead-gen-api — company data only', () => {
     expect(SRC).not.toMatch(/contact_person_name|contact_role|website_people|contactPerson|linkedin_url|linkedinUrls|extractContactPersons/);
     expect(SRC).not.toMatch(/med kontaktperson/);
     expect(SRC).toMatch(/company_linkedin: webData\.companyLinkedin/);
+  });
+});
+
+describe('lead-gen-api — CVR enrichment', () => {
+  it('only lets the function itself start the CVR worker, and checks the session company', () => {
+    const route = SRC.slice(SRC.indexOf('action === "cvr-worker"'), SRC.indexOf('// All other routes need auth'));
+    expect(route).toMatch(/constantTimeEqual\(authHeader, `Bearer \$\{SUPABASE_SERVICE_ROLE_KEY\}`\)/);
+    expect(route).toMatch(/session\.company_id !== companyId/);
+  });
+
+  it('lets users start a lookup only for their own session', () => {
+    const route = SRC.slice(SRC.indexOf('subAction === "cvr"'), SRC.indexOf('// ── POST /sessions/:id/import'));
+    expect(route).toMatch(/\.eq\("company_id", companyId\)/);
+  });
+
+  it('logs counts, never names, and limits lookups per minute and per search', () => {
+    const worker = SRC.slice(SRC.indexOf('async function runCvrEnrichment'), SRC.indexOf('async function runPipeline'));
+    for (const line of worker.split('\n').filter((l) => /console\./.test(l))) {
+      expect(line).not.toMatch(/company_name|owners|\.name\b/);
+    }
+    expect(SRC).toMatch(/const CVR_PER_MINUTE = 12;/);
+    // At most batch × runs leads per search, each at most MAX_LOOKUPS_PER_LEAD lookups.
+    const batch = Number(SRC.match(/const CVR_BATCH = (\d+);/)?.[1]);
+    const runs = Number(SRC.match(/const CVR_MAX_RUNS = (\d+);/)?.[1]);
+    expect(batch * runs * MAX_LOOKUPS_PER_LEAD).toBeLessThanOrEqual(110);
+    // One run must fit the pace: 12 a minute within the 125 s deadline.
+    expect(batch * MAX_LOOKUPS_PER_LEAD).toBeLessThanOrEqual(24);
+  });
+});
+
+describe('lead-gen-api — email type', () => {
+  it('uses the shared rule, and gives personal and generic addresses the same confidence', () => {
+    expect(SRC).not.toMatch(/function classifyEmailType/);
+    expect(SRC).toMatch(/emailType === "personal" \|\| emailType === "generic"\) score \+= 15/);
+    expect(SRC).toMatch(/clean\.sort\(compareEmails\)/);
   });
 });

@@ -19,6 +19,7 @@ import {
   minimumScore,
   parseKeywords,
   pickCompanyName,
+  findWebsiteCvrs,
   scoreLead,
   toCrmLead,
   websiteLocationMatch,
@@ -247,6 +248,26 @@ describe('what a website says about its company', () => {
     expect(pickCompanyName('<meta property="og:site_name" content="Eksempel &amp; Søn">', 'Kontakt', 'x.dk')).toBe('Eksempel & Søn');
     expect(pickCompanyName('', 'Kontakt Nord', 'nord.dk')).toBe('nord.dk');
     expect(pickCompanyName('', 'Eksempel VVS', 'x.dk')).toBe('Eksempel VVS');
+  });
+
+  it('never takes a client\'s name from a testimonial, and keeps the part of a title that fits the domain', () => {
+    const testimonials = '<h2>Det siger vores kunder</h2><p>Copenhagen United ApS</p><p>Mira byggeprodukter A/S</p><footer>CVR: 15915641</footer>';
+    expect(pickCompanyName(testimonials, 'Revision | Regnskab | Rådgivning', 'ck.dk')).toBe('Revision | Regnskab | Rådgivning');
+    const own = '<p>Kathrine fra HP Ejendomsservice ApS</p><footer>Revisor Stefan Larsen ApS · CVR-nummer: 43641840</footer>';
+    expect(pickCompanyName(own, 'Revisor K&#248;benhavn - Revisor Stefan Larsen ApS', 'revisorstefanlarsen.dk')).toBe('Revisor Stefan Larsen ApS');
+    expect(pickCompanyName('', 'Velkommen - RevisionsFirmaet Edelbo & Lund-Larsen', 'lund-larsen.dk')).toBe('RevisionsFirmaet Edelbo & Lund-Larsen');
+  });
+
+  it('reads the CVR numbers a website prints, at most two, never other numbers', () => {
+    expect(findWebsiteCvrs('<footer>CVR: 15915641</footer>')).toEqual(['15915641']);
+    expect(findWebsiteCvrs('<p>CVR-Nr.:  35 48 61 78</p><p>CVR-Nr.:  32 32 72 49</p><p>CVR 11111111</p>')).toEqual(['35486178', '32327249']);
+    expect(findWebsiteCvrs('<p>Moms nr. DK-12345678</p>')).toEqual(['12345678']);
+    expect(findWebsiteCvrs('<p>Tlf. 33 32 00 00</p><p>EAN 5790000000000</p><p>CVR 1234567</p>')).toEqual([]);
+  });
+
+  it('treats public authorities as no company\'s own website', () => {
+    expect(isDirectoryResult('https://www.minskat.dk/revisor', 'Torsten Rasmussen revisor')).toBe(true);
+    expect(isDirectoryResult('https://skat.dk/erhverv', 'Erhverv')).toBe(true);
   });
 
   it('reads towns only from addresses, not years or counts', () => {

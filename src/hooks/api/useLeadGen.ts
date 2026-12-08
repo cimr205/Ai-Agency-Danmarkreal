@@ -52,7 +52,44 @@ export type LeadGenResult = {
   review_count: number;
   rating: number | null;
   technologies_detected: string[] | null;
+  registration_number: string | null;
+  metadata: Record<string, unknown> | null;
 };
+
+/** What the CVR worker found for a result. See supabase/functions/_shared/leadCvr.ts. */
+export type LeadCvr =
+  | { status: "pending" }
+  | {
+    status: "matched";
+    cvr: string;
+    name: string;
+    matched_on: Array<"name" | "domain" | "phone" | "address" | "website_cvr">;
+    advertising_protected: boolean | null;
+    phone:
+      | { status: "confirmed"; number: string }
+      | { status: "conflict"; register: string; website: string[] }
+      | { status: "register_only"; number: string }
+      | { status: "website_only" | "none" };
+    owners: Array<{ name: string; share: string | null; is_company: boolean }>;
+    owners_unknown: boolean;
+    fetched_at: string;
+  }
+  | { status: "no_match" | "ambiguous"; fetched_at: string; matcher?: number }
+  | { status: "unavailable"; reason: string };
+
+export function leadCvr(result: Pick<LeadGenResult, "metadata">): LeadCvr | null {
+  const cvr = result.metadata?.cvr;
+  return cvr && typeof cvr === "object" && "status" in cvr ? (cvr as LeadCvr) : null;
+}
+
+/** Mirrors needsCvrLookup(cvr, true) in supabase/functions/_shared/leadCvr.ts. */
+export const CVR_MATCHER = 2;
+export function cvrLookupNeeded(result: Pick<LeadGenResult, "metadata">): boolean {
+  const cvr = leadCvr(result);
+  if (!cvr) return true;
+  if (cvr.status === "unavailable") return true;
+  return (cvr.status === "no_match" || cvr.status === "ambiguous") && cvr.matcher !== CVR_MATCHER;
+}
 
 export type SessionWithResults = LeadGenSession & {
   results: LeadGenResult[];
@@ -152,6 +189,8 @@ function normalizeResult(r: RawLeadGenResult): LeadGenResult {
     review_count: r.review_count || 0,
     rating: r.rating || null,
     technologies_detected: r.technologies_detected || null,
+    registration_number: r.registration_number || null,
+    metadata: r.metadata && typeof r.metadata === "object" ? r.metadata : null,
   };
 }
 
@@ -193,16 +232,21 @@ export function useLeadGenSession(sessionId: string | null, enabled = true) {
   // the backend kept working and completing normally.
   const status = query.data?.status;
   const isTerminal = status === "done" || status === "failed" || status === "cancelled";
-  const shouldPoll = enabled && !!sessionId && !isTerminal;
+  // The CVR worker starts when the search is done and keeps updating results,
+  // so keep refreshing while it works, and briefly after the search ends.
+  const cvrPending = query.data?.results.some((r) => leadCvr(r)?.status === "pending") ?? false;
+  const completedAt = query.data?.completed_at ? Date.parse(query.data.completed_at) : NaN;
+  const justFinished = status === "done" && Date.now() - completedAt < 20_000;
+  const shouldPoll = enabled && !!sessionId && (!isTerminal || cvrPending || justFinished);
 
   useEffect(() => {
     if (!shouldPoll) return;
     const interval = setInterval(() => {
       query.refetch();
-    }, 2000);
+    }, isTerminal ? 5000 : 2000);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldPoll, sessionId]);
+  }, [shouldPoll, sessionId, isTerminal]);
 
   return query;
 }
@@ -243,6 +287,20 @@ export function useDeleteSession() {
     mutationFn: (sessionId: string) =>
       callLeadGenApi<void>("DELETE", `sessions/${sessionId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["leadgen-sessions"] }),
+  });
+}
+
+/** Look up the session's remaining results in CVR */
+export function useStartCvrLookup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) => callLeadGenApi<{ started: boolean }>("POST", `sessions/${sessionId}/cvr`),
+    onSuccess: (_, sessionId) => {
+      // The worker marks results as pending right after it starts.
+      for (const ms of [2_000, 6_000]) {
+        setTimeout(() => qc.invalidateQueries({ queryKey: ["leadgen-session", sessionId] }), ms);
+      }
+    },
   });
 }
 
