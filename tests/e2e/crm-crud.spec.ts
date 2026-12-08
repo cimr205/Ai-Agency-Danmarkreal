@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { LOCALE } from "./registry";
-import { expectAppMounted } from "./helpers";
+import { expectAppMounted, fillLeadForm } from "./helpers";
 
 /**
  * CRM › Leads — real CRUD through the UI, verified in the list and after a
@@ -25,11 +25,7 @@ test("create a lead → appears in the list → persists after refresh", async (
 
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible({ timeout: 10_000 });
-  const inputs = dialog.locator("input");
-  await inputs.nth(0).fill(name);
-  await inputs.nth(1).fill(email);
-  await inputs.nth(2).fill("+4512345678");
-  await inputs.nth(3).fill("QA Lead Co");
+  await fillLeadForm(dialog, { name: name, email: email, phone: "+4512345678", company: "QA Lead Co" });
   await dialog.getByRole("button", { name: /add lead/i }).click();
 
   // The dialog should close and the lead should be visible (search to avoid pagination).

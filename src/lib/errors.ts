@@ -117,7 +117,11 @@ export function explainError(err: unknown, context: ExplainErrorContext = {}): E
     const why = serverWhy ?? t(`errors.status.${bucket}.why`);
     const what = err.hint ? (/[.!?]$/.test(err.hint) ? err.hint : `${err.hint}.`) : t(`errors.status.${bucket}.what`);
 
-    const lead = context.action ? `${context.action} (${area})` : area;
+    // "Check the AI connection (AI connection)" said the area twice; only add
+    // it when the action does not already name it.
+    const lead = !context.action ? area
+      : context.action.toLowerCase().includes(area.toLowerCase()) ? context.action
+      : `${context.action} (${area})`;
 
     return {
       title: t('errors.generic.title'),

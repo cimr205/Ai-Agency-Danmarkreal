@@ -1384,7 +1384,7 @@
       "totalDeals": "Total Deals",
       "pipelineValue": "Pipeline Value",
       "wonValue": "Won Value",
-      "avgDealValue": "Avg. Deal Value",
+      "avgDealValue": "Avg. open deal value",
       "created": "Created",
       "titleRequired": "Title and value are required",
       "created_success": "Deal created",
@@ -2469,6 +2469,14 @@
     }
   },
   "leadGen": {
+    "deleteSearch": "Delete search",
+    "deleteSearchTitle": "Delete this search?",
+    "deleteSearchDesc": "The search \"{query}\" and all its results will be deleted. This cannot be undone. Leads you have already imported are not affected.",
+    "searchDeleted": "Search deleted",
+    "deleteHasImports": "This search cannot be deleted because leads were imported from it.",
+    "sessionStatus": {"done": "Done", "running": "Running", "pending": "Waiting", "failed": "Failed", "cancelled": "Cancelled"},
+    "colSources": "Sources",
+    "reviewCount": "{count} reviews",
     "title": "Find new leads with AI",
     "subtitle": "Find companies and enrich them with contact details from their own websites",
     "searchPlaceholder": "e.g. window cleaners in Copenhagen",
@@ -3522,6 +3530,8 @@
     }
   },
   "leadFollowup": {
+    "whatCreateTask": "Create an internal task",
+    "riskLevel": {"low": "low risk", "medium": "medium risk", "high": "high risk"},
     "defaultTitle": "Follow up with",
     "prepareError": "Could not prepare the action",
     "taskCreated": "Task created",

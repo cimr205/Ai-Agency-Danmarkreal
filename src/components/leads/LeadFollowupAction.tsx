@@ -79,13 +79,14 @@ export function LeadFollowupAction({ leadId, leadName, suggestedTitle }: { leadI
             <Sparkles className="h-4 w-4 text-primary" />
             <span className="text-sm font-semibold">{t('leadFollowup.proposalTitle')}</span>
             <Badge variant="outline" className="ml-auto bg-success/15 text-success border-success/30 capitalize" data-testid="followup-risk">
-              {proposal.risk_level} {t('leadFollowup.risk')}
+              {['low', 'medium', 'high'].includes(proposal.risk_level) ? t(`leadFollowup.riskLevel.${proposal.risk_level}`) : proposal.risk_level}
             </Badge>
           </div>
 
           <div>
             <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground/60">{t('leadFollowup.what')}</p>
-            <p className="text-sm text-foreground/90">{proposal.headline}</p>
+            {/* The server headline is the action's Danish registry description; name known actions in the page language. */}
+            <p className="text-sm text-foreground/90">{proposal.action_type === 'tasks.create' ? t('leadFollowup.whatCreateTask') : proposal.headline}</p>
           </div>
           {proposal.rationale && (
             <div>

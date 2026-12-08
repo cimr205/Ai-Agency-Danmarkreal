@@ -1404,7 +1404,7 @@
       "totalDeals": "Deals gesamt",
       "pipelineValue": "Pipeline-Wert",
       "wonValue": "Gewonnener Wert",
-      "avgDealValue": "Ø Deal-Wert",
+      "avgDealValue": "Ø Wert offener Deals",
       "created": "Erstellt",
       "titleRequired": "Titel und Wert sind erforderlich",
       "created_success": "Deal erstellt",
@@ -2489,6 +2489,14 @@
     }
   },
   "leadGen": {
+    "deleteSearch": "Suche löschen",
+    "deleteSearchTitle": "Suche löschen?",
+    "deleteSearchDesc": "Die Suche \"{query}\" und alle Ergebnisse werden gelöscht. Das kann nicht rückgängig gemacht werden. Bereits importierte Leads sind nicht betroffen.",
+    "searchDeleted": "Suche gelöscht",
+    "deleteHasImports": "Die Suche kann nicht gelöscht werden, weil daraus Leads importiert wurden.",
+    "sessionStatus": {"done": "Fertig", "running": "Läuft", "pending": "Wartet", "failed": "Fehlgeschlagen", "cancelled": "Abgebrochen"},
+    "colSources": "Quellen",
+    "reviewCount": "{count} Bewertungen",
     "title": "Neue Leads mit KI finden",
     "subtitle": "Finde Unternehmen und ergänze sie um Kontaktdaten von ihren eigenen Websites",
     "searchPlaceholder": "z.B. Fensterputzer in Kopenhagen",
@@ -3483,6 +3491,8 @@
     }
   },
   "leadFollowup": {
+    "whatCreateTask": "Interne Aufgabe erstellen",
+    "riskLevel": {"low": "geringes Risiko", "medium": "mittleres Risiko", "high": "hohes Risiko"},
     "defaultTitle": "Nachfassen bei",
     "prepareError": "Die Aktion konnte nicht vorbereitet werden",
     "taskCreated": "Aufgabe erstellt",

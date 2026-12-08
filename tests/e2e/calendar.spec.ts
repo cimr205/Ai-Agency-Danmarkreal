@@ -1,3 +1,4 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE } from "./registry";
 import { expectAppMounted } from "./helpers";
@@ -7,7 +8,7 @@ import { expectAppMounted } from "./helpers";
  * scheduled task (a task with a due date — the Customer→Task→Calendar link)
  * surfaces on the calendar. Tenant A; synthetic data.
  */
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 test.use({ storageState: "tests/e2e/.auth/tenantA.json" });
 test.setTimeout(90_000);
 
@@ -21,17 +22,20 @@ async function tok(page: Page) { return page.evaluate(() => { const k = Object.k
 test("create a calendar event; it persists after refresh", async ({ page }) => {
   const stamp = Date.now();
   const title = `QA Meeting ${stamp}`;
-  const d = new Date(); const day = d.toISOString().slice(0, 10);
   await page.goto(`/${LOCALE}/app/work/calendar`, { waitUntil: "domcontentloaded" });
   await expectAppMounted(page);
-  await page.getByRole("button", { name: /new event|ny begivenhed|opret/i }).first().click();
-  const dlg = page.getByRole("dialog");
-  await expect(dlg).toBeVisible({ timeout: 10_000 });
-  await dlg.locator("#title").fill(title);
-  await dlg.locator("#start_time").fill(`${day}T10:00`);
-  await dlg.locator("#end_time").fill(`${day}T11:00`);
-  await dlg.getByRole("button", { name: /create|opret|gem|save/i }).click();
-  await expect(dlg).toBeHidden({ timeout: 10_000 });
+  await page.getByRole("button", { name: /new event|ny begivenhed/i }).first().click();
+  // New events are drafted in a popover anchored to the next free hour;
+  // the title is saved when the popover closes.
+  const titleField = page.getByLabel("Event title");
+  await expect(titleField).toBeVisible({ timeout: 10_000 });
+  await titleField.fill(title);
+  // The card shows while the insert is still in flight; wait for the row to
+  // be stored before reloading, or the reload aborts the save (QA 00488b0).
+  const saved = page.waitForResponse((r) => r.url().includes("/rest/v1/calendar_events") && r.request().method() === "POST", { timeout: 15_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(titleField).toBeHidden({ timeout: 10_000 });
+  expect((await saved).ok(), "calendar event insert").toBeTruthy();
 
   await expect(page.getByText(title).first()).toBeVisible({ timeout: 10_000 });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -42,10 +46,9 @@ test("create a calendar event; it persists after refresh", async ({ page }) => {
 test("a scheduled task appears on the calendar (Customer→Task→Calendar)", async ({ page }) => {
   const stamp = Date.now();
   const taskTitle = `QA CalTask ${stamp}`;
-  // Put it on a quiet day of the current month (today's cell is crowded with
-  // accumulated test tasks and truncates to "+N more", hiding the title).
+  // Today: the calendar opens on today's week.
   const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-28`;
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   await page.goto(`/${LOCALE}/app/work/calendar`, { waitUntil: "domcontentloaded" });
   await expectAppMounted(page);
   const prof = (await (await page.request.get(`${SUPABASE_URL}/rest/v1/profiles?select=user_id,company_id`, { headers: { apikey: ref.value, Authorization: `Bearer ${await tok(page)}` } })).json())[0];
@@ -57,6 +60,9 @@ test("a scheduled task appears on the calendar (Customer→Task→Calendar)", as
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await expectAppMounted(page);
-  // Tasks surface on the calendar prefixed with a clipboard emoji.
+  // The week lane shows three date-only items per day plus a "+N" link, so
+  // with earlier tasks due today this one may sit behind the link. The day
+  // view lists them all (QA RC-024: the lane used to drop them silently).
+  await page.getByRole("tab", { name: /^(Day|Dag)$/ }).click();
   await expect(page.getByText(new RegExp(taskTitle)).first()).toBeVisible({ timeout: 10_000 });
 });

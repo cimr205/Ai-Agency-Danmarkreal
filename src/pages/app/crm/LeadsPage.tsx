@@ -668,17 +668,17 @@ export default function LeadsPage() {
               <div className="space-y-4">
                 <CvrLookupField onResult={autofill.apply} />
                 <div>
-                  <Label>{t('common.name')} *</Label>
-                  <Input value={newLead.name} onChange={e => { setNewLead(p => ({ ...p, name: e.target.value })); setCreateErrors(prev => ({ ...prev, name: undefined })); }} className={createErrors.name ? 'border-destructive' : ''} />
+                  <Label htmlFor="lead-name">{t('common.name')} *</Label>
+                  <Input id="lead-name" aria-invalid={!!createErrors.name} value={newLead.name} onChange={e => { setNewLead(p => ({ ...p, name: e.target.value })); setCreateErrors(prev => ({ ...prev, name: undefined })); }} className={createErrors.name ? 'border-destructive' : ''} />
                   {createErrors.name && <p className="text-xs text-destructive mt-1">{createErrors.name}</p>}
                 </div>
                 <div>
-                  <Label>{t('common.email')} *</Label>
-                  <Input type="email" value={newLead.email} onChange={e => { setNewLead(p => ({ ...p, email: e.target.value })); setCreateErrors(prev => ({ ...prev, email: undefined })); }} className={createErrors.email ? 'border-destructive' : ''} />
+                  <Label htmlFor="lead-email">{t('common.email')} *</Label>
+                  <Input id="lead-email" aria-invalid={!!createErrors.email} type="email" value={newLead.email} onChange={e => { setNewLead(p => ({ ...p, email: e.target.value })); setCreateErrors(prev => ({ ...prev, email: undefined })); }} className={createErrors.email ? 'border-destructive' : ''} />
                   {createErrors.email && <p className="text-xs text-destructive mt-1">{createErrors.email}</p>}
                 </div>
-                <div><Label>{t('common.phone')}</Label><Input value={newLead.phone} onChange={e => { setNewLead(p => ({ ...p, phone: e.target.value })); setCreateErrors(prev => ({ ...prev, phone: undefined })); }} className={createErrors.phone ? 'border-destructive' : ''} />{createErrors.phone && <p className="text-xs text-destructive mt-1">{createErrors.phone}</p>}</div>
-                <div><Label>{t('pages.leads.company')}</Label><Input value={newLead.company_name} onChange={e => setNewLead(p => ({ ...p, company_name: e.target.value }))} /></div>
+                <div><Label htmlFor="lead-phone">{t('common.phone')}</Label><Input id="lead-phone" aria-invalid={!!createErrors.phone} value={newLead.phone} onChange={e => { setNewLead(p => ({ ...p, phone: e.target.value })); setCreateErrors(prev => ({ ...prev, phone: undefined })); }} className={createErrors.phone ? 'border-destructive' : ''} />{createErrors.phone && <p className="text-xs text-destructive mt-1">{createErrors.phone}</p>}</div>
+                <div><Label htmlFor="lead-company">{t('pages.leads.company')}</Label><Input id="lead-company" value={newLead.company_name} onChange={e => setNewLead(p => ({ ...p, company_name: e.target.value }))} /></div>
                 <div>
                   <Label htmlFor="lead-vat">{t('companySettings.cvr')}/VAT</Label>
                   <Input id="lead-vat" value={newLead.vat_number} onChange={e => { setNewLead(p => ({ ...p, vat_number: e.target.value })); setCreateErrors(prev => ({ ...prev, vat_number: undefined })); }} placeholder="DK12345678" className={createErrors.vat_number ? 'border-destructive' : ''} />

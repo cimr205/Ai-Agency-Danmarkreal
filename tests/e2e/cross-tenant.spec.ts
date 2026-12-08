@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext } from "@playwright/test";
 import { LOCALE } from "./registry";
-import { expectAppMounted } from "./helpers";
+import { expectAppMounted, fillLeadForm } from "./helpers";
 
 /**
  * Security › cross-tenant isolation. A record created in Tenant A must never
@@ -25,9 +25,7 @@ test("a lead created in Tenant A is invisible to Tenant B", async ({ browser }) 
   await expectAppMounted(a);
   const dialog = a.getByRole("dialog");
   await expect(dialog).toBeVisible({ timeout: 10_000 });
-  const inputs = dialog.locator("input");
-  await inputs.nth(0).fill(marker);
-  await inputs.nth(1).fill(`${marker.toLowerCase()}@example.com`);
+  await fillLeadForm(dialog, { name: marker, email: `${marker.toLowerCase()}@example.com` });
   await dialog.getByRole("button", { name: /add lead/i }).click();
   await expect(dialog).toBeHidden({ timeout: 10_000 });
   // Confirm A really has it.
