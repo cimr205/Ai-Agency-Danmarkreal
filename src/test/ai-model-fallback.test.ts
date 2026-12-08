@@ -71,7 +71,7 @@ describe('resolveModelList scenarios', () => {
 describe('every AI call site sends the models[] fallback, not just model', () => {
   const callers = [
     'linkedin-outreach', 'autopilot-brief', 'deal-coach', 'meta-ads-ai', 'gmail-sync',
-    'lead-ai-recommend', 'ai-actions', 'workflow-assistant', 'lead-gen-api', 'meeting-summary',
+    'lead-ai-recommend', 'ai-actions', 'workflow-assistant', 'meeting-summary',
     'voice-agent-respond', 'generate-call-script', 'csv-import-leads', 'ai-email-writer',
     'ai-health', 'workflow-runner', 'smart-assistant',
   ];
@@ -79,5 +79,14 @@ describe('every AI call site sends the models[] fallback, not just model', () =>
   it.each(callers)('%s sends models: ai.models alongside model: ai.model', (fn) => {
     const src = readFileSync(path.resolve(process.cwd(), `supabase/functions/${fn}/index.ts`), 'utf-8');
     expect(src).toMatch(/model: ai\.model, models: ai\.models,/);
+  });
+});
+
+describe('lead-gen-api, which makes its AI call in _shared/queryExpansion.ts', () => {
+  it('sends the models[] fallback too, and has no AI call of its own', () => {
+    const read = (file: string) => readFileSync(path.resolve(process.cwd(), 'supabase/functions', file), 'utf-8');
+    expect(read('_shared/queryExpansion.ts')).toMatch(/model: ai\.model, models: ai\.models,/);
+    expect(read('lead-gen-api/index.ts')).toMatch(/await expandQuery\(cleanQuery, await getCompanyAI\(/);
+    expect(read('lead-gen-api/index.ts')).not.toMatch(/ai\.url|ai\.apiKey/);
   });
 });

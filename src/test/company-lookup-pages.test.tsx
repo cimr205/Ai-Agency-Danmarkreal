@@ -185,6 +185,44 @@ describe('New lead', () => {
   });
 });
 
+describe('Reklamebeskyttelse on the leads page', () => {
+  const lead = {
+    id: 'lead-1', company_id: 'company-a', record_type: 'lead', name: 'TEST Lead', company_name: 'Eksempel Firma ApS',
+    email: 'kontakt@eksempel.dk', phone: '+4512345678', vat_number: 'DK12345678', country: 'DK', status: 'new',
+    tags: [], score: 50, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  it('checks only an opened lead, blocks its call button, and then marks the row in bold', async () => {
+    db.leads = [lead];
+    invoke.mockImplementation(async (name: string) => (name === 'cvr-search' ? { results: [{ ...company, advertising_protected: true }] } : {}));
+    open(<LeadsPage />, 'crm/leads');
+    const [name] = await screen.findAllByText('TEST Lead');
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(lookups()).toHaveLength(0);
+
+    fireEvent.click(name);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reklamebeskyttet – ring ikke');
+    expect(lookups()).toEqual([['cvr-search', { body: { search: '12345678' } }]]);
+    const call = screen.getByRole('button', { name: /Ring/ }).closest('a')!;
+    expect(call).toHaveAttribute('aria-disabled', 'true');
+    expect(call).toHaveClass('pointer-events-none');
+
+    const row = within(screen.getByRole('table', { hidden: true })).getByText('TEST Lead');
+    expect(row).toHaveClass('font-black');
+    expect(within(screen.getByRole('table', { hidden: true })).getByText('Reklamebeskyttet – ring ikke')).toBeInTheDocument();
+    expect(lookups()).toHaveLength(1);
+  });
+
+  it('leaves calling open, with a warning, when the register does not know', async () => {
+    db.leads = [lead];
+    invoke.mockImplementation(async (name: string) => (name === 'cvr-search' ? { results: [{ ...company, advertising_protected: null }] } : {}));
+    open(<LeadsPage />, 'crm/leads');
+    fireEvent.click((await screen.findAllByText('TEST Lead'))[0]);
+    expect(await screen.findByText('Reklamebeskyttelse ikke tjekket')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ring/ }).closest('a')).not.toHaveAttribute('aria-disabled');
+  });
+});
+
 describe('New customer on an invoice', () => {
   it('fills in the customer and sets the VAT country, without showing owners', async () => {
     open(<InvoicesPage />, 'finance/invoices?create=true');
@@ -216,5 +254,33 @@ describe('CVR helpers', () => {
   it('accepts Danish and foreign numbers, but not fragments', () => {
     expect(['', 'DK12345678', '12 34 56 78', 'SE556677889901'].every(isValidVat)).toBe(true);
     expect(['123', 'DK123', '123456789'].some(isValidVat)).toBe(false);
+  });
+});
+
+describe('Leads without an email', () => {
+  const lead = { id: 'lead-1', name: 'Bo Hansen', company_name: 'Firma ApS', phone: '+4586123456', status: 'new', record_type: 'lead', created_at: '2026-12-01T10:00:00Z' };
+
+  async function openLead(email: string) {
+    db.leads = [{ ...lead, email }];
+    const view = open(<LeadsPage />, 'crm/leads');
+    fireEvent.click((await screen.findAllByText('Bo Hansen'))[0]);
+    return { ...view, panel: await screen.findByRole('dialog') };
+  }
+
+  it.each(['', '  ', 'noemail-1a2b3c4d@placeholder.local', 'firma@ukendt.dk'])('turns off every mail action for "%s", says why, and leaves phone actions alone', async (email) => {
+    const { panel } = await openLead(email);
+    expect(document.querySelectorAll('a[href^="mailto:"]')).toHaveLength(0);
+    expect(within(panel).getByRole('button', { name: /Skriv mail/ })).toBeDisabled();
+    expect(within(panel).getByText('Ingen email')).toBeInTheDocument();
+    expect(within(panel).getByText(/Leadet har ingen email/)).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: /AI.*mail/i })).toBeDisabled();
+    expect(document.querySelectorAll('a[href="tel:+4586123456"]').length).toBeGreaterThan(0);
+  });
+
+  it('keeps the mail actions for a lead with an email', async () => {
+    const { panel } = await openLead('bo@firma.dk');
+    expect(document.querySelectorAll('a[href="mailto:bo@firma.dk"]').length).toBeGreaterThan(1);
+    expect(within(panel).getByRole('button', { name: /AI.*mail/i })).toBeEnabled();
+    expect(within(panel).queryByText('Ingen email')).not.toBeInTheDocument();
   });
 });

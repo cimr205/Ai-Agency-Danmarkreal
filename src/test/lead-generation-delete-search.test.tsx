@@ -25,6 +25,9 @@ vi.mock('@/hooks/api/useLeadGen', () => ({
   useImportResults: () => idle,
   useSaveSearch: () => idle,
   useDeleteSavedSearch: () => idle,
+  useStartCvrLookup: () => idle,
+  cvrLookupNeeded: () => false,
+  leadCvr: () => null,
 }));
 vi.mock('@/hooks/api/useLeads', () => ({
   useLeadFolders: () => ({ data: [] }),

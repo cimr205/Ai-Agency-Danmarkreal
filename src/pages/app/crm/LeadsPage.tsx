@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { isLocale } from '@/lib/i18n';
+import { contactEmail } from '@/lib/contactEmail';
 import { AIEmailWriter } from '@/components/leads/AIEmailWriter';
 import { LeadAiSummaryPanel } from '@/components/leads/LeadAiSummaryPanel';
 import { LeadFollowupAction } from '@/components/leads/LeadFollowupAction';
@@ -9,6 +10,8 @@ import { useLeads, useCreateLead, useUpdateLeadScore, useDeleteLead, useUpdateLe
 import { useCompanyAutofill } from '@/hooks/useCompanyLookup';
 import { isValidVat } from '@/lib/companyLookup';
 import { CvrLookupField } from '@/components/shared/CvrLookupField';
+import { AdProtectionLabel, AdProtectionNotice } from '@/components/shared/AdProtectionNotice';
+import { useAdvertisingProtection } from '@/hooks/useAdvertisingProtection';
 import { useDeals } from '@/hooks/api/useDeals';
 import { useModuleAvailability, useSyncCrmContacts } from '@/hooks/api/useIntegrations';
 import { Card, CardContent } from '@/components/ui/card';
@@ -42,6 +45,18 @@ import { usePipelineStages } from '@/hooks/api/usePipelineStages';
 import { getStageLabelFor } from '@/lib/deals/stages';
 
 type Lead = LeadWithOwner;
+
+/** The lead's name, in bold with a warning when its company is known to be reklamebeskyttet. Sends no lookup. */
+function LeadNameWithProtection({ lead }: { lead: Lead }) {
+  const protection = useAdvertisingProtection(lead, false);
+  const isProtected = protection?.state === 'protected';
+  return (
+    <>
+      <span className={isProtected ? 'font-black tracking-[-0.01em] text-destructive' : 'font-semibold tracking-[-0.01em] text-workspace-ink'}>{lead.name}</span>
+      <AdProtectionLabel protection={protection} className="mt-1" />
+    </>
+  );
+}
 type SavedFilter = Tables<'saved_lead_filters'>;
 type LeadFolder = Tables<'lead_folders'>;
 type Deal = Tables<'deals'>;
@@ -299,6 +314,9 @@ export default function LeadsPage() {
     customer: t('pages.leads.statusCustomer') || 'Customer',
   };
 
+  // Checked when a lead is opened, so the call button below can be blocked.
+  const selectedProtection = useAdvertisingProtection(selectedLead, true);
+  const callBlocked = selectedProtection?.state === 'protected' || selectedProtection?.state === 'checking';
   const relatedDeals = selectedLead ? (allDeals ?? []).filter((d: Deal) => d.customer_id === selectedLead.id || d.customer_id === selectedLead.converted_customer_id) : [];
 
   const openLeadDetail = (lead: Lead) => {
@@ -1023,7 +1041,7 @@ export default function LeadsPage() {
                       </TableCell>
                       <TableCell className={cellPad}>
                         <div className="flex flex-col">
-                          <span className="font-semibold tracking-[-0.01em] text-workspace-ink">{lead.name}</span>
+                          <LeadNameWithProtection lead={lead} />
                           {lead.acquisition_source && (
                             <span className="mt-1 w-fit rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-600">
                               {lead.acquisition_source}
@@ -1031,7 +1049,7 @@ export default function LeadsPage() {
                             </span>
                           )}
                           <span className="mt-0.5 max-w-[320px] truncate text-xs text-slate-500">
-                            {[lead.company_name, lead.email, lead.phone].filter(Boolean).join(' · ')}
+                            {[lead.company_name, contactEmail(lead.email), lead.phone].filter(Boolean).join(' · ')}
                           </span>
                         </div>
                       </TableCell>
@@ -1091,9 +1109,11 @@ export default function LeadsPage() {
                           )}
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <a href={`mailto:${lead.email}`}><Button variant="ghost" size="icon" className="h-7 w-7"><Mail className="h-3.5 w-3.5" /></Button></a>
+                              {contactEmail(lead.email)
+                                ? <a href={`mailto:${contactEmail(lead.email)}`} aria-label={t('pages.leads.emailAction')}><Button variant="ghost" size="icon" className="h-7 w-7"><Mail className="h-3.5 w-3.5" /></Button></a>
+                                : <span><Button variant="ghost" size="icon" className="h-7 w-7" disabled aria-label={t('pages.leads.noEmail')}><Mail className="h-3.5 w-3.5" /></Button></span>}
                             </TooltipTrigger>
-                            <TooltipContent>{t('pages.leads.emailAction')}</TooltipContent>
+                            <TooltipContent>{t(contactEmail(lead.email) ? 'pages.leads.emailAction' : 'pages.leads.noEmail')}</TooltipContent>
                           </Tooltip>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -1213,20 +1233,30 @@ export default function LeadsPage() {
           {selectedLead && (
             <>
               <SheetHeader>
-                <SheetTitle className="text-xl">{selectedLead.name}</SheetTitle>
+                <SheetTitle className={selectedProtection?.state === 'protected' ? 'text-xl font-black text-destructive' : 'text-xl'}>{selectedLead.name}</SheetTitle>
               </SheetHeader>
+              <AdProtectionNotice protection={selectedProtection} className="mt-4" />
               <div className="flex items-center gap-2 mt-4">
-                <a href={`tel:${selectedLead.phone || ''}`} className={!selectedLead.phone ? 'pointer-events-none opacity-40' : ''}>
+                <a
+                  href={`tel:${selectedLead.phone || ''}`}
+                  aria-disabled={callBlocked || undefined}
+                  onClick={e => { if (callBlocked) e.preventDefault(); }}
+                  className={!selectedLead.phone || callBlocked ? 'pointer-events-none opacity-40' : ''}
+                >
                   <Button variant="outline" size="sm" className="gap-1.5"><Phone className="h-3.5 w-3.5" /> {t('pages.leads.callAction')}</Button>
                 </a>
-                <a href={selectedLead.email ? `mailto:${selectedLead.email}` : undefined} className={!selectedLead.email ? 'pointer-events-none opacity-40' : ''}>
-                  <Button variant="outline" size="sm" className="gap-1.5"><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
-                </a>
+                {contactEmail(selectedLead.email) ? (
+                  <a href={`mailto:${contactEmail(selectedLead.email)}`}>
+                    <Button variant="outline" size="sm" className="gap-1.5"><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
+                  </a>
+                ) : (
+                  <Button variant="outline" size="sm" className="gap-1.5" disabled><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
+                )}
               </div>
               <div className="space-y-6 mt-6">
                 {/* Contact Info */}
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-sm"><Mail className="h-4 w-4 text-muted-foreground" /><span>{selectedLead.email}</span></div>
+                  <div className="flex items-center gap-2 text-sm"><Mail className="h-4 w-4 text-muted-foreground" /><span>{contactEmail(selectedLead.email) || t('pages.leads.noEmail')}</span></div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">{t('common.phone')}</Label>
                     <Input value={editPhone} onChange={e => setEditPhone(e.target.value)} placeholder={t('common.phone')} />
@@ -1424,9 +1454,12 @@ export default function LeadsPage() {
                 </Button>
 
                 {/* AI Email Writer button */}
-                <Button variant="outline" className="w-full gap-2" onClick={() => { setAiEmailLead({ id: selectedLead.id, name: selectedLead.name, email: selectedLead.email }); setAiEmailOpen(true); }}>
+                <Button variant="outline" className="w-full gap-2" disabled={!contactEmail(selectedLead.email)} onClick={() => { setAiEmailLead({ id: selectedLead.id, name: selectedLead.name, email: selectedLead.email }); setAiEmailOpen(true); }}>
                   <Sparkles className="h-4 w-4" /> {t('pages.leads.aiEmailWriter')}
                 </Button>
+                {!contactEmail(selectedLead.email) && (
+                  <p className="text-xs text-muted-foreground">{t('pages.leads.noEmailHint')}</p>
+                )}
 
                 {/* Save */}
                 <Button onClick={handleSaveLead} disabled={updateLead.isPending} className="w-full">

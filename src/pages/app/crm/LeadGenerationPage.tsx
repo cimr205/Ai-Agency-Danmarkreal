@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
+import { SCORE_AUTO, SCORE_MAX, SCORE_STEP, scoreThresholdForServer } from "@/lib/leadGen/scoreThreshold";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -26,7 +27,7 @@ import {
   Search, Loader2, Sparkles, X, Check, ChevronDown, History,
   Trash2, BookmarkPlus, Play, Eye, Ban, Download, FolderPlus, FolderOpen,
   ExternalLink, Globe, ShieldCheck, ShieldAlert, ShieldX, ShieldQuestion,
-  Link2,
+  Link2, Building2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
@@ -40,8 +41,12 @@ import {
   useSavedSearches,
   useSaveSearch,
   useDeleteSavedSearch,
+  useStartCvrLookup,
+  cvrLookupNeeded,
+  leadCvr,
   type LeadGenResult,
 } from "@/hooks/api/useLeadGen";
+import { LeadCvrCell } from "@/components/leadgen/LeadCvrCell";
 import { useLeadFolders, useCreateLeadFolder } from "@/hooks/api/useLeads";
 import type { Tables } from "@/integrations/supabase/types";
 import { WorkspaceFrame, WorkspaceGradientSurface, WorkspacePillButton } from "@/components/workspace/WorkspacePanel";
@@ -121,7 +126,7 @@ export default function LeadGenerationPage() {
   const [mustEmail, setMustEmail] = useState(false);
   const [mustPhone, setMustPhone] = useState(false);
   const [mustWebsite, setMustWebsite] = useState(false);
-  const [scoreThreshold, setScoreThreshold] = useState(0);
+  const [scoreThreshold, setScoreThreshold] = useState(SCORE_AUTO);
 
   // Active session
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -145,6 +150,7 @@ export default function LeadGenerationPage() {
   const createSession = useCreateSession();
   const cancelSession = useCancelSession();
   const importResults = useImportResults();
+  const startCvrLookup = useStartCvrLookup();
   const saveSearch = useSaveSearch();
   const deleteSaved = useDeleteSavedSearch();
   const { data: folders } = useLeadFolders();
@@ -152,6 +158,8 @@ export default function LeadGenerationPage() {
   const activeSession = sessionQuery.data;
   const results = activeSession?.results || [];
   const isRunning = activeSession?.status === "pending" || activeSession?.status === "running";
+  const cvrPending = results.some((r) => leadCvr(r)?.status === "pending");
+  const cvrMissing = results.filter((r) => !r.imported && cvrLookupNeeded(r)).length;
 
   const currentFilters = useMemo(() => ({
     city: city || undefined,
@@ -160,7 +168,7 @@ export default function LeadGenerationPage() {
     must_have_email: mustEmail || undefined,
     must_have_phone: mustPhone || undefined,
     must_have_website: mustWebsite || undefined,
-    score_threshold: scoreThreshold > 0 ? scoreThreshold : undefined,
+    score_threshold: scoreThresholdForServer(scoreThreshold),
     exclude_keywords: excludeKeywords || undefined,
   }), [city, country, niche, excludeKeywords, mustEmail, mustPhone, mustWebsite, scoreThreshold]);
 
@@ -338,9 +346,9 @@ export default function LeadGenerationPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-workspace-ink/70">
-                {t("leadGen.scoreThreshold")}: {scoreThreshold}
+                {t("leadGen.scoreThreshold")}: {scoreThreshold > SCORE_AUTO ? scoreThreshold : t("leadGen.scoreAuto")}
               </label>
-              <Slider value={[scoreThreshold]} onValueChange={([v]) => setScoreThreshold(v)} min={0} max={100} step={5} className="mt-2" />
+              <Slider value={[scoreThreshold]} onValueChange={([v]) => setScoreThreshold(v)} min={SCORE_AUTO} max={SCORE_MAX} step={SCORE_STEP} className="mt-2" />
             </div>
           </div>
 
@@ -432,6 +440,16 @@ export default function LeadGenerationPage() {
               {t("leadGen.foundCompanies").replace("{count}", String(results.length))}
             </h2>
             <div className="flex gap-2">
+              {activeSession.status === "done" && (cvrMissing > 0 || cvrPending) && (
+                <Button size="sm" variant="outline" className="gap-1.5" disabled={cvrPending || startCvrLookup.isPending}
+                  onClick={() => startCvrLookup.mutate(activeSession.id, {
+                    onSuccess: () => toast.success(t("leadGen.cvr.lookUpStarted")),
+                    onError: (e) => toast.error(`${t("leadGen.cvr.lookUpFailed")}: ${e.message}`),
+                  })}>
+                  {cvrPending || startCvrLookup.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Building2 className="h-3.5 w-3.5" />}
+                  {cvrPending ? t("leadGen.cvr.pending") : `${t("leadGen.cvr.lookUp")} (${cvrMissing})`}
+                </Button>
+              )}
               <Button size="sm" variant="outline" onClick={handleImportAll}
                 disabled={importResults.isPending || results.filter(r => !r.imported).length === 0} className="gap-1.5">
                 {importResults.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
@@ -449,6 +467,7 @@ export default function LeadGenerationPage() {
                 <TableRow>
                   <TableHead className="w-10"><Checkbox checked={allSelected} onCheckedChange={toggleAll} /></TableHead>
                   <TableHead>{t("leadGen.colCompany")}</TableHead>
+                  <TableHead>{t("leadGen.cvr.colCvr")}</TableHead>
                   <TableHead>{t("common.email")}</TableHead>
                   <TableHead>{t("common.phone")}</TableHead>
                   <TableHead>{t("leadGen.colWebsite")}</TableHead>
@@ -472,7 +491,8 @@ export default function LeadGenerationPage() {
                       </TableCell>
                       <TableCell>
                         <div>
-                          <span className="font-medium text-sm">{r.company_name}</span>
+                          <span className={leadCvr(r)?.status === "matched" && (leadCvr(r) as { advertising_protected?: boolean | null }).advertising_protected === true
+                            ? "font-black text-sm text-destructive" : "font-medium text-sm"}>{r.company_name}</span>
                           {r.niche && <span className="block text-[11px] text-muted-foreground">{r.niche}</span>}
                           {r.review_count > 0 && (
                             <span className="block text-[10px] text-muted-foreground">
@@ -480,6 +500,9 @@ export default function LeadGenerationPage() {
                             </span>
                           )}
                         </div>
+                      </TableCell>
+                      <TableCell>
+                        <LeadCvrCell result={r} />
                       </TableCell>
                       <TableCell>
                         {email ? (

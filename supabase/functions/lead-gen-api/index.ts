@@ -7,6 +7,8 @@ import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 import { guardedGet } from "../_shared/growth-os/seo/site-audit.ts";
 import {
   buildSearchQueries,
+  classifyEmailType,
+  compareEmails,
   companyLinkedinUrl,
   containsWord,
   domainEmailVerdict,
@@ -23,11 +25,16 @@ import {
   minimumScore,
   parseKeywords,
   pickCompanyName,
+  findWebsiteCvrs,
+  decodeEntities,
   scoreLead,
   toCrmLead,
   websiteLocationMatch,
   type ImportableResult,
 } from "../_shared/leadDiscovery.ts";
+import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
+import { createPacer, enrichWithCvr, needsCvrLookup, type CvrEnrichment } from "../_shared/leadCvr.ts";
+import { expandQuery } from "../_shared/queryExpansion.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -124,7 +131,6 @@ const ROLE_PREFIXES = new Set([
   "webmaster","abuse","spam","bounce","unsubscribe",
 ]);
 
-const PREFERRED_PREFIXES = ["contact","hello","info","office","sales","support","admin"];
 
 // DNS caches
 const mxCache = new Map<string, boolean>();
@@ -209,37 +215,16 @@ function rankEmails(emails: string[], websiteDomain: string | null): string[] {
     if (ROLE_PREFIXES.has(p)) return false;
     return true;
   });
-  return clean.sort((a, b) => {
-    const pa = a.split("@")[0].toLowerCase();
-    const pb = b.split("@")[0].toLowerCase();
-    const aIsPersonal = /^[a-z]+(\.[a-z]+)+$/.test(pa);
-    const bIsPersonal = /^[a-z]+(\.[a-z]+)+$/.test(pb);
-    if (aIsPersonal && !bIsPersonal) return -1;
-    if (!aIsPersonal && bIsPersonal) return 1;
-    const aIdx = PREFERRED_PREFIXES.indexOf(pa);
-    const bIdx = PREFERRED_PREFIXES.indexOf(pb);
-    if (aIdx >= 0 && bIdx >= 0) return aIdx - bIdx;
-    if (aIdx >= 0) return -1;
-    if (bIdx >= 0) return 1;
-    return 0;
-  });
-}
-
-function classifyEmailType(email: string | null): string {
-  if (!email) return "missing";
-  const prefix = email.split("@")[0]?.toLowerCase();
-  if (/^[a-z]+(\.[a-z]+)+$/.test(prefix)) return "personal";
-  if (PREFERRED_PREFIXES.includes(prefix)) return "generic";
-  if (/^[a-z]+$/.test(prefix) && prefix.length > 2) return "personal";
-  return "generic";
+  // The company's own mailboxes first: a named person's address is personal data.
+  return clean.sort(compareEmails);
 }
 
 function calculateEmailConfidence(emailStatus: string, emailType: string, sourceCount: number): number {
   let score = 0;
   if (emailStatus === "verified") score += 50;
   else if (emailStatus === "likely_valid") score += 40;
-  if (emailType === "personal") score += 25;
-  else if (emailType === "generic") score += 10;
+  // A named person's address is not a better lead than the company's own.
+  if (emailType === "personal" || emailType === "generic") score += 15;
   score += Math.min(sourceCount * 5, 25);
   return Math.min(score, 100);
 }
@@ -336,7 +321,7 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
 
     if (pathName === "/" && !description) {
       const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i);
-      description = descMatch?.[1] || null;
+      description = descMatch?.[1] ? decodeEntities(descMatch[1]) : null;
     }
 
     companyLinkedin ??= companyLinkedinUrl(html);
@@ -384,46 +369,6 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
     html: results.map((r) => r.status === "fulfilled" ? r.value?.html ?? "" : "").join("\n"),
     frontHtml: front?.html ?? "",
   };
-}
-
-// ─── AI Query Expansion ─────────────────────────────────────
-
-async function aiExpandQuery(query: string, supabase: ReturnType<typeof createClient>, companyId: string): Promise<string[]> {
-  const ai = await getCompanyAI(supabase, companyId);
-  if (!ai) return [query];
-  try {
-    const response = await fetchWithTimeout(ai.url, {
-      timeout: 8000,
-      method: "POST",
-      headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: ai.model, models: ai.models,
-        reasoning: { effort: "none" },
-        messages: [{
-          role: "system",
-          content: `You are a B2B lead generation expert. Expand the search query into 15-20 highly specific sub-niches, synonyms, and related service types that real businesses would use in their names or descriptions. Include the original query. Focus on variations customers would actually search for. Return ONLY a JSON array.
-
-Example: "plumbers" → ["plumbers","plumbing contractors","emergency plumber","drain cleaning services","pipe repair","water heater installation","bathroom plumbing","commercial plumbing","residential plumber","sewer repair","plumbing maintenance","gas plumber","boiler repair","leak detection","water pump services","plumbing and heating"]`
-        }, { role: "user", content: query }],
-        temperature: 0.4,
-        max_tokens: 600,
-      }),
-    });
-    if (!response.ok) { await response.text().catch(() => {}); return [query]; }
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content || "";
-    const match = content.match(/\[[\s\S]*\]/);
-    if (match) {
-      const parsed = JSON.parse(match[0]);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return [...new Set([query, ...parsed.map((s: string) => s.trim()).filter(Boolean)])].slice(0, 18);
-      }
-    }
-    return [query];
-  } catch (e) {
-    console.warn("AI query expansion failed:", e);
-    return [query];
-  }
 }
 
 // ─── Place Types ────────────────────────────────────────────
@@ -855,6 +800,99 @@ async function loadCrmIdentities(supabase: ReturnType<typeof createClient>, comp
 
 // ─── Main Pipeline ──────────────────────────────────────────
 
+// ─── CVR enrichment ─────────────────────────────────────────
+
+/** Leads per worker run, and runs per search, so one search can't use the whole quota. */
+const CVR_BATCH = 5;
+const CVR_MAX_RUNS = 5;
+/** Lookups per minute for leads. The Basic plan allows 20, shared with autofill. */
+const CVR_PER_MINUTE = 12;
+const CVR_DEADLINE_MS = 125_000;
+/** These reasons won't change within minutes, so stop instead of trying the next lead. */
+const CVR_STOP_REASONS = new Set(["not_configured", "key_rejected", "quota_exceeded", "rate_limited", "budget_denied"]);
+
+function startCvrWorker(sessionId: string, companyId: string, run: number) {
+  if (!Deno.env.get("CVRLOOKUP_API_KEY") || run >= CVR_MAX_RUNS) return;
+  fetch(`${SUPABASE_URL}/functions/v1/lead-gen-api/cvr-worker`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      apikey: SUPABASE_SERVICE_ROLE_KEY,
+    },
+    body: JSON.stringify({ sessionId, companyId, run }),
+  }).catch((e) => console.error("Failed to start CVR worker:", e));
+}
+
+type CvrRow = {
+  id: string; company_name: string | null; website: string | null; business_email: string | null;
+  phone: string | null; address: string | null; metadata: Record<string, unknown> | null;
+};
+
+/**
+ * Looks up the session's best leads in CVR, a batch per run, and starts the
+ * next run while leads are left. A lead's metadata.cvr is "pending" while it
+ * is being looked up, so the page knows to keep refreshing.
+ */
+async function runCvrEnrichment(sessionId: string, companyId: string, run: number) {
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+  const deadline = Date.now() + CVR_DEADLINE_MS;
+  const { data, error } = await supabase.from("lead_gen_results")
+    .select("id, company_name, website, business_email, phone, address, metadata")
+    .eq("session_id", sessionId).eq("company_id", companyId)
+    .order("lead_score", { ascending: false }).limit(200);
+  if (error || !data) { console.warn("CVR worker: could not load results"); return; }
+
+  const todo = (data as CvrRow[]).filter((r) => needsCvrLookup(r.metadata?.cvr, run === 0) && r.company_name);
+  const batch = todo.slice(0, CVR_BATCH);
+  if (batch.length === 0) return;
+
+  const write = (r: CvrRow, cvr: CvrEnrichment | { status: "pending" } | null, extra: Record<string, unknown> = {}) => {
+    const metadata = { ...(r.metadata ?? {}) };
+    if (cvr) metadata.cvr = cvr; else delete metadata.cvr;
+    r.metadata = metadata;
+    return supabase.from("lead_gen_results").update({ metadata, ...extra }).eq("id", r.id).eq("company_id", companyId);
+  };
+  await Promise.all(batch.map((r) => write(r, { status: "pending" })));
+
+  const lookupDeps = companyLookupDeps(supabase);
+  const deps = { ...lookupDeps, reserve: createPacer({ perMinute: CVR_PER_MINUTE, deadline, shared: lookupDeps.cache }) };
+  let done = 0;
+  let stopped = false;
+  for (const r of batch) {
+    if (stopped || Date.now() > deadline - 10_000) { await write(r, null); continue; }
+    const sitePhones = Array.isArray(r.metadata?.site_phones) ? (r.metadata!.site_phones as string[]) : [];
+    const siteCvrs = Array.isArray(r.metadata?.site_cvrs) ? (r.metadata!.site_cvrs as string[]) : [];
+    let result: CvrEnrichment;
+    try {
+      result = await enrichWithCvr({
+        company_name: r.company_name!, website: r.website, email: r.business_email,
+        phones: [...new Set([r.phone, ...sitePhones].filter((p): p is string => !!p))], address: r.address,
+        site_cvrs: siteCvrs,
+      }, deps);
+    } catch (e) {
+      console.warn("CVR worker: lookup failed:", e instanceof Error ? e.message : "unknown");
+      result = { status: "unavailable", reason: "error" };
+    }
+    if (result.status === "unavailable" && CVR_STOP_REASONS.has(result.reason)) {
+      // Not this lead's fault: leave it for a later run.
+      stopped = true;
+      await write(r, null);
+      continue;
+    }
+    // Found through the number on its own website: the name taken from the
+    // page can be a slogan or another company's, the register's is not.
+    const extra = result.status !== "matched" ? {}
+      : result.matched_on.includes("website_cvr") ? { registration_number: result.cvr, company_name: result.name }
+      : { registration_number: result.cvr };
+    await write(r, result, extra);
+    done++;
+  }
+  // Counts only: names are personal data.
+  console.log(`CVR worker: run ${run}, ${done} of ${batch.length} looked up${stopped ? ", stopped early" : ""}`);
+  if (!stopped && done > 0 && todo.length > batch.length) startCvrWorker(sessionId, companyId, run + 1);
+}
+
 async function runPipeline(
   sessionId: string, companyId: string, _userId: string,
   query: string, filters: Record<string, unknown>
@@ -890,8 +928,10 @@ async function runPipeline(
     const niche = typeof filters.niche === "string" ? filters.niche.trim() : "";
     const cleanQuery = [normalizeUserQuery(query), niche].filter(Boolean).join(" ");
     const excluded = parseKeywords(filters.exclude_keywords);
-    const queryVariants = await aiExpandQuery(cleanQuery, supabase, companyId);
-    console.log(`AI expanded "${cleanQuery}" → ${queryVariants.length} variants`);
+    const { variants: queryVariants, reason: expansionReason } =
+      await expandQuery(cleanQuery, await getCompanyAI(supabase, companyId));
+    // Only the code and the count: searches can hold personal data.
+    console.log(`Query expansion: reason=${expansionReason} variants=${queryVariants.length}`);
 
     // ── Phase 2: Load existing names for dedup ──
     await updateProgress(8, "Indlæser eksisterende data til deduplikering...");
@@ -924,7 +964,9 @@ async function runPipeline(
 
     if (places.length === 0) {
       await updateSession({
-        status: "done", progress: 100, progress_label: "Ingen resultater fundet",
+        status: "done", progress: 100, progress_label: queryVariants.length === 1
+          ? "Ingen resultater fundet (uden AI-søgeforslag)"
+          : "Ingen resultater fundet",
         results_count: 0, completed_at: nowIso(),
       });
       return;
@@ -1091,6 +1133,10 @@ async function runPipeline(
               source_url: sitePhone?.source_url ?? details.url ?? place.url ?? null,
               fetched_at: nowIso(),
             } : null,
+            // Numbers only, no names: used to confirm the number against CVR.
+            site_phones: webData.phones.slice(0, 3).map((p) => p.number),
+            // The CVR numbers the website prints; checked against the register later.
+            site_cvrs: country === "dk" ? findWebsiteCvrs(webData.html) : [],
             // Same name as a known company, but nothing else in common.
             possible_duplicate: possibleDuplicate,
           },
@@ -1202,6 +1248,7 @@ async function runPipeline(
       doneLabel = `${total} leads fundet — 📇 ${hotLeads} med mange kontaktoplysninger, ✅ ${verified} SMTP-verificerede emails`;
     }
 
+    if (queryVariants.length === 1) doneLabel += " (uden AI-søgeforslag)";
     if (stoppedEarly) doneLabel += " (delvist: tidsgrænsen blev nået)";
 
     await updateSession({
@@ -1210,6 +1257,7 @@ async function runPipeline(
     });
 
     console.log(`Pipeline done: ${total} leads (${hotLeads} hot) in ${Math.round(elapsedMs(startTime) / 1000)}s`);
+    if (total > 0 && country === "dk") startCvrWorker(sessionId, companyId, 0);
   } catch (e) {
     console.error("Pipeline error:", e);
     await updateSession({
@@ -1256,6 +1304,20 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
       if (!session || session.company_id !== companyId) return errorResponse("Session/company mismatch", 403);
 
       await runPipeline(sessionId, session.company_id, userId, query, filters || {});
+      return jsonResponse({ success: true });
+    }
+
+    // ── POST /cvr-worker (internal, same checks as /worker) ──
+    if (req.method === "POST" && action === "cvr-worker") {
+      const authHeader = req.headers.get("Authorization") ?? "";
+      if (!constantTimeEqual(authHeader, `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`)) return errorResponse("Unauthorized", 401);
+      const { sessionId, companyId, run } = await req.json();
+      if (!sessionId || !companyId) return errorResponse("Missing worker params", 400);
+      const workerSupabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+      const { data: session } = await workerSupabase
+        .from("lead_gen_sessions").select("company_id").eq("id", sessionId).single();
+      if (!session || session.company_id !== companyId) return errorResponse("Session/company mismatch", 403);
+      await runCvrEnrichment(sessionId, session.company_id, Number(run) || 0);
       return jsonResponse({ success: true });
     }
 
@@ -1375,6 +1437,16 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         .eq("id", resourceId).eq("company_id", companyId);
       if (error) return errorResponse(error.message, 500);
       return jsonResponse({ success: true });
+    }
+
+    // ── POST /sessions/:id/cvr: look up the leads that are still missing ──
+    if (req.method === "POST" && action === "sessions" && resourceId && subAction === "cvr") {
+      const { data: session } = await supabase.from("lead_gen_sessions").select("id")
+        .eq("id", resourceId).eq("company_id", companyId).maybeSingle();
+      if (!session) return errorResponse("Session not found", 404);
+      if (!Deno.env.get("CVRLOOKUP_API_KEY")) return errorResponse("CVR lookup is not configured", 503);
+      startCvrWorker(resourceId, companyId, 0);
+      return jsonResponse({ started: true }, 202);
     }
 
     // ── POST /sessions/:id/import ──
