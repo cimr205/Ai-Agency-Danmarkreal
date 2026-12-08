@@ -213,3 +213,31 @@ npm test             # Run Vitest tests
 
 Pre-commit hooks (Husky) run lint-staged automatically on every commit.
 CI runs type-check → lint → build on every push.
+
+---
+
+## Debugging, frontend work & release verification
+
+For any bug hunt, frontend/UX work, or release check, follow the
+**`adversarial-product-audit`** skill (`.claude/skills/adversarial-product-audit/SKILL.md`).
+It coordinates seven QA roles — Error Hunter, Frontend Hunter, E2E Hunter, Root
+Cause Investigator, Regression Engineer, Independent Verifier, UX Critic —
+against one shared Issue Register, Test Inventory, Evidence Register, and QA
+Checkpoint. Core rules that apply to all work here:
+
+- **Evidence or it isn't done.** Never declare a feature working, a fix verified,
+  or the system bug-free without documented evidence (a named passing test + run,
+  a screenshot, a log line, an API/DB result). Never invent test results.
+- **No bug is out of scope for being in another component** — record it anyway.
+- **No fake fixes:** never hardcode test values, hide errors, disable validation,
+  bypass auth, weaken tenant isolation, or comment out failing code to pass.
+- **Fix root causes** (frontend → API → edge function → RLS/SQL), not symptoms.
+- **Cloud-first, no local heavy compute.** E2E (Playwright) runs in
+  `.github/workflows/qa-release.yml`; DB tests (pgTAP) in `database-kernel.yml`.
+  Do not install or run browsers, models, or renders locally.
+- **Destructive tests only against the isolated QA target with synthetic data**,
+  never production (production runs are read-only). No real payments, emails,
+  outreach, or production changes. Production deploys and production DB migrations
+  each need the owner's separate explicit approval.
+- A green retry of a previously failing test does not by itself clear it; an
+  Independent Verifier must actively try to disprove the fix.
