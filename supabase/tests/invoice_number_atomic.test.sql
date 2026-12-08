@@ -28,9 +28,10 @@ select is(
   (select count(distinct invoice_number)::int from public.invoices where company_id = '8a000000-0000-0000-0000-000000000001'),
   2, 'two blank-numbered invoices get two distinct numbers');
 
-select like(
-  (select min(invoice_number) from public.invoices where company_id = '8a000000-0000-0000-0000-000000000001'),
-  to_char(now(),'YYYY') || '-%', 'the assigned number is prefixed with the current year');
+select ok(
+  (select min(invoice_number) from public.invoices where company_id = '8a000000-0000-0000-0000-000000000001')
+    like to_char(now(),'YYYY') || '-%',
+  'the assigned number is prefixed with the current year');
 
 select is(
   (select invoice_number from public.invoices where company_id = '8a000000-0000-0000-0000-000000000001' and amount = 200),
