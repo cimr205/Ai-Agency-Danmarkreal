@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import seo from './seo-copy.json';
-import { renderHead, injectRoot, legalHeadings, pageMeta, homeBody, navLinks, GUIDE_PATH_RE, guideIndexBody, articleBody, guideSitemapEntries, addToSitemap } from './prerender.mjs';
+import { renderHead, injectRoot, legalHeadings, pageMeta, homeBody, navLinks, GUIDE_PATH_RE, guideIndexBody, articleBody, guideSitemapEntries, addToSitemap, articleFaqs, articleJsonLd, llmsGuideSection, addToLlmsTxt } from './prerender.mjs';
 import da from '@/messages/da.json';
 
 const template = readFileSync('index.html', 'utf8');
@@ -58,7 +58,7 @@ describe('published guides', () => {
   });
   it('index and article bodies escape titles and link under /da/guide', () => {
     expect(guideIndexBody(articles, '')).toContain('<a href="/da/guide/crm/gratis-crm">Gratis CRM &lt;b&gt;</a>');
-    expect(articleBody(articles[1], '<p>x</p>', '')).toContain('<h1>AI CRM</h1><p>x</p>');
+    expect(articleBody(articles[1], '<p>x</p>', '')).toMatch(/<h1>AI CRM<\/h1><p><time [^>]*>[^<]*<\/time><\/p><p>x<\/p>/);
   });
   it('adds the guide index and every article to the sitemap', () => {
     const xml = addToSitemap('<urlset>\n</urlset>', guideSitemapEntries('https://www.x.dk', articles));
@@ -84,5 +84,49 @@ describe('published guides', () => {
     const html = renderHead(template, { siteUrl: 'https://www.x.dk', locale: 'da', page: '/guide/crm/ai-crm', title: 'T', description: 'D', locales: ['da'] });
     expect(html).toContain('<link rel="canonical" href="https://www.x.dk/da/guide/crm/ai-crm" />');
     expect(html).not.toContain('hreflang="en"');
+  });
+});
+
+describe('AI search', () => {
+  const a = {
+    path: '/crm/gratis-crm', title: 'Gratis CRM', h1: 'Gratis CRM </script>', meta_description: 'Kort [svar](https://x)', lang: 'da',
+    published_at: '2026-12-05T10:00:00Z',
+    body: '# x\n\nIntro\n\n## Ofte stillede spørgsmål\n\n### 1. Er det gratis?\nNej, **499 kr.** pr. bruger.\n\n### Kan jeg opsige?\nJa, når som helst.\n\n## Konklusion\n\n### Ikke en FAQ\nTekst',
+  };
+
+  it('reads only the article\'s own FAQ section', () => {
+    expect(articleFaqs(a.body)).toEqual([
+      { q: 'Er det gratis?', a: 'Nej, 499 kr. pr. bruger.' },
+      { q: 'Kan jeg opsige?', a: 'Ja, når som helst.' },
+    ]);
+    expect(articleFaqs('## Intro\n### Q\nA')).toEqual([]);
+  });
+
+  it('gives a guide Article, breadcrumb and its own FAQ instead of the homepage FAQ', () => {
+    const html = articleJsonLd(template, { siteUrl: seo.siteUrl, locale: 'da', a });
+    const scripts = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)!;
+    expect(scripts).toHaveLength(1);
+    const json = JSON.parse(scripts[0].replace(/^<script[^>]*>/, '').replace(/<\/script>$/, ''));
+    const types = json['@graph'].map((n: { '@type': string }) => n['@type']);
+    expect(types).toEqual(['Organization', 'SoftwareApplication', 'Article', 'BreadcrumbList', 'FAQPage']);
+    const art = json['@graph'][2];
+    expect(art.datePublished).toBe(a.published_at);
+    expect(art.url).toBe('https://www.aiagencydanmark.dk/da/guide/crm/gratis-crm');
+    expect(json['@graph'][4].mainEntity[0].name).toBe('Er det gratis?');
+    expect(html).not.toContain('Hvad er inkluderet i prisen?');
+    expect(html).not.toContain('CRM </script>');
+  });
+
+  it('lists the guides in llms.txt before the notes', () => {
+    const section = llmsGuideSection(seo.siteUrl, [a, { ...a, lang: 'de', path: '/crm/x', h1: 'X', meta_description: null }]);
+    expect(section).toContain('## Guides (Danish)\n\n- [Gratis CRM </script>](https://www.aiagencydanmark.dk/da/guide/crm/gratis-crm): Kort svar');
+    expect(section).toContain('## Guides (German)\n\n- [X](https://www.aiagencydanmark.dk/de/guide/crm/x)');
+    const txt = addToLlmsTxt('# A\n\n## Facts\n- f\n\n## Notes\n- n\n', section);
+    expect(txt.indexOf('## Guides')).toBeLessThan(txt.indexOf('## Notes'));
+    expect(txt.indexOf('## Facts')).toBeLessThan(txt.indexOf('## Guides'));
+  });
+
+  it('shows the publish date in the static article', () => {
+    expect(articleBody(a, '<p>x</p>', '', 'da')).toContain('<time datetime="2026-12-05T10:00:00Z">Udgivet 5. december 2026</time>');
   });
 });
