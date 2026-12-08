@@ -53,8 +53,14 @@ export const sentryEnabled = target !== null;
 
 // ── Scrubbing ───────────────────────────────────────────────────────────────
 
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-const JWT = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g;
+// Upper bounds on every run keep these linear instead of quadratic: an
+// unbounded `+`/`{n,}` before a required character backtracks one char at a
+// time at each of the O(n) start positions, so a long run with no match (e.g.
+// a 50 KB inline base64 blob in an error payload) costs O(n²) CPU and can trip
+// the function's CPU limit while scrubbing. The caps exceed any real email or
+// JWT, so what matches is unchanged.
+const EMAIL = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/gi;
+const JWT = /eyJ[A-Za-z0-9_-]{5,2048}\.[A-Za-z0-9_-]{5,4096}\.[A-Za-z0-9_-]{5,2048}/g;
 const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const PREFIXED_KEY =
   /\b(sk|pk|rk)_(live|test)_[A-Za-z0-9]{8,}|\bwhsec_[A-Za-z0-9]{8,}|\bsb_(secret|publishable)_[A-Za-z0-9_-]{8,}|\bre_[A-Za-z0-9_]{16,}|\bEAA[A-Za-z0-9]{20,}|\bya29\.[A-Za-z0-9._-]{20,}|\bAIza[A-Za-z0-9_-]{20,}|\bAC[a-f0-9]{32}\b/g;

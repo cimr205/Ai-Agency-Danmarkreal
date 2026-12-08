@@ -124,3 +124,21 @@ describe('moduleFromPath', () => {
     expect(moduleFromPath(path)).toBe(expected);
   });
 });
+
+// A large error payload (e.g. an inline base64 blob) used to make the EMAIL /
+// JWT regexes backtrack quadratically; the bounded quantifiers keep scrubbing
+// linear so it never freezes the tab or trips an edge function's CPU limit.
+describe('scrubString performance', () => {
+  it('scrubs a 100 KB blob with no match quickly', () => {
+    const blob = 'AbCd0123+._-%'.repeat(8_000); // ~104 KB, matches the email class but has no "@"
+    const started = performance.now();
+    const out = scrubString(blob);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(out).toBe(blob); // nothing to redact
+  });
+
+  it('still redacts a real email next to a large blob', () => {
+    const big = 'x'.repeat(60_000);
+    expect(scrubString(`${big} anna@kunde.dk`)).toBe(`${big} [email]`);
+  });
+});
