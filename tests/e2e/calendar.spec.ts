@@ -30,8 +30,12 @@ test("create a calendar event; it persists after refresh", async ({ page }) => {
   const titleField = page.getByLabel("Event title");
   await expect(titleField).toBeVisible({ timeout: 10_000 });
   await titleField.fill(title);
+  // The card shows while the insert is still in flight; wait for the row to
+  // be stored before reloading, or the reload aborts the save (QA 00488b0).
+  const saved = page.waitForResponse((r) => r.url().includes("/rest/v1/calendar_events") && r.request().method() === "POST", { timeout: 15_000 });
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(titleField).toBeHidden({ timeout: 10_000 });
+  expect((await saved).ok(), "calendar event insert").toBeTruthy();
 
   await expect(page.getByText(title).first()).toBeVisible({ timeout: 10_000 });
   await page.reload({ waitUntil: "domcontentloaded" });

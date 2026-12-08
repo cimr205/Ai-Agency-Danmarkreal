@@ -44,7 +44,10 @@ export async function expectAppMounted(page: Page) {
   // The ErrorBoundary / NotFound fallback must not be showing. Match the standalone
   // "404" badge only (anchored) so we never false-positive on page data that merely
   // contains "404" — e.g. a customer whose timestamped name is "...95404 72".
-  await expect(page.getByText(/something went wrong|page not found/i)).toHaveCount(0);
+  // Whole-element match only: inline error explanations (e.g. the AI status card
+  // "... something went wrong on our side ...") are honest status text, not the
+  // crash boundary (QA 00488b0, mobile).
+  await expect(page.getByText(/^\s*(something went wrong|page not found)\s*$/i)).toHaveCount(0);
   await expect(page.getByText(/^\s*404\s*$/)).toHaveCount(0);
 }
 
