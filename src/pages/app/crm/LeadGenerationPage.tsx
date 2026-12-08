@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
+import { SCORE_AUTO, SCORE_MAX, SCORE_STEP, scoreThresholdForServer } from "@/lib/leadGen/scoreThreshold";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -121,7 +122,7 @@ export default function LeadGenerationPage() {
   const [mustEmail, setMustEmail] = useState(false);
   const [mustPhone, setMustPhone] = useState(false);
   const [mustWebsite, setMustWebsite] = useState(false);
-  const [scoreThreshold, setScoreThreshold] = useState(0);
+  const [scoreThreshold, setScoreThreshold] = useState(SCORE_AUTO);
 
   // Active session
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -162,7 +163,7 @@ export default function LeadGenerationPage() {
     must_have_email: mustEmail || undefined,
     must_have_phone: mustPhone || undefined,
     must_have_website: mustWebsite || undefined,
-    score_threshold: scoreThreshold > 0 ? scoreThreshold : undefined,
+    score_threshold: scoreThresholdForServer(scoreThreshold),
     exclude_keywords: excludeKeywords || undefined,
   }), [city, country, niche, excludeKeywords, mustEmail, mustPhone, mustWebsite, scoreThreshold]);
 
@@ -340,9 +341,9 @@ export default function LeadGenerationPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-workspace-ink/70">
-                {t("leadGen.scoreThreshold")}: {scoreThreshold}
+                {t("leadGen.scoreThreshold")}: {scoreThreshold > SCORE_AUTO ? scoreThreshold : t("leadGen.scoreAuto")}
               </label>
-              <Slider value={[scoreThreshold]} onValueChange={([v]) => setScoreThreshold(v)} min={0} max={100} step={5} className="mt-2" />
+              <Slider value={[scoreThreshold]} onValueChange={([v]) => setScoreThreshold(v)} min={SCORE_AUTO} max={SCORE_MAX} step={SCORE_STEP} className="mt-2" />
             </div>
           </div>
 
