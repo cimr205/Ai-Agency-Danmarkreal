@@ -100,9 +100,17 @@ export class LookupUnavailableError extends Error {
   }
 }
 
+export type UnavailableReason =
+  | "not_configured"
+  | "rate_limited"
+  | "quota_exceeded"
+  | "key_rejected"
+  | "budget_denied"
+  | "error";
+
 class SourceError extends Error {
-  /** When set, the source is left alone for this many seconds. */
-  constructor(message: string, readonly pauseSeconds = 0) {
+  /** When pauseSeconds is set, the source is left alone for that long. */
+  constructor(message: string, readonly pauseSeconds = 0, readonly reason: UnavailableReason = "error") {
     super(message);
   }
 }
@@ -261,10 +269,27 @@ async function cvrlookupGet(ctx: Context, path: string): Promise<Json | null> {
   const code = text(obj(body.error).code);
 
   if (res.status === 404 && code === "COMPANY_NOT_FOUND") return null;
-  if (res.status === 401 || res.status === 403) throw new SourceError(`key rejected (${code ?? res.status})`, 10 * MINUTE);
-  if (res.status === 429) throw new SourceError(code ?? "rate limited", code === "QUOTA_EXCEEDED" ? 6 * HOUR : MINUTE);
+  if (res.status === 401 || res.status === 403) throw new SourceError(`key rejected (${code ?? res.status})`, 10 * MINUTE, "key_rejected");
+  if (res.status === 429) {
+    if (code === "QUOTA_EXCEEDED") throw new SourceError(code, 6 * HOUR, "quota_exceeded");
+    throw new SourceError(code ?? "rate limited", MINUTE, "rate_limited");
+  }
   if (!res.ok || body.success !== true) throw new SourceError(`HTTP ${res.status}`);
   return obj(body.data);
+}
+
+async function cvrlookupByCvr(ctx: Context, cvr: string): Promise<LookupCompany | null> {
+  const data = await cvrlookupGet(ctx, `/company/${cvr}`);
+  if (!data) return null;
+  const mapped = fromCvrlookup(data);
+  if (!mapped) throw new SourceError("unexpected response");
+  const people = peopleFromCvrlookup(data);
+  return people ? { ...mapped, people } : mapped;
+}
+
+async function cvrlookupByName(ctx: Context, query: string): Promise<LookupCompany[]> {
+  const data = await cvrlookupGet(ctx, `/company/search?q=${encodeURIComponent(query)}&limit=20&status=all`);
+  return list(data?.companies).map(fromCvrlookup).filter(isCompany);
 }
 
 // ── cvrapi.dk ───────────────────────────────────────────────────────────
@@ -436,7 +461,7 @@ async function ask<T>(ctx: Context, source: LookupSource, run: () => Promise<T>)
     if (!(err instanceof SourceError)) throw err;
     // Never log the query or the URL (it may hold the token).
     console.warn(`company-lookup: ${source} unavailable: ${err.message}`);
-    if (err.pauseSeconds > 0) await ctx.deps.cache.set(pauseKey, true, err.pauseSeconds);
+    if (err.pauseSeconds > 0) await ctx.deps.cache.set(pauseKey, err.reason, err.pauseSeconds);
     return undefined;
   }
 }
@@ -462,14 +487,7 @@ export async function lookupCompanyByCvr(cvr: string, deps: LookupDeps): Promise
 
   let company: LookupCompany | null | undefined;
   if (deps.env("CVRLOOKUP_API_KEY")) {
-    company = await ask(ctx, "cvrlookup", async () => {
-      const data = await cvrlookupGet(ctx, `/company/${cvr}`);
-      if (!data) return null;
-      const mapped = fromCvrlookup(data);
-      if (!mapped) throw new SourceError("unexpected response");
-      const people = peopleFromCvrlookup(data);
-      return people ? { ...mapped, people } : mapped;
-    });
+    company = await ask(ctx, "cvrlookup", () => cvrlookupByCvr(ctx, cvr));
   }
   if (company === undefined) company = await ask(ctx, "cvrapi", () => cvrapiByCvr(ctx, cvr));
   // A GLEIF miss proves nothing, so only a hit counts as an answer.
@@ -496,10 +514,7 @@ export async function searchCompaniesByName(name: string, deps: LookupDeps): Pro
 
   let found: LookupCompany[] | undefined;
   if (deps.env("CVRLOOKUP_API_KEY")) {
-    found = await ask(ctx, "cvrlookup", async () => {
-      const data = await cvrlookupGet(ctx, `/company/search?q=${encodeURIComponent(query)}&limit=20&status=all`);
-      return list(data?.companies).map(fromCvrlookup).filter(isCompany);
-    });
+    found = await ask(ctx, "cvrlookup", () => cvrlookupByName(ctx, query));
   }
   const partial = found === undefined;
   if (found === undefined) {
@@ -510,4 +525,111 @@ export async function searchCompaniesByName(name: string, deps: LookupDeps): Pro
   const result = toResult(rankCompanies(found, query).slice(0, MAX_RESULTS), query, partial);
   await deps.cache.set(cacheKey, result, partial ? TTL.partial : found.length ? TTL.search : TTL.notFound);
   return result;
+}
+
+// ── Lead research ───────────────────────────────────────────────────────
+
+export type LeadLookupResult =
+  /** fetched_at: when cvrlookup.dk answered (ISO). A cached answer keeps its original time. */
+  | { status: "ok"; results: LookupCompany[]; fetched_at: string }
+  | { status: "unavailable"; reason: UnavailableReason };
+
+export interface LeadLookupDeps extends LookupDeps {
+  /**
+   * Reserves budget for one lookup, per tenant and for leads as a whole. Must
+   * be atomic. Called once per lookup that isn't cached; nothing is sent when
+   * it returns false or throws. Keep leads well below the plan's limits: a 429
+   * pauses cvrlookup.dk for autofill too.
+   */
+  reserve: () => Promise<boolean>;
+}
+
+/**
+ * Only cvrlookup.dk: cvrapi.dk's terms don't allow this use, and GLEIF doesn't
+ * cover most companies. It has its own cache keys, because a cached "not found"
+ * in the normal lookup may come from another source.
+ */
+async function leadLookup(
+  cacheKey: string,
+  ttl: (results: LookupCompany[]) => number,
+  run: (ctx: Context) => Promise<LookupCompany[]>,
+  deps: LeadLookupDeps,
+): Promise<LeadLookupResult> {
+  if (!deps.env("CVRLOOKUP_API_KEY")) return { status: "unavailable", reason: "not_configured" };
+  const cached = await deps.cache.get(cacheKey);
+  if (cached) return { status: "ok", ...(cached as { results: LookupCompany[]; fetched_at: string }) };
+
+  const paused = await deps.cache.get("pause:cvrlookup");
+  // Older pause markers are `true` and don't say why.
+  if (paused) return { status: "unavailable", reason: typeof paused === "string" ? paused as UnavailableReason : "error" };
+
+  let reserved = false;
+  try {
+    reserved = await deps.reserve();
+  } catch {
+    console.warn("company-lookup: lead budget could not be reserved");
+  }
+  if (!reserved) return { status: "unavailable", reason: "budget_denied" };
+
+  try {
+    const ctx = createContext(deps);
+    const results = await run(ctx);
+    const answer = { results, fetched_at: new Date(ctx.now()).toISOString() };
+    await deps.cache.set(cacheKey, answer, ttl(results));
+    return { status: "ok", ...answer };
+  } catch (err) {
+    if (!(err instanceof SourceError)) throw err;
+    console.warn(`company-lookup: cvrlookup unavailable for leads: ${err.message}`);
+    if (err.pauseSeconds > 0) await deps.cache.set("pause:cvrlookup", err.reason, err.pauseSeconds);
+    return { status: "unavailable", reason: err.reason };
+  }
+}
+
+/** Owner roles that may be used on leads. Add a role only when the source documents it. */
+const LEAD_OWNER_ROLES = new Set(["ejer"]);
+
+/**
+ * Runs before anything is cached. Beneficial owners ("Reel ejer") and unclear
+ * roles are left out. So are management (its title and register role are not
+ * kept apart) and the signature rule (free text that can hold names).
+ */
+function forLeads({ people, ...company }: LookupCompany): LookupCompany {
+  const owners = (people?.owners ?? []).filter((owner) =>
+    LEAD_OWNER_ROLES.has(owner.role?.trim().toLowerCase() ?? "")
+  );
+  return owners.length ? { ...company, people: { owners, management: [], signature_rule: null } } : company;
+}
+
+/**
+ * Exact lookup for lead research. "ok" without results means the CVR number
+ * does not exist. advertising_protected is null when unknown: treat that as
+ * blocked. `people` is personal data and only holds ordinary owners. Someone
+ * who is missing from it may have been left out, so never read that as a
+ * role that has ended.
+ */
+export async function lookupLeadCompanyByCvr(cvr: string, deps: LeadLookupDeps): Promise<LeadLookupResult> {
+  return await leadLookup(
+    `lead-cvr:${cvr}`,
+    (results) => (results.length ? TTL.company : TTL.notFound),
+    async (ctx) => {
+      const company = await cvrlookupByCvr(ctx, cvr);
+      if (company && company.cvr !== cvr) throw new SourceError("unexpected company");
+      return company ? [forLeads(company)] : [];
+    },
+    deps,
+  );
+}
+
+/**
+ * CVR candidates for lead research. A name is not proof of identity: confirm a
+ * candidate by address or domain before using its CVR number.
+ */
+export async function searchLeadCompaniesByName(name: string, deps: LeadLookupDeps): Promise<LeadLookupResult> {
+  const query = name.trim().replace(/\s+/g, " ");
+  return await leadLookup(
+    `lead-name:${query.toLocaleLowerCase("da")}`,
+    (results) => (results.length ? TTL.search : TTL.notFound),
+    async (ctx) => rankCompanies(await cvrlookupByName(ctx, query), query).slice(0, MAX_RESULTS),
+    deps,
+  );
 }

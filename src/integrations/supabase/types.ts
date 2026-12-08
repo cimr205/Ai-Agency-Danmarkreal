@@ -8224,6 +8224,62 @@ export type Database = {
         }
         Relationships: []
       }
+      tenant_offers: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          name: string
+          not_included: string
+          price_note: string | null
+          status: string
+          target_customers: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name: string
+          not_included?: string
+          price_note?: string | null
+          status?: string
+          target_customers?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name?: string
+          not_included?: string
+          price_note?: string | null
+          status?: string
+          target_customers?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_offers_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       twilio_accounts: {
         Row: {
           account_sid: string
@@ -9432,6 +9488,10 @@ export type Database = {
       bootstrap_company_profile: {
         Args: { _company_id: string; _full_name: string }
         Returns: undefined
+      }
+      can_approve_tenant_offers: {
+        Args: { _company_id: string }
+        Returns: boolean
       }
       can_grant_shift_permissions: {
         Args: { _user_id: string }

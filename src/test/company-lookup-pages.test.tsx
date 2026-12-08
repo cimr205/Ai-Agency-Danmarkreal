@@ -185,6 +185,44 @@ describe('New lead', () => {
   });
 });
 
+describe('Reklamebeskyttelse on the leads page', () => {
+  const lead = {
+    id: 'lead-1', company_id: 'company-a', record_type: 'lead', name: 'TEST Lead', company_name: 'Eksempel Firma ApS',
+    email: 'kontakt@eksempel.dk', phone: '+4512345678', vat_number: 'DK12345678', country: 'DK', status: 'new',
+    tags: [], score: 50, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  it('checks only an opened lead, blocks its call button, and then marks the row in bold', async () => {
+    db.leads = [lead];
+    invoke.mockImplementation(async (name: string) => (name === 'cvr-search' ? { results: [{ ...company, advertising_protected: true }] } : {}));
+    open(<LeadsPage />, 'crm/leads');
+    const [name] = await screen.findAllByText('TEST Lead');
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(lookups()).toHaveLength(0);
+
+    fireEvent.click(name);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reklamebeskyttet – ring ikke');
+    expect(lookups()).toEqual([['cvr-search', { body: { search: '12345678' } }]]);
+    const call = screen.getByRole('button', { name: /Ring/ }).closest('a')!;
+    expect(call).toHaveAttribute('aria-disabled', 'true');
+    expect(call).toHaveClass('pointer-events-none');
+
+    const row = within(screen.getByRole('table', { hidden: true })).getByText('TEST Lead');
+    expect(row).toHaveClass('font-black');
+    expect(within(screen.getByRole('table', { hidden: true })).getByText('Reklamebeskyttet – ring ikke')).toBeInTheDocument();
+    expect(lookups()).toHaveLength(1);
+  });
+
+  it('leaves calling open, with a warning, when the register does not know', async () => {
+    db.leads = [lead];
+    invoke.mockImplementation(async (name: string) => (name === 'cvr-search' ? { results: [{ ...company, advertising_protected: null }] } : {}));
+    open(<LeadsPage />, 'crm/leads');
+    fireEvent.click((await screen.findAllByText('TEST Lead'))[0]);
+    expect(await screen.findByText('Reklamebeskyttelse ikke tjekket')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ring/ }).closest('a')).not.toHaveAttribute('aria-disabled');
+  });
+});
+
 describe('New customer on an invoice', () => {
   it('fills in the customer and sets the VAT country, without showing owners', async () => {
     open(<InvoicesPage />, 'finance/invoices?create=true');

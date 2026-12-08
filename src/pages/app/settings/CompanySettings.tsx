@@ -12,6 +12,7 @@ import { Copy, RefreshCw, KeyRound, AlertTriangle, CheckCircle2 } from 'lucide-r
 import { toast as sonnerToast } from 'sonner';
 import type { Tables } from '@/integrations/supabase/types';
 import { AccountingConnections } from '@/components/settings/AccountingConnections';
+import { TenantOffersCard } from '@/components/settings/TenantOffersCard';
 import { getErrorMessage } from '@/lib/errors';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -146,6 +147,8 @@ export default function CompanySettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      <TenantOffersCard />
 
       {isAdmin && <AccountingConnections />}
 
