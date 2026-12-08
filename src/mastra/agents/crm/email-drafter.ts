@@ -13,6 +13,7 @@
  *  - Personalization tokens come from supplied fields; missing fields are omitted,
  *    never guessed.
  */
+import { contactEmail } from "../../../lib/contactEmail.ts";
 import type { createActionProposer } from "../../tools/action-proposal.ts";
 
 export interface Recipient {
@@ -72,6 +73,11 @@ export async function proposeEmailDrafts(proposer: Proposer, recipients: Recipie
   for (const r of recipients) {
     if (!hasLawfulBasis(r)) {
       out.push({ recipientId: r.id, status: "skipped", reason: "no lawful basis — no cold email" });
+      continue;
+    }
+    // Left out means the caller did not supply it; empty means there is none.
+    if (r.email !== undefined && !contactEmail(r.email)) {
+      out.push({ recipientId: r.id, status: "skipped", reason: "no email address" });
       continue;
     }
     const draft = draftEmail(r, topic);

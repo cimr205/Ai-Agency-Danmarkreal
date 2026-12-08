@@ -1333,6 +1333,8 @@
       "densityComfortable": "Comfortable",
       "openLead": "Open",
       "callAction": "Call",
+      "noEmail": "No email",
+      "noEmailHint": "This lead has no email address, so you can't write to it.",
       "emailAction": "Email",
       "buildYourList": "Build your lead list",
       "buildYourListDesc": "Import existing contacts, or find new companies.",
