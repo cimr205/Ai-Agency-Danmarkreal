@@ -2509,6 +2509,7 @@
     "mustPhone": "Muss Telefon haben",
     "mustWebsite": "Muss Website haben",
     "scoreThreshold": "Min. Score",
+    "scoreAuto": "Automatisch",
     "saveSearchName": "Suchname...",
     "foundCompanies": "{count} Unternehmen gefunden",
     "importSelected": "Ausgewählte ins CRM importieren",

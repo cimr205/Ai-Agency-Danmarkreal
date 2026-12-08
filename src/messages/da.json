@@ -2509,6 +2509,7 @@
     "mustPhone": "Skal have telefon",
     "mustWebsite": "Skal have website",
     "scoreThreshold": "Min. score",
+    "scoreAuto": "Automatisk",
     "saveSearchName": "Søgenavn...",
     "foundCompanies": "Fandt {count} virksomheder",
     "importSelected": "Importér valgte til CRM",

@@ -2489,6 +2489,7 @@
     "mustPhone": "Must have phone",
     "mustWebsite": "Must have website",
     "scoreThreshold": "Min score",
+    "scoreAuto": "Automatic",
     "saveSearchName": "Search name...",
     "foundCompanies": "Found {count} companies",
     "importSelected": "Import selected to CRM",
