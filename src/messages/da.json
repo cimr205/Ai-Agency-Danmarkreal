@@ -2576,7 +2576,8 @@
       "signal_name": "navn",
       "signal_domain": "domæne",
       "signal_phone": "telefon",
-      "signal_address": "adresse"
+      "signal_address": "adresse",
+      "signal_website_cvr": "CVR på hjemmesiden"
     }
   },
   "invitations": {

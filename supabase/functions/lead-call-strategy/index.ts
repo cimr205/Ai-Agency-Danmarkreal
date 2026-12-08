@@ -26,6 +26,8 @@ function json(body: unknown, status = 200) {
  * and saves it on the lead. Everything is loaded on the server by company:
  * nothing about the lead or the offers is taken from the browser.
  */
+const STRATEGY_ATTEMPTS = 2;
+
 Deno.serve(withSentry("lead-call-strategy", async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -85,31 +87,37 @@ Deno.serve(withSentry("lead-call-strategy", async (req) => {
   const ai = await getCompanyAI(client, companyId);
   if (!ai) return json({ error: AI_NOT_CONNECTED_MESSAGE }, 400);
 
-  let aiResp: Response;
-  try {
-    aiResp = await fetch(ai.url, {
-    signal: AbortSignal.timeout(45_000),
-    method: "POST",
-    headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: ai.model, models: ai.models,
-      temperature: 0.3,
-      max_tokens: 1500,
-      messages: [
-        { role: "system", content: STRATEGY_SYSTEM_PROMPT },
-        { role: "user", content: strategyUserPrompt(lead, offers, icpRows?.[0] ?? null, learning) },
-      ],
-    }),
-    });
-  } catch {
-    return json({ error: "AI'en svarede ikke i tide. Prøv igen." }, 504);
+  // Free models now and then send broken or cut-off JSON; one more try
+  // usually gets a usable answer, often from the next model in the chain.
+  let strategy: ReturnType<typeof parseStrategy> = null;
+  for (let attempt = 1; attempt <= STRATEGY_ATTEMPTS && !strategy; attempt++) {
+    let aiResp: Response;
+    try {
+      aiResp = await fetch(ai.url, {
+        signal: AbortSignal.timeout(45_000),
+        method: "POST",
+        headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: ai.model, models: ai.models,
+          temperature: 0.3,
+          max_tokens: 2500,
+          messages: [
+            { role: "system", content: STRATEGY_SYSTEM_PROMPT },
+            { role: "user", content: strategyUserPrompt(lead, offers, icpRows?.[0] ?? null, learning) },
+          ],
+        }),
+      });
+    } catch {
+      return json({ error: "AI'en svarede ikke i tide. Prøv igen." }, 504);
+    }
+    if (!aiResp.ok) {
+      const { status, message } = await describeOpenAIError(aiResp, ai.provider);
+      return json({ error: message }, status);
+    }
+    const content = (await aiResp.json().catch(() => null))?.choices?.[0]?.message?.content;
+    strategy = typeof content === "string" ? parseStrategy(content, offers, new Date(), learning?.reached ?? 0) : null;
+    if (!strategy) console.warn(`lead-call-strategy: attempt ${attempt} gave an unusable answer`);
   }
-  if (!aiResp.ok) {
-    const { status, message } = await describeOpenAIError(aiResp, ai.provider);
-    return json({ error: message }, status);
-  }
-  const content = (await aiResp.json())?.choices?.[0]?.message?.content;
-  const strategy = typeof content === "string" ? parseStrategy(content, offers, new Date(), learning?.reached ?? 0) : null;
   if (!strategy) return json({ error: "AI'ens svar kunne ikke bruges. Prøv igen." }, 502);
 
   const { error } = await client.from("customers")

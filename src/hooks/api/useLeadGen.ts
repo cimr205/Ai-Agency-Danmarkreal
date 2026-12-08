@@ -63,7 +63,7 @@ export type LeadCvr =
     status: "matched";
     cvr: string;
     name: string;
-    matched_on: Array<"name" | "domain" | "phone" | "address">;
+    matched_on: Array<"name" | "domain" | "phone" | "address" | "website_cvr">;
     advertising_protected: boolean | null;
     phone:
       | { status: "confirmed"; number: string }

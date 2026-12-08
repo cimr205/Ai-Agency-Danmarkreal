@@ -70,6 +70,8 @@ const NOT_A_COMPANY_SITE = [
   "3byggetilbud.dk", "handyhand.dk", "anmeld-haandvaerker.dk", "findsmiley.dk", "dba.dk", "clutch.co",
   "sortlist.com", "starofservice.dk", "kompass.com", "flashscore.com", "flashscoreusa.com", "skysports.com", "gulesider.no", "proff.no", "proff.se", "hitta.se", "eniro.se", "allabolag.se",
   "gelbeseiten.de", "wlw.de", "kununu.com", "yell.com", "checkatrade.com",
+  // Public authorities: their pages mention every trade, but sell nothing.
+  "skat.dk", "minskat.dk", "borger.dk", "sktst.dk", "erhvervsstyrelsen.dk", "lifeindenmark.dk",
 ];
 
 const LISTICLE_TITLE =
@@ -159,7 +161,7 @@ export function findRelevantPages(html: string, baseUrl: string, max = MAX_PAGES
   return [...found].sort((a, b) => a[1] - b[1]).map(([url]) => url).slice(0, max);
 }
 
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   const named: Record<string, string> = {
     amp: "&", nbsp: " ", quot: '"', apos: "'", aelig: "æ", AElig: "Æ", oslash: "ø", Oslash: "Ø",
     aring: "å", Aring: "Å", auml: "ä", Auml: "Ä", ouml: "ö", Ouml: "Ö", uuml: "ü", Uuml: "Ü", szlig: "ß",
@@ -248,22 +250,64 @@ export function minimumScore(chosen: unknown, offTopic: boolean): number {
 const GENERIC_NAME =
   /^(?:forside|hjem|home|startseite|velkommen|welcome|kontakt|contact|om os|about|about us|über uns|erhverv|privat|priser|ydelser|services|medarbejdere|team)(?!\p{L})/iu;
 
+const LEGAL_NAME =
+  /(?:^|[\s(©])(\p{Lu}[\p{L}\p{N}&.,'’ -]{1,60}?\s(?:ApS|A\/S|I\/S|K\/S|P\/S|IVS|GmbH|Ltd\.?|AB|AS))(?![\p{L}/])/gu;
+
+/** Letters and digits only, for comparing a name with a domain. */
+function compact(text: string): string {
+  return fold(text).replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+/** "revisorstefanlarsen.dk" and "Revisor Stefan Larsen ApS" share the name. */
+function fitsDomain(name: string, domain: string | null): boolean {
+  const stem = compact((domain ?? "").replace(/^www\./, "").split(".")[0] ?? "");
+  if (stem.length < 4) return false;
+  const words = fold(name).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4);
+  const whole = compact(name.replace(/\s(?:ApS|A\/S|I\/S|K\/S|P\/S|IVS|GmbH|Ltd\.?|AB|AS)$/, ""));
+  return whole.includes(stem) || stem.includes(whole) || words.some((w) => stem.includes(compact(w)));
+}
+
 /**
- * The company's own name for itself. Search results only give a page title
- * ("Forside", "VVS i Randers"), which is the last resort.
+ * The company's own name for itself. A page often names other companies too
+ * (clients in testimonials, partners, the web agency), so a legal name is only
+ * used when it is in the copyright line or fits the domain. Search results only
+ * give a page title ("Forside", "VVS i Randers | Firma"), which is the last
+ * resort, and only the part of it that fits the domain when one does.
  */
 export function pickCompanyName(html: string, title: string, domain: string | null): string {
   const meta = /<meta\b[^>]*property\s*=\s*["']og:site_name["'][^>]*>/i.exec(html)?.[0];
   const siteName = meta && /content\s*=\s*"([^"]*)"|content\s*=\s*'([^']*)'/i.exec(meta);
-  const legal = htmlToLines(html).map((line) =>
-    /^(?:©|copyright)?\s*(?:\d{4})?\s*(\p{Lu}[\p{L}\p{N}&.,'’ -]{1,60}?\s(?:ApS|A\/S|I\/S|K\/S|IVS|GmbH|Ltd\.?|AB|AS))(?![\p{L}/])/u.exec(line)?.[1]
-  ).find(Boolean);
-  const candidates = [legal, siteName ? decodeEntities(siteName[1] ?? siteName[2] ?? "") : null, title];
+  const lines = htmlToLines(html);
+  // "Revisor København - Revisor Stefan Larsen ApS": only the part after a separator is the name.
+  const legalNames = (line: string) => [...line.matchAll(LEGAL_NAME)].map((m) => m[1].split(/\s[-–|·]\s/).pop()!.trim());
+  const copyright = lines.filter((line) => /©|copyright/i.test(line)).flatMap(legalNames)[0];
+  const ownLegal = lines.flatMap(legalNames).find((name) => fitsDomain(name, domain));
+  const titleParts = decodeEntities(title).split(/\s+[|–—·-]\s+/).map((part) => part.trim()).filter(Boolean);
+  const titlePart = titleParts.length > 1 ? titleParts.find((part) => fitsDomain(part, domain)) : undefined;
+  const candidates = [copyright, ownLegal, siteName ? decodeEntities(siteName[1] ?? siteName[2] ?? "") : null, titlePart, decodeEntities(title)];
   for (const candidate of candidates) {
     const name = candidate?.replace(/\s+/g, " ").trim();
     if (name && name.length > 2 && name.length <= 100 && !GENERIC_NAME.test(name)) return name;
   }
   return domain ?? title;
+}
+
+const CVR_LABEL = /(?<![\p{L}])(?:cvr|vat|moms)(?:[ .-]*(?:nr|nummer|no|number))?\.?[\s.:#-]*(?:dk[\s-]?)?((?:\d\s?){7}\d)(?!\s?\d)/giu;
+
+/**
+ * The CVR numbers a company prints on its own website, most often in the
+ * footer. A site can also name a sister company, so at most two are kept, in
+ * the order they appear, and each is checked against the register before use.
+ */
+export function findWebsiteCvrs(html: string): string[] {
+  const text = htmlToLines(html).join("\n");
+  const found: string[] = [];
+  for (const match of text.matchAll(CVR_LABEL)) {
+    const cvr = match[1].replace(/\s/g, "");
+    if (/^[1-9]\d{7}$/.test(cvr) && !found.includes(cvr)) found.push(cvr);
+    if (found.length === 2) break;
+  }
+  return found;
 }
 
 /** Town names in postal addresses: a street, a house number, a postcode and a town. */
@@ -486,7 +530,7 @@ type CvrFacts = {
   fetched_at?: string;
 };
 
-const MATCH_LABEL: Record<string, string> = { name: "navn", domain: "domæne", phone: "telefon", address: "adresse" };
+const MATCH_LABEL: Record<string, string> = { name: "navn", domain: "domæne", phone: "telefon", address: "adresse", website_cvr: "CVR på hjemmesiden" };
 
 /** The CVR facts the lead-gen worker found, as note lines with their source and date. */
 function cvrFacts(r: ImportableResult): { notes: string[]; protectedCompany: boolean } {

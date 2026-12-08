@@ -25,6 +25,8 @@ import {
   minimumScore,
   parseKeywords,
   pickCompanyName,
+  findWebsiteCvrs,
+  decodeEntities,
   scoreLead,
   toCrmLead,
   websiteLocationMatch,
@@ -318,7 +320,7 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
 
     if (pathName === "/" && !description) {
       const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i);
-      description = descMatch?.[1] || null;
+      description = descMatch?.[1] ? decodeEntities(descMatch[1]) : null;
     }
 
     companyLinkedin ??= companyLinkedinUrl(html);
@@ -840,8 +842,8 @@ async function loadCrmIdentities(supabase: ReturnType<typeof createClient>, comp
 // ─── CVR enrichment ─────────────────────────────────────────
 
 /** Leads per worker run, and runs per search, so one search can't use the whole quota. */
-const CVR_BATCH = 6;
-const CVR_MAX_RUNS = 6;
+const CVR_BATCH = 5;
+const CVR_MAX_RUNS = 5;
 /** Lookups per minute for leads. The Basic plan allows 20, shared with autofill. */
 const CVR_PER_MINUTE = 12;
 const CVR_DEADLINE_MS = 125_000;
@@ -899,11 +901,13 @@ async function runCvrEnrichment(sessionId: string, companyId: string, run: numbe
   for (const r of batch) {
     if (stopped || Date.now() > deadline - 10_000) { await write(r, null); continue; }
     const sitePhones = Array.isArray(r.metadata?.site_phones) ? (r.metadata!.site_phones as string[]) : [];
+    const siteCvrs = Array.isArray(r.metadata?.site_cvrs) ? (r.metadata!.site_cvrs as string[]) : [];
     let result: CvrEnrichment;
     try {
       result = await enrichWithCvr({
         company_name: r.company_name!, website: r.website, email: r.business_email,
         phones: [...new Set([r.phone, ...sitePhones].filter((p): p is string => !!p))], address: r.address,
+        site_cvrs: siteCvrs,
       }, deps);
     } catch (e) {
       console.warn("CVR worker: lookup failed:", e instanceof Error ? e.message : "unknown");
@@ -915,7 +919,12 @@ async function runCvrEnrichment(sessionId: string, companyId: string, run: numbe
       await write(r, null);
       continue;
     }
-    await write(r, result, result.status === "matched" ? { registration_number: result.cvr } : {});
+    // Found through the number on its own website: the name taken from the
+    // page can be a slogan or another company's, the register's is not.
+    const extra = result.status !== "matched" ? {}
+      : result.matched_on.includes("website_cvr") ? { registration_number: result.cvr, company_name: result.name }
+      : { registration_number: result.cvr };
+    await write(r, result, extra);
     done++;
   }
   // Counts only: names are personal data.
@@ -1161,6 +1170,8 @@ async function runPipeline(
             } : null,
             // Numbers only, no names: used to confirm the number against CVR.
             site_phones: webData.phones.slice(0, 3).map((p) => p.number),
+            // The CVR numbers the website prints; checked against the register later.
+            site_cvrs: country === "dk" ? findWebsiteCvrs(webData.html) : [],
             // Same name as a known company, but nothing else in common.
             possible_duplicate: possibleDuplicate,
           },
