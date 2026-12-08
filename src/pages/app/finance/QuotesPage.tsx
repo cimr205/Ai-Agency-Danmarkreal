@@ -87,10 +87,11 @@ export default function QuotesPage() {
       if (!user) throw new Error('Not authenticated');
       const { data: profile } = await supabase.from('profiles').select('company_id').eq('user_id', user.id).single();
       if (!profile?.company_id) throw new Error('No company');
-      const { data: number, error: numberError } = await supabase.rpc('generate_invoice_number', { _company_id: profile.company_id });
-      if (numberError) throw numberError;
+      // quote_to_invoice assigns the number atomically (blank p_invoice_number
+      // → the invoices trigger fills it under a per-company lock), so the old
+      // generate-then-insert race is gone.
       const { error } = await supabase.rpc('quote_to_invoice', {
-        p_quote_id: id, p_invoice_number: number as string,
+        p_quote_id: id, p_invoice_number: '',
       });
       if (error) throw error;
     },
