@@ -349,6 +349,16 @@ export function mentionsSearch(html: string, searches: string[], city?: string):
   return [...words].some((word) => text.includes(word));
 }
 
+// Bounded parts and a start-of-word check keep the search linear. Without
+// them a long run of letters with no "@" (an inline base64 image) is scanned
+// again from every position: 50 KB took 1.8 s of CPU and stopped a search.
+const EMAIL_PATTERN = /(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]{1,253}\.[a-zA-Z]{2,24}/g;
+
+/** Email addresses in a page or a text. */
+export function findEmails(text: string): string[] {
+  return text.match(EMAIL_PATTERN) ?? [];
+}
+
 /**
  * Whether an email found on a website can belong to the company. Addresses on
  * another company's domain are usually the web agency's or a partner's.

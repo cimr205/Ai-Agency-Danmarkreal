@@ -14,6 +14,7 @@ import {
   domainEmailVerdict,
   extractPhoneNumbers,
   findDanishTowns,
+  findEmails,
   findRelevantPages,
   hasExcludedKeyword,
   identityKeys,
@@ -232,7 +233,7 @@ function calculateEmailConfidence(emailStatus: string, emailType: string, source
 // ─── Website Scraping (front page + the pages it links to) ──
 
 function extractEmailsFromHtml(html: string): string[] {
-  const emailMatches = html.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+  const emailMatches = findEmails(html);
   return [...new Set(emailMatches.filter(e => {
     const el = e.toLowerCase();
     return !el.includes("example") && !el.includes("wixpress") &&
