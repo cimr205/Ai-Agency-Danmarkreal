@@ -812,9 +812,20 @@ const CVR_DEADLINE_MS = 125_000;
 /** These reasons won't change within minutes, so stop instead of trying the next lead. */
 const CVR_STOP_REASONS = new Set(["not_configured", "key_rejected", "quota_exceeded", "rate_limited", "budget_denied"]);
 
-function startCvrWorker(sessionId: string, companyId: string, run: number) {
+/** Keeps the isolate alive for work that goes on after the response. */
+function inBackground(work: Promise<unknown>): void {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(work);
+}
+
+/**
+ * Starts a CVR run in its own request. The caller waits for the short 202:
+ * a request that was only sent could be lost when the caller's isolate shut
+ * down right after the search finished, and then no lead was looked up.
+ */
+async function startCvrWorker(sessionId: string, companyId: string, run: number): Promise<void> {
   if (!Deno.env.get("CVRLOOKUP_API_KEY") || run >= CVR_MAX_RUNS) return;
-  fetch(`${SUPABASE_URL}/functions/v1/lead-gen-api/cvr-worker`, {
+  await fetch(`${SUPABASE_URL}/functions/v1/lead-gen-api/cvr-worker`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -822,7 +833,11 @@ function startCvrWorker(sessionId: string, companyId: string, run: number) {
       apikey: SUPABASE_SERVICE_ROLE_KEY,
     },
     body: JSON.stringify({ sessionId, companyId, run }),
-  }).catch((e) => console.error("Failed to start CVR worker:", e));
+    signal: AbortSignal.timeout(15_000),
+  }).then((res) => {
+    if (res.status !== 202) console.error(`CVR worker did not start: ${res.status}`);
+    return res.body?.cancel();
+  }).catch((e) => console.error("Failed to start CVR worker:", e instanceof Error ? e.message : "unknown"));
 }
 
 type CvrRow = {
@@ -891,7 +906,7 @@ async function runCvrEnrichment(sessionId: string, companyId: string, run: numbe
   }
   // Counts only: names are personal data.
   console.log(`CVR worker: run ${run}, ${done} of ${batch.length} looked up${stopped ? ", stopped early" : ""}`);
-  if (!stopped && done > 0 && todo.length > batch.length) startCvrWorker(sessionId, companyId, run + 1);
+  if (!stopped && done > 0 && todo.length > batch.length) await startCvrWorker(sessionId, companyId, run + 1);
 }
 
 async function runPipeline(
@@ -1258,7 +1273,7 @@ async function runPipeline(
     });
 
     console.log(`Pipeline done: ${total} leads (${hotLeads} hot) in ${Math.round(elapsedMs(startTime) / 1000)}s`);
-    if (total > 0 && country === "dk") startCvrWorker(sessionId, companyId, 0);
+    if (total > 0 && country === "dk") await startCvrWorker(sessionId, companyId, 0);
   } catch (e) {
     console.error("Pipeline error:", e);
     await updateSession({
@@ -1318,8 +1333,10 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
       const { data: session } = await workerSupabase
         .from("lead_gen_sessions").select("company_id").eq("id", sessionId).single();
       if (!session || session.company_id !== companyId) return errorResponse("Session/company mismatch", 403);
-      await runCvrEnrichment(sessionId, session.company_id, Number(run) || 0);
-      return jsonResponse({ success: true });
+      // Answer at once so the caller can wait for the start without waiting for the run.
+      inBackground(runCvrEnrichment(sessionId, session.company_id, Number(run) || 0)
+        .catch((e) => console.error("CVR worker failed:", e instanceof Error ? e.message : "unknown")));
+      return jsonResponse({ started: true }, 202);
     }
 
     // All other routes need auth
@@ -1446,7 +1463,7 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         .eq("id", resourceId).eq("company_id", companyId).maybeSingle();
       if (!session) return errorResponse("Session not found", 404);
       if (!Deno.env.get("CVRLOOKUP_API_KEY")) return errorResponse("CVR lookup is not configured", 503);
-      startCvrWorker(resourceId, companyId, 0);
+      await startCvrWorker(resourceId, companyId, 0);
       return jsonResponse({ started: true }, 202);
     }
 
