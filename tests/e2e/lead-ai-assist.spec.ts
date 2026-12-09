@@ -1,6 +1,7 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE } from "./registry";
-import { expectAppMounted } from "./helpers";
+import { expectAppMounted, fillLeadForm } from "./helpers";
 
 /**
  * AI-ASSISTED milestone — the contextual lead flow, end-to-end in real Chrome:
@@ -9,7 +10,7 @@ import { expectAppMounted } from "./helpers";
  * once, persists across refresh, and is audited. Plus the reject path (nothing
  * is created). Tenant A only; synthetic data.
  */
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 test.use({ storageState: "tests/e2e/.auth/tenantA.json" });
 test.setTimeout(90_000);
 
@@ -51,9 +52,7 @@ async function createLeadAndOpen(page: Page, name: string) {
   await expectAppMounted(page);
   const dlg = page.getByRole("dialog");
   await expect(dlg).toBeVisible({ timeout: 10_000 });
-  const inputs = dlg.locator("input");
-  await inputs.nth(0).fill(name);
-  await inputs.nth(1).fill(`${name.replace(/\s+/g, ".").toLowerCase()}@example.com`);
+  await fillLeadForm(dlg, { name: name, email: `${name.replace(/\s+/g, ".").toLowerCase()}@example.com` });
   await dlg.getByRole("button", { name: /add lead/i }).click();
   await expect(dlg).toBeHidden({ timeout: 10_000 });
   await page.getByPlaceholder(/search/i).first().fill(name);
@@ -64,7 +63,8 @@ async function createLeadAndOpen(page: Page, name: string) {
 test("prepare → approve: follow-up task is created exactly once, persists, audited", async ({ page }) => {
   const stamp = Date.now();
   const leadName = `QA Assist ${stamp}`;
-  const expectedTitle = `Følg op på ${leadName}`;
+  // The suite runs in English; the default title follows the page language.
+  const expectedTitle = `Follow up with ${leadName}`;
   await createLeadAndOpen(page, leadName);
 
   await test.step("AI prepares a follow-up proposal", async () => {
@@ -73,6 +73,9 @@ test("prepare → approve: follow-up task is created exactly once, persists, aud
     await expect(proposal).toBeVisible({ timeout: 15_000 });
     // The proposal explains what, carries the task fields and a low risk badge.
     await expect(proposal).toContainText(expectedTitle);
+    // What/why must be in the page language too (they were Danish on English pages).
+    await expect(proposal).toContainText("Create an internal task");
+    await expect(proposal).not.toContainText(/Opret en intern opgave|Forberedt opfølgning/);
     await expect(page.getByTestId("followup-risk")).toContainText(/low/i);
   });
 
@@ -117,7 +120,8 @@ test("prepare → approve: follow-up task is created exactly once, persists, aud
 test("prepare → reject: nothing is created", async ({ page }) => {
   const stamp = Date.now();
   const leadName = `QA Reject ${stamp}`;
-  const expectedTitle = `Følg op på ${leadName}`;
+  // The suite runs in English; the default title follows the page language.
+  const expectedTitle = `Follow up with ${leadName}`;
   await createLeadAndOpen(page, leadName);
 
   await page.getByTestId("followup-prepare").click();

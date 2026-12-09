@@ -16,11 +16,13 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
 // Maps a route path (relative, e.g. "crm/leads") to its module key, for
 // gating direct URL navigation the same way the sidebar is gated.
 export function pathToModule(path: string): ModuleKey | null {
+  // Every user needs their own profile and the help centre.
+  if (path === 'settings/profile' || path === 'help') return null;
   if (path.startsWith('crm/')) return 'crm';
   if (path.startsWith('marketing/') || path === 'email/bulk' || path === 'email/templates') return 'marketing';
   if (path.startsWith('finance/')) return 'finance';
   if (path.startsWith('hr/')) return 'hr';
-  if (path.startsWith('workspace/') || ['autopilot', 'pa', 'help'].includes(path) || path.startsWith('settings/')) return 'system';
+  if (path.startsWith('workspace/') || ['autopilot', 'pa'].includes(path) || path.startsWith('settings/')) return 'system';
   return null;
 }
 
