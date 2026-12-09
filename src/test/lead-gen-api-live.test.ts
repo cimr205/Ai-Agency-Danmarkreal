@@ -156,6 +156,17 @@ describe('lead-gen-api — CVR enrichment', () => {
     expect(route).toMatch(/session\.company_id !== companyId/);
   });
 
+  it('waits for the CVR worker to accept a run, and the worker answers before the run', () => {
+    // A request that was only sent was lost when the search's isolate shut down.
+    const calls = SRC.match(/(?<!function )(?:await )?startCvrWorker\(/g) ?? [];
+    expect(calls.filter((c) => !c.startsWith('await')).length).toBe(0);
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    const route = SRC.slice(SRC.indexOf('action === "cvr-worker"'), SRC.indexOf('// All other routes need auth'));
+    expect(route).toMatch(/inBackground\(runCvrEnrichment\(/);
+    expect(route).not.toMatch(/await runCvrEnrichment/);
+    expect(route).toMatch(/jsonResponse\(\{ started: true \}, 202\)/);
+  });
+
   it('lets users start a lookup only for their own session', () => {
     const route = SRC.slice(SRC.indexOf('subAction === "cvr"'), SRC.indexOf('// ── POST /sessions/:id/import'));
     expect(route).toMatch(/\.eq\("company_id", companyId\)/);
