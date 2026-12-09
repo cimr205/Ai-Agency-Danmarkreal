@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useCustomers } from '@/hooks/api/useFinance';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Plus, Search, FileText, Trash2, ArrowRight, CheckCircle2 } from 'lucide-react';
@@ -20,7 +21,7 @@ import { useLeads } from '@/hooks/api/useLeads';
 import { WorkspaceFrame, WorkspaceGradientSurface } from '@/components/workspace/WorkspacePanel';
 import { WorkspaceTile } from '@/components/workspace/Tile';
 import type { Json } from '@/integrations/supabase/types';
-import { dateLocaleTag } from '@/lib/inlineI18n';
+import { dateLocaleTag, tx } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
 
 type QuoteLine = { description: string; quantity: number; unit_price: number };
@@ -71,7 +72,12 @@ export default function QuotesPage() {
 
   const { data: quotes, isLoading } = useQuotes();
   const { data: leadsResult } = useLeads({ page: 0 });
-  const allLeads = leadsResult?.data ?? [];
+  // A converted lead is billed through its customer; listing it again under Leads
+  // showed the same name twice (QA RC-023).
+  const allLeads = (leadsResult?.data ?? []).filter(l => !l.converted_customer_id);
+  // A quote is billed to a customer or a lead (both live in `customers`, linked via lead_id).
+  const { data: customersData } = useCustomers();
+  const allCustomers = customersData ?? [];
   const createQuote = useCreateQuote();
   const queryClient = useQueryClient();
   const transitionQuote = useMutation({
@@ -162,14 +168,25 @@ export default function QuotesPage() {
             <DialogHeader><DialogTitle>{t('quotes.createTitle')}</DialogTitle><DialogDescription>{t('quotes.createSubtitle')}</DialogDescription></DialogHeader>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <div><Label>{t('quotes.titleLabel')} *</Label><Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Q-2026-001" /></div>
+                <div><Label htmlFor="quote-title">{t('quotes.titleLabel')} *</Label><Input id="quote-title" value={title} onChange={e => setTitle(e.target.value)} placeholder="Q-2026-001" /></div>
                 <div>
-                  <Label>{t('quotes.lead')}</Label>
-                  <Select value={leadId} onValueChange={setLeadId}>
-                    <SelectTrigger><SelectValue placeholder={t('quotes.selectLead')} /></SelectTrigger>
+                  <Label htmlFor="quote-recipient">{tx('Kunde eller lead', 'Customer or lead')} *</Label>
+                  <Select value={leadId} onValueChange={v => setLeadId(v === 'none' ? '' : v)}>
+                    <SelectTrigger id="quote-recipient"><SelectValue placeholder={tx('Vælg kunde eller lead', 'Select a customer or lead')} /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">—</SelectItem>
-                      {allLeads.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                      {allCustomers.length > 0 && (
+                        <SelectGroup>
+                          <SelectLabel>{tx('Kunder', 'Customers')}</SelectLabel>
+                          {allCustomers.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                        </SelectGroup>
+                      )}
+                      {allLeads.length > 0 && (
+                        <SelectGroup>
+                          <SelectLabel>{t('nav.leads')}</SelectLabel>
+                          {allLeads.map(l => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                        </SelectGroup>
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -180,9 +197,9 @@ export default function QuotesPage() {
                 <div className="space-y-2 mt-2">
                   {lines.map((line, idx) => (
                     <div key={idx} className="flex items-center gap-2">
-                      <Input value={line.description} onChange={e => updateLine(idx, 'description', e.target.value)} placeholder={t('quotes.descriptionPlaceholder')} className="flex-1" />
-                      <DecimalInput value={line.quantity} onValueChange={v => updateLine(idx, 'quantity', v)} className="w-20" />
-                      <DecimalInput value={line.unit_price} onValueChange={v => updateLine(idx, 'unit_price', v)} className="w-28" />
+                      <Input aria-label={`${t('pages.invoices.description')} ${idx + 1}`} value={line.description} onChange={e => updateLine(idx, 'description', e.target.value)} placeholder={t('quotes.descriptionPlaceholder')} className="flex-1" />
+                      <DecimalInput aria-label={`${t('pages.invoices.quantity')} ${idx + 1}`} value={line.quantity} onValueChange={v => updateLine(idx, 'quantity', v)} className="w-20" />
+                      <DecimalInput aria-label={`${t('pages.invoices.unitPrice')} ${idx + 1}`} value={line.unit_price} onValueChange={v => updateLine(idx, 'unit_price', v)} className="w-28" />
                       <span className="text-sm font-medium w-24 text-right">{formatCurrency(line.quantity * line.unit_price)}</span>
                       {lines.length > 1 && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => removeLine(idx)}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>}
                     </div>
@@ -199,7 +216,7 @@ export default function QuotesPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div><Label>{t('quotes.validUntil')}</Label><Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} /></div>
-                <div><Label>{t('quotes.vatRate')}</Label><DecimalInput value={vatRate} onValueChange={v => setVatRate(Math.min(100, v))} /></div>
+                <div><Label htmlFor="quote-vat-rate">{t('quotes.vatRate')}</Label><DecimalInput id="quote-vat-rate" value={vatRate} onValueChange={v => setVatRate(Math.min(100, v))} /></div>
               </div>
 
               <div><Label>{t('quotes.notes')}</Label><Textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder={t('quotes.notesPlaceholder')} rows={2} /></div>
