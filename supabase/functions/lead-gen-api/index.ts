@@ -909,9 +909,59 @@ async function runCvrEnrichment(sessionId: string, companyId: string, run: numbe
   if (!stopped && done > 0 && todo.length > batch.length) await startCvrWorker(sessionId, companyId, run + 1);
 }
 
+/**
+ * Places enriched per worker request. Each request has its own CPU limit (2 s),
+ * and reading websites uses it up: one request stopped with "CPU Time
+ * exceeded" after about 40 places. So a search hands the rest of its places
+ * on to a new request.
+ */
+const ENRICH_PER_RUN = 20;
+/** Requests one search may use for enrichment. */
+const MAX_ENRICH_RUNS = 6;
+
+/** What the next request needs to go on where the last one stopped. */
+type PipelineResume = {
+  places: PlaceResult[]; queryVariants: string[]; offset: number; run: number;
+  inserted: number; skipped: number; dedup: number;
+};
+
+function parseResume(value: unknown): PipelineResume | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const r = value as Record<string, unknown>;
+  const counts = [r.offset, r.run, r.inserted, r.skipped, r.dedup];
+  if (!Array.isArray(r.places) || r.places.length > 500 || !Array.isArray(r.queryVariants) ||
+    !counts.every((n) => Number.isInteger(n) && (n as number) >= 0)) return undefined;
+  return r as unknown as PipelineResume;
+}
+
+/**
+ * Starts the search worker in its own request and waits for its 202, so the
+ * request can't be lost when this isolate shuts down.
+ */
+async function startPipelineWorker(body: Record<string, unknown>): Promise<boolean> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/lead-gen-api/worker`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+    await res.body?.cancel();
+    if (res.status !== 202) console.error(`Search worker did not start: ${res.status}`);
+    return res.status === 202;
+  } catch (e) {
+    console.error("Failed to start search worker:", e instanceof Error ? e.message : "unknown");
+    return false;
+  }
+}
+
 async function runPipeline(
-  sessionId: string, companyId: string, _userId: string,
-  query: string, filters: Record<string, unknown>
+  sessionId: string, companyId: string, userId: string,
+  query: string, filters: Record<string, unknown>, resume?: PipelineResume,
 ) {
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const startTime = Date.now();
@@ -939,24 +989,31 @@ async function runPipeline(
     const country = ((filters.country as string) || "dk").toLowerCase();
     const city = (filters.city as string) || extractCityFromQuery(query, country) || undefined;
 
-    // ── Phase 1: AI Query Expansion ──
-    await updateProgress(5, "AI analyserer søgning og udvider med relaterede brancher...");
-    const niche = typeof filters.niche === "string" ? filters.niche.trim() : "";
-    const cleanQuery = [normalizeUserQuery(query), niche].filter(Boolean).join(" ");
     const excluded = parseKeywords(filters.exclude_keywords);
-    const { variants: queryVariants, reason: expansionReason } =
-      await expandQuery(cleanQuery, await getCompanyAI(supabase, companyId));
-    // Only the code and the count: searches can hold personal data.
-    console.log(`Query expansion: reason=${expansionReason} variants=${queryVariants.length}`);
+    let queryVariants: string[];
+    if (resume) {
+      queryVariants = resume.queryVariants;
+    } else {
+      // ── Phase 1: AI Query Expansion ──
+      await updateProgress(5, "AI analyserer søgning og udvider med relaterede brancher...");
+      const niche = typeof filters.niche === "string" ? filters.niche.trim() : "";
+      const cleanQuery = [normalizeUserQuery(query), niche].filter(Boolean).join(" ");
+      const expansion = await expandQuery(cleanQuery, await getCompanyAI(supabase, companyId));
+      queryVariants = expansion.variants;
+      // Only the code and the count: searches can hold personal data.
+      console.log(`Query expansion: reason=${expansion.reason} variants=${queryVariants.length}`);
+      await updateProgress(8, "Indlæser eksisterende data til deduplikering...");
+    }
 
     // ── Phase 2: Load existing names for dedup ──
-    await updateProgress(8, "Indlæser eksisterende data til deduplikering...");
+    // A later request also counts the leads this search has saved so far.
     const known = await loadCrmIdentities(supabase, companyId);
     for (let offset = 0; ; offset += 1000) {
-      const { data, error } = await supabase.from("lead_gen_results")
+      let page = supabase.from("lead_gen_results")
         .select("company_name, website, business_email, phone, registration_number")
-        .eq("company_id", companyId).neq("session_id", sessionId)
-        .order("id").range(offset, offset + 999);
+        .eq("company_id", companyId);
+      if (!resume) page = page.neq("session_id", sessionId);
+      const { data, error } = await page.order("id").range(offset, offset + 999);
       if (error) throw new Error(error.message);
       for (const r of data) {
         if (r.company_name) known.names.add(r.company_name.toLowerCase().trim());
@@ -969,8 +1026,8 @@ async function runPipeline(
     console.log(`Dedup: ${known.keys.size} known identities`);
 
     // ── Phase 3: Discover Places ──
-    await updateProgress(12, `Søger virksomheder med ${queryVariants.length} varianter...`);
-    const places = (await discoverPlaces(queryVariants, country, city, startTime,
+    if (!resume) await updateProgress(12, `Søger virksomheder med ${queryVariants.length} varianter...`);
+    const places = resume ? resume.places : (await discoverPlaces(queryVariants, country, city, startTime,
       // Leave at least 70 seconds to read the companies' websites.
       async () => timeLeftMs(startTime) < 70_000 || await isCancelled()))
       // A city is a requirement: companies with an address elsewhere are left out.
@@ -988,26 +1045,30 @@ async function runPipeline(
       return;
     }
 
-    await updateProgress(20, `Fandt ${places.length} virksomheder — scraper websites og finder emails...`);
-    console.log(`Starting enrichment of ${places.length} places`);
+    const first = resume?.offset ?? 0;
+    const run = resume?.run ?? 0;
+    if (!resume) await updateProgress(20, `Fandt ${places.length} virksomheder — scraper websites og finder emails...`);
+    console.log(`Enrichment run ${run}: places ${first}-${Math.min(places.length, first + ENRICH_PER_RUN)} of ${places.length}`);
 
-    // ── Phase 4: Enrich places inline (no self-invocation) ──
-    let totalInserted = 0;
-    let totalSkipped = 0;
-    let totalDedup = 0;
+    // ── Phase 4: Enrich places, ENRICH_PER_RUN per request ──
+    let totalInserted = resume?.inserted ?? 0;
+    let totalSkipped = resume?.skipped ?? 0;
+    let totalDedup = resume?.dedup ?? 0;
     let stoppedEarly = false;
     const ENRICH_BATCH = 20; // Small enough to stop quickly and save as we go
+    const last = Math.min(places.length, first + ENRICH_PER_RUN);
+    let next = first;
 
-    for (let i = 0; i < places.length; i += ENRICH_BATCH) {
+    for (let i = first; i < last; i += ENRICH_BATCH) {
       if (timeLeftMs(startTime) < 30_000) {
         console.log(`Time limit reached at ${i}/${places.length}`);
-        stoppedEarly = true;
         break;
       }
 
       if (await isCancelled()) return;
 
-      const batch = places.slice(i, i + ENRICH_BATCH);
+      const batch = places.slice(i, Math.min(i + ENRICH_BATCH, last));
+      next = i + batch.length;
 
       // Get place details in parallel
       const detailsBatch = await Promise.allSettled(batch.map(p => getPlaceDetails(p)));
@@ -1183,6 +1244,16 @@ async function runPipeline(
       await updateProgress(pct, `Beriger & kvalificerer leads... ${totalInserted} godkendte (${totalSkipped} afvist, ${totalDedup} duplikater) — ${i + batch.length}/${places.length}`, totalInserted);
     }
 
+    // Places are left: hand them on to a new request with its own CPU limit.
+    if (next < places.length) {
+      if (run + 1 < MAX_ENRICH_RUNS && await startPipelineWorker({
+        sessionId, companyId, userId, query, filters,
+        resume: { places, queryVariants, offset: next, run: run + 1, inserted: totalInserted, skipped: totalSkipped, dedup: totalDedup },
+      })) return;
+      console.log(`Enrichment stopped at ${next}/${places.length}`);
+      stoppedEarly = true;
+    }
+
     console.log(`Enrichment done: ${totalInserted} inserted, ${totalSkipped} skipped, ${totalDedup} dedup`);
 
     // ── Phase 5: Reacher SMTP verification on inserted leads ──
@@ -1312,6 +1383,8 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
 
       const body = await req.json();
       const { sessionId, companyId, userId, query, filters } = body;
+      const resume = body.resume === undefined ? undefined : parseResume(body.resume);
+      if (body.resume !== undefined && !resume) return errorResponse("Invalid resume state", 400);
       if (!sessionId || !companyId) return errorResponse("Missing worker params", 400);
 
       const workerSupabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -1319,8 +1392,9 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         .from("lead_gen_sessions").select("company_id").eq("id", sessionId).single();
       if (!session || session.company_id !== companyId) return errorResponse("Session/company mismatch", 403);
 
-      await runPipeline(sessionId, session.company_id, userId, query, filters || {});
-      return jsonResponse({ success: true });
+      // Answer at once so the caller can wait for the start without waiting for the work.
+      inBackground(runPipeline(sessionId, session.company_id, userId, query, filters || {}, resume));
+      return jsonResponse({ started: true }, 202);
     }
 
     // ── POST /cvr-worker (internal, same checks as /worker) ──
@@ -1353,14 +1427,15 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
     if (req.method === "POST" && action === "sessions" && !resourceId) {
       // Check for running sessions
       const { data: running } = await supabase
-        .from("lead_gen_sessions").select("id, created_at, status, results_count")
+        .from("lead_gen_sessions").select("id, created_at, updated_at, status, results_count")
         .eq("company_id", companyId).in("status", ["pending", "running"]).limit(5);
 
       if (running && running.length > 0) {
         const now = Date.now();
         let blocked = false;
         for (const s of running) {
-          const age = now - new Date(s.created_at).getTime();
+          // A search that spans several requests is stuck only when it stops saving progress.
+          const age = now - new Date(s.updated_at ?? s.created_at).getTime();
           if (age > STUCK_SESSION_THRESHOLD_MS) {
             await supabase.from("lead_gen_sessions").update({
               status: "failed", error_message: INTERRUPTED_MESSAGE,
@@ -1381,17 +1456,13 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         .select().single();
       if (error) return errorResponse(error.message, 500);
 
-      // Fire-and-forget worker
-      const workerUrl = `${SUPABASE_URL}/functions/v1/lead-gen-api/worker`;
-      fetch(workerUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-          apikey: SUPABASE_SERVICE_ROLE_KEY,
-        },
-        body: JSON.stringify({ sessionId: session.id, companyId, userId, query, filters: filters || {} }),
-      }).catch(e => console.error("Failed to invoke worker:", e));
+      // The worker answers 202 at once and searches in the background.
+      if (!await startPipelineWorker({ sessionId: session.id, companyId, userId, query, filters: filters || {} })) {
+        await supabase.from("lead_gen_sessions").update({
+          status: "failed", error_message: INTERRUPTED_MESSAGE, completed_at: nowIso(), updated_at: nowIso(),
+        }).eq("id", session.id).eq("company_id", companyId);
+        return errorResponse("The search could not be started", 503);
+      }
 
       return jsonResponse({ data: { session } });
     }
@@ -1416,7 +1487,7 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
 
       // Auto-complete stuck sessions
       if ((session.status === "running" || session.status === "pending")) {
-        const age = Date.now() - new Date(session.created_at).getTime();
+        const age = Date.now() - new Date(session.updated_at ?? session.created_at).getTime();
         if (age > STUCK_SESSION_THRESHOLD_MS) {
           session.status = "failed";
           session.error_message = INTERRUPTED_MESSAGE;
