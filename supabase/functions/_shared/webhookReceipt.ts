@@ -21,16 +21,18 @@
  * live from Stripe).
  *
  * received_at is the lease start: it is moved to the time of the latest
- * claim. Edge functions cannot run longer than the lease, so a "received"
- * row older than it can only belong to a worker that is gone.
+ * claim. The lease is longer than the edge wall-clock limit (400 s on paid
+ * plans). Settling is bound to the claim (same received_at), so a worker that
+ * somehow outlived its lease cannot overwrite the outcome of the one that
+ * took over.
  */
 
-export const RECEIPT_LEASE_MS = 5 * 60_000;
+export const RECEIPT_LEASE_MS = 10 * 60_000;
 
 export const FINAL_RECEIPT_STATUSES = ["processed", "unresolved", "ignored"] as const;
 
 export type ReceiptClaim =
-  | { kind: "claimed"; id: string; retry: boolean }
+  | { kind: "claimed"; id: string; retry: boolean; claimedAt: string }
   | { kind: "duplicate"; status: string }
   | { kind: "in_progress" };
 
@@ -51,6 +53,7 @@ export interface ClaimInput {
 
 export async function claimWebhookReceipt(db: ReceiptDb, input: ClaimInput): Promise<ReceiptClaim> {
   const now = input.now ?? new Date();
+  const claimedAt = now.toISOString();
   const inserted: DbResult<{ id: string }> = await db.from("provider_webhook_receipts")
     .insert({
       provider: input.provider,
@@ -58,25 +61,25 @@ export async function claimWebhookReceipt(db: ReceiptDb, input: ClaimInput): Pro
       status: "received",
       payload: input.payload,
       ...(input.companyId ? { company_id: input.companyId } : {}),
-      received_at: now.toISOString(),
+      received_at: claimedAt,
     })
     .select("id")
     .maybeSingle();
-  if (inserted.data && !inserted.error) return { kind: "claimed", id: inserted.data.id, retry: false };
+  if (inserted.data && !inserted.error) return { kind: "claimed", id: inserted.data.id, retry: false, claimedAt };
   if (inserted.error?.code !== "23505") {
     throw new Error(`Receipt persistence failed: ${inserted.error?.message ?? "no row returned"}`);
   }
 
   const leaseStart = new Date(now.getTime() - RECEIPT_LEASE_MS).toISOString();
   const reclaimed: DbResult<{ id: string }> = await db.from("provider_webhook_receipts")
-    .update({ status: "received", error: null, processed_at: null, received_at: now.toISOString() })
+    .update({ status: "received", error: null, processed_at: null, received_at: claimedAt })
     .eq("provider", input.provider)
     .eq("external_event_id", input.externalEventId)
     .or(`status.eq.failed,and(status.eq.received,received_at.lt.${leaseStart})`)
     .select("id")
     .maybeSingle();
   if (reclaimed.error) throw new Error(`Receipt re-claim failed: ${reclaimed.error.message}`);
-  if (reclaimed.data) return { kind: "claimed", id: reclaimed.data.id, retry: true };
+  if (reclaimed.data) return { kind: "claimed", id: reclaimed.data.id, retry: true, claimedAt };
 
   const existing: DbResult<{ status: string }> = await db.from("provider_webhook_receipts")
     .select("status")
@@ -91,18 +94,26 @@ export async function claimWebhookReceipt(db: ReceiptDb, input: ClaimInput): Pro
 
 export type ReceiptOutcome = "processed" | "unresolved" | "failed" | "ignored";
 
+/**
+ * Record the final outcome of a claim. Returns false when the claim was
+ * taken over by another delivery in the meantime (nothing is written then).
+ */
 export async function settleWebhookReceipt(
   db: ReceiptDb,
-  id: string,
+  claim: { id: string; claimedAt: string },
   status: ReceiptOutcome,
   extra: { error?: string | null; companyId?: string | null } = {},
-): Promise<void> {
+): Promise<boolean> {
   const update: Record<string, unknown> = {
     status,
     error: extra.error ?? null,
     processed_at: new Date().toISOString(),
   };
   if (extra.companyId) update.company_id = extra.companyId;
-  const { error } = await db.from("provider_webhook_receipts").update(update).eq("id", id);
+  const { data, error } = await db.from("provider_webhook_receipts").update(update)
+    .eq("id", claim.id).eq("received_at", claim.claimedAt).select("id");
   if (error) throw new Error(`Receipt settle failed: ${error.message}`);
+  const settled = Array.isArray(data) && data.length > 0;
+  if (!settled) console.warn("Receipt was re-claimed by another delivery; outcome not recorded", { id: claim.id, status });
+  return settled;
 }

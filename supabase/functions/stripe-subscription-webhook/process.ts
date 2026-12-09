@@ -47,7 +47,6 @@ export async function processSubscriptionEvent(event: SubscriptionEvent, { db, r
   const claim = await claimWebhookReceipt(db, { provider: "stripe_subscription", externalEventId: event.id, payload: event });
   if (claim.kind === "duplicate") return { status: 200, body: { received: true, status: "duplicate" } };
   if (claim.kind === "in_progress") return { status: 409, body: { received: true, status: "in_progress" } };
-  const receiptId = claim.id;
 
   let companyIdForLog: string | undefined;
   try {
@@ -57,7 +56,7 @@ export async function processSubscriptionEvent(event: SubscriptionEvent, { db, r
 
     if (event.type === "checkout.session.completed") {
       if (object.mode !== "subscription") {
-        await settleWebhookReceipt(db, receiptId, "ignored", { error: "Not a subscription checkout" });
+        await settleWebhookReceipt(db, claim, "ignored", { error: "Not a subscription checkout" });
         return { status: 200, body: { received: true, ignored: true } };
       }
       subscriptionId = idOf(object.subscription);
@@ -70,7 +69,7 @@ export async function processSubscriptionEvent(event: SubscriptionEvent, { db, r
     }
 
     if (!subscriptionId) {
-      await settleWebhookReceipt(db, receiptId, "unresolved", { error: "No subscription id on event" });
+      await settleWebhookReceipt(db, claim, "unresolved", { error: "No subscription id on event" });
       return { status: 202, body: { received: true, status: "unresolved" } };
     }
 
@@ -92,7 +91,7 @@ export async function processSubscriptionEvent(event: SubscriptionEvent, { db, r
       company = data;
     }
     if (!company) {
-      await settleWebhookReceipt(db, receiptId, "unresolved", { error: `No company found for subscription ${sub.id}` });
+      await settleWebhookReceipt(db, claim, "unresolved", { error: `No company found for subscription ${sub.id}` });
       return { status: 202, body: { received: true, status: "unresolved" } };
     }
     companyIdForLog = company.id;
@@ -124,14 +123,14 @@ export async function processSubscriptionEvent(event: SubscriptionEvent, { db, r
       } catch { /* analytics must never break the webhook */ }
     }
 
-    await settleWebhookReceipt(db, receiptId, "processed", { companyId: company.id });
+    await settleWebhookReceipt(db, claim, "processed", { companyId: company.id });
     return { status: 200, body: { received: true, status: "processed" } };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    try { await settleWebhookReceipt(db, receiptId, "failed", { error: message, companyId: companyIdForLog }); } catch (settleError) {
+    try { await settleWebhookReceipt(db, claim, "failed", { error: message, companyId: companyIdForLog }); } catch (settleError) {
       console.error("Receipt could not be marked failed; the lease will expire instead", settleError);
     }
-    await alert({
+    if (!claim.retry) await alert({
       severity: "critical",
       source: "stripe-subscription-webhook",
       message: `Subscription webhook failed (Stripe will retry): ${message}`,

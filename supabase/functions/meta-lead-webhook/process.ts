@@ -24,7 +24,7 @@ interface MetaDeps {
   fetchLead: (leadId: string, connection: { access_token_ciphertext: string; token_iv: string }) => Promise<MetaLead>;
 }
 
-export type LeadOutcome = { lead_id: string; status: "processed" | "duplicate" | "in_progress" | "failed" | "unresolved_page"; result?: unknown };
+export type LeadOutcome = { lead_id: string; status: "processed" | "duplicate" | "in_progress" | "failed" | "unresolved_page" | "unresolved_connection"; result?: unknown };
 
 /** Meta retries a delivery that is not answered 2xx; outcomes that need another attempt make the whole delivery non-2xx. */
 export function deliveryStatus(outcomes: LeadOutcome[]): number {
@@ -52,7 +52,13 @@ export async function processMetaLeadPayload(payload: MetaLeadPayload, { db, fet
 
     try {
       const connection = Array.isArray(source.meta_connections) ? source.meta_connections[0] : source.meta_connections;
-      if (!connection?.access_token_ciphertext || !connection.token_iv || connection.status !== "connected") throw new Error("Meta connection unavailable");
+      if (!connection?.access_token_ciphertext || !connection.token_iv || connection.status !== "connected") {
+        // Final until the customer reconnects Meta; retrying would only make
+        // the endpoint fail for every redelivery.
+        await settleWebhookReceipt(db, claim, "unresolved", { error: "Meta connection unavailable" });
+        outcomes.push({ lead_id: leadId, status: "unresolved_connection" });
+        continue;
+      }
       const lead = await fetchLead(leadId, connection);
       const fields = Array.isArray(lead.field_data) ? lead.field_data : [];
       const value = (...names: string[]) => {
@@ -70,11 +76,11 @@ export async function processMetaLeadPayload(payload: MetaLeadPayload, { db, fet
         p_created_at: lead.created_time ?? new Date().toISOString(), p_raw: lead,
       });
       if (error) throw error;
-      await settleWebhookReceipt(db, claim.id, "processed");
+      await settleWebhookReceipt(db, claim, "processed");
       outcomes.push({ lead_id: leadId, status: "processed", result: data });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String((cause as { message?: string })?.message ?? cause);
-      try { await settleWebhookReceipt(db, claim.id, "failed", { error: message }); } catch (settleError) {
+      try { await settleWebhookReceipt(db, claim, "failed", { error: message }); } catch (settleError) {
         console.error("Receipt could not be marked failed; the lease will expire instead", settleError);
       }
       outcomes.push({ lead_id: leadId, status: "failed" });

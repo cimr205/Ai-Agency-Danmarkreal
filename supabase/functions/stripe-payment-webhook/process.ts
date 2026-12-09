@@ -36,13 +36,17 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
   // Another delivery of this event is running right now. Answer non-2xx so
   // Stripe retries later instead of treating the event as delivered.
   if (claim.kind === "in_progress") return { status: 409, body: { received: true, status: "in_progress" } };
-  const receiptId = claim.id;
 
   const session = event.data.object;
   const idempotencyKey = `stripe:${event.id}`;
   let companyId: string | undefined;
   const unresolved = async (error: string): Promise<WebhookResult> => {
-    await settleWebhookReceipt(db, receiptId, "unresolved", { error, companyId });
+    await settleWebhookReceipt(db, claim, "unresolved", { error, companyId });
+    // Money was taken but cannot be matched to an invoice (e.g. the payment
+    // reference expired before Stripe's retry): a person must register it.
+    if (session.payment_status === "paid") {
+      await alert({ severity: "critical", source: "stripe-payment-webhook", message: `Paid Stripe checkout could not be registered automatically: ${error}`, companyId, context: { stripe_event_id: event.id, checkout_session_id: session.id } });
+    }
     return { status: 202, body: { received: true, status: "unresolved" } };
   };
 
@@ -60,7 +64,7 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
         const { data: existing, error: existingError } = await db.from("payments").select("id,company_id").eq("idempotency_key", idempotencyKey).maybeSingle();
         if (existingError) throw new Error(`Payment lookup failed: ${existingError.message}`);
         if (existing) {
-          await settleWebhookReceipt(db, receiptId, "processed", { companyId: existing.company_id });
+          await settleWebhookReceipt(db, claim, "processed", { companyId: existing.company_id });
           return { status: 200, body: { received: true, status: "processed", result: { payment_id: existing.id, idempotent_replay: true } } };
         }
       }
@@ -80,16 +84,19 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     if (error) throw new Error(`Payment registration failed: ${error.message}`);
     const { error: consumeError } = await db.rpc("consume_invoice_payment_reference", { p_reference_id: invoice.reference_id, p_company_id: invoice.company_id });
     if (consumeError) console.error("Payment reference consumption failed", consumeError);
-    await settleWebhookReceipt(db, receiptId, "processed", { companyId });
+    await settleWebhookReceipt(db, claim, "processed", { companyId });
     return { status: 200, body: { received: true, status: "processed", result: data } };
   } catch (cause) {
     // Any failure leaves the receipt "failed" and answers 500, so Stripe's
     // retry re-claims it. Every step above is safe to run again.
     const message = cause instanceof Error ? cause.message : String(cause);
-    try { await settleWebhookReceipt(db, receiptId, "failed", { error: message, companyId }); } catch (settleError) {
+    try { await settleWebhookReceipt(db, claim, "failed", { error: message, companyId }); } catch (settleError) {
       console.error("Receipt could not be marked failed; the lease will expire instead", settleError);
     }
-    await alert({ severity: "critical", source: "stripe-payment-webhook", message: `Paid Stripe checkout not registered yet (will retry): ${message}`, companyId, context: { stripe_event_id: event.id } });
+    // Alert once per event; Stripe's later retries are visible as failed receipts.
+    if (!claim.retry) {
+      await alert({ severity: "critical", source: "stripe-payment-webhook", message: `Paid Stripe checkout not registered yet (Stripe will retry): ${message}`, companyId, context: { stripe_event_id: event.id } });
+    }
     return { status: 500, body: { error: "Payment registration failed" } };
   }
 }

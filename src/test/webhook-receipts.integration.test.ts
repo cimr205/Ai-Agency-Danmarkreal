@@ -24,7 +24,7 @@ describeIfLocal('webhook receipts on real Postgres', () => {
     const first = await claimWebhookReceipt(admin, { provider, externalEventId: 'evt-race', payload: {} });
     expect(first.kind).toBe('claimed');
     if (first.kind !== 'claimed') return;
-    await settleWebhookReceipt(admin, first.id, 'failed', { error: 'simulated' });
+    await settleWebhookReceipt(admin, first, 'failed', { error: 'simulated' });
 
     const claims = await Promise.all(Array.from({ length: 8 }, () =>
       claimWebhookReceipt(admin, { provider, externalEventId: 'evt-race', payload: {} })));
@@ -42,7 +42,7 @@ describeIfLocal('webhook receipts on real Postgres', () => {
     expect(takeover.kind).toBe('claimed');
     expect(await claimWebhookReceipt(admin, { provider, externalEventId: 'evt-lease', payload: {} })).toEqual({ kind: 'in_progress' });
 
-    if (takeover.kind === 'claimed') await settleWebhookReceipt(admin, takeover.id, 'processed');
+    if (takeover.kind === 'claimed') await settleWebhookReceipt(admin, takeover, 'processed');
     expect(await claimWebhookReceipt(admin, { provider, externalEventId: 'evt-lease', payload: {} })).toEqual({ kind: 'duplicate', status: 'processed' });
   });
 });

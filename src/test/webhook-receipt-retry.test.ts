@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeWebhookDb } from './helpers/fakeWebhookDb';
 import { processPaymentEvent, hashPaymentReference, type CheckoutEvent } from '../../supabase/functions/stripe-payment-webhook/process.ts';
-import { claimWebhookReceipt, RECEIPT_LEASE_MS } from '../../supabase/functions/_shared/webhookReceipt.ts';
+import { claimWebhookReceipt, settleWebhookReceipt, RECEIPT_LEASE_MS } from '../../supabase/functions/_shared/webhookReceipt.ts';
 
 const INVOICE = { reference_id: 'ref-1', company_id: 'co-1', invoice_id: 'inv-1', amount: 1000 };
 
@@ -101,7 +101,6 @@ describe('stripe-payment-webhook: a failed delivery is processed again on retry'
     // Attempt 1 registers the payment and consumes the reference, then the
     // final receipt update fails (the process dies before marking processed).
     const { db, payments, syncPayments } = paymentBackend();
-    db.failNextUpdate.provider_webhook_receipts = undefined;
     const first = processPaymentEvent(paidCheckout(), { db, alert: alert() });
     await first.catch(() => undefined);
     // Simulate the crash: put the receipt back to an expired "received".
@@ -231,5 +230,56 @@ describe('meta-lead-webhook: a failed lead is delivered again', () => {
     const outcomes = await processMetaLeadPayload(payload, { db, fetchLead });
     expect(outcomes[0].status).toBe('failed');
     expect(deliveryStatus(outcomes)).toBe(500);
+  });
+});
+
+describe('follow-ups from the independent verification', () => {
+  it('alerts when a paid checkout ends unresolved because its reference expired before the retry', async () => {
+    const db = createFakeWebhookDb({
+      resolve_invoice_payment_reference: () => ({ data: [] }),
+    });
+    db.tables.payments = [];
+    db.tables.provider_webhook_receipts.push({ id: 'r', provider: 'stripe', external_event_id: 'evt_1', status: 'failed', received_at: new Date().toISOString() });
+    const notify = alert();
+    const result = await processPaymentEvent(paidCheckout(), { db, alert: notify });
+    expect(result.status).toBe(202);
+    expect(db.receipt('stripe', 'evt_1')?.status).toBe('unresolved');
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends one critical alert per event, not one per Stripe retry', async () => {
+    const { db } = paymentBackend({ failRegister: 5 });
+    const notify = alert();
+    for (let i = 0; i < 5; i++) expect((await processPaymentEvent(paidCheckout(), { db, alert: notify })).status).toBe(500);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('settles a lead from a disconnected Meta page as final instead of failing every redelivery', async () => {
+    const db = createFakeWebhookDb({ ingest_meta_lead: () => ({ data: {} }) });
+    const from = db.from;
+    db.from = (table: string) => {
+      if (table !== 'meta_webhook_sources') return from(table);
+      const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { company_id: 'co-1', ad_account_id: 'a', meta_connections: { access_token_ciphertext: 'c', token_iv: 'i', status: 'disconnected' } }, error: null }) };
+      return chain;
+    };
+    const payload = { entry: [{ id: 'p', changes: [{ field: 'leadgen', value: { leadgen_id: 'l', page_id: 'p' } }] }] };
+    const fetchLead = vi.fn();
+    const first = await processMetaLeadPayload(payload, { db, fetchLead });
+    expect(first[0].status).toBe('unresolved_connection');
+    expect(deliveryStatus(first)).toBe(200);
+    expect((await processMetaLeadPayload(payload, { db, fetchLead }))[0].status).toBe('duplicate');
+    expect(fetchLead).not.toHaveBeenCalled();
+  });
+
+  it('a worker whose claim was taken over cannot overwrite the new outcome', async () => {
+    const db = createFakeWebhookDb();
+    const old = new Date(Date.now() - RECEIPT_LEASE_MS - 1000);
+    const a = await claimWebhookReceipt(db, { provider: 'stripe', externalEventId: 'e', payload: {}, now: old });
+    const b = await claimWebhookReceipt(db, { provider: 'stripe', externalEventId: 'e', payload: {} });
+    expect(a.kind).toBe('claimed'); expect(b.kind).toBe('claimed');
+    if (a.kind !== 'claimed' || b.kind !== 'claimed') return;
+    expect(await settleWebhookReceipt(db, b, 'processed')).toBe(true);
+    expect(await settleWebhookReceipt(db, a, 'failed', { error: 'late' })).toBe(false);
+    expect(db.receipt('stripe', 'e')?.status).toBe('processed');
   });
 });
