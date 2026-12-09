@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { unsubscribeRecipient } from '../../supabase/functions/email-track/unsubscribe.ts';
 
 type Row = Record<string, unknown>;
+const R1 = '11111111-1111-4111-8111-111111111111';
 
 function fakeDb(opts: { failSuppression?: number; failLookup?: boolean } = {}) {
-  const recipients: Row[] = [{ id: 'r1', campaign_id: 'c1', company_id: 'co', email: 'Ane@Firma.dk ', unsubscribed_at: null }];
+  const recipients: Row[] = [{ id: '11111111-1111-4111-8111-111111111111', campaign_id: 'c1', company_id: 'co', email: 'Ane@Firma.dk ', unsubscribed_at: null }];
   const suppression: Row[] = [];
   const counter = { unsubs: 0 };
   let suppressionFailures = opts.failSuppression ?? 0;
@@ -44,7 +45,7 @@ function fakeDb(opts: { failSuppression?: number; failLookup?: boolean } = {}) {
 describe('unsubscribe keeps the recipient suppressed for future campaigns', () => {
   it('reports failure (not success) when the suppression cannot be written', async () => {
     const { db, suppression } = fakeDb({ failSuppression: 1 });
-    await expect(unsubscribeRecipient(db, 'r1')).rejects.toThrow(/Suppression failed/);
+    await expect(unsubscribeRecipient(db, R1)).rejects.toThrow(/Suppression failed/);
     expect(suppression).toHaveLength(0);
   });
 
@@ -52,7 +53,7 @@ describe('unsubscribe keeps the recipient suppressed for future campaigns', () =
     // The state the old code left after a failed suppression upsert.
     const { db, recipients, suppression, counter } = fakeDb();
     recipients[0].unsubscribed_at = '2026-12-01T00:00:00.000Z';
-    expect(await unsubscribeRecipient(db, 'r1')).toBe('unsubscribed');
+    expect(await unsubscribeRecipient(db, R1)).toBe('unsubscribed');
     expect(suppression).toHaveLength(1);
     expect(suppression[0]).toMatchObject({ company_id: 'co', reason: 'unsubscribe' });
     expect(counter.unsubs).toBe(0);
@@ -60,8 +61,8 @@ describe('unsubscribe keeps the recipient suppressed for future campaigns', () =
 
   it('retries after a failure and counts the unsubscribe once across clicks', async () => {
     const { db, recipients, suppression, counter } = fakeDb({ failSuppression: 1 });
-    await expect(unsubscribeRecipient(db, 'r1')).rejects.toThrow();
-    await Promise.all([unsubscribeRecipient(db, 'r1'), unsubscribeRecipient(db, 'r1')]);
+    await expect(unsubscribeRecipient(db, R1)).rejects.toThrow();
+    await Promise.all([unsubscribeRecipient(db, R1), unsubscribeRecipient(db, R1)]);
     expect(suppression).toHaveLength(1);
     expect(recipients[0].unsubscribed_at).toBeTruthy();
     expect(counter.unsubs).toBe(1);
@@ -70,10 +71,11 @@ describe('unsubscribe keeps the recipient suppressed for future campaigns', () =
   it('keeps an existing suppression reason (e.g. hard bounce) and distinguishes a DB error from an unknown link', async () => {
     const { db, suppression } = fakeDb();
     suppression.push({ company_id: 'co', email: 'ane@firma.dk', reason: 'hard_bounce' });
-    await unsubscribeRecipient(db, 'r1');
+    await unsubscribeRecipient(db, R1);
     expect(suppression).toEqual([{ company_id: 'co', email: 'ane@firma.dk', reason: 'hard_bounce' }]);
-    expect(await unsubscribeRecipient(fakeDb().db, 'nope')).toBe('not_found');
-    await expect(unsubscribeRecipient(fakeDb({ failLookup: true }).db, 'r1')).rejects.toThrow(/lookup failed/);
+    expect(await unsubscribeRecipient(fakeDb().db, '22222222-2222-4222-8222-222222222222')).toBe('not_found');
+    expect(await unsubscribeRecipient(fakeDb({ failLookup: true }).db, 'not-a-uuid')).toBe('not_found');
+    await expect(unsubscribeRecipient(fakeDb({ failLookup: true }).db, R1)).rejects.toThrow(/lookup failed/);
   });
 });
 
@@ -83,4 +85,13 @@ it('the campaign worker does not send when the suppression check fails', () => {
   const send = src.indexOf('gmail.googleapis.com', check);
   expect(check).toBeGreaterThan(-1);
   expect(src.slice(check, send)).toMatch(/if \(suppressionError\) throw/);
+});
+
+it('the worker normalizes like the Postgres generated column (spaces only)', () => {
+  const src = readFileSync('supabase/functions/process-campaign-email-jobs/index.ts', 'utf-8');
+  const body = /const postgresNormalizedEmail = \(email: string\) => (.+)/.exec(src)![1];
+  const normalize = new Function('email', `return ${body}`) as (e: string) => string;
+  expect(normalize('  Ane@Firma.DK ')).toBe('ane@firma.dk');
+  expect(normalize('ane@firma.dk\t')).toBe('ane@firma.dk\t');
+  expect(normalize('ane@firma.dk\u00a0')).toBe('ane@firma.dk\u00a0');
 });

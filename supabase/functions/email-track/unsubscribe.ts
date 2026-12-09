@@ -11,7 +11,11 @@ type Db = { from(table: string): any; rpc(fn: string, args: Record<string, unkno
 
 export type UnsubscribeResult = "unsubscribed" | "not_found";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function unsubscribeRecipient(db: Db, recipientId: string, now = new Date()): Promise<UnsubscribeResult> {
+  // A malformed link is an unknown link (404), not a server error.
+  if (!UUID.test(recipientId)) return "not_found";
   const { data: recipient, error: lookupError } = await db.from("bulk_email_recipients")
     .select("id,campaign_id,company_id,email,unsubscribed_at").eq("id", recipientId).maybeSingle();
   if (lookupError) throw new Error(`Recipient lookup failed: ${lookupError.message}`);
