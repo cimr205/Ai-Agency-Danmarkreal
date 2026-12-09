@@ -16,7 +16,8 @@ export const MAX_SEARCH_TERM_LENGTH = 200;
 
 /** Normalised search text, or null when there is nothing to search for. */
 export function searchTerm(input: unknown): string | null {
-  const term = String(input ?? "").trim().slice(0, MAX_SEARCH_TERM_LENGTH);
+  // Cut by code point so a long term never ends in half an emoji.
+  const term = Array.from(String(input ?? "").trim()).slice(0, MAX_SEARCH_TERM_LENGTH).join("").trim();
   return term.length > 0 ? term : null;
 }
 

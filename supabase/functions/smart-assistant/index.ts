@@ -468,7 +468,8 @@ async function executeTool(
 
       case "search_leads": {
         const { query } = args;
-        const q = searchTerm(query) ?? "";
+        const q = searchTerm(query);
+        if (q === null) return { success: true, result: "Angiv en tekst at søge efter." };
         const { data: leads } = await supabase
           .from("customers")
           .select("id, name, email, company_name, status, score, value, tags, industry")
@@ -493,7 +494,9 @@ async function executeTool(
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_status) query = query.eq("status", filter_status);
           if (filter_search) {
-            const q = searchTerm(filter_search) ?? "";
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
             query = query.or(orIlike(["name", "email", "company_name"], q));
           }
         }
@@ -525,7 +528,9 @@ async function executeTool(
         } else {
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_search) {
-            const q = searchTerm(filter_search) ?? "";
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
             query = query.or(orIlike(["name", "email", "company_name"], q));
           }
         }
@@ -576,7 +581,9 @@ async function executeTool(
         if (lead_ids?.length) {
           query = query.in("id", lead_ids);
         } else if (filter_search) {
-          const q = searchTerm(filter_search) ?? "";
+          const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
           query = query.or(orIlike(["name", "email", "company_name"], q));
         } else {
           return { success: false, result: "Angiv enten lead_ids eller filter_search for at vælge leads." };
@@ -608,7 +615,9 @@ async function executeTool(
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_status) query = query.eq("status", filter_status);
           if (filter_search) {
-            const q = searchTerm(filter_search) ?? "";
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
             query = query.or(orIlike(["name", "email", "company_name"], q));
           }
           if (filter_tags?.length) query = query.overlaps("tags", filter_tags);
@@ -630,7 +639,8 @@ async function executeTool(
 
       case "search_customers": {
         const { query } = args;
-        const q = searchTerm(query) ?? "";
+        const q = searchTerm(query);
+        if (q === null) return { success: true, result: "Angiv en tekst at søge efter." };
         const { data: customers } = await supabase
           .from("customers")
           .select("name, email, phone, vat_number, address")
@@ -712,7 +722,9 @@ async function executeTool(
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_status) query = query.eq("status", filter_status);
           if (filter_search) {
-            const q = searchTerm(filter_search) ?? "";
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
             query = query.or(orIlike(["name", "email", "company_name"], q));
           }
           if (filter_tags?.length) query = query.overlaps("tags", filter_tags);
@@ -743,7 +755,9 @@ async function executeTool(
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_status) query = query.eq("status", filter_status);
           if (filter_search) {
-            const q = searchTerm(filter_search) ?? "";
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
             query = query.or(orIlike(["name", "email", "company_name"], q));
           }
           if (filter_tags?.length) query = query.overlaps("tags", filter_tags);

@@ -192,7 +192,8 @@ function buildServer(ctx: Ctx) {
     description: "Full-text search across leads, deals, and tasks.",
     inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
     handler: async ({ query }: { query: string }) => {
-      const term = searchTerm(query) ?? "";
+      const term = searchTerm(query);
+      if (term === null) return { content: [{ type: "text", text: JSON.stringify({ leads: [], deals: [], tasks: [] }, null, 2) }] };
       const [leads, deals, tasks] = await Promise.all([
         sb.from("customers").select("id,name,email,company_name").eq("company_id", ctx.companyId).eq("record_type", "lead")
           .or(orIlike(["name", "email", "company_name"], term)).limit(10),

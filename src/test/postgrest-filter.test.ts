@@ -37,8 +37,13 @@ function parseOrList(list: string): Array<[string, string, string]> {
   return out;
 }
 
-/** What Postgres LIKE does with an escaped pattern: unescape to the literal text. */
+/**
+ * What Postgres LIKE does with an escaped pattern: unescape to the literal
+ * text. PostgREST turns an unescaped `*` into `%` before Postgres sees it,
+ * so `*` is modelled as a wildcard and excluded from literal round-trips.
+ */
 const likeLiteral = (pattern: string) => pattern.slice(1, -1).replace(/\\(.)/g, '$1');
+const hasStar = (term: string) => term.includes('*');
 
 const INPUTS = [
   'Hansen, Jens', 'Ørsted (Holding) A/S', "O'Brien", 'Firma "Nord" ApS', 'Æble Ø Å', '100% gratis', 'snake_case',
@@ -52,6 +57,7 @@ for (const [label, lib] of [['src/lib', app], ['_shared', edge]] as const) {
       for (const input of INPUTS) {
         const term = lib.searchTerm(input);
         if (term === null) { expect(input.trim()).toBe(''); continue; }
+        if (hasStar(term)) continue;
         const conditions = parseOrList(lib.orIlike(['name', 'email', 'company_name'], term));
         expect(conditions.map((c) => c[0])).toEqual(['name', 'email', 'company_name']);
         for (const [, op, value] of conditions) {
@@ -72,7 +78,7 @@ for (const [label, lib] of [['src/lib', app], ['_shared', edge]] as const) {
         if (term === null) continue;
         const conditions = parseOrList(lib.orIlike(['title', 'description'], term));
         expect(conditions).toHaveLength(2);
-        for (const [, , value] of conditions) expect(likeLiteral(value)).toBe(term);
+        if (!hasStar(term)) for (const [, , value] of conditions) expect(likeLiteral(value)).toBe(term);
       }
     });
 
@@ -82,6 +88,10 @@ for (const [label, lib] of [['src/lib', app], ['_shared', edge]] as const) {
       expect(lib.searchTerm('  Hansen  ')).toBe('Hansen');
       expect(lib.searchTerm(null)).toBeNull();
       expect(lib.searchTerm('x'.repeat(1000))).toHaveLength(lib.MAX_SEARCH_TERM_LENGTH);
+      const emoji = lib.searchTerm('a'.repeat(199) + '😀😀')!;
+      expect(Array.from(emoji)).toHaveLength(lib.MAX_SEARCH_TERM_LENGTH);
+      expect(emoji.endsWith('😀')).toBe(true);
+      expect(lib.searchTerm('   ')).toBeNull();
     });
   });
 }
@@ -96,4 +106,12 @@ it('the raw interpolation this replaces does break the logic tree', () => {
   // Regression guard documenting the original defect.
   expect(() => parseOrList('name.ilike.%a),id.neq.0%,email.ilike.%a),id.neq.0%')).toThrow();
   expect(() => parseOrList('name.ilike.%Hansen, Jens%,email.ilike.%Hansen, Jens%')).toThrow();
+});
+
+it('no smart-assistant bulk action can fall back to an empty pattern', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync('supabase/functions/smart-assistant/index.ts', 'utf-8');
+  expect(src).not.toMatch(/searchTerm\([^)]*\) \?\? ""/);
+  const bulk = src.match(/const q = searchTerm\(filter_search\);\n[^\n]*\n\s*if \(q === null\) return \{ success: false/g) ?? [];
+  expect(bulk.length).toBe(6);
 });
