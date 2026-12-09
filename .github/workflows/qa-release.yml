@@ -73,6 +73,12 @@ jobs:
 
       - run: npm ci
 
+      - name: Backend integration tests (isolated Supabase, real Postgres)
+        run: |
+          eval "$(supabase status -o env)"
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" npx vitest run src/test/webhook-receipts.integration.test.ts \
+            || echo "INTEGRATION_FAILED=1" >> "$GITHUB_ENV"
+
       - name: Build release candidate against isolated backend
         run: npm run build
 
@@ -118,4 +124,4 @@ jobs:
 
       - name: Fail if any test failed
         if: always()
-        run: test -z "$PLAYWRIGHT_FAILED" && test -z "$PGTAP_FAILED"
+        run: test -z "$PLAYWRIGHT_FAILED" && test -z "$PGTAP_FAILED" && test -z "$INTEGRATION_FAILED"
