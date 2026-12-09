@@ -2,6 +2,7 @@
 // Claude Desktop, Cursor, Zed, etc.) via the Model Context Protocol.
 // Auth: Authorization: Bearer <mcp_token>
 import { withSentry } from "../_shared/sentry.ts";
+import { ilikeContains, orIlike, searchTerm } from "../_shared/postgrestFilter.ts";
 import { Hono } from "npm:hono@4";
 import { McpServer, StreamableHttpTransport } from "npm:mcp-lite@^0.10.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -191,14 +192,14 @@ function buildServer(ctx: Ctx) {
     description: "Full-text search across leads, deals, and tasks.",
     inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
     handler: async ({ query }: { query: string }) => {
-      const like = `%${query}%`;
+      const term = searchTerm(query) ?? "";
       const [leads, deals, tasks] = await Promise.all([
         sb.from("customers").select("id,name,email,company_name").eq("company_id", ctx.companyId).eq("record_type", "lead")
-          .or(`name.ilike.${like},email.ilike.${like},company_name.ilike.${like}`).limit(10),
+          .or(orIlike(["name", "email", "company_name"], term)).limit(10),
         sb.from("deals").select("id,title,value,stage").eq("company_id", ctx.companyId)
-          .ilike("title", like).limit(10),
+          .ilike("title", ilikeContains(term)).limit(10),
         sb.from("tasks").select("id,title,status").eq("company_id", ctx.companyId)
-          .or(`title.ilike.${like},description.ilike.${like}`).limit(10),
+          .or(orIlike(["title", "description"], term)).limit(10),
       ]);
       return { content: [{ type: "text", text: JSON.stringify({
         leads: leads.data ?? [], deals: deals.data ?? [], tasks: tasks.data ?? [],
