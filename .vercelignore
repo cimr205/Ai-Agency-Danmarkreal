@@ -9,3 +9,5 @@
 !/supabase/functions/_shared
 /supabase/functions/_shared/*
 !/supabase/functions/_shared/growth-os
+# Shared with the frontend by src/lib/contactEmail.ts. src/test/vercelignore.test.ts checks this list.
+!/supabase/functions/_shared/emailRecipients.ts

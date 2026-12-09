@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, PanelLeft } from 'lucide-react';
 import { addDays, addMonths, endOfMonth, format, isSameDay, startOfDay, startOfMonth, startOfWeek } from 'date-fns';
@@ -12,6 +12,7 @@ import { useExternalCalendarEvents, useModuleAvailability } from '@/hooks/api/us
 import {
   useCompanyMembers,
   useCreateCalendarEvent,
+  useEventCustomerName,
   useMyCalendar,
   useUpdateCalendarEvent,
   type CompanyMember,
@@ -217,7 +218,8 @@ export default function CalendarPage() {
       }
       setSaving({ ...next, id: `${DRAFT_ID}-saving` });
       createEvent.mutate(
-        { title: next.title, start_time: next.start.toISOString(), end_time: next.end.toISOString(), event_type: next.kind, color: next.color, attendee_ids: next.attendeeIds },
+        { title: next.title, start_time: next.start.toISOString(), end_time: next.end.toISOString(), event_type: next.kind, color: next.color, attendee_ids: next.attendeeIds,
+          ...(next.customerId && { related_type: 'customer', related_id: next.customerId }) },
         {
           onSuccess: row => setPopover(p => (p && p.item.id === DRAFT_ID ? { ...p, item: fromEventRow(row, profile?.user_id) } : p)),
           onError: () => toast.error(t('pages.calendar.saveError')),
@@ -243,11 +245,11 @@ export default function CalendarPage() {
     );
   };
 
-  const onSlotClick = (day: Date, minutes: number) => {
+  const onSlotClick = (day: Date, minutes: number, customerId?: string) => {
     const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes);
     const draft: CalendarItem = {
       id: DRAFT_ID, title: '', start, end: new Date(start.getTime() + 60 * 60000), color: KIND_COLOR.appointment,
-      source: 'events', kind: 'appointment', category: null, attendeeIds: [], allDay: false, editable: true,
+      source: 'events', kind: 'appointment', category: null, attendeeIds: [], allDay: false, editable: true, customerId,
     };
     // Anchor the popover to the slot that was clicked.
     const col = document.querySelector<HTMLElement>(`[data-day="${day.toDateString()}"]`);
@@ -255,6 +257,30 @@ export default function CalendarPage() {
     const top = rect ? rect.top + (minutes / 60) * 76 : window.innerHeight / 3;
     setPopover({ item: draft, anchor: new DOMRect(rect?.left ?? 0, top, rect?.width ?? 0, 38) });
   };
+
+  // A draft at the next full hour today, or 9:00 on another selected day.
+  const newEvent = (customerId?: string) => {
+    const now = new Date();
+    const base = view === 'day' || isSameDay(selected, now) ? now : selected;
+    const day = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+    const minutes = isSameDay(base, now) ? Math.min(23, now.getHours() + 1) * 60 : 9 * 60;
+    onSlotClick(day, minutes, customerId);
+  };
+
+  // ?create=true (dashboard, client card) opens a draft once the grid has a
+  // size to anchor to; ?customer=<id> links the event to that client.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get('create') !== 'true' || !area.width) return;
+    newEvent(searchParams.get('customer') ?? undefined);
+    const next = new URLSearchParams(searchParams);
+    next.delete('create');
+    next.delete('customer');
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, area.width]);
+
+  const { data: customerName } = useEventCustomerName(demo ? undefined : popover?.item.customerId);
 
   // Show the draft while its popover is open, and while it is being saved.
   const gridItems = [
@@ -397,13 +423,7 @@ export default function CalendarPage() {
               at the next full hour on the selected day. */}
           <button
             type="button"
-            onClick={() => {
-              const now = new Date();
-              const base = view === 'day' || isSameDay(selected, now) ? now : selected;
-              const day = new Date(base.getFullYear(), base.getMonth(), base.getDate());
-              const minutes = isSameDay(base, now) ? Math.min(23, now.getHours() + 1) * 60 : 9 * 60;
-              onSlotClick(day, minutes);
-            }}
+            onClick={() => newEvent()}
             className="ml-auto h-10 rounded-[12px] border border-[#0A0A0A]/15 bg-white px-3 text-[14px] font-semibold text-[#0A0A0A]"
           >
             + {t('pages.calendar.newEvent')}
@@ -467,6 +487,7 @@ export default function CalendarPage() {
                       onScroll={top => { gridScroll.current = top; }}
                       onSlotClick={onSlotClick}
                       onEventClick={openItem}
+                      onDayClick={d => { goTo(d); setView('day'); }}
                     />
                   </div>
                 </>
@@ -484,6 +505,7 @@ export default function CalendarPage() {
           memberMap={members}
           dateLabel={popoverDate(popover.item.start)}
           timeLabel={popover.item.allDay ? '' : popoverTime(popover.item.start, popover.item.end)}
+          customerName={customerName ?? undefined}
           t={t}
           onClose={closePopover}
           onTitleCommit={title => patchItem(popover.item, { title })}

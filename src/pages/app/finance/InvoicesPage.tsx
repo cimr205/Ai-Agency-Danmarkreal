@@ -1,6 +1,9 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useInvoices, useCreateInvoice, useUpdateInvoiceStatus, useBulkMarkInvoicesSent, useDeleteInvoice, useCustomers, useCreateCustomer, useCompanyInfo, useCreateInvoiceCheckout, usePayments, type InvoiceLine, type InvoiceWithCustomer, type Company } from '@/hooks/api/useFinance';
+import { duplicateCustomerMessage, type LookupCompany } from '@/lib/companyLookup';
+import { useCompanyAutofill } from '@/hooks/useCompanyLookup';
+import { CvrLookupField } from '@/components/shared/CvrLookupField';
 import { useModuleAvailability, useSyncFinancePayments } from '@/hooks/api/useIntegrations';
 import { useGmailAccount, useConnectGmail, useSendEmail } from '@/hooks/api/useEmail';
 import { supabase } from '@/integrations/supabase/client';
@@ -28,6 +31,7 @@ import { WorkspaceFrame, WorkspaceGradientSurface } from '@/components/workspace
 import { WorkspaceTile } from '@/components/workspace/Tile';
 import { SegmentedControl } from '@/components/workspace/SegmentedControl';
 import { useLeads } from '@/hooks/api/useLeads';
+import type { LeadWithOwner } from '@/hooks/api/useLeads';
 import { useDeals } from '@/hooks/api/useDeals';
 import { RelationshipChip } from '@/components/shared/RelationshipChip';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -41,7 +45,7 @@ import { reportError } from '@/lib/sentry';
 import { dateLocaleTag, t3, tl } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
 
-type Lead = Tables<'leads'>;
+type Lead = LeadWithOwner;
 
 const EU_COUNTRIES = ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'];
 
@@ -135,6 +139,13 @@ export default function InvoicesPage() {
   // Inline customer creation
   const [showNewCustomer, setShowNewCustomer] = useState(false);
   const [newCust, setNewCust] = useState({ name: '', email: '', country: 'DK', customer_type: 'business', vat_number: '', phone: '', address: '' });
+  const autofill = useCompanyAutofill(newCust, (values) => setNewCust((prev) => ({ ...prev, ...values })));
+  const handleCompanyFound = (found: LookupCompany, overwrite?: boolean) => {
+    const kept = autofill.apply(found, overwrite);
+    // These decide the VAT on the invoice, so they must match the CVR number.
+    if (!kept.includes('vat_number')) setNewCust((prev) => ({ ...prev, country: 'DK', customer_type: 'business' }));
+    return kept;
+  };
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Lead search (to invoice from a lead)
@@ -235,9 +246,10 @@ export default function InvoicesPage() {
       setSelectedCustomerId(created.id);
       setShowNewCustomer(false);
       setNewCust({ name: '', email: '', country: 'DK', customer_type: 'business', vat_number: '', phone: '', address: '' });
+      autofill.reset();
       refetchCustomers();
-    } catch {
-      toast.error(t('pages.invoices.created_error'));
+    } catch (error) {
+      toast.error(duplicateCustomerMessage(error) ?? t('pages.invoices.created_error'));
     }
   };
 
@@ -383,12 +395,13 @@ export default function InvoicesPage() {
     }
     // Pre-fill inline form with lead data (address/city are optional)
     setShowNewCustomer(true);
+    autofill.reset();
     setNewCust({
       name: lead.company_name || lead.name,
       email: lead.email,
       country: 'DK',
       customer_type: lead.company_name ? 'business' : 'private',
-      vat_number: '',
+      vat_number: lead.vat_number || '',
       phone: lead.phone || '',
       address: [lead.address, lead.city].filter(Boolean).join(', '),
     });
@@ -667,6 +680,7 @@ export default function InvoicesPage() {
                         </>
                       ) : (
                         <div className="space-y-3 p-3 rounded-lg border border-primary/20 bg-primary/5">
+                          <CvrLookupField onResult={handleCompanyFound} />
                           <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1">
                               <Label className="text-xs">{t('pages.invoices.newCustomerName')} *</Label>
@@ -752,9 +766,9 @@ export default function InvoicesPage() {
                     <Label>{t('pages.invoices.invoiceLines')}</Label>
                     {lines.map((line, i) => (
                       <div key={i} className="grid gap-2 grid-cols-[1fr_80px_100px_100px_32px] items-end">
-                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.description')}</Label>}<Input value={line.description} onChange={e => updateLine(i, 'description', e.target.value)} placeholder={t('pages.invoices.productPlaceholder')} /></div>
-                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.quantity')}</Label>}<DecimalInput min={0} value={line.quantity} onValueChange={v => updateLine(i, 'quantity', v)} /></div>
-                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.unitPrice')}</Label>}<DecimalInput min={0} value={line.unit_price} onValueChange={v => updateLine(i, 'unit_price', v)} /></div>
+                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.description')}</Label>}<Input aria-label={`${t('pages.invoices.description')} ${i + 1}`} value={line.description} onChange={e => updateLine(i, 'description', e.target.value)} placeholder={t('pages.invoices.productPlaceholder')} /></div>
+                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.quantity')}</Label>}<DecimalInput aria-label={`${t('pages.invoices.quantity')} ${i + 1}`} min={0} value={line.quantity} onValueChange={v => updateLine(i, 'quantity', v)} /></div>
+                        <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.unitPrice')}</Label>}<DecimalInput aria-label={`${t('pages.invoices.unitPrice')} ${i + 1}`} min={0} value={line.unit_price} onValueChange={v => updateLine(i, 'unit_price', v)} /></div>
                         <div>{i === 0 && <Label className="text-xs text-muted-foreground">{t('pages.invoices.lineTotal')}</Label>}<Input value={formatCurrency(line.total)} readOnly className="bg-muted/50" /></div>
                         <Button variant="ghost" size="icon" aria-label={t('common.delete')} onClick={() => removeLine(i)} disabled={lines.length <= 1} className="h-10 w-10"><Trash2 className="h-4 w-4" /></Button>
                       </div>
@@ -1209,12 +1223,12 @@ export default function InvoicesPage() {
                         updated[i] = { ...updated[i], description: e.target.value };
                         setEditingInvoice({ ...editingInvoice, editLines: updated });
                       }} />
-                      <DecimalInput min={0} value={line.quantity} onValueChange={qty => {
+                      <DecimalInput aria-label={`${t('pages.invoices.quantity')} ${i + 1}`} min={0} value={line.quantity} onValueChange={qty => {
                         const updated = [...editingInvoice.editLines];
                         updated[i] = { ...updated[i], quantity: qty, total: qty * updated[i].unit_price };
                         setEditingInvoice({ ...editingInvoice, editLines: updated });
                       }} />
-                      <DecimalInput min={0} value={line.unit_price} onValueChange={price => {
+                      <DecimalInput aria-label={`${t('pages.invoices.unitPrice')} ${i + 1}`} min={0} value={line.unit_price} onValueChange={price => {
                         const updated = [...editingInvoice.editLines];
                         updated[i] = { ...updated[i], unit_price: price, total: updated[i].quantity * price };
                         setEditingInvoice({ ...editingInvoice, editLines: updated });

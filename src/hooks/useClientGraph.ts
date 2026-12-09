@@ -3,9 +3,10 @@ import { getLocaleFromPath } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { t3 } from '@/lib/inlineI18n';
+import { lastContactAt } from '@/lib/clientIntelligence';
 
 type EmailSummary = Pick<Tables<"emails">, "id" | "subject" | "from_address" | "from_name" | "received_at" | "snippet">;
-type CalendarEventSummary = Pick<Tables<"calendar_events">, "id" | "title" | "description" | "start_time" | "end_time" | "event_type">;
+type CalendarEventSummary = Pick<Tables<"calendar_events">, "id" | "title" | "description" | "start_time" | "end_time" | "event_type" | "related_type" | "related_id">;
 
 export type TimelineKind = "email" | "invoice" | "payment" | "meeting" | "deal" | "activity" | "task";
 
@@ -76,7 +77,8 @@ export function useClientGraph(customerId: string | undefined) {
       if (!customer) throw new Error("Customer not found");
 
       const customerEmailLower = (customer.email || "").toLowerCase();
-      const nameLike = `%${customer.name}%`;
+      // Quoted, so a comma or parenthesis in the name cannot break the filter.
+      const nameLike = `"%${customer.name.replace(/[\\"]/g, "\\$&")}%"`;
 
       const [dealsRes, invoicesRes, quotesRes, emailsRes, calRes, activitiesRes, tasksRes] = await Promise.all([
         supabase.from("deals").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }),
@@ -90,8 +92,8 @@ export function useClientGraph(customerId: string | undefined) {
               .limit(50)
           : Promise.resolve({ data: [] as EmailSummary[], error: null }),
         supabase.from("calendar_events")
-          .select("id,title,description,start_time,end_time,event_type")
-          .or(`title.ilike.${nameLike},description.ilike.${nameLike}`)
+          .select("id,title,description,start_time,end_time,event_type,related_type,related_id")
+          .or(`and(related_type.eq.customer,related_id.eq.${customer.id}),title.ilike.${nameLike},description.ilike.${nameLike}`)
           .order("start_time", { ascending: false })
           .limit(20),
         supabase.from("crm_activities")
@@ -213,7 +215,7 @@ export function useClientGraph(customerId: string | undefined) {
       const invoicedThisYear = invoices
         .filter(i => new Date(i.issued_at || i.created_at).getFullYear() === new Date().getFullYear())
         .reduce((s, i) => s + Number(i.amount || 0), 0);
-      const lastTouch = tl[0]?.at;
+      const lastTouch = lastContactAt({ customerId: customer.id, emails, activities, meetings });
 
       return {
         customer,

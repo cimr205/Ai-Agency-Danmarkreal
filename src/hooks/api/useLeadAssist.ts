@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { invokeFunction } from '@/lib/functions';
+import { tx } from '@/lib/inlineI18n';
 
 /**
  * AI-assisted lead actions. These drive the deployed `ai-operating-manager`
@@ -32,7 +33,8 @@ export function useProposeFollowup() {
           operation: 'propose',
           actionName: 'tasks.create',
           input: { title: input.title, due_date: input.dueDate, priority: input.priority ?? 'high', lead_id: input.leadId },
-          reason: 'Forberedt opfølgning på lead',
+          // Stored with the action and shown as its "why" — in the user's language.
+          reason: tx('Forberedt opfølgning på lead', 'Prepared follow-up on a lead'),
           // Stable per lead+title so a double-click reuses the same proposal
           // instead of creating a second one.
           idempotencyKey: `lead-followup:${input.leadId}:${input.title}`.slice(0, 180),

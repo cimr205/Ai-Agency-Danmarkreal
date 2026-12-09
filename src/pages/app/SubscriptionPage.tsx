@@ -1,4 +1,8 @@
-import { Check, Crown, Loader2, Users, AlertTriangle } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Crown, Loader2, Users, AlertTriangle, KeyRound } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { useToast } from '@/hooks/use-toast';
+import { redeemAccessCode } from '@/lib/accessCode';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -6,6 +10,7 @@ import { useSubscription } from '@/hooks/useSubscription';
 import { useAuth } from '@/hooks/useAuth';
 import { showError } from '@/lib/showError';
 import { useI18n } from '@/lib/i18n';
+import { useLocalPrice, formatLocalPrice } from '@/lib/currency';
 import { dateLocaleTag, t3, tx } from '@/lib/inlineI18n';
 
 const FEATURE_KEYS = [
@@ -22,9 +27,29 @@ const FEATURE_KEYS = [
 ];
 
 export default function SubscriptionPage() {
-  const { subscribed, status, trialEndsAt, periodEnd, seatLimit, seatMismatch, isLoading, startCheckout, openPortal, checkSubscription, confirmSeatSync } = useSubscription();
+  const { subscribed, status, trialEndsAt, periodEnd, seatLimit, seatMismatch, isLoading, startCheckout, openPortal, checkSubscription, confirmSeatSync } = useSubscription({ poll: true });
   const { isAdmin } = useAuth();
   const { t, locale } = useI18n();
+  const price = useLocalPrice();
+  const { toast } = useToast();
+  const [accessCode, setAccessCode] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+
+  const handleRedeem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accessCode.trim() || redeeming) return;
+    setRedeeming(true);
+    const failure = await redeemAccessCode(accessCode);
+    setRedeeming(false);
+    if (failure) {
+      toast({ variant: 'destructive', title: t(`accessCode.${failure}`) });
+      return;
+    }
+    setAccessCode('');
+    toast({ title: t('accessCode.success') });
+    // Full reload so the paywall gate and subscription status re-read the company.
+    window.location.assign(`/${locale}/app/dashboard`);
+  };
 
   const handleSubscribe = async () => {
     try {
@@ -88,7 +113,7 @@ export default function SubscriptionPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-baseline gap-1">
-            <span className="text-4xl font-bold">499</span>
+            <span className="text-4xl font-bold">{formatLocalPrice(price)}</span>
             <span className="text-muted-foreground">{t('subscription.priceSuffix')}</span>
           </div>
 
@@ -145,6 +170,8 @@ export default function SubscriptionPage() {
               <Button onClick={handleManage} variant="outline">
                 {t('subscription.manageSubscription')}
               </Button>
+            ) : status === 'active' ? (
+              <span className="self-center text-sm text-muted-foreground">{t('accessCode.grantedByCode')}</span>
             ) : !grantedTrialEnd && (
               <Button onClick={handleSubscribe} disabled={isLoading}>
                 {isLoading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
@@ -157,6 +184,33 @@ export default function SubscriptionPage() {
           </div>
         </CardContent>
       </Card>
+
+      {isAdmin && status !== 'active' && (
+        <Card>
+          <CardContent className="pt-6">
+            <form onSubmit={handleRedeem} className="space-y-2">
+              <label htmlFor="redeem-access-code" className="text-sm font-medium flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-primary" /> {t('accessCode.toggle')}
+              </label>
+              <div className="flex gap-3">
+                <Input
+                  id="redeem-access-code"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder={t('accessCode.placeholder')}
+                  value={accessCode}
+                  onChange={e => setAccessCode(e.target.value)}
+                />
+                <Button type="submit" variant="outline" disabled={redeeming || !accessCode.trim()}>
+                  {redeeming ? <Loader2 className="w-4 h-4 animate-spin" /> : t('accessCode.redeem')}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">{t('accessCode.hint')}</p>
+            </form>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

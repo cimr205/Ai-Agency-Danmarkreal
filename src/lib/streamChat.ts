@@ -37,8 +37,18 @@ export async function streamChat({
   });
 
   if (!resp.ok) {
-    const errBody = await resp.json().catch(() => ({ error: "Netværksfejl" }));
-    throw new Error(errBody.error || `${t3("Fejl", "Error", "Fehler")} ${resp.status}`);
+    const errBody: { error?: string } = await resp.json().catch(() => ({}));
+    // Hide the provider's own wording (the backend prefixes it), but keep our
+    // messages: "monthly AI limit reached" is also a 500, and telling that
+    // customer to try again later would be wrong.
+    if (!errBody.error || errBody.error.startsWith("AI-fejl / AI error:")) {
+      throw new Error(t3(
+        "AI-assistenten er midlertidigt ikke tilgængelig. Prøv igen senere.",
+        "The AI assistant is temporarily unavailable. Try again later.",
+        "Der KI-Assistent ist vorübergehend nicht verfügbar. Versuche es später erneut.",
+      ));
+    }
+    throw new Error(errBody.error);
   }
 
   if (!resp.body) throw new Error(t3("Intet svar fra serveren", "No response from the server", "Keine Antwort vom Server"));

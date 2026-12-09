@@ -10,6 +10,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeProvider } from "next-themes";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { prefetchAppRoutes } from "@/lib/prefetchAppRoutes";
 import { applyGA4RoutePolicy, redactAnalyticsUrl } from "@/lib/analytics";
 import { I18nProvider, isLocale } from "@/lib/i18n";
 import { TenantProvider } from "@/contexts/TenantContext";
@@ -18,7 +19,6 @@ import RoleGate from "@/components/RoleGate";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 // CommandPalette removed — now embedded inside WorkspaceShell
 const CookieConsentLazy = lazy(() => import("@/components/shared/CookieConsent").then(m => ({ default: m.CookieConsent })));
-import { SessionTimeoutWarning } from '@/components/session/SessionTimeoutWarning';
 import { useMyBlockedModules, pathToModule } from '@/hooks/api/useModuleAccess';
 import { SeoManager } from '@/components/SeoManager';
 import { reportError, withSentryRouting } from '@/lib/sentry';
@@ -99,6 +99,14 @@ const DataProcessingAgreementPage = lazy(() => import("@/pages/legal/DataProcess
 
 // Lazy-load layouts
 const WorkspaceShell = lazy(() => import("@/components/workspace/WorkspaceShell"));
+
+// Deep link into the app (reload, bookmark, return from Stripe): start
+// downloading the shell and the dashboard now, in parallel with the auth and
+// subscription checks, instead of only after they finish.
+if (typeof window !== "undefined" && /^\/[a-z]{2}\/app(\/|$)/.test(window.location.pathname)) {
+  void import("@/components/workspace/WorkspaceShell").catch(() => {});
+  if (/\/app\/dashboard/.test(window.location.pathname)) void import("@/pages/app/Dashboard").catch(() => {});
+}
 const AdminLayout = lazy(() => import("@/components/admin/AdminLayout"));
 const ClientView = lazy(() => import("@/pages/app/clients/ClientView"));
 const ClientsListPage = lazy(() => import("@/pages/app/clients/ClientsListPage"));
@@ -140,6 +148,12 @@ const queryClient = new QueryClient({
 const PageLoader = () => (
   <div className="min-h-screen grid place-items-center bg-background">
     <div className="h-8 w-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+  </div>
+);
+
+const ContentLoader = () => (
+  <div className="min-h-[40vh] grid place-items-center">
+    <div className="h-6 w-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
   </div>
 );
 
@@ -204,11 +218,16 @@ const ModuleAccessGuard = ({ children }: { children: ReactNode }) => {
 const AppRouteLayout = () => {
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : 'en';
+  useEffect(() => { prefetchAppRoutes(); }, []);
   return (
     <Suspense fallback={<PageLoader />}>
       <WorkspaceShell basePath={`/${locale}/app`}>
         <ModuleAccessGuard>
-          <Outlet />
+          {/* Own boundary for pages: loading a page's code must not swap
+              the whole shell (sidebar, top bar) for a full-screen spinner. */}
+          <Suspense fallback={<ContentLoader />}>
+            <Outlet />
+          </Suspense>
         </ModuleAccessGuard>
       </WorkspaceShell>
     </Suspense>
@@ -364,7 +383,6 @@ const App = () => (
             </SentryRoutes>
             <CookieConsentWrapper />
           </BrowserRouter>
-          <SessionTimeoutWarning />
         </CurrencyProvider>
         </TenantProvider>
       </AuthProvider>

@@ -34,6 +34,67 @@ export type Database = {
   }
   public: {
     Tables: {
+      access_code_attempts: {
+        Row: {
+          company_id: string | null
+          created_at: string
+          id: number
+          success: boolean
+          user_id: string
+        }
+        Insert: {
+          company_id?: string | null
+          created_at?: string
+          id?: never
+          success?: boolean
+          user_id: string
+        }
+        Update: {
+          company_id?: string | null
+          created_at?: string
+          id?: never
+          success?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "access_code_attempts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      access_code_redemptions: {
+        Row: {
+          code_fingerprint: string
+          company_id: string
+          redeemed_at: string
+          user_id: string
+        }
+        Insert: {
+          code_fingerprint: string
+          company_id: string
+          redeemed_at?: string
+          user_id: string
+        }
+        Update: {
+          code_fingerprint?: string
+          company_id?: string
+          redeemed_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "access_code_redemptions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       activity_logs: {
         Row: {
           action_type: string
@@ -1402,6 +1463,24 @@ export type Database = {
           trial_ends_at?: string | null
           updated_at?: string
           website?: string | null
+        }
+        Relationships: []
+      }
+      company_lookup_cache: {
+        Row: {
+          cache_key: string
+          expires_at: string
+          payload: Json
+        }
+        Insert: {
+          cache_key: string
+          expires_at: string
+          payload: Json
+        }
+        Update: {
+          cache_key?: string
+          expires_at?: string
+          payload?: Json
         }
         Relationships: []
       }
@@ -8145,6 +8224,62 @@ export type Database = {
         }
         Relationships: []
       }
+      tenant_offers: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          name: string
+          not_included: string
+          price_note: string | null
+          status: string
+          target_customers: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name: string
+          not_included?: string
+          price_note?: string | null
+          status?: string
+          target_customers?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name?: string
+          not_included?: string
+          price_note?: string | null
+          status?: string
+          target_customers?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_offers_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       twilio_accounts: {
         Row: {
           account_sid: string
@@ -9354,6 +9489,10 @@ export type Database = {
         Args: { _company_id: string; _full_name: string }
         Returns: undefined
       }
+      can_approve_tenant_offers: {
+        Args: { _company_id: string }
+        Returns: boolean
+      }
       can_grant_shift_permissions: {
         Args: { _user_id: string }
         Returns: boolean
@@ -9492,6 +9631,7 @@ export type Database = {
         }
       }
       cleanup_old_sessions: { Args: never; Returns: number }
+      company_has_access: { Args: { _company_id: string }; Returns: boolean }
       complete_email_delivery: {
         Args: {
           p_delivery_id: string

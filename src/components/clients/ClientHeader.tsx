@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import type { Tables } from "@/integrations/supabase/types";
-import { tx, dateLocaleTag } from '@/lib/inlineI18n';
+import { t3, tx, dateLocaleTag } from '@/lib/inlineI18n';
 
 const LEAD_SOURCE_LABEL: Record<string, string> = {
   meta_ads: "Meta Ads",
@@ -105,7 +105,7 @@ export function ClientHeader({ customer, stats }: Props) {
   const pulseParts = [
     `${stats.openDeals} ${stats.openDeals === 1 ? tx("åben deal", "open deal") : tx("åbne deals", "open deals")}`,
     stats.overdueInvoices > 0 ? `${stats.overdueInvoices} ${tx("forfaldne fakturaer", "overdue invoices")}` : null,
-    stats.lastTouch ? `${tx("kontakt", "contact")} ${relTime(stats.lastTouch)}` : tx("ingen aktivitet endnu", "no activity yet"),
+    stats.lastTouch ? `${tx("kontakt", "contact")} ${relTime(stats.lastTouch)}` : t3("ingen kontakt registreret", "no contact logged", "kein Kontakt erfasst"),
   ].filter(Boolean);
 
   const actions = [

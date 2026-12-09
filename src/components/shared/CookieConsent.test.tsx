@@ -41,6 +41,15 @@ describe('cookie consent flows', () => {
     expect(lf()).toBeNull();
   });
 
+  it('makes room for the banner, and gives it back once a choice is made', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(240);
+    renderBanner();
+    expect(document.body.style.paddingBottom).toBe('240px');
+    fireEvent.click(screen.getByRole('button', { name: 'Reject all' }));
+    expect(document.body.style.paddingBottom).toBe('');
+    height.mockRestore();
+  });
+
   it('reject is one click, equal in weight to accept, and loads nothing', async () => {
     renderBanner();
     const reject = screen.getByRole('button', { name: 'Reject all' });

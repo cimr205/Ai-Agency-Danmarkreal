@@ -1,8 +1,9 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE } from "./registry";
-import { expectAppMounted } from "./helpers";
+import { expectAppMounted, fillLeadForm } from "./helpers";
 
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 
 /** Read the captured Supabase apikey + the fresh access token from the page. */
 async function supaCreds(page: Page, apikeyRef: { value: string }) {
@@ -64,11 +65,7 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
     await expectAppMounted(page);
     const dlg = page.getByRole("dialog");
     await expect(dlg).toBeVisible({ timeout: 10_000 });
-    const inputs = dlg.locator("input");
-    await inputs.nth(0).fill(leadName);
-    await inputs.nth(1).fill(leadEmail);
-    await inputs.nth(2).fill(leadPhone);
-    await inputs.nth(3).fill("QA Flow Co");
+    await fillLeadForm(dlg, { name: leadName, email: leadEmail, phone: leadPhone, company: "QA Flow Co" });
     await dlg.getByRole("button", { name: /add lead/i }).click();
     await expect(dlg).toBeHidden({ timeout: 10_000 });
   });
@@ -97,10 +94,12 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
     await expect(dlg).toBeVisible({ timeout: 10_000 });
     await dlg.getByPlaceholder("Q-2026-001").fill(qTitle);
     // Link the lead (now carrying converted_customer_id) so the quote is billable.
-    await dlg.getByRole("combobox").click();
-    await page.getByRole("option", { name: leadName }).click();
+    // The converted lead is offered once, as the customer it became.
+    await dlg.getByLabel(/customer or lead/i).click();
+    await expect(page.getByRole("option", { name: leadName })).toHaveCount(1);
+    await page.getByRole("group", { name: "Customers" }).getByRole("option", { name: leadName }).click();
     await dlg.getByPlaceholder(/service or product description/i).fill("QA consulting");
-    await dlg.locator('input[type="number"]').nth(1).fill("8000");
+    await dlg.getByLabel("Unit price 1").fill("8000");
     await dlg.getByRole("button", { name: /create quote/i }).click();
     await expect(dlg).toBeHidden({ timeout: 10_000 });
   });
@@ -109,8 +108,8 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
 
   await test.step("accept the quote (draft → sent → accepted)", async () => {
     await expect(quoteRow()).toBeVisible({ timeout: 10_000 });
-    await quoteRow().getByRole("button", { name: /^sent$/i }).click();
-    await quoteRow().getByRole("button", { name: /^accepted$/i }).click();
+    await quoteRow().getByRole("button", { name: /^mark as sent$/i }).click();
+    await quoteRow().getByRole("button", { name: /^mark as accepted$/i }).click();
     await expect(quoteRow()).toContainText(/accepted/i, { timeout: 10_000 });
   });
 
@@ -158,8 +157,8 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
     await expect(page).toHaveURL(/\/app\/clients\/[0-9a-f-]+/, { timeout: 10_000 });
     await expectAppMounted(page);
     // Finance ledger lists the invoice and the payment; the deal shows in its section.
-    await expect(page.getByText(/Faktura #/i).first()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText(/^Betaling$/).first()).toBeVisible();
+    await expect(page.getByText(/(Invoice|Faktura) #/i).first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/^(Payment|Betaling)$/).first()).toBeVisible();
     await expect(page.getByText(new RegExp(`Deal: ${leadName}`)).first()).toBeVisible();
   });
 
@@ -168,8 +167,8 @@ test("manual: Lead → Customer+Deal → Quote → Invoice → Payment", async (
     const customerId = page.url().match(/\/app\/clients\/([0-9a-f-]+)/)?.[1];
     expect(customerId, "should be on the customer detail page").toBeTruthy();
 
-    await page.getByPlaceholder(/hvad skete der/i).fill(note);
-    await page.getByRole("button", { name: /log aktivitet/i }).click();
+    await page.getByPlaceholder(/what happened|hvad skete der/i).fill(note);
+    await page.getByRole("button", { name: /log activity|log aktivitet/i }).click();
     // Immediately reflected in the customer timeline.
     await expect(page.getByText(note).first()).toBeVisible({ timeout: 10_000 });
 

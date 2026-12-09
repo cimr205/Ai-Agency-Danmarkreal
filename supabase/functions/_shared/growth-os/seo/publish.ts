@@ -11,6 +11,7 @@
 //      next deploy.
 // The agent can only add or remove its own articles under /da/guide/; it has
 // no access to any other page of the website.
+import { unsupportedClaim } from "./claims.ts";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 
 // deno-lint-ignore no-explicit-any
@@ -42,6 +43,10 @@ export function contentBlockReason(d: Pick<Candidate, "slug" | "title" | "body">
   }
   // The product facts deliberately give no trial length.
   if (/\d+\s*(?:-\s*)?dage?s?\b[^.\n]{0,40}(?:prøve|gratis|trial)|prøveperiode[^.\n]{0,20}\d+\s*dage/i.test(d.body)) return "nævner en bestemt længde på prøveperioden";
+  // Legal/security promises (GDPR, certifications, data location, ...) that the
+  // product facts don't make; answer engines would repeat them as fact.
+  const claim = unsupportedClaim(`${d.title}\n${d.body}`);
+  if (claim) return `påstand om produktet, som ikke står i produktfakta (${claim})`;
   // Links may only point at this site (relative or same host).
   for (const m of d.body.matchAll(/https?:\/\/[^\s)\]>"']+/gi)) {
     let host = "";

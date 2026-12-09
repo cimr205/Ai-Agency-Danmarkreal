@@ -6,6 +6,8 @@ import { ClientTimeline } from "@/components/clients/ClientTimeline";
 import { ClientDeals } from "@/components/clients/ClientDeals";
 import { ClientLedger } from "@/components/clients/ClientLedger";
 import { ClientRelationshipBar } from "@/components/clients/ClientRelationshipBar";
+import { ClientCompanyCard } from "@/components/clients/ClientCompanyCard";
+import { danishCvr } from "@/lib/companyLookup";
 import { ClientContextSidebar } from "@/components/clients/ClientContextSidebar";
 import { LogActivityForm } from "@/components/clients/LogActivityForm";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,10 +32,10 @@ export default function ClientView() {
     if (!data) return null;
     const signals = deriveClientSignals(data);
     const summary = buildAiSummary({ customer: data.customer, stats: data.stats, signals });
-    // A client never touched yet is measured from when it was created — a
-    // brand-new client used to read as "INAKTIV RELATION" (999 days).
-    const lastTouchAt = data.stats.lastTouch ? new Date(data.stats.lastTouch).getTime() : new Date(data.customer.created_at).getTime();
-    const days = Number.isFinite(lastTouchAt) ? Math.max(0, Math.floor((Date.now() - lastTouchAt) / 86400000)) : 999;
+    // null = no contact logged. It must read as exactly that, not as "active"
+    // (measured from creation) or "inactive" (999 days).
+    const lastTouchAt = data.stats.lastTouch ? new Date(data.stats.lastTouch).getTime() : NaN;
+    const days = Number.isFinite(lastTouchAt) ? Math.max(0, Math.floor((Date.now() - lastTouchAt) / 86400000)) : null;
     return { signals, summary, daysSinceTouch: days };
   }, [data]);
 
@@ -55,6 +57,7 @@ export default function ClientView() {
   }
 
   const { customer, timeline, stats, deals, invoices, quotes, payments } = data;
+  const cvr = danishCvr(customer.vat_number, customer.country);
 
   return (
     <div className="space-y-16 pb-20">
@@ -79,6 +82,8 @@ export default function ClientView() {
         <aside className="lg:sticky lg:top-16 lg:self-start">
           <SectionLabel>{t('clientView.context')}</SectionLabel>
           <ClientContextSidebar signals={intelligence.signals} deals={deals} />
+          {/* Keyed, so it closes when another client is opened. */}
+          {cvr && <ClientCompanyCard key={customer.id} cvr={cvr} />}
         </aside>
       </div>
 

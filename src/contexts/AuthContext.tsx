@@ -22,6 +22,7 @@ interface AuthContextType {
   isSystemAdmin: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string, fullName: string) => Promise<{ needsEmailConfirmation: boolean }>;
+  resendConfirmation: (email: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -186,6 +187,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { needsEmailConfirmation: !data.session };
   };
 
+  const resendConfirmation = async (email: string) => {
+    const locale = window.location.pathname.split('/')[1];
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/${['en', 'da', 'de'].includes(locale) ? locale : 'en'}/auth/callback` },
+    });
+    if (error) throw new Error(error.message);
+  };
+
   const loginWithGoogle = async () => {
     const pathParts = window.location.pathname.split('/');
     const locale = pathParts[1] && ['en', 'da', 'de'].includes(pathParts[1]) ? pathParts[1] : 'en';
@@ -218,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isSystemAdmin,
       login,
       signup,
+      resendConfirmation,
       loginWithGoogle,
       logout,
       refreshProfile,

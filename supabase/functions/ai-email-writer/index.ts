@@ -2,6 +2,8 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
+import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
+import { contactEmail, isRecipient } from "../_shared/emailRecipients.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,11 +27,8 @@ serve(withSentry("ai-email-writer", async (req) => {
     const { data: callerProfile } = await supabase.from("profiles").select("company_id").eq("user_id", user.id).single();
     if (!callerProfile?.company_id) return new Response(JSON.stringify({ error: "No company associated" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-    const { data: withinQuota } = await supabase.rpc("increment_usage_quota", { _company_id: callerProfile.company_id, _quota_type: "ai_email_writer" });
-    if (withinQuota === false) return new Response(JSON.stringify({ error: "Monthly AI limit reached for your company." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-
-    const ai = await getCompanyAI(supabase, callerProfile.company_id);
-    if (!ai) return new Response(JSON.stringify({ error: AI_NOT_CONNECTED_MESSAGE }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const paywall = await requireActiveCompany(callerProfile.company_id);
+    if (paywall) return paywall;
 
     const { lead_id, tone, purpose, custom_context } = await req.json();
     if (!lead_id) return new Response(JSON.stringify({ error: "lead_id required" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -43,6 +42,17 @@ serve(withSentry("ai-email-writer", async (req) => {
       .eq("record_type", "lead")
       .single();
     if (leadErr || !lead) return new Response(JSON.stringify({ error: "Lead not found" }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+    if (!contactEmail(lead.email)) {
+      return new Response(JSON.stringify({ error: "Leadet har ingen gyldig email. / The lead has no valid email address.", code: "LEAD_WITHOUT_EMAIL" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    // Counted after the checks above, so a lead without an email costs nothing.
+    const { data: withinQuota } = await supabase.rpc("increment_usage_quota", { _company_id: callerProfile.company_id, _quota_type: "ai_email_writer" });
+    if (withinQuota === false) return new Response(JSON.stringify({ error: "Monthly AI limit reached for your company." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+    const ai = await getCompanyAI(supabase, callerProfile.company_id);
+    if (!ai) return new Response(JSON.stringify({ error: AI_NOT_CONNECTED_MESSAGE }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
     // Fetch sender profile
     const { data: profile } = await supabase
@@ -58,14 +68,19 @@ serve(withSentry("ai-email-writer", async (req) => {
       .eq("id", lead.company_id)
       .single();
 
-    // Fetch previous emails to this lead
-    const { data: prevEmails } = await supabase
+    // Earlier emails to this lead, among the caller's 300 most recent ones.
+    // This client bypasses RLS, and under RLS users can only read their own
+    // emails, so never search colleagues' mailboxes. Recipients are stored as
+    // "a@b.dk" or "Name <a@b.dk>", so they are compared here, not in SQL.
+    const { data: recentEmails, error: emailsErr } = await supabase
       .from("emails")
-      .select("subject, snippet, from_address")
-      .eq("company_id", lead.company_id)
-      .ilike("to_addresses", `%${lead.email}%`)
+      .select("subject, snippet, from_address, to_addresses")
+      .eq("company_id", callerProfile.company_id)
+      .eq("user_id", user.id)
       .order("received_at", { ascending: false })
-      .limit(3);
+      .limit(300);
+    if (emailsErr) console.error("ai-email-writer: could not read earlier emails:", emailsErr.message);
+    const prevEmails = (recentEmails ?? []).filter((e) => isRecipient(e.to_addresses, lead.email)).slice(0, 3);
 
     const emailTone = tone || "professional";
     const emailPurpose = purpose || "cold_outreach";
@@ -90,7 +105,7 @@ MODTAGER (LEAD):
 - AI Anbefaling: ${lead.ai_recommendation || "Ingen"}
 
 TIDLIGERE KOMMUNIKATION:
-${prevEmails?.length ? prevEmails.map(e => `- "${e.subject}" fra ${e.from_address}: ${e.snippet}`).join("\n") : "Ingen tidligere emails"}
+${prevEmails?.length ? prevEmails.map(e => `- "${e.subject}" fra ${e.from_address}: ${e.snippet}`).join("\n") : emailsErr ? "Kunne ikke hentes. Antag ikke, at det er første kontakt." : "Ingen fundet blandt de seneste emails"}
 
 ${custom_context ? `EKSTRA KONTEKST FRA BRUGER:\n${custom_context}` : ""}
 

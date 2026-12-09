@@ -101,7 +101,8 @@ const GUIDES_H1 = { da: 'Guides', en: 'Guides', de: 'Ratgeber' };
 export const articleLang = (a) => (a.lang === 'en' || a.lang === 'de' ? a.lang : 'da');
 
 export function articleBody(a, html, nav, locale = 'da') {
-  return `<main><p><a href="/${locale}/guide">${ALL_GUIDES[locale]}</a></p><article lang="${locale}"><h1>${esc(a.h1 || a.title)}</h1>${html}</article></main>${nav}`;
+  const date = a.published_at ? publishedLine(a, locale) : '';
+  return `<main><p><a href="/${locale}/guide">${ALL_GUIDES[locale]}</a></p><article lang="${locale}"><h1>${esc(a.h1 || a.title)}</h1>${date}${html}</article></main>${nav}`;
 }
 
 export function guideIndexBody(articles, nav, locale = 'da') {
@@ -126,4 +127,108 @@ export function addToSitemap(xml, entries) {
   if (!entries) return xml;
   if (!xml.includes('</urlset>')) throw new Error('prerender: </urlset> not found in sitemap.xml');
   return xml.replace('</urlset>', `${entries}\n</urlset>`);
+}
+
+// ── AI search (ChatGPT, Perplexity, Claude, Google AI) ─────────────────────────
+// Answer engines read the static HTML and JSON-LD, not the React app. A guide
+// page must say what it is (Article with dates and publisher), where it sits
+// (BreadcrumbList) and which questions it answers (its own FAQ), instead of
+// repeating the homepage's FAQ, which isn't on that page.
+
+const FAQ_HEADING = /^##\s+(ofte stillede spørgsmål|frequently asked questions|häufig gestellte fragen|faq)\s*$/i;
+const plain = (s) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '').replace(/\s+/g, ' ').trim();
+
+/** Question/answer pairs from the article's own FAQ section (### question, text below). */
+export function articleFaqs(body) {
+  const lines = String(body).split('\n');
+  const start = lines.findIndex((l) => FAQ_HEADING.test(l.trim()));
+  if (start < 0) return [];
+  const out = [];
+  let q = null;
+  let a = [];
+  const flush = () => { if (q && plain(a.join(' '))) out.push({ q, a: plain(a.join(' ')) }); };
+  for (const raw of lines.slice(start + 1)) {
+    const l = raw.trim();
+    if (/^##\s/.test(l)) break;
+    const h = l.match(/^###\s+(.*)$/) || l.match(/^\*\*(.+?)\*\*$/);
+    if (h) { flush(); q = plain(h[1]).replace(/^\d+[.)]\s*/, ''); a = []; }
+    else if (q && l) a.push(l);
+  }
+  flush();
+  return out.slice(0, 10);
+}
+
+const GUIDES_NAME = { da: 'Guides', en: 'Guides', de: 'Ratgeber' };
+
+/** JSON-LD for one guide: the site's Organization/SoftwareApplication + Article, breadcrumbs, own FAQ. */
+export function articleJsonLd(template, { siteUrl, locale, a }) {
+  const m = template.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  if (!m) throw new Error('prerender: JSON-LD not found in index.html');
+  const site = JSON.parse(m[1]);
+  const keep = (site['@graph'] || []).filter((n) => n['@type'] !== 'FAQPage');
+  const url = `${siteUrl}/${locale}/guide${a.path}`;
+  const org = { '@id': `${siteUrl}/#organization` };
+  const graph = [
+    ...keep,
+    {
+      '@type': 'Article',
+      '@id': `${url}#article`,
+      headline: a.h1 || a.title,
+      description: a.meta_description || undefined,
+      inLanguage: locale,
+      datePublished: a.published_at,
+      dateModified: a.published_at,
+      author: org,
+      publisher: org,
+      about: { '@id': `${siteUrl}/#software` },
+      mainEntityOfPage: url,
+      url,
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'AI Agency Danmark', item: `${siteUrl}/${locale}` },
+        { '@type': 'ListItem', position: 2, name: GUIDES_NAME[locale], item: `${siteUrl}/${locale}/guide` },
+        { '@type': 'ListItem', position: 3, name: a.h1 || a.title, item: url },
+      ],
+    },
+  ];
+  const faqs = articleFaqs(a.body);
+  if (faqs.length) {
+    graph.push({
+      '@type': 'FAQPage',
+      '@id': `${url}#faq`,
+      mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+    });
+  }
+  // "</" can't end the script early inside JSON.
+  const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }, null, 2).replace(/<\//g, '<\\/');
+  return template.replace(m[0], `<script type="application/ld+json">\n${json}\n    </script>`);
+}
+
+const PUBLISHED = { da: 'Udgivet', en: 'Published', de: 'Veröffentlicht' };
+const DATE_LOCALE = { da: 'da-DK', en: 'en-GB', de: 'de-DE' };
+export function publishedLine(a, locale) {
+  const d = new Date(a.published_at);
+  return `<p><time datetime="${esc(a.published_at)}">${PUBLISHED[locale]} ${esc(d.toLocaleDateString(DATE_LOCALE[locale], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Copenhagen' }))}</time></p>`;
+}
+
+/** llms.txt section listing every published guide, so AI assistants find them. */
+export function llmsGuideSection(siteUrl, articles) {
+  const HEAD = { da: 'Guides (Danish)', en: 'Guides (English)', de: 'Guides (German)' };
+  const parts = [];
+  for (const locale of LOCALES) {
+    const mine = articles.filter((a) => articleLang(a) === locale);
+    if (!mine.length) continue;
+    const items = mine.map((a) => `- [${plain(a.h1 || a.title).replace(/[[\]]/g, '')}](${siteUrl}/${locale}/guide${a.path})${a.meta_description ? `: ${plain(a.meta_description)}` : ''}`);
+    parts.push(`## ${HEAD[locale]}\n\n${items.join('\n')}`);
+  }
+  return parts.join('\n\n');
+}
+
+export function addToLlmsTxt(txt, section) {
+  if (!section) return txt;
+  // Before "## Notes" when present, so the facts stay at the top and notes at the end.
+  const i = txt.indexOf('\n## Notes');
+  return i < 0 ? `${txt.trimEnd()}\n\n${section}\n` : `${txt.slice(0, i).trimEnd()}\n\n${section}\n${txt.slice(i)}`;
 }

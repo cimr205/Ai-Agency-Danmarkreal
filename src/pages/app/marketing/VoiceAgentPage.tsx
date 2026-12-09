@@ -183,7 +183,7 @@ export default function VoiceAgentPage() {
     }
   };
 
-  // AI is always available (shared self-hosted Ollama instance).
+  // AI needs no per-company setup (shared, platform-level provider).
   // Twilio connection alone is enough to manage agents; a phone number is required to actually place a call.
   const isReady = !!twilio;
   const canCall = isReady && hasTwilioNumber;
@@ -308,17 +308,15 @@ export default function VoiceAgentPage() {
                 </CardContent>
               </Card>
 
-              {/* AI model — shared self-hosted Ollama instance, platform-wide.
-                  No per-company connection needed (was previously a
-                  bring-your-own-OpenAI-key card; removed per the approved
-                  AI stack — Ollama/llama.cpp only, no hosted LLM APIs). */}
+              {/* AI model — shared, platform-level external provider. No
+                  per-company connection needed. */}
               <Card>
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5" /> AI-model</CardTitle>
-                    <Badge variant="default" className="gap-1"><CheckCircle2 className="h-3 w-3" /> Ollama (selv-hostet)</Badge>
+                    <Badge variant="outline">{t3("Ekstern udbyder", "External provider", "Externer Anbieter")}</Badge>
                   </div>
-                  <CardDescription>{t3("Samtalens svar genereres af en delt, selv-hostet AI-model — ingen opsætning nødvendig.", "Replies in the call come from a shared, self-hosted AI model — no setup needed.", "Die Antworten im Gespräch kommen von einem gemeinsam genutzten, selbst gehosteten KI-Modell — keine Einrichtung nötig.")}</CardDescription>
+                  <CardDescription>{t3("Svarene i samtalen kommer fra en fælles model hos en ekstern AI-udbyder. Du skal ikke sætte noget op.", "Replies in the call come from a shared model at an external AI provider. There is nothing to set up.", "Die Antworten im Gespräch kommen von einem gemeinsamen Modell eines externen KI-Anbieters. Du musst nichts einrichten.")}</CardDescription>
                 </CardHeader>
               </Card>
             </div>
