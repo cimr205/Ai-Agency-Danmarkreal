@@ -13,8 +13,12 @@ const FILTERED = '[Filtered]';
 const SENSITIVE_KEY =
   /pass(word|wd)?|secret|token|authori[sz]ation|api[-_]?key|apikey|cookie|session|credential|signature|card|cvc|cvv|iban|account[-_]?number|cpr|ssn|e[-_]?mail|phone|address|body|content|html|subject|snippet|message|prompt|payload/i;
 
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-const JWT = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g;
+// Upper bounds keep these linear, not quadratic: an unbounded `+`/`{n,}` before
+// a required character backtracks one char at a time at each of O(n) start
+// positions, so a long run with no match costs O(n²) and can freeze the tab
+// while scrubbing a large error. The caps exceed any real email or JWT.
+const EMAIL = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,255}\.[A-Z]{2,24}/gi;
+const JWT = /eyJ[A-Za-z0-9_-]{5,2048}\.[A-Za-z0-9_-]{5,4096}\.[A-Za-z0-9_-]{5,2048}/g;
 const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 // Provider key prefixes (Stripe, Supabase, Resend, Meta, Google, Twilio, …).
 const PREFIXED_KEY =

@@ -1,0 +1,12 @@
+{
+  "name": "origin-video-factory",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node factory.mjs --loop",
+    "once": "node factory.mjs --once",
+    "test": "node --test brief.test.mjs"
+  },
+  "dependencies": { "pg": "^8.13.1", "playwright": "1.65.1" }
+}
