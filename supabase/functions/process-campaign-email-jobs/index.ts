@@ -215,8 +215,11 @@ Deno.serve(withSentry("process-campaign-email-jobs", async (req) => {
 
   for (const delivery of deliveries) {
     try {
-      const { data: suppressed } = await supabase.from('email_suppression_list').select('id')
+      const { data: suppressed, error: suppressionError } = await supabase.from('email_suppression_list').select('id')
         .eq('company_id', delivery.company_id).eq('normalized_email', delivery.recipient_email.trim().toLowerCase()).maybeSingle()
+      // Fail closed: if we cannot tell whether the recipient unsubscribed, do
+      // not send. The throw marks the delivery failed and it is retried later.
+      if (suppressionError) throw new Error(`Suppression check failed: ${suppressionError.message}`)
       if (suppressed) {
         await supabase.rpc('complete_email_delivery', { p_delivery_id: delivery.delivery_id, p_lock_token: delivery.lock_token, p_status: 'suppressed', p_error: 'Recipient is suppressed' })
         results.push({ id: delivery.delivery_id, status: 'suppressed' })
