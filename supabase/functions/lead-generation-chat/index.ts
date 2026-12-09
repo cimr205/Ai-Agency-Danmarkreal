@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
+import { findEmails } from "../_shared/leadDiscovery.ts";
 
 interface Lead {
   name: string;
@@ -513,11 +514,10 @@ async function scrapeContactFromWebsite(url: string): Promise<{
 
     const html = await res.text();
 
-    const emailMatches = html.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g);
-    const emails = emailMatches?.filter(
+    const emails = findEmails(html).filter(
       e => !e.includes("example") && !e.includes("wixpress") && !e.includes("sentry") &&
            !e.includes("@2x") && !e.includes("@media") && !e.endsWith(".png") && !e.endsWith(".jpg")
-    ) || [];
+    );
 
     const phoneMatches = html.match(/(?:\+45|(?:\+47)|(?:\+44)|(?:\+46)|(?:\+49))[\s.-]?\d{2,4}[\s.-]?\d{2,4}[\s.-]?\d{2,4}/g);
     const dkPhoneMatches = html.match(/\b\d{2}\s?\d{2}\s?\d{2}\s?\d{2}\b/g);

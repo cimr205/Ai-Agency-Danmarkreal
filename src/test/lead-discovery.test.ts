@@ -6,6 +6,7 @@ import {
   companyLinkedinUrl,
   extractPhoneNumbers,
   findDanishTowns,
+  findEmails,
   findRelevantPages,
   hasExcludedKeyword,
   identityKeys,
@@ -374,5 +375,19 @@ describe('company data only', () => {
     expect(minimumScore(60, false)).toBe(60);
     expect(minimumScore(60, true)).toBe(60);
     expect(minimumScore('60', false)).toBe(minimumScore(undefined, false));
+  });
+});
+
+describe('findEmails', () => {
+  it('finds addresses in a page', () => {
+    expect(findEmails('<a href="mailto:info@firma.dk">Skriv</a> eller kontakt:Jens.Hansen@revision-kbh.co.uk.'))
+      .toEqual(['info@firma.dk', 'Jens.Hansen@revision-kbh.co.uk']);
+  });
+
+  it('stays fast on an inline base64 image', () => {
+    const page = `<img src="data:image/png;base64,${'iVBORw0KGgoAAAANSUhEUgAAA'.repeat(8_000)}"> info@firma.dk`;
+    const started = performance.now();
+    expect(findEmails(page)).toEqual(['info@firma.dk']);
+    expect(performance.now() - started).toBeLessThan(200);
   });
 });
