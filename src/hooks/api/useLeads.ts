@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { Enums, Json, Tables } from '@/integrations/supabase/types';
+import { logFirstValueActionOnce } from '@/lib/productEvents';
 
 export const LEADS_PAGE_SIZE = 100;
 
@@ -119,7 +120,7 @@ export function useAllLeadTags() {
 export function useCreateLead() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { name: string; email: string; phone?: string; company_name?: string; notes?: string }) => {
+    mutationFn: async (input: { name: string; email: string; phone?: string; company_name?: string; notes?: string; address?: string; vat_number?: string }) => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Not authenticated');
       const { data: profile } = await supabase
@@ -158,7 +159,10 @@ export function useCreateLead() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['leads'] }),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['leads'] });
+      if (data?.company_id) logFirstValueActionOnce(data.company_id);
+    },
   });
 }
 

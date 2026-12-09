@@ -7,13 +7,18 @@
  */
 
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { takePostLoginRedirect } from '@/lib/postLoginRedirect';
 import { useAuth } from '@/contexts/AuthContext';
 import { isLocale } from '@/lib/i18n';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AlertTriangle } from 'lucide-react';
-import { tx } from '@/lib/inlineI18n';
+import { ErrorState } from '@/components/shared/ErrorState';
+import { t3, tx } from '@/lib/inlineI18n';
+import { hasSubscriptionAccess } from '@/lib/subscriptionAccess';
+
+const GATE_REUSE_MS = 5 * 60 * 1000;
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -25,15 +30,33 @@ interface CompanyGateState {
   trialEndsAt: string | null;
 }
 
-const ACTIVE_STATUSES = new Set(['active', 'trialing']);
-
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { user, isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : 'en';
   const [gate, setGate] = useState<CompanyGateState | null>(null);
+  // The check failed and nothing is known yet. Not the same as "no access".
+  const [gateFailed, setGateFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const gateCompanyIdRef = useRef<string | null | undefined>(undefined);
+  // When the gate was last read for the current company. Page changes reuse a
+  // recent passing gate instead of re-querying companies on every click.
+  const gateFetchedAtRef = useRef(0);
+  const gateRef = useRef(gate);
+  gateRef.current = gate;
+  const navigate = useNavigate();
+  // A Google sign-in can come back to any page (e.g. the dashboard, when
+  // Supabase falls back to its Site URL). Finish it once on the page the user
+  // originally asked for.
+  const [initialResume] = useState(() => takePostLoginRedirect(''));
+  const resumeRef = useRef(initialResume);
+  useEffect(() => {
+    if (!isAuthenticated || !resumeRef.current) return;
+    const target = resumeRef.current;
+    resumeRef.current = '';
+    if (target !== `${location.pathname}${location.search}${location.hash}`) navigate(target, { replace: true });
+  }, [isAuthenticated, location, navigate]);
 
   // Reset the gate the instant the company_id we last fetched for no longer
   // matches the current user. Without this, a stale gate computed for the
@@ -45,8 +68,22 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   useEffect(() => {
+    const sameCompany = gateCompanyIdRef.current === (user?.company_id ?? null);
     gateCompanyIdRef.current = user?.company_id ?? null;
 
+    // A passing gate stays valid across page changes for a while. A failing
+    // one (paywall, disabled) is re-read on every navigation so access shows
+    // up right after payment or an access code.
+    const current = gateRef.current;
+    if (
+      sameCompany && current && user?.company_id &&
+      !current.disabled && hasSubscriptionAccess(current.subscriptionStatus, current.trialEndsAt) &&
+      Date.now() - gateFetchedAtRef.current < GATE_REUSE_MS
+    ) {
+      return;
+    }
+
+    setGateFailed(false);
     if (!user?.company_id) {
       setGate({ disabled: false, subscriptionStatus: null, trialEndsAt: null });
       return;
@@ -74,10 +111,11 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
         }
         // Out of retries — keep whatever gate we already had (if any) rather
         // than overwriting a known-good state with a failure.
-        setGate(prev => prev ?? { disabled: false, subscriptionStatus: null, trialEndsAt: null });
+        if (!gateRef.current) setGateFailed(true);
         return;
       }
 
+      gateFetchedAtRef.current = Date.now();
       setGate({
         disabled: data.disabled ?? false,
         subscriptionStatus: data.subscription_status ?? null,
@@ -87,7 +125,18 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
 
     fetchGate(0);
     return () => { cancelled = true; };
-  }, [user?.company_id, location.pathname]);
+  }, [user?.company_id, location.pathname, retry]);
+
+  if (!isLoading && isAuthenticated && gate === null && gateFailed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <ErrorState
+          title={t3("Vi kunne ikke kontrollere din adgang. Dit abonnement er ikke ændret. Tjek forbindelsen, og prøv igen.", "We could not check your access. Your subscription has not changed. Check your connection and try again.", "Dein Zugang konnte nicht geprüft werden. Dein Abonnement wurde nicht geändert. Prüfe die Verbindung und versuche es erneut.")}
+          onRetry={() => { setGateFailed(false); setRetry(n => n + 1); }}
+        />
+      </div>
+    );
+  }
 
   if (isLoading || gate === null) {
     return (
@@ -136,15 +185,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     path.includes('/onboarding') ||
     path.includes('/admin');
 
-  // Permanent bypass: trial_ends_at far in the future (manual partner/test accounts, per spec)
-  const trialFarFuture = gate.trialEndsAt
-    ? new Date(gate.trialEndsAt).getTime() > Date.now() + 5 * 365 * 24 * 60 * 60 * 1000
-    : false;
-
-  const hasActiveSubscription =
-    trialFarFuture || ACTIVE_STATUSES.has(gate.subscriptionStatus ?? '');
-
-  if (!hasActiveSubscription && !isExempt) {
+  if (!hasSubscriptionAccess(gate.subscriptionStatus, gate.trialEndsAt) && !isExempt) {
     return <Navigate to={`/${locale}/app/subscription`} replace />;
   }
 

@@ -1,0 +1,35 @@
+{
+  "siteUrl": "https://www.aiagencydanmark.dk",
+  "copy": {
+    "da": {
+      "homeTitle": "Dansk CRM med fakturering og HR | AI Agency Danmark",
+      "homeDescription": "CRM, fakturering, HR og AI-assistent i ét dansk system. 499 kr. pr. bruger om måneden, alle moduler inkluderet og ingen binding.",
+      "privacyTitle": "Privatlivspolitik | AI Agency Danmark",
+      "privacyDescription": "Læs hvordan AI Agency Danmark behandler og beskytter personoplysninger.",
+      "termsTitle": "Vilkår og betingelser | AI Agency Danmark",
+      "termsDescription": "Læs vilkårene for brug af AI Agency Danmark.",
+      "dpaTitle": "Databehandleraftale | AI Agency Danmark",
+      "dpaDescription": "Læs databehandleraftalen for AI Agency Danmark.",
+      "guideTitle": "Guides om CRM og drift | AI Agency Danmark",
+      "guideDescription": "Praktiske guides om CRM, salg og drift til danske virksomheder fra AI Agency Danmark."
+    },
+    "en": {
+      "homeTitle": "CRM with invoicing and HR | AI Agency Danmark",
+      "homeDescription": "CRM, invoicing, HR and an AI assistant in one Danish-built system. 499 DKK per user per month, every module included, no lock-in.",
+      "privacyTitle": "Privacy policy | AI Agency Danmark",
+      "privacyDescription": "Learn how AI Agency Danmark processes and protects personal data.",
+      "termsTitle": "Terms and conditions | AI Agency Danmark",
+      "termsDescription": "Read the terms governing use of AI Agency Danmark.",
+      "dpaTitle": "Data processing agreement | AI Agency Danmark",
+      "dpaDescription": "Read the data processing agreement for AI Agency Danmark.",
+      "guideTitle": "Guides on CRM, sales and operations | AI Agency Danmark",
+      "guideDescription": "Practical guides on CRM, sales, invoicing and operations for small and mid-sized businesses, from AI Agency Danmark."
+    },
+    "de": {
+      "guideTitle": "Ratgeber zu CRM, Vertrieb und Betrieb | AI Agency Danmark",
+      "guideDescription": "Praktische Ratgeber zu CRM, Vertrieb, Rechnungen und Betrieb für kleine und mittlere Unternehmen, von AI Agency Danmark."
+    }
+  },
+  "articlesCompanyId": "31c78e6c-89ef-4dc2-840d-7610f2f666a8",
+  "indexNowKey": "60a8d04b97553c4d4bd3933f54ff49a8"
+}

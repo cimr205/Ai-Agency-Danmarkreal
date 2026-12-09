@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import { Toaster } from "@/components/ui/toaster";
@@ -10,6 +10,8 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeProvider } from "next-themes";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { prefetchAppRoutes } from "@/lib/prefetchAppRoutes";
+import { applyGA4RoutePolicy, redactAnalyticsUrl } from "@/lib/analytics";
 import { I18nProvider, isLocale } from "@/lib/i18n";
 import { TenantProvider } from "@/contexts/TenantContext";
 import { CurrencyProvider } from "@/contexts/CurrencyContext";
@@ -17,7 +19,6 @@ import RoleGate from "@/components/RoleGate";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 // CommandPalette removed — now embedded inside WorkspaceShell
 const CookieConsentLazy = lazy(() => import("@/components/shared/CookieConsent").then(m => ({ default: m.CookieConsent })));
-import { SessionTimeoutWarning } from '@/components/session/SessionTimeoutWarning';
 import { useMyBlockedModules, pathToModule } from '@/hooks/api/useModuleAccess';
 import { SeoManager } from '@/components/SeoManager';
 import { reportError, withSentryRouting } from '@/lib/sentry';
@@ -83,6 +84,7 @@ const AIConnectionPage = lazy(() => import("@/pages/app/settings/AIConnectionPag
 const MetaAdsManagePage = lazy(() => import("@/pages/app/marketing/MetaAdsManagePage"));
 const StudioPage = lazy(() => import("@/pages/app/marketing/StudioPage"));
 const MonitoringPage = lazy(() => import("@/pages/app/MonitoringPage"));
+const GrowthOsPage = lazy(() => import("@/pages/app/growth-os/GrowthOsPage"));
 const HelpCenterPage = lazy(() => import("@/pages/app/HelpCenterPage"));
 const SubscriptionPage = lazy(() => import("@/pages/app/SubscriptionPage"));
 const IndexPage = lazy(() => import("@/pages/Index"));
@@ -91,11 +93,20 @@ const JoinCompanyPage = lazy(() => import("@/pages/auth/JoinCompany"));
 const ForgotPasswordPage = lazy(() => import("@/pages/auth/ForgotPassword"));
 const ResetPasswordPage = lazy(() => import("@/pages/auth/ResetPassword"));
 const PrivacyPolicyPage = lazy(() => import("@/pages/legal/PrivacyPolicy"));
+const GuidePage = lazy(() => import("@/pages/public/GuidePage"));
 const TermsOfServicePage = lazy(() => import("@/pages/legal/TermsOfService"));
 const DataProcessingAgreementPage = lazy(() => import("@/pages/legal/DataProcessingAgreement"));
 
 // Lazy-load layouts
 const WorkspaceShell = lazy(() => import("@/components/workspace/WorkspaceShell"));
+
+// Deep link into the app (reload, bookmark, return from Stripe): start
+// downloading the shell and the dashboard now, in parallel with the auth and
+// subscription checks, instead of only after they finish.
+if (typeof window !== "undefined" && /^\/[a-z]{2}\/app(\/|$)/.test(window.location.pathname)) {
+  void import("@/components/workspace/WorkspaceShell").catch(() => {});
+  if (/\/app\/dashboard/.test(window.location.pathname)) void import("@/pages/app/Dashboard").catch(() => {});
+}
 const AdminLayout = lazy(() => import("@/components/admin/AdminLayout"));
 const ClientView = lazy(() => import("@/pages/app/clients/ClientView"));
 const ClientsListPage = lazy(() => import("@/pages/app/clients/ClientsListPage"));
@@ -140,11 +151,19 @@ const PageLoader = () => (
   </div>
 );
 
+const ContentLoader = () => (
+  <div className="min-h-[40vh] grid place-items-center">
+    <div className="h-6 w-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+  </div>
+);
+
 const CookieConsentWrapper = () => {
   // Only show cookie consent on public marketing/auth pages. Once the user is
   // inside `/app/`, hide it so it doesn't cover the rail, logout menu, or form
   // submit buttons (especially on mobile viewports).
   const location = useLocation();
+  // GA4 must send nothing from private pages (CRM workspace, auth), even if it was loaded on a public page.
+  useEffect(() => { applyGA4RoutePolicy(location.pathname); }, [location.pathname]);
   if (location.pathname.includes('/app/')) return null;
   const loc = location.pathname.split('/')[1];
   const locale = isLocale(loc) ? loc : 'en';
@@ -199,11 +218,16 @@ const ModuleAccessGuard = ({ children }: { children: ReactNode }) => {
 const AppRouteLayout = () => {
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : 'en';
+  useEffect(() => { prefetchAppRoutes(); }, []);
   return (
     <Suspense fallback={<PageLoader />}>
       <WorkspaceShell basePath={`/${locale}/app`}>
         <ModuleAccessGuard>
-          <Outlet />
+          {/* Own boundary for pages: loading a page's code must not swap
+              the whole shell (sidebar, top bar) for a full-screen spinner. */}
+          <Suspense fallback={<ContentLoader />}>
+            <Outlet />
+          </Suspense>
         </ModuleAccessGuard>
       </WorkspaceShell>
     </Suspense>
@@ -241,12 +265,12 @@ const App = () => (
         <CurrencyProvider>
           <Toaster />
           <Sonner />
-          <Analytics />
+          <Analytics beforeSend={(event) => ({ ...event, url: redactAnalyticsUrl(event.url) })} />
           <SpeedInsights />
           <BrowserRouter>
             <SeoManager />
             <SentryRoutes>
-              <Route path="/" element={<Navigate to="/en" replace />} />
+              <Route path="/" element={<Navigate to="/da" replace />} />
               <Route path="/auth/meta/callback" element={<Suspense fallback={<PageLoader />}><MetaOAuthCallbackPage /></Suspense>} />
               {/* TEMP — visual QA only, removed before this change ships. Unauthenticated
                   preview of ColdCallerPage's ?demo=1 states for screenshotting. */}
@@ -279,6 +303,8 @@ const App = () => (
                 <Route path="privacy" element={<PrivacyPolicyPage />} />
                 <Route path="terms" element={<TermsOfServicePage />} />
                 <Route path="dpa" element={<DataProcessingAgreementPage />} />
+                <Route path="guide" element={<Suspense fallback={<PageLoader />}><GuidePage /></Suspense>} />
+                <Route path="guide/*" element={<Suspense fallback={<PageLoader />}><GuidePage /></Suspense>} />
                 <Route path="phone-companion" element={<Suspense fallback={<PageLoader />}><PhoneCompanionPage /></Suspense>} />
                 <Route
                   path="app"
@@ -332,6 +358,7 @@ const App = () => (
                   <Route path="ai/media" element={<Navigate to="../marketing/studio" replace />} />
                   <Route path="pa" element={<ErrorBoundary><ClowdBotPage /></ErrorBoundary>} />
                   <Route path="autopilot" element={<ErrorBoundary><AutopilotPage /></ErrorBoundary>} />
+                  <Route path="growth-os/*" element={<ErrorBoundary><GrowthOsPage /></ErrorBoundary>} />
                   <Route path="clowdbot" element={<Navigate to="../pa" replace />} />
                   <Route path="email/bulk" element={<ErrorBoundary><BulkEmailPage /></ErrorBoundary>} />
                   <Route path="email/templates" element={<ErrorBoundary><EmailTemplatesPage /></ErrorBoundary>} />
@@ -356,7 +383,6 @@ const App = () => (
             </SentryRoutes>
             <CookieConsentWrapper />
           </BrowserRouter>
-          <SessionTimeoutWarning />
         </CurrencyProvider>
         </TenantProvider>
       </AuthProvider>

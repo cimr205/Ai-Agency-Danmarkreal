@@ -16,6 +16,7 @@ const SESSION_ROW_ID_KEY = 'app_session_row_id';
 export function useSessionTracker() {
   const { user } = useAuth();
   const sessionIdRef = useRef<string | null>(null);
+  const startedAtRef = useRef<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -32,11 +33,14 @@ export function useSessionTracker() {
         if (existingId) {
           const { data: existing } = await supabase
             .from('user_sessions')
-            .select('id, user_id')
+            .select('id, user_id, started_at')
             .eq('id', existingId)
             .maybeSingle();
           if (existing && existing.user_id === authUid) {
-            if (!cancelled) sessionIdRef.current = existing.id;
+            if (!cancelled) {
+              sessionIdRef.current = existing.id;
+              startedAtRef.current = new Date(existing.started_at).getTime();
+            }
             // Refresh may have raced a beforeunload that marked ended_at — clear it since the tab is still open.
             await supabase.from('user_sessions').update({ ended_at: null }).eq('id', existing.id);
             return;
@@ -47,10 +51,11 @@ export function useSessionTracker() {
         const { data } = await supabase
           .from('user_sessions')
           .insert({ user_id: authUid, company_id: companyId })
-          .select('id')
+          .select('id, started_at')
           .single();
         if (data && !cancelled) {
           sessionIdRef.current = data.id;
+          startedAtRef.current = new Date(data.started_at).getTime();
           sessionStorage.setItem(SESSION_ROW_ID_KEY, data.id);
         }
       } catch {
@@ -61,20 +66,15 @@ export function useSessionTracker() {
     startSession();
 
     intervalRef.current = setInterval(async () => {
-      if (!sessionIdRef.current) return;
+      if (!sessionIdRef.current || startedAtRef.current === null) return;
       try {
-        const { data: session } = await supabase
+        // started_at is known from the insert/resume — one write per minute,
+        // no read first.
+        const seconds = Math.round((Date.now() - startedAtRef.current) / 1000);
+        await supabase
           .from('user_sessions')
-          .select('started_at')
-          .eq('id', sessionIdRef.current)
-          .single();
-        if (session) {
-          const seconds = Math.round((Date.now() - new Date(session.started_at).getTime()) / 1000);
-          await supabase
-            .from('user_sessions')
-            .update({ duration_seconds: seconds })
-            .eq('id', sessionIdRef.current);
-        }
+          .update({ duration_seconds: seconds })
+          .eq('id', sessionIdRef.current);
       } catch { /* best effort — session may already be closed */ }
     }, 60_000);
 

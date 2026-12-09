@@ -1,3 +1,4 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE } from "./registry";
 import { expectAppMounted } from "./helpers";
@@ -14,7 +15,7 @@ import { expectAppMounted } from "./helpers";
  *
  * Tenant A does the full cycle; Tenant B proves isolation. Synthetic data only.
  */
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 
 type Creds = { apikey: string; token: string };
 

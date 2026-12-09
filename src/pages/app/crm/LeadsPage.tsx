@@ -1,11 +1,17 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { isLocale } from '@/lib/i18n';
+import { contactEmail } from '@/lib/contactEmail';
 import { AIEmailWriter } from '@/components/leads/AIEmailWriter';
 import { LeadAiSummaryPanel } from '@/components/leads/LeadAiSummaryPanel';
 import { LeadFollowupAction } from '@/components/leads/LeadFollowupAction';
 import { useAuth } from '@/hooks/useAuth';
 import { useLeads, useCreateLead, useUpdateLeadScore, useDeleteLead, useUpdateLead, useConvertLeadToDeal, useSavedLeadFilters, useCreateSavedFilter, useDeleteSavedFilter, useAllLeadTags, useLeadFolders, useCreateLeadFolder, useDeleteLeadFolder, useMoveLeadToFolder, useBulkDeleteLeads, useBulkUpdateLeads, type LeadWithOwner } from '@/hooks/api/useLeads';
+import { useCompanyAutofill } from '@/hooks/useCompanyLookup';
+import { isValidVat } from '@/lib/companyLookup';
+import { CvrLookupField } from '@/components/shared/CvrLookupField';
+import { AdProtectionLabel, AdProtectionNotice } from '@/components/shared/AdProtectionNotice';
+import { useAdvertisingProtection } from '@/hooks/useAdvertisingProtection';
 import { useDeals } from '@/hooks/api/useDeals';
 import { useModuleAvailability, useSyncCrmContacts } from '@/hooks/api/useIntegrations';
 import { Card, CardContent } from '@/components/ui/card';
@@ -39,6 +45,18 @@ import { usePipelineStages } from '@/hooks/api/usePipelineStages';
 import { getStageLabelFor } from '@/lib/deals/stages';
 
 type Lead = LeadWithOwner;
+
+/** The lead's name, in bold with a warning when its company is known to be reklamebeskyttet. Sends no lookup. */
+function LeadNameWithProtection({ lead }: { lead: Lead }) {
+  const protection = useAdvertisingProtection(lead, false);
+  const isProtected = protection?.state === 'protected';
+  return (
+    <>
+      <span className={isProtected ? 'font-black tracking-[-0.01em] text-destructive' : 'font-semibold tracking-[-0.01em] text-workspace-ink'}>{lead.name}</span>
+      <AdProtectionLabel protection={protection} className="mt-1" />
+    </>
+  );
+}
 type SavedFilter = Tables<'saved_lead_filters'>;
 type LeadFolder = Tables<'lead_folders'>;
 type Deal = Tables<'deals'>;
@@ -158,12 +176,17 @@ export default function LeadsPage() {
   const [editNotes, setEditNotes] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editCompany, setEditCompany] = useState('');
+  const [editVat, setEditVat] = useState('');
   const [editTags, setEditTags] = useState<string[]>([]);
   const [editIndustry, setEditIndustry] = useState('');
   const [newTagInput, setNewTagInput] = useState('');
   const [newFilterTagInput, setNewFilterTagInput] = useState('');
-  const [newLead, setNewLead] = useState({ name: '', email: '', phone: '', company_name: '' });
-  const [createErrors, setCreateErrors] = useState<{ name?: string; email?: string; phone?: string }>({});
+  const [newLead, setNewLead] = useState({ name: '', email: '', phone: '', company_name: '', address: '', vat_number: '' });
+  const autofill = useCompanyAutofill(newLead, (values) => {
+    setNewLead((prev) => ({ ...prev, ...values }));
+    setCreateErrors({});
+  });
+  const [createErrors, setCreateErrors] = useState<{ name?: string; email?: string; phone?: string; vat_number?: string }>({});
   const [isDragging, setIsDragging] = useState(false);
   const [aiEmailOpen, setAiEmailOpen] = useState(false);
   const [aiEmailLead, setAiEmailLead] = useState<{ id: string; name: string; email: string } | null>(null);
@@ -291,6 +314,9 @@ export default function LeadsPage() {
     customer: t('pages.leads.statusCustomer') || 'Customer',
   };
 
+  // Checked when a lead is opened, so the call button below can be blocked.
+  const selectedProtection = useAdvertisingProtection(selectedLead, true);
+  const callBlocked = selectedProtection?.state === 'protected' || selectedProtection?.state === 'checking';
   const relatedDeals = selectedLead ? (allDeals ?? []).filter((d: Deal) => d.customer_id === selectedLead.id || d.customer_id === selectedLead.converted_customer_id) : [];
 
   const openLeadDetail = (lead: Lead) => {
@@ -298,15 +324,20 @@ export default function LeadsPage() {
     setEditNotes(lead.notes || '');
     setEditPhone(lead.phone || '');
     setEditCompany(lead.company_name || '');
+    setEditVat(lead.vat_number || '');
     setEditTags(lead.tags || []);
     setEditIndustry(lead.industry || '');
   };
 
+  // Older values may be in another format, so only a changed number is checked.
+  const vatEditInvalid = !!selectedLead && editVat !== (selectedLead.vat_number || '') && !isValidVat(editVat);
+
   const handleSaveLead = async () => {
     if (!selectedLead) return;
+    if (vatEditInvalid) { toast.error(t('clients.invalidVat')); return; }
     try {
-      await updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, tags: editTags, industry: editIndustry || null } });
-      setSelectedLead({ ...selectedLead, notes: editNotes, phone: editPhone, company_name: editCompany, tags: editTags, industry: editIndustry });
+      await updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry || null } });
+      setSelectedLead({ ...selectedLead, notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry });
       toast.success(t('common.saved'));
     } catch { toast.error(t('common.error')); }
   };
@@ -320,17 +351,19 @@ export default function LeadsPage() {
   };
 
   const handleCreate = async () => {
-    const errors: { name?: string; email?: string; phone?: string } = {};
+    const errors: { name?: string; email?: string; phone?: string; vat_number?: string } = {};
     if (!newLead.name.trim()) errors.name = t('pages.leads.nameRequired');
     if (!newLead.email.trim()) errors.email = t('pages.leads.emailRequired') || 'Email is required';
     else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newLead.email.trim())) errors.email = t('pages.leads.emailInvalid') || 'Invalid email';
     if (newLead.phone && !/^\+?[\d\s().-]{6,20}$/.test(newLead.phone.trim())) errors.phone = t('pages.leads.phoneInvalid');
+    if (!isValidVat(newLead.vat_number)) errors.vat_number = t('clients.invalidVat');
     if (Object.keys(errors).length > 0) { setCreateErrors(errors); return; }
     setCreateErrors({});
     try {
-      await createLead.mutateAsync(newLead);
+      await createLead.mutateAsync({ ...newLead, vat_number: newLead.vat_number.replace(/\s+/g, '').toUpperCase() });
       toast.success(t('pages.leads.created_success'));
-      setNewLead({ name: '', email: '', phone: '', company_name: '' });
+      setNewLead({ name: '', email: '', phone: '', company_name: '', address: '', vat_number: '' });
+      autofill.reset();
       setIsCreateOpen(false);
     } catch (err) {
       if (err instanceof Error && err.message === 'DUPLICATE_LEAD_EMAIL') { setCreateErrors({ email: t('pages.leads.duplicateEmail') }); return; }
@@ -627,24 +660,31 @@ export default function LeadsPage() {
             <DialogTrigger asChild>
               <Button className="h-11 rounded-full bg-workspace-ink px-5 text-white shadow-sm hover:bg-workspace-ink/90"><Plus className="mr-2 h-4 w-4" /> {t('pages.leads.addLead')}</Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>{t('pages.leads.addLead')}</DialogTitle>
                 <DialogDescription>{t('pages.leads.addLeadDesc')}</DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
+                <CvrLookupField onResult={autofill.apply} />
                 <div>
-                  <Label>{t('common.name')} *</Label>
-                  <Input value={newLead.name} onChange={e => { setNewLead(p => ({ ...p, name: e.target.value })); setCreateErrors(prev => ({ ...prev, name: undefined })); }} className={createErrors.name ? 'border-destructive' : ''} />
+                  <Label htmlFor="lead-name">{t('common.name')} *</Label>
+                  <Input id="lead-name" aria-invalid={!!createErrors.name} value={newLead.name} onChange={e => { setNewLead(p => ({ ...p, name: e.target.value })); setCreateErrors(prev => ({ ...prev, name: undefined })); }} className={createErrors.name ? 'border-destructive' : ''} />
                   {createErrors.name && <p className="text-xs text-destructive mt-1">{createErrors.name}</p>}
                 </div>
                 <div>
-                  <Label>{t('common.email')} *</Label>
-                  <Input type="email" value={newLead.email} onChange={e => { setNewLead(p => ({ ...p, email: e.target.value })); setCreateErrors(prev => ({ ...prev, email: undefined })); }} className={createErrors.email ? 'border-destructive' : ''} />
+                  <Label htmlFor="lead-email">{t('common.email')} *</Label>
+                  <Input id="lead-email" aria-invalid={!!createErrors.email} type="email" value={newLead.email} onChange={e => { setNewLead(p => ({ ...p, email: e.target.value })); setCreateErrors(prev => ({ ...prev, email: undefined })); }} className={createErrors.email ? 'border-destructive' : ''} />
                   {createErrors.email && <p className="text-xs text-destructive mt-1">{createErrors.email}</p>}
                 </div>
-                <div><Label>{t('common.phone')}</Label><Input value={newLead.phone} onChange={e => { setNewLead(p => ({ ...p, phone: e.target.value })); setCreateErrors(prev => ({ ...prev, phone: undefined })); }} className={createErrors.phone ? 'border-destructive' : ''} />{createErrors.phone && <p className="text-xs text-destructive mt-1">{createErrors.phone}</p>}</div>
-                <div><Label>{t('pages.leads.company')}</Label><Input value={newLead.company_name} onChange={e => setNewLead(p => ({ ...p, company_name: e.target.value }))} /></div>
+                <div><Label htmlFor="lead-phone">{t('common.phone')}</Label><Input id="lead-phone" aria-invalid={!!createErrors.phone} value={newLead.phone} onChange={e => { setNewLead(p => ({ ...p, phone: e.target.value })); setCreateErrors(prev => ({ ...prev, phone: undefined })); }} className={createErrors.phone ? 'border-destructive' : ''} />{createErrors.phone && <p className="text-xs text-destructive mt-1">{createErrors.phone}</p>}</div>
+                <div><Label htmlFor="lead-company">{t('pages.leads.company')}</Label><Input id="lead-company" value={newLead.company_name} onChange={e => setNewLead(p => ({ ...p, company_name: e.target.value }))} /></div>
+                <div>
+                  <Label htmlFor="lead-vat">{t('companySettings.cvr')}/VAT</Label>
+                  <Input id="lead-vat" value={newLead.vat_number} onChange={e => { setNewLead(p => ({ ...p, vat_number: e.target.value })); setCreateErrors(prev => ({ ...prev, vat_number: undefined })); }} placeholder="DK12345678" className={createErrors.vat_number ? 'border-destructive' : ''} />
+                  {createErrors.vat_number && <p className="text-xs text-destructive mt-1">{createErrors.vat_number}</p>}
+                </div>
+                <div><Label htmlFor="lead-address">{t('companySettings.address')}</Label><Input id="lead-address" value={newLead.address} onChange={e => setNewLead(p => ({ ...p, address: e.target.value }))} /></div>
                 <Button onClick={handleCreate} disabled={createLead.isPending} className="w-full">
                   {createLead.isPending ? t('common.saving') : t('pages.leads.addLead')}
                 </Button>
@@ -1001,7 +1041,7 @@ export default function LeadsPage() {
                       </TableCell>
                       <TableCell className={cellPad}>
                         <div className="flex flex-col">
-                          <span className="font-semibold tracking-[-0.01em] text-workspace-ink">{lead.name}</span>
+                          <LeadNameWithProtection lead={lead} />
                           {lead.acquisition_source && (
                             <span className="mt-1 w-fit rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-600">
                               {lead.acquisition_source}
@@ -1009,7 +1049,7 @@ export default function LeadsPage() {
                             </span>
                           )}
                           <span className="mt-0.5 max-w-[320px] truncate text-xs text-slate-500">
-                            {[lead.company_name, lead.email, lead.phone].filter(Boolean).join(' · ')}
+                            {[lead.company_name, contactEmail(lead.email), lead.phone].filter(Boolean).join(' · ')}
                           </span>
                         </div>
                       </TableCell>
@@ -1069,9 +1109,11 @@ export default function LeadsPage() {
                           )}
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <a href={`mailto:${lead.email}`}><Button variant="ghost" size="icon" className="h-7 w-7"><Mail className="h-3.5 w-3.5" /></Button></a>
+                              {contactEmail(lead.email)
+                                ? <a href={`mailto:${contactEmail(lead.email)}`} aria-label={t('pages.leads.emailAction')}><Button variant="ghost" size="icon" className="h-7 w-7"><Mail className="h-3.5 w-3.5" /></Button></a>
+                                : <span><Button variant="ghost" size="icon" className="h-7 w-7" disabled aria-label={t('pages.leads.noEmail')}><Mail className="h-3.5 w-3.5" /></Button></span>}
                             </TooltipTrigger>
-                            <TooltipContent>{t('pages.leads.emailAction')}</TooltipContent>
+                            <TooltipContent>{t(contactEmail(lead.email) ? 'pages.leads.emailAction' : 'pages.leads.noEmail')}</TooltipContent>
                           </Tooltip>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -1174,10 +1216,13 @@ export default function LeadsPage() {
           const dirty = (selectedLead.notes || '') !== editNotes
             || (selectedLead.phone || '') !== editPhone
             || (selectedLead.company_name || '') !== editCompany
+            || (selectedLead.vat_number || '') !== editVat
             || (selectedLead.industry || '') !== editIndustry
             || JSON.stringify(selectedLead.tags || []) !== JSON.stringify(editTags);
           if (dirty) {
-            updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, tags: editTags, industry: editIndustry || null } })
+            // Keep the saved number, but don't lose the other edits.
+            if (vatEditInvalid) toast.error(t('clients.invalidVat'));
+            updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: vatEditInvalid ? selectedLead.vat_number : editVat.trim() || null, tags: editTags, industry: editIndustry || null } })
               .then(() => toast.success(t('common.saved')))
               .catch(() => toast.error(t('common.error')));
           }
@@ -1188,20 +1233,30 @@ export default function LeadsPage() {
           {selectedLead && (
             <>
               <SheetHeader>
-                <SheetTitle className="text-xl">{selectedLead.name}</SheetTitle>
+                <SheetTitle className={selectedProtection?.state === 'protected' ? 'text-xl font-black text-destructive' : 'text-xl'}>{selectedLead.name}</SheetTitle>
               </SheetHeader>
+              <AdProtectionNotice protection={selectedProtection} className="mt-4" />
               <div className="flex items-center gap-2 mt-4">
-                <a href={`tel:${selectedLead.phone || ''}`} className={!selectedLead.phone ? 'pointer-events-none opacity-40' : ''}>
+                <a
+                  href={`tel:${selectedLead.phone || ''}`}
+                  aria-disabled={callBlocked || undefined}
+                  onClick={e => { if (callBlocked) e.preventDefault(); }}
+                  className={!selectedLead.phone || callBlocked ? 'pointer-events-none opacity-40' : ''}
+                >
                   <Button variant="outline" size="sm" className="gap-1.5"><Phone className="h-3.5 w-3.5" /> {t('pages.leads.callAction')}</Button>
                 </a>
-                <a href={`mailto:${selectedLead.email}`}>
-                  <Button variant="outline" size="sm" className="gap-1.5"><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
-                </a>
+                {contactEmail(selectedLead.email) ? (
+                  <a href={`mailto:${contactEmail(selectedLead.email)}`}>
+                    <Button variant="outline" size="sm" className="gap-1.5"><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
+                  </a>
+                ) : (
+                  <Button variant="outline" size="sm" className="gap-1.5" disabled><Mail className="h-3.5 w-3.5" /> {t('pages.leads.emailAction')}</Button>
+                )}
               </div>
               <div className="space-y-6 mt-6">
                 {/* Contact Info */}
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-sm"><Mail className="h-4 w-4 text-muted-foreground" /><span>{selectedLead.email}</span></div>
+                  <div className="flex items-center gap-2 text-sm"><Mail className="h-4 w-4 text-muted-foreground" /><span>{contactEmail(selectedLead.email) || t('pages.leads.noEmail')}</span></div>
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">{t('common.phone')}</Label>
                     <Input value={editPhone} onChange={e => setEditPhone(e.target.value)} placeholder={t('common.phone')} />
@@ -1209,6 +1264,11 @@ export default function LeadsPage() {
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground">{t('pages.leads.company')}</Label>
                     <Input value={editCompany} onChange={e => setEditCompany(e.target.value)} placeholder={t('pages.leads.company')} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="lead-edit-vat" className="text-xs text-muted-foreground">{t('companySettings.cvr')}/VAT</Label>
+                    <Input id="lead-edit-vat" value={editVat} onChange={e => setEditVat(e.target.value)} placeholder="DK12345678" className={vatEditInvalid ? 'border-destructive' : ''} />
+                    {vatEditInvalid && <p className="text-xs text-destructive">{t('clients.invalidVat')}</p>}
                   </div>
                 </div>
 
@@ -1394,9 +1454,12 @@ export default function LeadsPage() {
                 </Button>
 
                 {/* AI Email Writer button */}
-                <Button variant="outline" className="w-full gap-2" onClick={() => { setAiEmailLead({ id: selectedLead.id, name: selectedLead.name, email: selectedLead.email }); setAiEmailOpen(true); }}>
+                <Button variant="outline" className="w-full gap-2" disabled={!contactEmail(selectedLead.email)} onClick={() => { setAiEmailLead({ id: selectedLead.id, name: selectedLead.name, email: selectedLead.email }); setAiEmailOpen(true); }}>
                   <Sparkles className="h-4 w-4" /> {t('pages.leads.aiEmailWriter')}
                 </Button>
+                {!contactEmail(selectedLead.email) && (
+                  <p className="text-xs text-muted-foreground">{t('pages.leads.noEmailHint')}</p>
+                )}
 
                 {/* Save */}
                 <Button onClick={handleSaveLead} disabled={updateLead.isPending} className="w-full">

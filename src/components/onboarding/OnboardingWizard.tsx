@@ -2,8 +2,8 @@
  * Onboarding Wizard: company + applicant role + team size + module/seat allocation, then Stripe Checkout.
  */
 
-import { useState } from 'react';
-import { Building2, Check, ArrowLeft, ArrowRight, Users, LayoutGrid } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Building2, Check, ArrowLeft, ArrowRight, Users, LayoutGrid, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,6 +17,10 @@ import { useI18n } from '@/lib/i18n';
 import { invokeFunction } from '@/lib/functions';
 import { showError } from '@/lib/showError';
 import { dateLocaleTag } from '@/lib/inlineI18n';
+import { CvrLookupField } from '@/components/shared/CvrLookupField';
+import { formatLocalPrice, resolveCheckoutCurrency, useLocalPrice } from '@/lib/currency';
+import { logProductEvent } from '@/lib/productEvents';
+import { redeemAccessCode } from '@/lib/accessCode';
 
 interface OnboardingWizardProps {
   onComplete: () => void;
@@ -32,21 +36,59 @@ const MODULE_PRICES_DKK: Record<Module, number> = {
   finance: 199,
 };
 
-const FULL_SUITE_PRICE_DKK = 499;
+
+const COUNTRIES = [
+  { value: 'DK', label: 'Danmark' },
+  { value: 'SE', label: 'Sverige' },
+  { value: 'NO', label: 'Norge' },
+  { value: 'DE', label: 'Tyskland' },
+  { value: 'GB', label: 'Storbritannien' },
+  { value: 'US', label: 'USA' },
+  { value: 'OTHER', label: 'Andet' },
+];
+
+const TIMEZONES = [
+  'Europe/Copenhagen', 'Europe/Stockholm', 'Europe/Oslo', 'Europe/Berlin',
+  'Europe/London', 'America/New_York', 'America/Los_Angeles', 'UTC',
+];
+
+const COMPANY_SIZES = ['1-10', '11-50', '51-200', '201-500', '500+'];
+
+function detectTimezone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return TIMEZONES.includes(tz) ? tz : 'Europe/Copenhagen';
+  } catch {
+    return 'Europe/Copenhagen';
+  }
+}
 
 export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const { toast } = useToast();
   const { user, refreshProfile } = useAuth();
   const { t } = useI18n();
+  const localPrice = useLocalPrice();
   const [step, setStep] = useState(1);
   const totalSteps = 3;
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => { logProductEvent('onboarding_started'); }, []);
+
   const [companyName, setCompanyName] = useState('');
+  const [cvr, setCvr] = useState('');
+  // The name the lookup filled in, so it can be told apart from typed text.
+  const lookedUpName = useRef('');
+  const [country, setCountry] = useState('DK');
+  const [timezone, setTimezone] = useState(detectTimezone);
+  const [companySize, setCompanySize] = useState('');
+  const [industry, setIndustry] = useState('');
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [role, setRole] = useState('');
   const [teamSize, setTeamSize] = useState('1');
   const [billingMode, setBillingMode] = useState<BillingMode>('full_suite');
+  const [showAccessCode, setShowAccessCode] = useState(false);
+  const [accessCode, setAccessCode] = useState('');
+  const usingAccessCode = showAccessCode && accessCode.trim().length > 0;
   const [moduleSeats, setModuleSeats] = useState<Record<Module, string>>({
     crm: '', hr: '', marketing: '', finance: '',
   });
@@ -81,7 +123,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const goBack = () => setStep(s => Math.max(s - 1, 1));
 
   const handleSubmit = async () => {
-    if (billingMode === 'per_module') {
+    if (billingMode === 'per_module' && !usingAccessCode) {
       const hasAnySeats = Object.values(moduleSeats).some(v => Number(v) > 0);
       if (!hasAnySeats) {
         toast({ variant: 'destructive', title: t('wizard.fillModuleSeats') });
@@ -92,31 +134,42 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
     setLoading(true);
     try {
-      const companyId = crypto.randomUUID();
-
-      const { error: companyError } = await supabase
-        .from('companies')
-        .insert({
-          id: companyId,
-          name: companyName,
-          onboarding_completed: true,
-          subscription_status: 'none',
-          applicant_role: role,
-          billing_mode: billingMode,
-        });
-
-      if (companyError) throw new Error(companyError.message);
-
-      const { error: profileError } = await supabase.rpc('bootstrap_company_profile', {
-        _company_id: companyId,
+      // Atomic: company creation, profile linking and admin-role grant all
+      // happen in one DB transaction (see bootstrap_company migration), so a
+      // mid-flight failure can't leave an orphaned company with no owner.
+      const { data: companyId, error: bootstrapError } = await supabase.rpc('bootstrap_company', {
+        _name: companyName,
         _full_name: fullName,
+        _cvr: cvr || null,
+        _country: country,
+        _timezone: timezone,
+        _company_size: companySize || null,
+        _industry: industry || null,
+        _applicant_role: role,
+        _billing_mode: billingMode,
       });
 
-      if (profileError) throw new Error(profileError.message);
+      if (bootstrapError) throw new Error(bootstrapError.message);
+      if (!companyId) throw new Error('Could not create company');
 
-      const { error: roleError } = await supabase.rpc('bootstrap_company_admin', { _company_id: companyId });
+      logProductEvent('company_created', companyId);
 
-      if (roleError) throw new Error(roleError.message);
+      // Access code: redeem before refreshProfile — once the profile has a
+      // company the Onboarding page redirects away and unmounts this wizard.
+      // A rejected code still leaves a working company; the subscription page
+      // (where the paywall sends them) lets them retry or pay.
+      if (usingAccessCode) {
+        const failure = await redeemAccessCode(accessCode);
+        await refreshProfile();
+        if (failure) {
+          toast({ variant: 'destructive', title: t(`accessCode.${failure}`) });
+        } else {
+          logProductEvent('subscription_activated', companyId);
+          toast({ title: t('accessCode.success') });
+          onComplete();
+        }
+        return;
+      }
 
       await refreshProfile();
 
@@ -124,7 +177,9 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
       const localeMatch = window.location.pathname.match(/^\/([a-z]{2})(\/|$)/);
       const locale = localeMatch?.[1] ?? 'da';
-      const currency = locale === 'en' ? 'usd' : 'dkk';
+      // Full suite: US → USD price, everyone else → DKK price (Stripe Adaptive
+      // Pricing converts to local currency). Per-module prices exist only in DKK.
+      const currency = billingMode === 'per_module' ? 'dkk' : await resolveCheckoutCurrency();
 
       const checkoutBody: Record<string, unknown> = { currency, locale, billing_mode: billingMode };
       if (billingMode === 'per_module') {
@@ -204,10 +259,61 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                   onChange={e => setCompanyName(e.target.value)}
                 />
               </div>
+
+              {country === 'DK' && (
+                <CvrLookupField
+                  onResult={result => {
+                    // Keep a name the user typed, but never one from another company.
+                    if (result.name && (!companyName.trim() || companyName === lookedUpName.current)) {
+                      setCompanyName(result.name);
+                      lookedUpName.current = result.name;
+                    }
+                    setCvr(result.cvr);
+                  }}
+                />
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="country">{t('wizard.countryLabel')}</Label>
+                  <Select value={country} onValueChange={setCountry}>
+                    <SelectTrigger id="country"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {COUNTRIES.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="timezone">{t('wizard.timezoneLabel')}</Label>
+                  <Select value={timezone} onValueChange={setTimezone}>
+                    <SelectTrigger id="timezone"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {TIMEZONES.map(tz => <SelectItem key={tz} value={tz}>{tz}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="company-size">{t('wizard.companySizeLabel')} <span className="text-muted-foreground font-normal">({t('wizard.optional')})</span></Label>
+                  <Select value={companySize} onValueChange={setCompanySize}>
+                    <SelectTrigger id="company-size"><SelectValue placeholder="—" /></SelectTrigger>
+                    <SelectContent>
+                      {COMPANY_SIZES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="industry">{t('wizard.industryLabel')} <span className="text-muted-foreground font-normal">({t('wizard.optional')})</span></Label>
+                  <Input id="industry" value={industry} onChange={e => setIndustry(e.target.value)} />
+                </div>
+              </div>
+
               <div className="space-y-2">
-                <Label>{t('wizard.roleLabel')}</Label>
+                <Label htmlFor="role">{t('wizard.roleLabel')}</Label>
                 <Select value={role} onValueChange={setRole}>
-                  <SelectTrigger>
+                  <SelectTrigger id="role">
                     <SelectValue placeholder={t('wizard.roleSelect')} />
                   </SelectTrigger>
                   <SelectContent>
@@ -242,7 +348,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                   <div>
                     <div className="font-medium">{t('wizard.billingModeFullSuite')}</div>
                     <div className="text-sm text-muted-foreground">
-                      {t('wizard.billingModeFullSuiteDesc').replace('{price}', String(FULL_SUITE_PRICE_DKK))}
+                      {t('wizard.billingModeFullSuiteDesc').replace('{price}', formatLocalPrice(localPrice))}
                     </div>
                   </div>
                 </label>
@@ -255,7 +361,34 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                 </label>
               </RadioGroup>
 
-              {billingMode === 'per_module' && (
+              <div className="pt-1">
+                {!showAccessCode ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAccessCode(true)}
+                    className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" /> {t('accessCode.toggle')}
+                  </button>
+                ) : (
+                  <div className="space-y-1.5 rounded-lg border border-dashed p-3">
+                    <Label htmlFor="access-code">{t('accessCode.label')}</Label>
+                    <Input
+                      id="access-code"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder={t('accessCode.placeholder')}
+                      value={accessCode}
+                      onChange={e => setAccessCode(e.target.value)}
+                      autoFocus
+                    />
+                    <p className="text-xs text-muted-foreground">{t('accessCode.hint')}</p>
+                  </div>
+                )}
+              </div>
+
+              {billingMode === 'per_module' && !usingAccessCode && (
                 <div className="space-y-3 pt-2">
                   {(['crm', 'hr', 'marketing', 'finance'] as Module[]).map(mod => (
                     <div key={mod} className="flex items-center justify-between gap-3">
@@ -296,7 +429,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
             ) : (
               <Button onClick={handleSubmit} disabled={loading} className="flex-1">
                 {loading ? t('wizard.creating') : (
-                  <><Check className="w-4 h-4 mr-2" /> {t('wizard.startTrial')}</>
+                  <><Check className="w-4 h-4 mr-2" /> {usingAccessCode ? t('accessCode.submitWithCode') : t('wizard.startTrial')}</>
                 )}
               </Button>
             )}

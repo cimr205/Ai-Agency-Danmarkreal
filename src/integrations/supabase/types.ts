@@ -34,6 +34,67 @@ export type Database = {
   }
   public: {
     Tables: {
+      access_code_attempts: {
+        Row: {
+          company_id: string | null
+          created_at: string
+          id: number
+          success: boolean
+          user_id: string
+        }
+        Insert: {
+          company_id?: string | null
+          created_at?: string
+          id?: never
+          success?: boolean
+          user_id: string
+        }
+        Update: {
+          company_id?: string | null
+          created_at?: string
+          id?: never
+          success?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "access_code_attempts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      access_code_redemptions: {
+        Row: {
+          code_fingerprint: string
+          company_id: string
+          redeemed_at: string
+          user_id: string
+        }
+        Insert: {
+          code_fingerprint: string
+          company_id: string
+          redeemed_at?: string
+          user_id: string
+        }
+        Update: {
+          code_fingerprint?: string
+          company_id?: string
+          redeemed_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "access_code_redemptions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       activity_logs: {
         Row: {
           action_type: string
@@ -1297,6 +1358,7 @@ export type Database = {
           billing_mode: string
           company_size: string | null
           compliance_checklist: Json | null
+          country: string
           created_at: string
           cvr: string | null
           disabled: boolean
@@ -1319,6 +1381,7 @@ export type Database = {
           stripe_subscription_id: string | null
           subscription_status: string | null
           swift: string | null
+          timezone: string
           trial_ends_at: string | null
           updated_at: string
           website: string | null
@@ -1334,6 +1397,7 @@ export type Database = {
           billing_mode?: string
           company_size?: string | null
           compliance_checklist?: Json | null
+          country?: string
           created_at?: string
           cvr?: string | null
           disabled?: boolean
@@ -1356,6 +1420,7 @@ export type Database = {
           stripe_subscription_id?: string | null
           subscription_status?: string | null
           swift?: string | null
+          timezone?: string
           trial_ends_at?: string | null
           updated_at?: string
           website?: string | null
@@ -1371,6 +1436,7 @@ export type Database = {
           billing_mode?: string
           company_size?: string | null
           compliance_checklist?: Json | null
+          country?: string
           created_at?: string
           cvr?: string | null
           disabled?: boolean
@@ -1393,9 +1459,28 @@ export type Database = {
           stripe_subscription_id?: string | null
           subscription_status?: string | null
           swift?: string | null
+          timezone?: string
           trial_ends_at?: string | null
           updated_at?: string
           website?: string | null
+        }
+        Relationships: []
+      }
+      company_lookup_cache: {
+        Row: {
+          cache_key: string
+          expires_at: string
+          payload: Json
+        }
+        Insert: {
+          cache_key: string
+          expires_at: string
+          payload: Json
+        }
+        Update: {
+          cache_key?: string
+          expires_at?: string
+          payload?: Json
         }
         Relationships: []
       }
@@ -2981,6 +3066,1374 @@ export type Database = {
             columns: ["integration_id"]
             isOneToOne: false
             referencedRelation: "integrations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_activity_events: {
+        Row: {
+          action: string
+          agent_id: string
+          company_id: string
+          cost_usd: number | null
+          created_at: string
+          detail: Json
+          id: number
+          phase: string
+          status: string
+          task_id: string | null
+        }
+        Insert: {
+          action: string
+          agent_id: string
+          company_id: string
+          cost_usd?: number | null
+          created_at?: string
+          detail?: Json
+          id?: never
+          phase: string
+          status: string
+          task_id?: string | null
+        }
+        Update: {
+          action?: string
+          agent_id?: string
+          company_id?: string
+          cost_usd?: number | null
+          created_at?: string
+          detail?: Json
+          id?: never
+          phase?: string
+          status?: string
+          task_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_activity_events_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_activity_events_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "growth_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_analytics_connections: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          company_id: string
+          ga4_property_id: string | null
+          ga4_synced_through: string | null
+          gsc_site_url: string | null
+          gsc_synced_through: string | null
+          last_error: string | null
+          last_sync_at: string | null
+          requested_at: string
+          requested_by: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id: string
+          ga4_property_id?: string | null
+          ga4_synced_through?: string | null
+          gsc_site_url?: string | null
+          gsc_synced_through?: string | null
+          last_error?: string | null
+          last_sync_at?: string | null
+          requested_at?: string
+          requested_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id?: string
+          ga4_property_id?: string | null
+          ga4_synced_through?: string | null
+          gsc_site_url?: string | null
+          gsc_synced_through?: string | null
+          last_error?: string | null
+          last_sync_at?: string | null
+          requested_at?: string
+          requested_by?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_analytics_connections_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_approval_requests: {
+        Row: {
+          action: string
+          agent_id: string
+          company_id: string
+          consumed_at: string | null
+          decided_at: string | null
+          decided_by: string | null
+          decision_reason: string | null
+          expires_at: string
+          id: string
+          level: number
+          payload: Json
+          payload_hash: string
+          requested_at: string
+          status: string
+          summary: string
+          task_id: string | null
+        }
+        Insert: {
+          action: string
+          agent_id: string
+          company_id: string
+          consumed_at?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_reason?: string | null
+          expires_at?: string
+          id?: string
+          level: number
+          payload: Json
+          payload_hash: string
+          requested_at?: string
+          status?: string
+          summary: string
+          task_id?: string | null
+        }
+        Update: {
+          action?: string
+          agent_id?: string
+          company_id?: string
+          consumed_at?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_reason?: string | null
+          expires_at?: string
+          id?: string
+          level?: number
+          payload?: Json
+          payload_hash?: string
+          requested_at?: string
+          status?: string
+          summary?: string
+          task_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_approval_requests_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_approval_requests_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "growth_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_audit_log: {
+        Row: {
+          actor_id: string
+          actor_type: string
+          company_id: string
+          created_at: string
+          detail: Json
+          event: string
+          id: number
+          subject_id: string | null
+        }
+        Insert: {
+          actor_id: string
+          actor_type: string
+          company_id: string
+          created_at?: string
+          detail?: Json
+          event: string
+          id?: never
+          subject_id?: string | null
+        }
+        Update: {
+          actor_id?: string
+          actor_type?: string
+          company_id?: string
+          created_at?: string
+          detail?: Json
+          event?: string
+          id?: never
+          subject_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_audit_log_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_budget_days: {
+        Row: {
+          company_id: string
+          day: string
+          spent_usd: number
+        }
+        Insert: {
+          company_id: string
+          day: string
+          spent_usd?: number
+        }
+        Update: {
+          company_id?: string
+          day?: string
+          spent_usd?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_budget_days_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_budgets: {
+        Row: {
+          company_id: string
+          daily_usd_limit: number
+          task_usd_limit: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          company_id: string
+          daily_usd_limit?: number
+          task_usd_limit?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          company_id?: string
+          daily_usd_limit?: number
+          task_usd_limit?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_budgets_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_ga4_daily: {
+        Row: {
+          active_users: number
+          channel_group: string
+          company_id: string
+          day: string
+          engaged_sessions: number
+          key_events: number
+          sessions: number
+          synced_at: string
+        }
+        Insert: {
+          active_users: number
+          channel_group: string
+          company_id: string
+          day: string
+          engaged_sessions: number
+          key_events: number
+          sessions: number
+          synced_at?: string
+        }
+        Update: {
+          active_users?: number
+          channel_group?: string
+          company_id?: string
+          day?: string
+          engaged_sessions?: number
+          key_events?: number
+          sessions?: number
+          synced_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_ga4_daily_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_ga4_landing_daily: {
+        Row: {
+          channel_group: string
+          company_id: string
+          day: string
+          engaged_sessions: number
+          key_events: number
+          landing_page: string
+          sessions: number
+          synced_at: string
+        }
+        Insert: {
+          channel_group: string
+          company_id: string
+          day: string
+          engaged_sessions: number
+          key_events: number
+          landing_page: string
+          sessions: number
+          synced_at?: string
+        }
+        Update: {
+          channel_group?: string
+          company_id?: string
+          day?: string
+          engaged_sessions?: number
+          key_events?: number
+          landing_page?: string
+          sessions?: number
+          synced_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_ga4_landing_daily_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_gsc_daily: {
+        Row: {
+          clicks: number
+          company_id: string
+          ctr: number
+          day: string
+          impressions: number
+          position: number
+          synced_at: string
+        }
+        Insert: {
+          clicks: number
+          company_id: string
+          ctr: number
+          day: string
+          impressions: number
+          position: number
+          synced_at?: string
+        }
+        Update: {
+          clicks?: number
+          company_id?: string
+          ctr?: number
+          day?: string
+          impressions?: number
+          position?: number
+          synced_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_gsc_daily_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_gsc_query_page_daily: {
+        Row: {
+          clicks: number
+          company_id: string
+          ctr: number
+          day: string
+          impressions: number
+          page: string
+          position: number
+          query: string
+          synced_at: string
+        }
+        Insert: {
+          clicks: number
+          company_id: string
+          ctr: number
+          day: string
+          impressions: number
+          page: string
+          position: number
+          query: string
+          synced_at?: string
+        }
+        Update: {
+          clicks?: number
+          company_id?: string
+          ctr?: number
+          day?: string
+          impressions?: number
+          page?: string
+          position?: number
+          query?: string
+          synced_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_gsc_query_page_daily_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_learning_records: {
+        Row: {
+          agent_id: string
+          company_id: string
+          created_at: string
+          evaluation_status: string
+          evidence: Json | null
+          expected_benefit: string | null
+          id: string
+          model: string | null
+          observation: string
+          outcome: string
+          probable_cause: string | null
+          prompt_version: string
+          proposed_change: string | null
+          risk: string | null
+          skill_version: string
+          task_id: string | null
+        }
+        Insert: {
+          agent_id: string
+          company_id: string
+          created_at?: string
+          evaluation_status?: string
+          evidence?: Json | null
+          expected_benefit?: string | null
+          id?: string
+          model?: string | null
+          observation: string
+          outcome: string
+          probable_cause?: string | null
+          prompt_version: string
+          proposed_change?: string | null
+          risk?: string | null
+          skill_version: string
+          task_id?: string | null
+        }
+        Update: {
+          agent_id?: string
+          company_id?: string
+          created_at?: string
+          evaluation_status?: string
+          evidence?: Json | null
+          expected_benefit?: string | null
+          id?: string
+          model?: string | null
+          observation?: string
+          outcome?: string
+          probable_cause?: string | null
+          prompt_version?: string
+          proposed_change?: string | null
+          risk?: string | null
+          skill_version?: string
+          task_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_learning_records_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_learning_records_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "growth_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_model_usage: {
+        Row: {
+          actual_usd: number | null
+          agent_id: string
+          attempt: number
+          company_id: string
+          completion_tokens: number | null
+          created_at: string
+          error: string | null
+          estimated_usd: number
+          generation_id: string | null
+          id: number
+          latency_ms: number
+          model: string
+          prompt_tokens: number | null
+          prompt_version: string | null
+          purpose: string
+          request_id: string
+          status: string
+          task_id: string | null
+        }
+        Insert: {
+          actual_usd?: number | null
+          agent_id: string
+          attempt: number
+          company_id: string
+          completion_tokens?: number | null
+          created_at?: string
+          error?: string | null
+          estimated_usd: number
+          generation_id?: string | null
+          id?: never
+          latency_ms: number
+          model: string
+          prompt_tokens?: number | null
+          prompt_version?: string | null
+          purpose: string
+          request_id: string
+          status: string
+          task_id?: string | null
+        }
+        Update: {
+          actual_usd?: number | null
+          agent_id?: string
+          attempt?: number
+          company_id?: string
+          completion_tokens?: number | null
+          created_at?: string
+          error?: string | null
+          estimated_usd?: number
+          generation_id?: string | null
+          id?: never
+          latency_ms?: number
+          model?: string
+          prompt_tokens?: number | null
+          prompt_version?: string | null
+          purpose?: string
+          request_id?: string
+          status?: string
+          task_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_model_usage_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_model_usage_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "growth_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_reports: {
+        Row: {
+          agent_id: string
+          body: Json
+          company_id: string
+          created_at: string
+          id: string
+          kind: string
+          task_id: string
+        }
+        Insert: {
+          agent_id: string
+          body: Json
+          company_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          task_id: string
+        }
+        Update: {
+          agent_id?: string
+          body?: Json
+          company_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_reports_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_reports_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "growth_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_seo_changes: {
+        Row: {
+          after: string | null
+          before: string | null
+          company_id: string
+          field: string
+          id: number
+          run_id: string
+          url: string
+        }
+        Insert: {
+          after?: string | null
+          before?: string | null
+          company_id: string
+          field: string
+          id?: never
+          run_id: string
+          url: string
+        }
+        Update: {
+          after?: string | null
+          before?: string | null
+          company_id?: string
+          field?: string
+          id?: never
+          run_id?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_seo_changes_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_seo_changes_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "growth_seo_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_seo_drafts: {
+        Row: {
+          body: string
+          company_id: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision: string
+          decision_note: string | null
+          h1: string | null
+          id: string
+          kind: string
+          lang: string
+          legacy_id: number | null
+          meta_description: string | null
+          publish_block_reason: string | null
+          published_at: string | null
+          published_by: string | null
+          review_model: string | null
+          review_notes: string | null
+          review_score: number | null
+          review_status: string
+          run_id: string | null
+          slug: string | null
+          summary: string | null
+          task_id: string | null
+          title: string
+          unpublished_at: string | null
+          unpublished_by: string | null
+          worker_model: string | null
+        }
+        Insert: {
+          body?: string
+          company_id: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision?: string
+          decision_note?: string | null
+          h1?: string | null
+          id?: string
+          kind: string
+          lang?: string
+          legacy_id?: number | null
+          meta_description?: string | null
+          publish_block_reason?: string | null
+          published_at?: string | null
+          published_by?: string | null
+          review_model?: string | null
+          review_notes?: string | null
+          review_score?: number | null
+          review_status?: string
+          run_id?: string | null
+          slug?: string | null
+          summary?: string | null
+          task_id?: string | null
+          title: string
+          unpublished_at?: string | null
+          unpublished_by?: string | null
+          worker_model?: string | null
+        }
+        Update: {
+          body?: string
+          company_id?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision?: string
+          decision_note?: string | null
+          h1?: string | null
+          id?: string
+          kind?: string
+          lang?: string
+          legacy_id?: number | null
+          meta_description?: string | null
+          publish_block_reason?: string | null
+          published_at?: string | null
+          published_by?: string | null
+          review_model?: string | null
+          review_notes?: string | null
+          review_score?: number | null
+          review_status?: string
+          run_id?: string | null
+          slug?: string | null
+          summary?: string | null
+          task_id?: string | null
+          title?: string
+          unpublished_at?: string | null
+          unpublished_by?: string | null
+          worker_model?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_seo_drafts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_seo_drafts_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "growth_seo_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_seo_drafts_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "growth_seo_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_seo_findings: {
+        Row: {
+          company_id: string
+          fix: string
+          id: number
+          issue: string
+          run_id: string
+          severity: string
+          url: string
+        }
+        Insert: {
+          company_id: string
+          fix: string
+          id?: never
+          issue: string
+          run_id: string
+          severity: string
+          url: string
+        }
+        Update: {
+          company_id?: string
+          fix?: string
+          id?: never
+          issue?: string
+          run_id?: string
+          severity?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_seo_findings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_seo_findings_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "growth_seo_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_seo_pages: {
+        Row: {
+          bytes: number | null
+          canonical: string | null
+          company_id: string
+          h1_count: number
+          has_og_image: boolean
+          id: number
+          internal_links: number
+          json_ld: string[]
+          lang: string | null
+          meta_description: string | null
+          ms: number | null
+          robots: string | null
+          run_id: string
+          score: number
+          status: number
+          title: string | null
+          url: string
+          word_count: number
+        }
+        Insert: {
+          bytes?: number | null
+          canonical?: string | null
+          company_id: string
+          h1_count?: number
+          has_og_image?: boolean
+          id?: never
+          internal_links?: number
+          json_ld?: string[]
+          lang?: string | null
+          meta_description?: string | null
+          ms?: number | null
+          robots?: string | null
+          run_id: string
+          score: number
+          status: number
+          title?: string | null
+          url: string
+          word_count?: number
+        }
+        Update: {
+          bytes?: number | null
+          canonical?: string | null
+          company_id?: string
+          h1_count?: number
+          has_og_image?: boolean
+          id?: never
+          internal_links?: number
+          json_ld?: string[]
+          lang?: string | null
+          meta_description?: string | null
+          ms?: number | null
+          robots?: string | null
+          run_id?: string
+          score?: number
+          status?: number
+          title?: string | null
+          url?: string
+          word_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_seo_pages_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_seo_pages_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "growth_seo_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_seo_recommendations: {
+        Row: {
+          action: string
+          baseline: Json | null
+          company_id: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_reason: string | null
+          evidence: Json
+          expected_effect: string
+          fingerprint: string
+          id: string
+          implemented_on: string | null
+          kind: string
+          outcome: Json | null
+          priority: number
+          problem: string
+          status: string
+          target: string
+          task_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          action: string
+          baseline?: Json | null
+          company_id: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_reason?: string | null
+          evidence: Json
+          expected_effect: string
+          fingerprint: string
+          id?: string
+          implemented_on?: string | null
+          kind: string
+          outcome?: Json | null
+          priority: number
+          problem: string
+          status?: string
+          target: string
+          task_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          action?: string
+          baseline?: Json | null
+          company_id?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_reason?: string | null
+          evidence?: Json
+          expected_effect?: string
+          fingerprint?: string
+          id?: string
+          implemented_on?: string | null
+          kind?: string
+          outcome?: Json | null
+          priority?: number
+          problem?: string
+          status?: string
+          target?: string
+          task_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_seo_recommendations_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_seo_recommendations_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "growth_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_seo_reports: {
+        Row: {
+          body: string
+          company_id: string
+          created_at: string
+          id: string
+          kind: string
+          legacy_id: number | null
+          run_id: string | null
+          target: string | null
+          title: string
+        }
+        Insert: {
+          body: string
+          company_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          legacy_id?: number | null
+          run_id?: string | null
+          target?: string | null
+          title: string
+        }
+        Update: {
+          body?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          legacy_id?: number | null
+          run_id?: string | null
+          target?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_seo_reports_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_seo_reports_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "growth_seo_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_seo_runs: {
+        Row: {
+          changes: number | null
+          company_id: string
+          completion_tokens: number
+          cost_usd: number
+          error: string | null
+          findings: number | null
+          finished_at: string | null
+          id: string
+          kind: string
+          legacy_id: number | null
+          llm_calls: number
+          log: Json
+          models: string[]
+          pages: number | null
+          prompt_tokens: number
+          score: number | null
+          started_at: string
+          status: string
+          summary: string | null
+          task_id: string | null
+          trigger: string
+        }
+        Insert: {
+          changes?: number | null
+          company_id: string
+          completion_tokens?: number
+          cost_usd?: number
+          error?: string | null
+          findings?: number | null
+          finished_at?: string | null
+          id?: string
+          kind: string
+          legacy_id?: number | null
+          llm_calls?: number
+          log?: Json
+          models?: string[]
+          pages?: number | null
+          prompt_tokens?: number
+          score?: number | null
+          started_at?: string
+          status?: string
+          summary?: string | null
+          task_id?: string | null
+          trigger: string
+        }
+        Update: {
+          changes?: number | null
+          company_id?: string
+          completion_tokens?: number
+          cost_usd?: number
+          error?: string | null
+          findings?: number | null
+          finished_at?: string | null
+          id?: string
+          kind?: string
+          legacy_id?: number | null
+          llm_calls?: number
+          log?: Json
+          models?: string[]
+          pages?: number | null
+          prompt_tokens?: number
+          score?: number | null
+          started_at?: string
+          status?: string
+          summary?: string | null
+          task_id?: string | null
+          trigger?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_seo_runs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_seo_runs_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "growth_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_seo_sites: {
+        Row: {
+          auto_publish: boolean
+          auto_publish_since: string | null
+          company_id: string
+          crawl_every_hours: number
+          created_at: string
+          enabled: boolean
+          ingest_token_sha256: string | null
+          last_deploy_requested_at: string | null
+          last_run_at: string | null
+          llm_calls_per_day: number
+          max_pages: number
+          max_pending_drafts: number
+          max_publish_per_day: number
+          product_facts: string
+          publish_min_score: number
+          site_url: string
+          topics: Json
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          auto_publish?: boolean
+          auto_publish_since?: string | null
+          company_id: string
+          crawl_every_hours?: number
+          created_at?: string
+          enabled?: boolean
+          ingest_token_sha256?: string | null
+          last_deploy_requested_at?: string | null
+          last_run_at?: string | null
+          llm_calls_per_day?: number
+          max_pages?: number
+          max_pending_drafts?: number
+          max_publish_per_day?: number
+          product_facts?: string
+          publish_min_score?: number
+          site_url: string
+          topics?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          auto_publish?: boolean
+          auto_publish_since?: string | null
+          company_id?: string
+          crawl_every_hours?: number
+          created_at?: string
+          enabled?: boolean
+          ingest_token_sha256?: string | null
+          last_deploy_requested_at?: string | null
+          last_run_at?: string | null
+          llm_calls_per_day?: number
+          max_pages?: number
+          max_pending_drafts?: number
+          max_publish_per_day?: number
+          product_facts?: string
+          publish_min_score?: number
+          site_url?: string
+          topics?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_seo_sites_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_seo_tasks: {
+        Row: {
+          attempts: number
+          company_id: string
+          created_at: string
+          error: string | null
+          id: string
+          legacy_id: number | null
+          priority: number
+          rationale: string | null
+          run_id: string | null
+          status: string
+          target: string | null
+          title: string
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          company_id: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          legacy_id?: number | null
+          priority?: number
+          rationale?: string | null
+          run_id?: string | null
+          status?: string
+          target?: string | null
+          title: string
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          company_id?: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          legacy_id?: number | null
+          priority?: number
+          rationale?: string | null
+          run_id?: string | null
+          status?: string
+          target?: string | null
+          title?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_seo_tasks_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_seo_tasks_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "growth_seo_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      growth_tasks: {
+        Row: {
+          agent_id: string
+          attempts: number
+          budget_usd: number
+          checkpoint: Json | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          deadline_at: string | null
+          id: string
+          idempotency_key: string
+          input: Json
+          last_error: string | null
+          lease_expires_at: string | null
+          lease_owner: string | null
+          max_attempts: number
+          objective: string | null
+          priority: number
+          result: Json | null
+          status: string
+          timeout_seconds: number
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          agent_id: string
+          attempts?: number
+          budget_usd: number
+          checkpoint?: Json | null
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          deadline_at?: string | null
+          id?: string
+          idempotency_key: string
+          input?: Json
+          last_error?: string | null
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          max_attempts?: number
+          objective?: string | null
+          priority?: number
+          result?: Json | null
+          status?: string
+          timeout_seconds?: number
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: string
+          attempts?: number
+          budget_usd?: number
+          checkpoint?: Json | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          deadline_at?: string | null
+          id?: string
+          idempotency_key?: string
+          input?: Json
+          last_error?: string | null
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          max_attempts?: number
+          objective?: string | null
+          priority?: number
+          result?: Json | null
+          status?: string
+          timeout_seconds?: number
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_tasks_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
@@ -5956,6 +7409,38 @@ export type Database = {
           },
         ]
       }
+      product_events: {
+        Row: {
+          company_id: string | null
+          created_at: string
+          event_name: string
+          id: string
+          user_id: string | null
+        }
+        Insert: {
+          company_id?: string | null
+          created_at?: string
+          event_name: string
+          id?: string
+          user_id?: string | null
+        }
+        Update: {
+          company_id?: string | null
+          created_at?: string
+          event_name?: string
+          id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_events_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           active_phone_connection_id: string | null
@@ -5966,6 +7451,7 @@ export type Database = {
           full_name: string | null
           id: string
           onboarding_completed: boolean
+          onboarding_goal: string | null
           team_id: string | null
           updated_at: string
           user_id: string
@@ -5979,6 +7465,7 @@ export type Database = {
           full_name?: string | null
           id?: string
           onboarding_completed?: boolean
+          onboarding_goal?: string | null
           team_id?: string | null
           updated_at?: string
           user_id: string
@@ -5992,6 +7479,7 @@ export type Database = {
           full_name?: string | null
           id?: string
           onboarding_completed?: boolean
+          onboarding_goal?: string | null
           team_id?: string | null
           updated_at?: string
           user_id?: string
@@ -6735,6 +8223,62 @@ export type Database = {
           received_at?: string
         }
         Relationships: []
+      }
+      tenant_offers: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          name: string
+          not_included: string
+          price_note: string | null
+          status: string
+          target_customers: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name: string
+          not_included?: string
+          price_note?: string | null
+          status?: string
+          target_customers?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          name?: string
+          not_included?: string
+          price_note?: string | null
+          status?: string
+          target_customers?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_offers_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       twilio_accounts: {
         Row: {
@@ -7923,6 +9467,20 @@ export type Database = {
         }
         Returns: undefined
       }
+      bootstrap_company: {
+        Args: {
+          _applicant_role?: string
+          _billing_mode?: string
+          _company_size?: string
+          _country?: string
+          _cvr?: string
+          _full_name: string
+          _industry?: string
+          _name: string
+          _timezone?: string
+        }
+        Returns: string
+      }
       bootstrap_company_admin: {
         Args: { _company_id: string }
         Returns: undefined
@@ -7930,6 +9488,10 @@ export type Database = {
       bootstrap_company_profile: {
         Args: { _company_id: string; _full_name: string }
         Returns: undefined
+      }
+      can_approve_tenant_offers: {
+        Args: { _company_id: string }
+        Returns: boolean
       }
       can_grant_shift_permissions: {
         Args: { _user_id: string }
@@ -8069,6 +9631,7 @@ export type Database = {
         }
       }
       cleanup_old_sessions: { Args: never; Returns: number }
+      company_has_access: { Args: { _company_id: string }; Returns: boolean }
       complete_email_delivery: {
         Args: {
           p_delivery_id: string
@@ -8304,8 +9867,172 @@ export type Database = {
         }[]
       }
       get_meta_connection_status: { Args: never; Returns: Json }
+      get_seat_usage: {
+        Args: never
+        Returns: {
+          seat_limit: number
+          used: number
+        }[]
+      }
       get_system_health_summary: { Args: { _hours?: number }; Returns: Json }
       get_user_company_id: { Args: { _user_id: string }; Returns: string }
+      growth_action_level: { Args: { _action: string }; Returns: number }
+      growth_business_impact: {
+        Args: { _from: string; _to: string }
+        Returns: Json
+      }
+      growth_can_approve: { Args: { _user_id: string }; Returns: boolean }
+      growth_can_operate: { Args: { _user_id: string }; Returns: boolean }
+      growth_checkpoint: {
+        Args: { _checkpoint: Json; _task_id: string; _worker: string }
+        Returns: boolean
+      }
+      growth_claim_task: {
+        Args: { _company_id?: string; _lease_seconds?: number; _worker: string }
+        Returns: {
+          agent_id: string
+          attempts: number
+          budget_usd: number
+          checkpoint: Json | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          deadline_at: string | null
+          id: string
+          idempotency_key: string
+          input: Json
+          last_error: string | null
+          lease_expires_at: string | null
+          lease_owner: string | null
+          max_attempts: number
+          objective: string | null
+          priority: number
+          result: Json | null
+          status: string
+          timeout_seconds: number
+          type: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "growth_tasks"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      growth_consume_approval: {
+        Args: { _action: string; _company_id: string; _payload_hash: string }
+        Returns: string
+      }
+      growth_decide_approval: {
+        Args: { _approve: boolean; _reason?: string; _request_id: string }
+        Returns: string
+      }
+      growth_decide_recommendation: {
+        Args: { _approve: boolean; _id: string; _reason?: string }
+        Returns: string
+      }
+      growth_enqueue_task: {
+        Args: {
+          _agent_id: string
+          _budget_usd?: number
+          _idempotency_key: string
+          _input: Json
+          _objective: string
+          _priority?: number
+          _type: string
+        }
+        Returns: string
+      }
+      growth_executable: {
+        Args: { _agent_id: string; _type: string }
+        Returns: boolean
+      }
+      growth_finish_task: {
+        Args: {
+          _error?: string
+          _result: Json
+          _status: string
+          _task_id: string
+          _worker: string
+        }
+        Returns: boolean
+      }
+      growth_is_system_admin: { Args: { _user_id: string }; Returns: boolean }
+      growth_mark_recommendation_implemented: {
+        Args: { _id: string; _implemented_on: string }
+        Returns: string
+      }
+      growth_request_analytics_connection: {
+        Args: { _ga4_property_id: string; _gsc_site_url: string }
+        Returns: string
+      }
+      growth_reserve_budget: {
+        Args: { _company_id: string; _usd: number }
+        Returns: boolean
+      }
+      growth_seo_configure_site: {
+        Args: {
+          _crawl_every_hours?: number
+          _enabled: boolean
+          _llm_calls_per_day?: number
+          _product_facts?: string
+          _site_url: string
+        }
+        Returns: string
+      }
+      growth_seo_decide_draft: {
+        Args: { _approve: boolean; _id: string; _note?: string }
+        Returns: string
+      }
+      growth_seo_ingest_article: {
+        Args: {
+          _body: string
+          _h1: string
+          _lang: string
+          _meta_description: string
+          _review_model: string
+          _review_notes: string
+          _review_score: number
+          _slug: string
+          _title: string
+          _token: string
+          _worker_model: string
+        }
+        Returns: string
+      }
+      growth_seo_published_articles: {
+        Args: { _company: string }
+        Returns: {
+          body: string
+          h1: string
+          lang: string
+          meta_description: string
+          path: string
+          published_at: string
+          title: string
+        }[]
+      }
+      growth_seo_set_auto_publish: {
+        Args: { _enabled: boolean; _max_per_day?: number; _min_score?: number }
+        Returns: string
+      }
+      growth_seo_unpublish: {
+        Args: { _id: string; _note?: string }
+        Returns: string
+      }
+      growth_set_analytics_connection_status: {
+        Args: { _company_id: string; _status: string }
+        Returns: string
+      }
+      growth_set_budget: {
+        Args: { _daily_usd: number; _task_usd: number }
+        Returns: undefined
+      }
+      growth_settle_budget: {
+        Args: { _actual: number; _company_id: string; _reserved: number }
+        Returns: undefined
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
+import { SCORE_AUTO, SCORE_MAX, SCORE_STEP, scoreThresholdForServer } from "@/lib/leadGen/scoreThreshold";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -26,7 +27,7 @@ import {
   Search, Loader2, Sparkles, X, Check, ChevronDown, History,
   Trash2, BookmarkPlus, Play, Eye, Ban, Download, FolderPlus, FolderOpen,
   ExternalLink, Globe, ShieldCheck, ShieldAlert, ShieldX, ShieldQuestion,
-  Link2, Linkedin,
+  Link2, Building2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
@@ -35,17 +36,25 @@ import {
   useLeadGenSession,
   useCreateSession,
   useCancelSession,
+  useDeleteSession,
   useImportResults,
   useSavedSearches,
   useSaveSearch,
   useDeleteSavedSearch,
+  useStartCvrLookup,
+  cvrLookupNeeded,
+  leadCvr,
   type LeadGenResult,
 } from "@/hooks/api/useLeadGen";
+import { LeadCvrCell } from "@/components/leadgen/LeadCvrCell";
 import { useLeadFolders, useCreateLeadFolder } from "@/hooks/api/useLeads";
-import { useQueueLinkedInOutreach } from "@/hooks/api/useLinkedInOutreach";
 import type { Tables } from "@/integrations/supabase/types";
 import { WorkspaceFrame, WorkspaceGradientSurface, WorkspacePillButton } from "@/components/workspace/WorkspacePanel";
 import { dateLocaleTag } from '@/lib/inlineI18n';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type LeadFolder = Tables<'lead_folders'>;
 
@@ -117,12 +126,13 @@ export default function LeadGenerationPage() {
   const [mustEmail, setMustEmail] = useState(false);
   const [mustPhone, setMustPhone] = useState(false);
   const [mustWebsite, setMustWebsite] = useState(false);
-  const [scoreThreshold, setScoreThreshold] = useState(0);
+  const [scoreThreshold, setScoreThreshold] = useState(SCORE_AUTO);
 
   // Active session
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [sessionToDelete, setSessionToDelete] = useState<{ id: string; query: string } | null>(null);
+  const deleteSession = useDeleteSession();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const queueLinkedIn = useQueueLinkedInOutreach();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
@@ -140,6 +150,7 @@ export default function LeadGenerationPage() {
   const createSession = useCreateSession();
   const cancelSession = useCancelSession();
   const importResults = useImportResults();
+  const startCvrLookup = useStartCvrLookup();
   const saveSearch = useSaveSearch();
   const deleteSaved = useDeleteSavedSearch();
   const { data: folders } = useLeadFolders();
@@ -147,6 +158,8 @@ export default function LeadGenerationPage() {
   const activeSession = sessionQuery.data;
   const results = activeSession?.results || [];
   const isRunning = activeSession?.status === "pending" || activeSession?.status === "running";
+  const cvrPending = results.some((r) => leadCvr(r)?.status === "pending");
+  const cvrMissing = results.filter((r) => !r.imported && cvrLookupNeeded(r)).length;
 
   const currentFilters = useMemo(() => ({
     city: city || undefined,
@@ -155,7 +168,7 @@ export default function LeadGenerationPage() {
     must_have_email: mustEmail || undefined,
     must_have_phone: mustPhone || undefined,
     must_have_website: mustWebsite || undefined,
-    score_threshold: scoreThreshold > 0 ? scoreThreshold : undefined,
+    score_threshold: scoreThresholdForServer(scoreThreshold),
     exclude_keywords: excludeKeywords || undefined,
   }), [city, country, niche, excludeKeywords, mustEmail, mustPhone, mustWebsite, scoreThreshold]);
 
@@ -206,8 +219,12 @@ export default function LeadGenerationPage() {
       { sessionId: activeSessionId, resultIds: idsToImport, folderId },
       {
         onSuccess: (data) => {
-          const count = data.imported_count || data.data?.imported || idsToImport.length;
-          toast.success(t("leadGen.leadsImported").replace("{count}", String(count)));
+          const count = data.imported_count ?? data.data?.imported ?? 0;
+          if (count > 0) toast.success(t("leadGen.leadsImported").replace("{count}", String(count)));
+          const duplicates = data.duplicates?.length ?? 0;
+          if (duplicates > 0) toast.info(t("leadGen.importDuplicates").replace("{count}", String(duplicates)));
+          const failed = data.failed?.length ?? 0;
+          if (failed > 0) toast.error(t("leadGen.importPartlyFailed").replace("{count}", String(failed)));
           setSelectedIds(new Set());
           setImportFolderDialogOpen(false);
         },
@@ -329,9 +346,9 @@ export default function LeadGenerationPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-workspace-ink/70">
-                {t("leadGen.scoreThreshold")}: {scoreThreshold}
+                {t("leadGen.scoreThreshold")}: {scoreThreshold > SCORE_AUTO ? scoreThreshold : t("leadGen.scoreAuto")}
               </label>
-              <Slider value={[scoreThreshold]} onValueChange={([v]) => setScoreThreshold(v)} min={0} max={100} step={5} className="mt-2" />
+              <Slider value={[scoreThreshold]} onValueChange={([v]) => setScoreThreshold(v)} min={SCORE_AUTO} max={SCORE_MAX} step={SCORE_STEP} className="mt-2" />
             </div>
           </div>
 
@@ -416,28 +433,27 @@ export default function LeadGenerationPage() {
       )}
 
       {/* ── RESULTS TABLE ───────────────────────────────────── */}
-      {(activeSession?.status === "done" || (activeSession?.status === "running" && results.length > 0)) && results.length > 0 && (
+      {activeSession && results.length > 0 && (
         <Card className="p-0 overflow-hidden animate-fade-in">
           <div className="flex items-center justify-between px-5 py-3 border-b border-border">
             <h2 className="text-sm font-semibold text-foreground">
               {t("leadGen.foundCompanies").replace("{count}", String(results.length))}
             </h2>
             <div className="flex gap-2">
+              {activeSession.status === "done" && (cvrMissing > 0 || cvrPending) && (
+                <Button size="sm" variant="outline" className="gap-1.5" disabled={cvrPending || startCvrLookup.isPending}
+                  onClick={() => startCvrLookup.mutate(activeSession.id, {
+                    onSuccess: () => toast.success(t("leadGen.cvr.lookUpStarted")),
+                    onError: (e) => toast.error(`${t("leadGen.cvr.lookUpFailed")}: ${e.message}`),
+                  })}>
+                  {cvrPending || startCvrLookup.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Building2 className="h-3.5 w-3.5" />}
+                  {cvrPending ? t("leadGen.cvr.pending") : `${t("leadGen.cvr.lookUp")} (${cvrMissing})`}
+                </Button>
+              )}
               <Button size="sm" variant="outline" onClick={handleImportAll}
                 disabled={importResults.isPending || results.filter(r => !r.imported).length === 0} className="gap-1.5">
                 {importResults.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
                 {t("leadGen.importAll") || "Import all"} ({results.filter(r => !r.imported).length})
-              </Button>
-              <Button size="sm" variant="outline" disabled={selectedIds.size === 0 || queueLinkedIn.isPending} className="gap-1.5"
-                onClick={() => queueLinkedIn.mutate(Array.from(selectedIds), {
-                  onSuccess: (r) => {
-                    if (r.queued) toast.success(t("linkedinOutreach.queued").replace("{count}", String(r.queued)));
-                    else toast.info(t("linkedinOutreach.nothingQueued"));
-                    if (r.noProfile) toast.info(t("linkedinOutreach.noProfile").replace("{count}", String(r.noProfile)));
-                  },
-                })}>
-                {queueLinkedIn.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Linkedin className="h-3.5 w-3.5" />}
-                {t("linkedinOutreach.queueSelected")}
               </Button>
               <Button size="sm" onClick={handleImport} disabled={selectedIds.size === 0 || importResults.isPending} className="gap-1.5">
                 {importResults.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
@@ -451,13 +467,13 @@ export default function LeadGenerationPage() {
                 <TableRow>
                   <TableHead className="w-10"><Checkbox checked={allSelected} onCheckedChange={toggleAll} /></TableHead>
                   <TableHead>{t("leadGen.colCompany")}</TableHead>
-                  <TableHead>Kontaktperson</TableHead>
+                  <TableHead>{t("leadGen.cvr.colCvr")}</TableHead>
                   <TableHead>{t("common.email")}</TableHead>
                   <TableHead>{t("common.phone")}</TableHead>
                   <TableHead>{t("leadGen.colWebsite")}</TableHead>
                   <TableHead>{t("leadGen.colCity")}</TableHead>
                   <TableHead>{t("leadGen.colScore")}</TableHead>
-                  <TableHead>Kilder</TableHead>
+                  <TableHead>{t("leadGen.colSources")}</TableHead>
                   <TableHead className="w-10"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -475,28 +491,18 @@ export default function LeadGenerationPage() {
                       </TableCell>
                       <TableCell>
                         <div>
-                          <span className="font-medium text-sm">{r.company_name}</span>
+                          <span className={leadCvr(r)?.status === "matched" && (leadCvr(r) as { advertising_protected?: boolean | null }).advertising_protected === true
+                            ? "font-black text-sm text-destructive" : "font-medium text-sm"}>{r.company_name}</span>
                           {r.niche && <span className="block text-[11px] text-muted-foreground">{r.niche}</span>}
                           {r.review_count > 0 && (
                             <span className="block text-[10px] text-muted-foreground">
-                              ⭐ {r.rating || "?"} ({r.review_count} reviews)
+                              ⭐ {r.rating || "?"} ({t("leadGen.reviewCount").replace("{count}", String(r.review_count))})
                             </span>
                           )}
                         </div>
                       </TableCell>
                       <TableCell>
-                        {r.contact_person_name ? (
-                          <div>
-                            <span className="text-sm font-medium">{r.contact_person_name}</span>
-                            {r.contact_role && <span className="block text-[10px] text-muted-foreground">{r.contact_role}</span>}
-                            {r.linkedin_url && (
-                              <a href={r.linkedin_url} target="_blank" rel="noopener noreferrer"
-                                className="text-[10px] text-primary hover:underline">LinkedIn</a>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">—</span>
-                        )}
+                        <LeadCvrCell result={r} />
                       </TableCell>
                       <TableCell>
                         {email ? (
@@ -614,12 +620,20 @@ export default function LeadGenerationPage() {
                       <TableCell className="text-sm text-muted-foreground">{new Date(s.created_at).toLocaleDateString(dateLocaleTag())}</TableCell>
                       <TableCell className="text-sm">{s.results_count}</TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${statusBadge(s.status)}`}>{s.status}</Badge>
+                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 border ${statusBadge(s.status)}`}>{t(`leadGen.sessionStatus.${s.status}`) || s.status}</Badge>
                       </TableCell>
                       <TableCell>
-                        <Button size="sm" variant="ghost" onClick={() => { setActiveSessionId(s.id); setSelectedIds(new Set()); }} className="gap-1">
-                          <Eye className="h-3.5 w-3.5" />{t("leadGen.viewResults")}
-                        </Button>
+                        <div className="flex gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => { setActiveSessionId(s.id); setSelectedIds(new Set()); }} className="gap-1">
+                            <Eye className="h-3.5 w-3.5" />{t("leadGen.viewResults")}
+                          </Button>
+                          <Button size="sm" variant="ghost" aria-label={t("leadGen.deleteSearch")}
+                            disabled={s.status === "running" || s.status === "pending" || deleteSession.isPending}
+                            onClick={() => setSessionToDelete({ id: s.id, query: s.query })}
+                            className="text-destructive hover:text-destructive">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -738,6 +752,34 @@ export default function LeadGenerationPage() {
         </DialogContent>
       </Dialog>
     </div>
+      <AlertDialog open={!!sessionToDelete} onOpenChange={(open) => { if (!open) setSessionToDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("leadGen.deleteSearchTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("leadGen.deleteSearchDesc").replace("{query}", sessionToDelete?.query ?? "")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                const target = sessionToDelete;
+                if (!target) return;
+                deleteSession.mutate(target.id, {
+                  onSuccess: () => {
+                    if (activeSessionId === target.id) setActiveSessionId(null);
+                    toast.success(t("leadGen.searchDeleted"));
+                  },
+                  onError: (e) => toast.error(/imported leads/i.test(e.message) ? t("leadGen.deleteHasImports") : e.message),
+                });
+              }}>
+              {t("common.delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </TooltipProvider>
   );
 }

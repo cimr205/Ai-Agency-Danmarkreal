@@ -1,24 +1,46 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { isLocale } from '@/lib/i18n';
+import { AlertTriangle } from 'lucide-react';
+import { isLocale, useI18n } from '@/lib/i18n';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { takePostLoginRedirect } from '@/lib/postLoginRedirect';
 
 /**
- * OAuth callback - waits for auth state to resolve, then redirects.
- * Handles both hash-based token flow and session-based flow.
+ * OAuth / email-confirmation callback - waits for auth state to resolve,
+ * then redirects. Handles both hash-based token flow and session-based flow.
  */
 export default function OAuthCallbackPage() {
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : 'en';
   const navigate = useNavigate();
+  const { t } = useI18n();
   const { isAuthenticated, isLoading } = useAuth();
   const attemptedRef = useRef(false);
+  // Where the user was headed before Google sign-in (read once; dashboard otherwise).
+  const targetRef = useRef<string | null>(null);
+  const target = useCallback(() => (targetRef.current ??= takePostLoginRedirect(`/${locale}/app/dashboard`)), [locale]);
+  const [providerError, setProviderError] = useState<string | null>(null);
+
+  // The provider (or Supabase) reports failures via query/hash params —
+  // e.g. ?error=access_denied when the user cancels the Google consent
+  // screen — rather than ever establishing a session. Surface that instead
+  // of spinning silently for 8s before bouncing to login with no explanation.
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const search = new URLSearchParams(window.location.search);
+    const errorDescription = hash.get('error_description') || search.get('error_description');
+    const error = hash.get('error') || search.get('error');
+    if (error) setProviderError(errorDescription || error);
+  }, []);
 
   useEffect(() => {
+    if (providerError) return;
+
     // If already authenticated via auth context, redirect immediately
     if (!isLoading && isAuthenticated) {
-      navigate(`/${locale}/app/dashboard`, { replace: true });
+      navigate(target(), { replace: true });
       return;
     }
 
@@ -41,7 +63,7 @@ export default function OAuthCallbackPage() {
             if (Date.now() - start > maxWait) {
               clearInterval(poll);
               // Force navigate - session exists
-              navigate(`/${locale}/app/dashboard`, { replace: true });
+              navigate(target(), { replace: true });
             }
           }, 500);
           return () => clearInterval(poll);
@@ -55,7 +77,7 @@ export default function OAuthCallbackPage() {
 
       checkSession();
     }
-  }, [isLoading, isAuthenticated, locale, navigate]);
+  }, [isLoading, isAuthenticated, locale, navigate, providerError, target]);
 
   // Also listen for auth state changes directly
   useEffect(() => {
@@ -63,18 +85,35 @@ export default function OAuthCallbackPage() {
       if (event === 'SIGNED_IN' && session) {
         // Small delay to let AuthContext catch up
         setTimeout(() => {
-          navigate(`/${locale}/app/dashboard`, { replace: true });
+          navigate(target(), { replace: true });
         }, 500);
       }
     });
     return () => subscription.unsubscribe();
-  }, [locale, navigate]);
+  }, [navigate, target]);
+
+  if (providerError) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-background px-4">
+        <div className="w-full max-w-sm text-center">
+          <div className="mx-auto w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
+            <AlertTriangle className="h-6 w-6 text-destructive" />
+          </div>
+          <h1 className="text-lg font-semibold mb-2">{t('auth.oauthFailedTitle')}</h1>
+          <p className="text-sm text-muted-foreground mb-6">{t('auth.oauthFailedDesc')}</p>
+          <Button className="w-full" onClick={() => navigate(`/${locale}/auth/login`, { replace: true })}>
+            {t('auth.backToLogin')}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen grid place-items-center bg-background px-4">
       <div className="flex flex-col items-center gap-4">
         <div className="h-8 w-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-muted-foreground">Logger dig ind...</p>
+        <p className="text-sm text-muted-foreground">{t('auth.signingIn')}</p>
       </div>
     </div>
   );

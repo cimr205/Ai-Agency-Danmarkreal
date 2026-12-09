@@ -1,31 +1,59 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams, Link, Navigate } from 'react-router-dom';
+import { useParams, useSearchParams, Link, Navigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useAuth } from '@/hooks/useAuth';
 import { isLocale, useI18n } from '@/lib/i18n';
 import AuthLayout from '@/components/auth/AuthLayout';
 import { useToast } from '@/hooks/use-toast';
 import { signupSchema } from '@/lib/validations';
 import { PasswordStrength } from '@/components/auth/PasswordStrength';
+import { PasswordInput } from '@/components/auth/PasswordInput';
 import { describeAuthError } from '@/lib/authErrors';
+import { describeValidationError } from '@/lib/validationErrors';
+import { t3 } from '@/lib/inlineI18n';
+
+const RESEND_WAIT_SECONDS = 60;
 
 export default function SignupPage() {
-  const { signup, loginWithGoogle, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { signup, resendConfirmation, loginWithGoogle, isAuthenticated, isLoading: authLoading } = useAuth();
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : 'en';
   const { t } = useI18n();
   const { toast } = useToast();
+  const [searchParams] = useSearchParams();
+  // Arriving from an invitation link (AcceptInvite stashes the invited
+  // email here) — lock the field so the new account can't end up with a
+  // different email than the invitation, which would otherwise leave the
+  // user stuck on a disabled "accept" button with no clue why.
+  const invitedEmail = searchParams.get('email');
 
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState(invitedEmail || '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Set once the account must be confirmed by email. Stays on the page, since a
+  // toast is easy to miss and the user has no other way forward.
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [resendWait, setResendWait] = useState(0);
+  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
   const stuckTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => () => clearTimeout(stuckTimerRef.current), []);
+
+  // The form is gone, so move keyboard and screen reader users to the new step.
+  useEffect(() => { if (confirmEmail) confirmHeadingRef.current?.focus(); }, [confirmEmail]);
+
+  useEffect(() => {
+    if (resendWait <= 0) return;
+    const timer = setTimeout(() => setResendWait(s => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendWait]);
 
   // If email confirmation is disabled, signup returns a live session and
   // AuthContext flips isAuthenticated — redirect into the app. If it's
@@ -38,11 +66,11 @@ export default function SignupPage() {
     e.preventDefault();
     setErrors({});
 
-    const result = signupSchema.safeParse({ fullName, email, password, confirmPassword });
+    const result = signupSchema.safeParse({ firstName, lastName, email, password, confirmPassword, acceptTerms });
     if (!result.success) {
       const fieldErrors: Record<string, string> = {};
       result.error.issues.forEach(err => {
-        if (err.path[0]) fieldErrors[err.path[0] as string] = err.message;
+        if (err.path[0]) fieldErrors[err.path[0] as string] = describeValidationError(err.message, t);
       });
       setErrors(fieldErrors);
       return;
@@ -50,9 +78,13 @@ export default function SignupPage() {
 
     setLoading(true);
     try {
+      const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
       const { needsEmailConfirmation } = await signup(email, password, fullName);
       if (needsEmailConfirmation) {
-        toast({ title: t('auth.checkEmail'), description: t('auth.checkEmailConfirm') });
+        setConfirmEmail(email);
+        setResendWait(RESEND_WAIT_SECONDS);
+        setPassword('');
+        setConfirmPassword('');
         setLoading(false);
       } else {
         toast({ title: t('auth.accountCreated'), description: t('auth.welcomeAboard') });
@@ -72,6 +104,19 @@ export default function SignupPage() {
     }
   };
 
+  const handleResend = async () => {
+    setLoading(true);
+    try {
+      await resendConfirmation(confirmEmail);
+      setResendWait(RESEND_WAIT_SECONDS);
+      toast({ title: t3('Vi har bedt om en ny bekræftelsesmail', 'We requested a new confirmation email', 'Wir haben eine neue Bestätigungs-E-Mail angefordert') });
+    } catch (err) {
+      toast({ variant: 'destructive', title: t('auth.error'), description: describeAuthError(err, t) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleGoogle = async () => {
     setLoading(true);
     try {
@@ -81,6 +126,33 @@ export default function SignupPage() {
       setLoading(false);
     }
   };
+
+  if (confirmEmail) {
+    return (
+      <AuthLayout>
+        <div className="min-h-screen grid place-items-center px-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card/80 backdrop-blur p-8 space-y-4">
+            <h1 ref={confirmHeadingRef} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">{t('auth.checkEmail')}</h1>
+            <p className="text-sm text-muted-foreground break-words">
+              {t3('Åbn linket i bekræftelsesmailen til', 'Open the link in the confirmation email for', 'Öffne den Link in der Bestätigungs-E-Mail für')} <strong className="text-foreground">{confirmEmail}</strong>.{' '}
+              {t3('Kig også i spam. Har du allerede en konto, skal du logge ind i stedet.', 'Check your spam folder too. If you already have an account, sign in instead.', 'Sieh auch im Spam-Ordner nach. Wenn du schon ein Konto hast, melde dich stattdessen an.')}
+            </p>
+            <Button className="w-full h-11" disabled={loading || resendWait > 0} onClick={handleResend}>
+              {t3('Send mailen igen', 'Resend email', 'E-Mail erneut senden')}{resendWait > 0 ? ` (${resendWait})` : ''}
+            </Button>
+            {!invitedEmail && (
+              <Button variant="outline" className="w-full h-11" disabled={loading} onClick={() => setConfirmEmail('')}>
+                {t3('Brug en anden email', 'Use another email', 'Andere E-Mail verwenden')}
+              </Button>
+            )}
+            <p className="text-center text-sm">
+              <Link to={`/${locale}/auth/login`} className="text-primary hover:underline font-medium">{t('auth.signIn')}</Link>
+            </p>
+          </div>
+        </div>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout>
@@ -106,22 +178,50 @@ export default function SignupPage() {
           </div>
 
           <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-            <div>
-              <Input placeholder={t('auth.fullName')} value={fullName} onChange={e => setFullName(e.target.value)} required aria-invalid={!!errors.fullName} className="h-11" />
-              {errors.fullName && <p className="text-xs text-destructive mt-1">{errors.fullName}</p>}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Input placeholder={t('auth.firstName')} value={firstName} onChange={e => setFirstName(e.target.value)} required aria-invalid={!!errors.firstName} className="h-11" />
+                {errors.firstName && <p className="text-xs text-destructive mt-1">{errors.firstName}</p>}
+              </div>
+              <div>
+                <Input placeholder={t('auth.lastName')} value={lastName} onChange={e => setLastName(e.target.value)} required aria-invalid={!!errors.lastName} className="h-11" />
+                {errors.lastName && <p className="text-xs text-destructive mt-1">{errors.lastName}</p>}
+              </div>
             </div>
             <div>
-              <Input placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required aria-invalid={!!errors.email} className="h-11" />
+              <Input placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required readOnly={!!invitedEmail} aria-invalid={!!errors.email} className="h-11" />
+              {invitedEmail && <p className="text-xs text-muted-foreground mt-1">{t('auth.invitedEmailLocked')}</p>}
               {errors.email && <p className="text-xs text-destructive mt-1">{errors.email}</p>}
             </div>
             <div>
-              <Input placeholder={t('auth.password')} type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.password} className="h-11" />
+              <PasswordInput placeholder={t('auth.password')} value={password} onChange={e => setPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.password} className="h-11" />
               <PasswordStrength password={password} />
-              {errors.password && <p className="text-xs text-destructive mt-1">{errors.password}</p>}
+              {errors.password ? (
+                <p className="text-xs text-destructive mt-1">{errors.password}</p>
+              ) : (
+                <p className="text-xs text-muted-foreground mt-1">{t('auth.passwordRequirements')}</p>
+              )}
             </div>
             <div>
-              <Input placeholder={t('auth.confirmPassword')} type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.confirmPassword} className="h-11" />
+              <PasswordInput placeholder={t('auth.confirmPassword')} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.confirmPassword} className="h-11" />
               {errors.confirmPassword && <p className="text-xs text-destructive mt-1">{errors.confirmPassword}</p>}
+            </div>
+            <div>
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <Checkbox
+                  checked={acceptTerms}
+                  onCheckedChange={v => setAcceptTerms(v === true)}
+                  aria-invalid={!!errors.acceptTerms}
+                  className="mt-0.5"
+                />
+                <span className="text-xs text-muted-foreground leading-relaxed">
+                  {t('auth.acceptTermsPrefix')}{' '}
+                  <Link to={`/${locale}/terms`} target="_blank" className="text-primary hover:underline">{t('auth.termsOfService')}</Link>
+                  {' '}{t('auth.and')}{' '}
+                  <Link to={`/${locale}/privacy`} target="_blank" className="text-primary hover:underline">{t('auth.privacyPolicy')}</Link>
+                </span>
+              </label>
+              {errors.acceptTerms && <p className="text-xs text-destructive mt-1">{errors.acceptTerms}</p>}
             </div>
             <Button type="submit" className="w-full h-11" disabled={loading}>
               {loading ? t('auth.creatingAccount') : t('auth.signupCta')}
