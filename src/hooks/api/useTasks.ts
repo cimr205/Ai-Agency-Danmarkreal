@@ -8,7 +8,7 @@ export function useTasks(opts: { archived?: boolean } = {}) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('tasks')
-        .select('*, assigned_profile:profiles!tasks_assigned_to_fkey(full_name, email)')
+        .select('*, assigned_profile:profiles!tasks_assigned_to_fkey(full_name, email), related:customers!tasks_lead_id_fkey(id, name, record_type)')
         .eq('archived', archived)
         .order('due_date', { ascending: true, nullsFirst: false })
         .limit(1000);
@@ -62,7 +62,12 @@ export function useCreateTask() {
 export function useUpdateTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, data: updateData }: { id: string; data: Record<string, unknown> }) => {
+    mutationFn: async ({ id, data: input }: { id: string; data: Record<string, unknown> }) => {
+      // A status change must keep completed_at in step (QA RC-020): it was only
+      // set by the bulk action, so tasks completed one by one had no timestamp.
+      const updateData = 'status' in input && !('completed_at' in input)
+        ? { ...input, completed_at: input.status === 'completed' ? new Date().toISOString() : null }
+        : input;
       const { data, error } = await supabase
         .from('tasks')
         .update(updateData)

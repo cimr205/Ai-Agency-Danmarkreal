@@ -14,7 +14,8 @@ import { isLocale } from '@/lib/i18n';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { AlertTriangle } from 'lucide-react';
-import { tx } from '@/lib/inlineI18n';
+import { ErrorState } from '@/components/shared/ErrorState';
+import { t3, tx } from '@/lib/inlineI18n';
 import { hasSubscriptionAccess } from '@/lib/subscriptionAccess';
 
 const GATE_REUSE_MS = 5 * 60 * 1000;
@@ -35,6 +36,9 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : 'en';
   const [gate, setGate] = useState<CompanyGateState | null>(null);
+  // The check failed and nothing is known yet. Not the same as "no access".
+  const [gateFailed, setGateFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const gateCompanyIdRef = useRef<string | null | undefined>(undefined);
   // When the gate was last read for the current company. Page changes reuse a
   // recent passing gate instead of re-querying companies on every click.
@@ -79,6 +83,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
       return;
     }
 
+    setGateFailed(false);
     if (!user?.company_id) {
       setGate({ disabled: false, subscriptionStatus: null, trialEndsAt: null });
       return;
@@ -106,7 +111,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
         }
         // Out of retries — keep whatever gate we already had (if any) rather
         // than overwriting a known-good state with a failure.
-        setGate(prev => prev ?? { disabled: false, subscriptionStatus: null, trialEndsAt: null });
+        if (!gateRef.current) setGateFailed(true);
         return;
       }
 
@@ -120,7 +125,18 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
 
     fetchGate(0);
     return () => { cancelled = true; };
-  }, [user?.company_id, location.pathname]);
+  }, [user?.company_id, location.pathname, retry]);
+
+  if (!isLoading && isAuthenticated && gate === null && gateFailed) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <ErrorState
+          title={t3("Vi kunne ikke kontrollere din adgang. Dit abonnement er ikke ændret. Tjek forbindelsen, og prøv igen.", "We could not check your access. Your subscription has not changed. Check your connection and try again.", "Dein Zugang konnte nicht geprüft werden. Dein Abonnement wurde nicht geändert. Prüfe die Verbindung und versuche es erneut.")}
+          onRetry={() => { setGateFailed(false); setRetry(n => n + 1); }}
+        />
+      </div>
+    );
+  }
 
   if (isLoading || gate === null) {
     return (

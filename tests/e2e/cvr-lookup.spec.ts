@@ -1,3 +1,4 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect } from "@playwright/test";
 import { LOCALE } from "./registry";
 import { expectAppMounted } from "./helpers";
@@ -12,7 +13,7 @@ import { expectAppMounted } from "./helpers";
  * against a contract fixture (intercepted response), so this does not depend on
  * provider quotas. The sources are covered by src/test/company-lookup.test.ts.
  */
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 test.use({ storageState: "tests/e2e/.auth/tenantA.json" });
 
 test.beforeEach(async ({ page }) => {

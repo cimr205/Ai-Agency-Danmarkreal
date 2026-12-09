@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, Circle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useSubscription } from '@/hooks/useSubscription';
 import { useI18n } from '@/lib/i18n';
 import { logProductEvent } from '@/lib/productEvents';
+import { t3 } from '@/lib/inlineI18n';
 
 interface ChecklistItem {
   key: string;
   done: boolean;
   required: boolean;
+  /** Where the step is done, relative to /:locale/app. */
+  path?: string;
 }
 
 /**
@@ -22,7 +26,11 @@ interface ChecklistItem {
 export function OnboardingChecklist() {
   const { user } = useAuth();
   const { subscribed } = useSubscription();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  // Only hides the list in this browser. It never marks a step as done.
+  const hiddenKey = `onboarding-checklist-hidden:${user?.user_id}:${user?.company_id}`;
+  const [hiddenFor, setHiddenFor] = useState('');
+  const hidden = hiddenFor === hiddenKey || localStorage.getItem(hiddenKey) === '1';
   const [hasInvitedSomeone, setHasInvitedSomeone] = useState<boolean | null>(null);
   const [hasIntegration, setHasIntegration] = useState<boolean | null>(null);
   const [hasCompletedTask, setHasCompletedTask] = useState<boolean | null>(null);
@@ -46,10 +54,10 @@ export function OnboardingChecklist() {
   const items: ChecklistItem[] = [
     { key: 'accountCreated', done: !!user, required: true },
     { key: 'companyCreated', done: !!user?.company_id, required: true },
-    { key: 'subscriptionActivated', done: subscribed, required: true },
-    { key: 'firstEmployeeInvited', done: hasInvitedSomeone === true, required: false },
-    { key: 'firstIntegrationConnected', done: hasIntegration === true, required: false },
-    { key: 'firstTaskCompleted', done: hasCompletedTask === true, required: false },
+    { key: 'subscriptionActivated', done: subscribed, required: true, path: 'subscription' },
+    { key: 'firstEmployeeInvited', done: hasInvitedSomeone === true, required: false, path: 'settings/invitations' },
+    { key: 'firstIntegrationConnected', done: hasIntegration === true, required: false, path: 'workspace/connected-apps' },
+    { key: 'firstTaskCompleted', done: hasCompletedTask === true, required: false, path: 'work/tasks' },
   ];
 
   const requiredDone = items.filter(i => i.required).every(i => i.done);
@@ -61,7 +69,8 @@ export function OnboardingChecklist() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requiredDone]);
 
-  if (requiredDone) return null;
+  const loadingOptional = [hasInvitedSomeone, hasIntegration, hasCompletedTask].includes(null);
+  if (requiredDone && (hidden || loadingOptional || items.every(i => i.done))) return null;
 
   return (
     <div className="rounded-xl border border-border/50 bg-card/40 p-4 space-y-2">
@@ -75,12 +84,23 @@ export function OnboardingChecklist() {
               <Circle className="h-4 w-4 text-muted-foreground/40 shrink-0" />
             )}
             <span className={item.done ? 'text-muted-foreground line-through' : ''}>
-              {t(`onboardingChecklist.${item.key}`)}
+              {!item.done && item.path
+                ? <Link to={`/${locale}/app/${item.path}`} className="underline underline-offset-2">{t(`onboardingChecklist.${item.key}`)}</Link>
+                : t(`onboardingChecklist.${item.key}`)}
             </span>
             {!item.required && <span className="text-[10px] text-muted-foreground/60">{t('onboardingChecklist.optional')}</span>}
           </li>
         ))}
       </ul>
+      {requiredDone && (
+        <button
+          type="button"
+          className="text-xs text-muted-foreground underline underline-offset-2"
+          onClick={() => { localStorage.setItem(hiddenKey, '1'); setHiddenFor(hiddenKey); }}
+        >
+          {t3('Skjul listen', 'Hide list', 'Liste ausblenden')}
+        </button>
+      )}
     </div>
   );
 }

@@ -98,10 +98,8 @@ test("email viewer sandboxes hostile HTML: no script, no parent access, no sessi
 
   // Open the hostile email.
   await page.getByText(SUBJECT).first().click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible({ timeout: 10_000 });
-
-  const frame = dialog.locator('iframe[title="email-body"]');
+  // The email opens in the reading pane (EmailReaderPane), not a dialog.
+  const frame = page.locator('iframe[title="email-body"]');
   await expect(frame).toBeVisible({ timeout: 10_000 });
 
   // (a) The iframe is maximally sandboxed: empty sandbox token, no allow-scripts/same-origin.
