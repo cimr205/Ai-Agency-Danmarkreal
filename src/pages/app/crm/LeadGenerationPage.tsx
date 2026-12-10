@@ -252,9 +252,10 @@ export default function LeadGenerationPage() {
     if (f.country) setCountry(f.country);
     if (f.niche) setNiche(f.niche);
     if (f.exclude_keywords) setExcludeKeywords(f.exclude_keywords);
-    if (f.must_have_email) setMustEmail(true);
-    if (f.must_have_phone) setMustPhone(true);
-    if (f.must_have_website) setMustWebsite(true);
+    // Set every box, so a box ticked before loading never carries over.
+    setMustEmail(!!f.must_have_email);
+    setMustPhone(!!f.must_have_phone);
+    setMustWebsite(!!f.must_have_website);
     if (f.score_threshold) setScoreThreshold(f.score_threshold);
   };
 

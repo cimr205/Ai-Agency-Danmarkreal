@@ -27,6 +27,7 @@ import {
   parseKeywords,
   pickCompanyName,
   findWebsiteCvrs,
+  requiredContactColumns,
   decodeEntities,
   scoreLead,
   toCrmLead,
@@ -1390,10 +1391,16 @@ async function runPipeline(
     }
 
     // ── Final counts with quality breakdown ──
+    // Only results that still meet the "must have" boxes count (and are shown).
+    const counted = () => {
+      let q = supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId);
+      for (const column of requiredContactColumns(filters)) q = q.not(column, "is", null);
+      return q;
+    };
     const [finalCountRes, verifiedRes, hotRes] = await Promise.all([
-      supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId),
-      supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId).eq("email_status", "verified"),
-      supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId).gte("lead_score", 60),
+      counted(),
+      counted().eq("email_status", "verified"),
+      counted().gte("lead_score", 60),
     ]);
 
     const total = finalCountRes.count || 0;
@@ -1573,8 +1580,12 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         }
       }
 
-      const { data: results } = await supabase.from("lead_gen_results").select("*")
-        .eq("session_id", resourceId).eq("company_id", companyId).order("lead_score", { ascending: false }).limit(2000);
+      // The search's "must have" boxes: a result that has since lost a required
+      // field (an email that failed the SMTP check) is not shown, so it can't be imported either.
+      let resultsQuery = supabase.from("lead_gen_results").select("*")
+        .eq("session_id", resourceId).eq("company_id", companyId);
+      for (const column of requiredContactColumns(session.filters)) resultsQuery = resultsQuery.not(column, "is", null);
+      const { data: results } = await resultsQuery.order("lead_score", { ascending: false }).limit(2000);
       return jsonResponse({ data: { session, results: results || [] } });
     }
 
@@ -1623,11 +1634,20 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         if (!folder) return errorResponse("Folder not found", 404);
       }
 
+      const { data: importSession, error: importSessionErr } = await supabase.from("lead_gen_sessions").select("filters")
+        .eq("id", resourceId).eq("company_id", companyId).maybeSingle();
+      if (importSessionErr) return errorResponse(importSessionErr.message, 500);
+      if (!importSession) return errorResponse("Session not found", 404);
+      const required = requiredContactColumns(importSession.filters);
+
       const allResults: ImportableResult[] = [];
       for (let i = 0; i < result_ids.length; i += 50) {
-        const { data, error } = await supabase.from("lead_gen_results").select("*")
+        let page = supabase.from("lead_gen_results").select("*")
           .eq("session_id", resourceId).eq("company_id", companyId)
           .in("id", result_ids.slice(i, i + 50)).eq("imported", false);
+        // A result that has lost a field the search required is not imported.
+        for (const column of required) page = page.not(column, "is", null);
+        const { data, error } = await page;
         if (error) return errorResponse(error.message, 500);
         allResults.push(...data);
       }
