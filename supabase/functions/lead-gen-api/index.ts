@@ -36,6 +36,16 @@ import {
 import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
 import { createPacer, enrichWithCvr, needsCvrLookup, type CvrEnrichment } from "../_shared/leadCvr.ts";
 import { expandQuery } from "../_shared/queryExpansion.ts";
+import { discoverLeadCompaniesByName, lookupLeadCompanyByCvr } from "../_shared/companyLookup.ts";
+import {
+  describeOutcomes,
+  discoverViaCvr,
+  httpIssue,
+  onlyNoResults,
+  OutcomeTally,
+  type SourceIssue,
+  type SourceOutcome,
+} from "../_shared/leadSources.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -380,14 +390,16 @@ interface PlaceResult {
   formatted_address?: string;
   business_status?: string;
   types?: string[];
-  rating?: number;
+  rating?: number | null;
   user_ratings_total?: number;
   website?: string | null;
   email?: string | null;
   phone?: string | null;
   url?: string | null;
   /** Which source returned the company. */
-  source?: "firecrawl" | "apify_google_maps" | "google_places";
+  source?: "firecrawl" | "cvr" | "apify_google_maps" | "google_places";
+  /** CVR number, for companies found in the register. */
+  cvr?: string;
 }
 
 function countryDisplayName(country: string) {
@@ -492,10 +504,13 @@ function parseFirecrawlResult(item: FirecrawlItem, country: string): PlaceResult
   };
 }
 
+type Discovered = { places: PlaceResult[]; outcome: SourceOutcome };
+
 async function searchViaFirecrawl(
   queryVariants: string[], country: string, city: string | undefined, shouldStop: StopCheck
-): Promise<PlaceResult[]> {
-  if (!FIRECRAWL_API_KEY) return [];
+): Promise<Discovered> {
+  const tally = new OutcomeTally("firecrawl");
+  if (!FIRECRAWL_API_KEY) return { places: [], outcome: { source: "firecrawl", status: "failed", issue: "not_configured" } };
 
   const uniqueQueries = buildSearchQueries(queryVariants, {
     countryName: countryDisplayName(country), city, majorCities: getMajorCities(country),
@@ -526,6 +541,7 @@ async function searchViaFirecrawl(
 
           if (!res.ok) {
             const errBody = await res.text().catch(() => "");
+            tally.fail(httpIssue(res.status));
             if (res.status === 429) {
               // Rate limited — pause briefly and continue
               console.warn(`Firecrawl rate limited, pausing...`);
@@ -537,7 +553,8 @@ async function searchViaFirecrawl(
           }
 
           const data = await res.json();
-          if (!data.success || !Array.isArray(data.data)) return [];
+          if (!data.success || !Array.isArray(data.data)) { tally.fail("error"); return []; }
+          tally.answer();
 
           const places: PlaceResult[] = [];
           for (const item of data.data) {
@@ -554,6 +571,7 @@ async function searchViaFirecrawl(
           }
           return places;
         } catch (e) {
+          tally.fail(e instanceof DOMException && e.name === "AbortError" ? "timeout" : "error");
           console.warn(`Firecrawl search error: ${e}`);
           return [];
         }
@@ -569,6 +587,10 @@ async function searchViaFirecrawl(
       }
     }
 
+    // A rejected key or no credits fails every request the same way.
+    const soFar = tally.outcome(unique.size);
+    if (soFar.status === "failed" && (soFar.issue === "key_rejected" || soFar.issue === "no_credits")) break;
+
     // Rate limit protection: brief pause between batches
     if (i + BATCH < uniqueQueries.length) {
       await new Promise(r => setTimeout(r, 300));
@@ -576,7 +598,7 @@ async function searchViaFirecrawl(
   }
 
   console.log(`Firecrawl complete: ${unique.size} unique businesses`);
-  return Array.from(unique.values());
+  return { places: Array.from(unique.values()), outcome: tally.outcome(unique.size) };
 }
 
 // ─── Apify Google Maps Fallback ─────────────────────────────
@@ -645,28 +667,41 @@ function mapApifyGooglePlace(item: ApifyPlaceItem): PlaceResult | null {
   };
 }
 
+/** Apify's own limit for one run; the request waits a little longer. */
+const APIFY_MIN_MS = 30_000;
+
 async function searchPlacesViaApify(
-  queryVariants: string[], country: string, city: string | undefined, maxResults = 250
-): Promise<PlaceResult[]> {
-  if (!APIFY_API_TOKEN) return [];
+  queryVariants: string[], country: string, city: string | undefined, budgetMs: number, maxResults = 250
+): Promise<Discovered> {
+  const failed = (issue: SourceIssue): Discovered => ({ places: [], outcome: { source: "apify", status: "failed", issue } });
+  if (!APIFY_API_TOKEN) return failed("not_configured");
+  // A Google Maps run takes tens of seconds; with less time it can only time out.
+  if (budgetMs < APIFY_MIN_MS) return failed("no_time");
   const location = city ? `${city}, ${countryDisplayName(country)}` : countryDisplayName(country);
   const searchQueries = queryVariants.slice(0, 12).map((query) => `${query} in ${location}`);
   const perQuery = Math.min(Math.max(Math.ceil(maxResults / Math.max(searchQueries.length, 1)), 10), 100);
+  // The run stops itself before the request gives up, so no run is left going.
+  const runSeconds = Math.floor((budgetMs - 5_000) / 1000);
   try {
     const res = await fetchWithTimeout(
-      `https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items?token=${APIFY_API_TOKEN}`,
+      `https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items?timeout=${runSeconds}`,
       {
-        timeout: 20_000, method: "POST",
-        headers: { "Content-Type": "application/json" },
+        timeout: budgetMs, method: "POST",
+        // In a header, not the URL, so the token never ends up in a log.
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${APIFY_API_TOKEN}` },
         body: JSON.stringify({
           searchStringsArray: searchQueries, maxCrawledPlacesPerSearch: perQuery,
           language: "en", deeperCityScrape: false, skipClosedPlaces: true,
         }),
       },
     );
-    if (!res.ok) { console.warn(`Apify fallback failed: HTTP ${res.status}`); await res.text().catch(() => {}); return []; }
+    if (!res.ok) {
+      console.warn(`Apify fallback failed: HTTP ${res.status}`);
+      await res.text().catch(() => {});
+      return failed(httpIssue(res.status));
+    }
     const items = await res.json();
-    if (!Array.isArray(items)) return [];
+    if (!Array.isArray(items)) return failed("error");
     const unique = new Map<string, PlaceResult>();
     for (const item of items) {
       const mapped = mapApifyGooglePlace(item);
@@ -674,43 +709,65 @@ async function searchPlacesViaApify(
       if (!unique.has(mapped.place_id)) unique.set(mapped.place_id, mapped);
     }
     console.log(`Apify fallback complete: ${unique.size} unique places`);
-    return Array.from(unique.values());
-  } catch (error) { console.warn("Apify fallback error:", error); return []; }
+    const places = Array.from(unique.values());
+    return { places, outcome: places.length ? { source: "apify", status: "found", count: places.length } : { source: "apify", status: "no_results" } };
+  } catch (error) {
+    console.warn("Apify fallback error:", error instanceof Error ? error.name : "unknown");
+    return failed(error instanceof DOMException && error.name === "AbortError" ? "timeout" : "error");
+  }
 }
 
 // ─── Google Places (tertiary fallback) ──────────────────────
 
-function isFatalGooglePlacesStatus(status: string) {
-  return ["REQUEST_DENIED", "OVER_DAILY_LIMIT", "OVER_QUERY_LIMIT", "INVALID_REQUEST"].includes(status);
+/** Google's answer status as a source issue; null when Google answered. */
+function googlePlacesIssue(status: string): SourceIssue | null {
+  switch (status) {
+    case "OK": case "ZERO_RESULTS": return null;
+    case "REQUEST_DENIED": return "key_rejected";
+    case "OVER_DAILY_LIMIT": return "no_credits";
+    case "OVER_QUERY_LIMIT": return "rate_limited";
+    default: return "error";
+  }
 }
 
 async function searchViaGooglePlaces(
-  queryVariants: string[], country: string, city: string | undefined, startTime: number
-): Promise<PlaceResult[]> {
-  if (!GOOGLE_PLACES_API_KEY) return [];
+  queryVariants: string[], country: string, city: string | undefined, deadline: number
+): Promise<Discovered> {
+  const tally = new OutcomeTally("google");
+  if (!GOOGLE_PLACES_API_KEY) return { places: [], outcome: { source: "google", status: "failed", issue: "not_configured" } };
   const unique = new Map<string, PlaceResult>();
   const countryName = countryDisplayName(country);
   const uniqueSearches = buildSearchQueries(queryVariants, { countryName, city, majorCities: getMajorCities(country) });
   const BATCH = 25;
-  for (let i = 0; i < uniqueSearches.length; i += BATCH) {
-    if (timeLeftMs(startTime) < 30_000) break;
+  search: for (let i = 0; i < uniqueSearches.length; i += BATCH) {
+    if (deadline - Date.now() < 5_000) { if (i === 0) tally.fail("no_time"); break; }
     const batch = uniqueSearches.slice(i, i + BATCH);
     const results = await Promise.allSettled(batch.map(async q => {
       const params = new URLSearchParams({ query: q, key: GOOGLE_PLACES_API_KEY });
       const res = await fetchWithTimeout(`https://maps.googleapis.com/maps/api/place/textsearch/json?${params}`, { timeout: 4000 });
-      if (!res.ok) { await res.text().catch(() => {}); return { results: [] as PlaceResult[], status: "HTTP_ERROR" }; }
+      if (!res.ok) { await res.text().catch(() => {}); return { results: [] as PlaceResult[], issue: httpIssue(res.status) }; }
       const data = await res.json();
-      return { results: (data.results || []) as PlaceResult[], status: data.status || "UNKNOWN" };
+      return { results: (data.results || []) as PlaceResult[], issue: googlePlacesIssue(data.status || "UNKNOWN") };
     }));
     for (const r of results) {
-      if (r.status !== "fulfilled") continue;
-      if (isFatalGooglePlacesStatus(r.value.status)) return []; // Bail out
+      if (r.status !== "fulfilled") {
+        tally.fail(r.reason instanceof DOMException && r.reason.name === "AbortError" ? "timeout" : "error");
+        continue;
+      }
+      const { issue } = r.value;
+      if (issue) {
+        tally.fail(issue);
+        // The key or the account is the problem: every other request fails too.
+        if (issue !== "error" && issue !== "timeout") break search;
+        continue;
+      }
+      tally.answer();
       for (const place of r.value.results) {
         if (place?.place_id && !unique.has(place.place_id)) unique.set(place.place_id, { ...place, source: "google_places" });
       }
     }
   }
-  return Array.from(unique.values());
+  return { places: Array.from(unique.values()), outcome: tally.outcome(unique.size) };
 }
 
 function getPlaceDetails(place: PlaceResult): { website?: string; formatted_phone_number?: string; international_phone_number?: string; url?: string } {
@@ -723,40 +780,53 @@ function getPlaceDetails(place: PlaceResult): { website?: string; formatted_phon
   };
 }
 
-// ─── Discovery Phase (Firecrawl → Apify → Google) ───────────
+// ─── Discovery Phase (Firecrawl → CVR → Apify → Google) ─────
 
+/** Most of the discovery time CVR may use, so Apify and Google keep some. */
+const CVR_DISCOVERY_MS = 40_000;
+
+/**
+ * Asks the sources in turn and returns the first one's companies. When none
+ * has any, a search that really has no companies returns [], and one where a
+ * source failed throws with each source's reason, so it can be fixed.
+ */
 async function discoverPlaces(
-  queryVariants: string[], country: string, city: string | undefined, startTime: number, shouldStop: StopCheck
+  queryVariants: string[], country: string, city: string | undefined, deadline: number,
+  shouldStop: StopCheck, isCancelled: () => Promise<boolean>, lookupDeps: ReturnType<typeof companyLookupDeps>,
 ): Promise<PlaceResult[]> {
-  // 1. Try Firecrawl first (primary)
-  if (FIRECRAWL_API_KEY) {
-    console.log("Discovery: trying Firecrawl Search (primary)...");
-    const firecrawlResults = await searchViaFirecrawl(queryVariants, country, city, shouldStop);
-    if (firecrawlResults.length > 0) {
-      console.log(`Firecrawl returned ${firecrawlResults.length} results`);
-      return firecrawlResults;
-    }
-    console.warn("Firecrawl returned no results, trying fallbacks...");
-  }
-  if (await shouldStop()) return [];
+  const outcomes: SourceOutcome[] = [];
+  const skipped = (source: SourceOutcome["source"]): SourceOutcome => ({ source, status: "failed", issue: "no_time" });
+  const steps: Array<{ source: SourceOutcome["source"]; run: () => Promise<Discovered> }> = [
+    { source: "firecrawl", run: () => searchViaFirecrawl(queryVariants, country, city, shouldStop) },
+    ...(country === "dk" ? [{
+      source: "cvr" as const,
+      run: async () => {
+        const cvrDeadline = Math.min(deadline, Date.now() + CVR_DISCOVERY_MS);
+        const deps = { ...lookupDeps, reserve: createPacer({ perMinute: CVR_PER_MINUTE, deadline: cvrDeadline, shared: lookupDeps.cache }) };
+        return await discoverViaCvr(queryVariants, city, {
+          search: (term) => discoverLeadCompaniesByName(term, deps),
+          lookup: (cvr) => lookupLeadCompanyByCvr(cvr, deps),
+          shouldStop: async () => Date.now() >= cvrDeadline || await shouldStop(),
+        });
+      },
+    }] : []),
+    { source: "apify", run: () => searchPlacesViaApify(queryVariants, country, city, deadline - Date.now()) },
+    { source: "google", run: () => searchViaGooglePlaces(queryVariants, country, city, deadline) },
+  ];
 
-  // 2. Try Apify (secondary)
-  if (APIFY_API_TOKEN) {
-    console.log("Discovery: trying Apify fallback...");
-    const apifyResults = await searchPlacesViaApify(queryVariants, country, city);
-    if (apifyResults.length > 0) return apifyResults;
-    console.warn("Apify returned no results...");
+  for (const step of steps) {
+    if (await isCancelled()) return [];
+    if (await shouldStop()) { outcomes.push(skipped(step.source)); continue; }
+    console.log(`Discovery: trying ${step.source}...`);
+    const { places, outcome } = await step.run();
+    outcomes.push(outcome);
+    // Only the outcome: the companies and the search can hold personal data.
+    console.log(`Discovery: ${step.source} ${outcome.status}${outcome.status === "failed" ? ` (${outcome.issue})` : ""}`);
+    if (places.length > 0) return places;
   }
 
-  // 3. Try Google Places (tertiary)
-  if (GOOGLE_PLACES_API_KEY) {
-    console.log("Discovery: trying Google Places fallback...");
-    const googleResults = await searchViaGooglePlaces(queryVariants, country, city, startTime);
-    if (googleResults.length > 0) return googleResults;
-    console.warn("Google Places returned no results...");
-  }
-
-  throw new Error("Lead search failed: all data sources (Firecrawl, Apify, Google Maps) returned no results. Check your API keys and try a different search query.");
+  if (onlyNoResults(outcomes)) return [];
+  throw new Error(`Søgningen fandt ingen virksomheder. ${describeOutcomes(outcomes)}`);
 }
 
 // ─── Reacher SMTP Verification ──────────────────────────────
@@ -1027,9 +1097,10 @@ async function runPipeline(
 
     // ── Phase 3: Discover Places ──
     if (!resume) await updateProgress(12, `Søger virksomheder med ${queryVariants.length} varianter...`);
-    const places = resume ? resume.places : (await discoverPlaces(queryVariants, country, city, startTime,
-      // Leave at least 70 seconds to read the companies' websites.
-      async () => timeLeftMs(startTime) < 70_000 || await isCancelled()))
+    // Leave at least 70 seconds to read the companies' websites.
+    const discoveryDeadline = startTime + WORKER_DEADLINE_MS - 70_000;
+    const places = resume ? resume.places : (await discoverPlaces(queryVariants, country, city, discoveryDeadline,
+      async () => Date.now() >= discoveryDeadline || await isCancelled(), isCancelled, companyLookupDeps(supabase)))
       // A city is a requirement: companies with an address elsewhere are left out.
       .filter((place) => locationMatch(place.formatted_address, city) !== "mismatch")
       .filter((place) => !hasExcludedKeyword([place.name, place.formatted_address, ...(place.types ?? [])], excluded));
@@ -1197,7 +1268,7 @@ async function runPipeline(
           source_registry: source,
           source_list: [...new Set(sources)],
           company_linkedin: webData.companyLinkedin || null,
-          google_maps_url: source === "firecrawl" ? null : details.url || place.url || null,
+          google_maps_url: source === "firecrawl" || source === "cvr" ? null : details.url || place.url || null,
           review_count: place.user_ratings_total || 0,
           rating: typeof place.rating === "number" ? place.rating : null,
           technologies_detected: webData.technologies.length > 0 ? webData.technologies : null,
@@ -1213,7 +1284,10 @@ async function runPipeline(
             // Numbers only, no names: used to confirm the number against CVR.
             site_phones: webData.phones.slice(0, 3).map((p) => p.number),
             // The CVR numbers the website prints; checked against the register later.
-            site_cvrs: country === "dk" ? findWebsiteCvrs(webData.html) : [],
+            // A company found in the register brings its own number along.
+            site_cvrs: country === "dk"
+              ? [...new Set([...(place.cvr ? [place.cvr] : []), ...findWebsiteCvrs(webData.html)])]
+              : [],
             // Same name as a known company, but nothing else in common.
             possible_duplicate: possibleDuplicate,
           },
