@@ -338,7 +338,7 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
   // Firecrawl scrape fallback — if raw fetch got no emails, try Firecrawl regardless
   if (allEmails.size === 0 && FIRECRAWL_API_KEY) {
     try {
-      const fcRes = await fetchWithTimeout("https://api.firecrawl.dev/v1/scrape", {
+      const fcRes = await fetchWithTimeout("https://api.firecrawl.dev/v2/scrape", {
         timeout: 15_000,
         method: "POST",
         headers: {
@@ -511,7 +511,7 @@ async function searchViaFirecrawl(
     const results = await Promise.allSettled(
       batch.map(async (query) => {
         try {
-          const res = await fetchWithTimeout("https://api.firecrawl.dev/v1/search", {
+          const res = await fetchWithTimeout("https://api.firecrawl.dev/v2/search", {
             timeout: 25_000,
             method: "POST",
             headers: {
@@ -521,6 +521,7 @@ async function searchViaFirecrawl(
             body: JSON.stringify({
               query,
               limit: 20,
+              ...(/^[a-z]{2}$/i.test(country) ? { country: country.toUpperCase() } : {}),
             }),
           });
 
@@ -537,10 +538,13 @@ async function searchViaFirecrawl(
           }
 
           const data = await res.json();
-          if (!data.success || !Array.isArray(data.data)) return [];
+          // v2 returns { data: { web: [...] } }; v1 (removed 2026-12-10) returned { data: [...] }.
+          const items = Array.isArray(data?.data?.web) ? data.data.web
+            : Array.isArray(data?.data) ? data.data : null;
+          if (!data?.success || !items) return [];
 
           const places: PlaceResult[] = [];
-          for (const item of data.data) {
+          for (const item of items) {
             const place = parseFirecrawlResult(item, country);
             if (place) places.push(place);
 
