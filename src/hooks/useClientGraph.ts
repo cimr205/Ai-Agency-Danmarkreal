@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getLocaleFromPath } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
+import { ilikeContains, quotedIlikeContains } from "@/lib/postgrestFilter";
 import type { Tables } from "@/integrations/supabase/types";
 import { t3 } from '@/lib/inlineI18n';
 import { lastContactAt } from '@/lib/clientIntelligence';
@@ -78,7 +79,7 @@ export function useClientGraph(customerId: string | undefined) {
 
       const customerEmailLower = (customer.email || "").toLowerCase();
       // Quoted, so a comma or parenthesis in the name cannot break the filter.
-      const nameLike = `"%${customer.name.replace(/[\\"]/g, "\\$&")}%"`;
+      const nameLike = quotedIlikeContains(customer.name);
 
       const [dealsRes, invoicesRes, quotesRes, emailsRes, calRes, activitiesRes, tasksRes] = await Promise.all([
         supabase.from("deals").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }),
@@ -87,7 +88,7 @@ export function useClientGraph(customerId: string | undefined) {
         customerEmailLower
           ? supabase.from("emails")
               .select("id,subject,from_address,from_name,received_at,snippet")
-              .or(`from_address.ilike.%${customerEmailLower}%`)
+              .ilike("from_address", ilikeContains(customerEmailLower))
               .order("received_at", { ascending: false })
               .limit(50)
           : Promise.resolve({ data: [] as EmailSummary[], error: null }),

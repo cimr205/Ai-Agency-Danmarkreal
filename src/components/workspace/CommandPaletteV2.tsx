@@ -9,6 +9,7 @@ import {
 import { DESTINATIONS, PINNED, MODES } from "./modes";
 import { Building2, Briefcase, FileText, Target, ArrowRight } from "lucide-react";
 import { useMyBlockedModules, pathToModule } from "@/hooks/api/useModuleAccess";
+import { ilikeContains } from "@/lib/postgrestFilter";
 
 interface Props {
   open: boolean;
@@ -42,7 +43,7 @@ export function CommandPaletteV2({ open, onOpenChange }: Props) {
     enabled: open && query.trim().length >= 2,
     staleTime: 30_000,
     queryFn: async () => {
-      const q = `%${query}%`;
+      const q = ilikeContains(query.trim());
       const [customers, deals, leads, invoices] = await Promise.all([
         supabase.from("customers").select("id,name,email").eq("record_type", "customer").ilike("name", q).limit(5),
         supabase.from("deals").select("id,title,customer_id").ilike("title", q).limit(5),

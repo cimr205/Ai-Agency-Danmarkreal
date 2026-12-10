@@ -76,7 +76,7 @@ jobs:
       - name: Backend integration tests (isolated Supabase, real Postgres)
         run: |
           eval "$(supabase status -o env)"
-          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" npx vitest run src/test/webhook-receipts.integration.test.ts \
+          SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" npx vitest run src/test/webhook-receipts.integration.test.ts src/test/search-filters.integration.test.ts \
             || echo "INTEGRATION_FAILED=1" >> "$GITHUB_ENV"
 
       - name: Build release candidate against isolated backend
