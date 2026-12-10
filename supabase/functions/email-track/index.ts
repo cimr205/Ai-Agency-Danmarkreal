@@ -1,5 +1,6 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { unsubscribeRecipient } from './unsubscribe.ts'
 
 const PIXEL = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), (char) => char.charCodeAt(0))
 
@@ -39,24 +40,8 @@ Deno.serve(withSentry("email-track", async (req) => {
     if (req.method === 'GET') return html(confirmationPage(url.toString()))
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, POST' } })
     try {
-      const supabase = adminClient()
-      const { data: recipient } = await supabase.from('bulk_email_recipients')
-        .select('id,campaign_id,company_id,email,unsubscribed_at').eq('id', unsubscribeId).maybeSingle()
-      if (!recipient) return html(resultPage(false), 404)
-      if (!recipient.unsubscribed_at) {
-        const now = new Date().toISOString()
-        const { error } = await supabase.from('bulk_email_recipients').update({ unsubscribed_at: now }).eq('id', recipient.id)
-        if (error) throw error
-        await supabase.from('email_suppression_list').upsert({
-          company_id: recipient.company_id,
-          email: recipient.email,
-          reason: 'unsubscribe',
-          source: 'campaign_unsubscribe',
-          source_event_id: recipient.id,
-          suppressed_at: now,
-        }, { onConflict: 'company_id,normalized_email' })
-        await supabase.rpc('increment_campaign_unsubs', { p_campaign_id: recipient.campaign_id })
-      }
+      const result = await unsubscribeRecipient(adminClient(), unsubscribeId)
+      if (result === 'not_found') return html(resultPage(false), 404)
       return html(resultPage(true))
     } catch (error) {
       console.error('Unsubscribe failed', error instanceof Error ? error.message : String(error))
