@@ -1,5 +1,6 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { ilikeExact, orIlike, searchTerm } from "../_shared/postgrestFilter.ts";
+import { hasLeadSelector } from "../_shared/leadSelector.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
@@ -485,6 +486,10 @@ async function executeTool(
       case "add_tags_to_leads": {
         const { tags, filter_industry, filter_status, filter_search, lead_ids } = args;
         if (!tags?.length) return { success: false, result: "Ingen tags angivet." };
+        // Never let an un-targeted call turn into a whole-tenant bulk action.
+        if (!hasLeadSelector({ lead_ids, filter_industry, filter_status, filter_search })) {
+          return { success: false, result: "⚠️ Masse-handling uden udvælgelse er ikke tilladt. Vælg leads med lead_ids eller mindst ét filter (branche, status, søgning)." };
+        }
 
         // Build query to find leads
         let query = supabase.from("customers").select("id, name, tags").eq("company_id", companyId).eq("record_type", "lead");
@@ -607,6 +612,10 @@ async function executeTool(
         const { status, filter_industry, filter_status, filter_search, filter_tags, lead_ids } = args;
         const validStatuses = ["new", "contacted", "qualified", "unqualified", "customer"];
         if (!validStatuses.includes(status)) return { success: false, result: `Ugyldig status. Gyldige: ${validStatuses.join(", ")}` };
+        // Never let an un-targeted call turn into a whole-tenant bulk action.
+        if (!hasLeadSelector({ lead_ids, filter_industry, filter_status, filter_search, filter_tags })) {
+          return { success: false, result: "⚠️ Masse-handling uden udvælgelse er ikke tilladt. Vælg leads med lead_ids eller mindst ét filter (branche, status, søgning, tags)." };
+        }
 
         let query = supabase.from("customers").select("id, name").eq("company_id", companyId).eq("record_type", "lead");
         if (lead_ids?.length) {
@@ -713,6 +722,10 @@ async function executeTool(
           }
         }
         if (!targetFolderId) return { success: false, result: "Ingen mappe angivet." };
+        // Never let an un-targeted call turn into a whole-tenant bulk action.
+        if (!hasLeadSelector({ lead_ids, filter_industry, filter_status, filter_search, filter_tags })) {
+          return { success: false, result: "⚠️ Masse-handling uden udvælgelse er ikke tilladt. Vælg leads med lead_ids eller mindst ét filter (branche, status, søgning, tags)." };
+        }
 
         // Find leads to move
         let query = supabase.from("customers").select("id, name").eq("company_id", companyId).eq("record_type", "lead");
@@ -746,6 +759,10 @@ async function executeTool(
       case "delete_leads": {
         const { filter_industry, filter_status, filter_search, filter_tags, filter_folder_name, lead_ids, confirm } = args;
         if (!confirm) return { success: false, result: "⚠️ Sletning kræver bekræftelse. Sæt confirm=true for at slette." };
+        // Never let an un-targeted delete turn into a whole-tenant wipe of up to 500 leads.
+        if (!hasLeadSelector({ lead_ids, filter_industry, filter_status, filter_search, filter_tags, filter_folder_name })) {
+          return { success: false, result: "⚠️ Sletning uden udvælgelse er ikke tilladt. Vælg leads med lead_ids eller mindst ét filter (branche, status, søgning, tags, mappe)." };
+        }
 
         // Find leads to delete
         let query = supabase.from("customers").select("id, name").eq("company_id", companyId).eq("record_type", "lead");

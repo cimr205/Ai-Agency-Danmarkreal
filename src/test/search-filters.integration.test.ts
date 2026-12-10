@@ -72,11 +72,23 @@ describeIfLocal('search filters on real PostgREST', () => {
     }
   });
 
-  it('cannot widen the filter with injected syntax or wildcards', async () => {
-    for (const attack of ['a),id.neq.00000000-0000-0000-0000-000000000000', 'x",name.neq."', '%', '_', '\\']) {
+  it('cannot widen the filter with injected PostgREST syntax', async () => {
+    for (const attack of ['a),id.neq.00000000-0000-0000-0000-000000000000', 'x",name.neq."']) {
       const { data, error } = await user.from('customers').select('id').or(orIlike(['name', 'email'], attack));
       expect(error, attack).toBeNull();
       expect(data, attack).toEqual([]);
+    }
+  });
+
+  it('treats LIKE wildcards as literal characters — matching only names that actually contain them', async () => {
+    // %, _ and \ are escaped to literals, so each matches exactly the seeded
+    // name that contains that character (not "everything", not "nothing").
+    const cases: Array<[string, string]> = [['%', '100% Rengøring'], ['_', 'snake_case IVS'], ['\\', 'C:\\temp ApS']];
+    for (const [attack, expected] of cases) {
+      const { data, error } = await user.from('customers').select('name').eq('record_type', 'lead')
+        .or(orIlike(['name', 'email'], attack));
+      expect(error, attack).toBeNull();
+      expect(data?.map((r) => r.name), attack).toEqual([expected]);
     }
     const { data } = await user.from('customers').select('name').ilike('name', ilikeContains('100%'));
     expect(data?.map((r) => r.name)).toEqual(['100% Rengøring']);
