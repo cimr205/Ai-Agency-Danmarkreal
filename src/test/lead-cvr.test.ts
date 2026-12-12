@@ -230,13 +230,31 @@ describe('createPacer', () => {
   });
 
   it('respects a count shared with other runs', async () => {
-    const store = new Map<string, unknown>([['lead-cvr-rate:0', 5]]);
+    const store = new Map<string, unknown>([['lead-cvr-sent', [0, 0, 0, 0, 0]]]);
     const shared = { get: async (k: string) => store.get(k), set: async (k: string, v: unknown) => { store.set(k, v); } };
     let now = 1_000;
     const reserve = createPacer({ perMinute: 5, deadline: 200_000, now: () => now, sleep: async (ms) => { now += ms; }, shared });
     expect(await reserve()).toBe(true);
     expect(now).toBe(60_000);
-    expect(store.get('lead-cvr-rate:1')).toBe(1);
+    expect(store.get('lead-cvr-sent')).toEqual([60_000]);
+  });
+
+  it('does not let a burst through where two clock minutes meet', async () => {
+    const store = new Map<string, unknown>();
+    const shared = { get: async (k: string) => store.get(k), set: async (k: string, v: unknown) => { store.set(k, v); } };
+    // A run that filled minute 0 just before it ended.
+    let now = 59_000;
+    const first = createPacer({ perMinute: 12, deadline: 600_000, now: () => now, sleep: async (ms) => { now += ms; }, shared });
+    for (let i = 0; i < 12; i++) expect(await first()).toBe(true);
+    // The next run starts a second later, in minute 1.
+    now = 60_000;
+    const second = createPacer({ perMinute: 12, deadline: 600_000, now: () => now, sleep: async (ms) => { now += ms; }, shared });
+    const sentAt: number[] = [];
+    for (let i = 0; i < 12; i++) { expect(await second()).toBe(true); sentAt.push(now); }
+    // Any 60 s window holds at most 12, below the plan's 20.
+    const all = [...Array(12).fill(59_000), ...sentAt];
+    for (const start of all) expect(all.filter((t) => t >= start && t < start + 60_000).length).toBeLessThanOrEqual(12);
+    expect(sentAt[0]).toBeGreaterThan(60_000);
   });
 });
 
