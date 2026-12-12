@@ -5,7 +5,7 @@ import {
   TrendingUp, Clock, LogOut, Target,
   Megaphone, Bot, Send, Sparkles, Phone, Zap, Rocket,
   UserCheck, CalendarDays, Wallet, UserPlus, Activity, BarChart3, CalendarClock,
-  Webhook, BookOpen, Menu, Linkedin,
+  Webhook, BookOpen, Menu, Linkedin, Share2,
 } from "lucide-react";
 import logo from '@/assets/logo.png';
 import { NavLink } from "@/components/NavLink";
@@ -46,6 +46,7 @@ function useNavData() {
 
   const marketingItems: NavItem[] = [
     { title: t('nav.metaAds'), url: "marketing/meta-ads", icon: Megaphone },
+    { title: t('nav.social'), url: "marketing/social", icon: Share2 },
     { title: t('nav.coldCaller'), url: "marketing/cold-caller", icon: Phone },
     { title: t('nav.voiceAgent') || 'Voice Agent', url: "marketing/voice-agent", icon: Bot },
     { title: t('nav.smartInbox'), url: "email/emails", icon: Sparkles },
