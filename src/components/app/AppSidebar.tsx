@@ -41,12 +41,12 @@ function useNavData() {
     { title: t('nav.pipeline'), url: "crm/pipeline", icon: TrendingUp },
     { title: t('nav.leadGeneration'), url: "crm/lead-generation", icon: Sparkles },
     { title: t('nav.icp') || "ICP Finder", url: "crm/icp", icon: Target },
+    { title: t('nav.coldCaller'), url: "crm/power-dialer", icon: Phone },
     { title: t('nav.linkedinOutreach'), url: "crm/linkedin-outreach", icon: Linkedin },
   ];
 
   const marketingItems: NavItem[] = [
     { title: t('nav.metaAds'), url: "marketing/meta-ads", icon: Megaphone },
-    { title: t('nav.coldCaller'), url: "marketing/cold-caller", icon: Phone },
     { title: t('nav.voiceAgent') || 'Voice Agent', url: "marketing/voice-agent", icon: Bot },
     { title: t('nav.smartInbox'), url: "email/emails", icon: Sparkles },
     { title: t('nav.bulkEmail'), url: "email/bulk", icon: Send },

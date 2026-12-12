@@ -199,6 +199,13 @@ const LocaleLayout = () => {
 // Gates direct URL navigation the same way the sidebar is gated — hiding a
 // nav item is cosmetic on its own; a restricted user could otherwise still
 // reach the page by typing/bookmarking the URL.
+// Redirect that keeps ?query and #hash, so old links (e.g. phone pairing
+// QR codes with ?connectPhone=1) still work after a route moves.
+const KeepQueryRedirect = ({ to }: { to: string }) => {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
+};
+
 const ModuleAccessGuard = ({ children }: { children: ReactNode }) => {
   const params = useParams();
   const location = useLocation();
@@ -353,7 +360,8 @@ const App = () => (
                   <Route path="marketing/meta-ads" element={<ErrorBoundary><MetaAdsManagePage /></ErrorBoundary>} />
                   <Route path="marketing/studio" element={<ErrorBoundary><StudioPage /></ErrorBoundary>} />
                   <Route path="marketing/video-studio" element={<Navigate to="../marketing/studio" replace />} />
-                  <Route path="marketing/cold-caller" element={<ErrorBoundary><ColdCallerPage /></ErrorBoundary>} />
+                  <Route path="crm/power-dialer" element={<ErrorBoundary><ColdCallerPage /></ErrorBoundary>} />
+                  <Route path="marketing/cold-caller" element={<KeepQueryRedirect to="../crm/power-dialer" />} />
                   <Route path="marketing/voice-agent" element={<ErrorBoundary><VoiceAgentPage /></ErrorBoundary>} />
                   <Route path="ai/media" element={<Navigate to="../marketing/studio" replace />} />
                   <Route path="pa" element={<ErrorBoundary><ClowdBotPage /></ErrorBoundary>} />

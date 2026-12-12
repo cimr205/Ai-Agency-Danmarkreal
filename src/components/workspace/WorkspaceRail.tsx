@@ -54,6 +54,7 @@ function useNavGroups(): NavGroup[] {
         { label: t("nav.deals") || "Deals", path: "crm/deals", icon: Briefcase, dataTour: "pipeline" },
         { label: t("nav.leadGeneration") || "Lead Gen", path: "crm/lead-generation", icon: Funnel },
         { label: t("nav.icp") || "ICP", path: "crm/icp", icon: UserFocus },
+        { label: t("nav.coldCaller") || "Power Dialer", path: "crm/power-dialer", icon: PhoneCall },
       ],
     },
     {
@@ -61,7 +62,6 @@ function useNavGroups(): NavGroup[] {
       items: [
         { label: t("nav.marketingDashboard"), path: "marketing/dashboard", icon: SquaresFour },
         { label: t("nav.studio") || "Studio", path: "marketing/studio", icon: FilmSlate },
-        { label: t("nav.coldCaller") || "Power Dialer", path: "marketing/cold-caller", icon: PhoneCall },
         { label: t("nav.bulkEmail") || "Bulk email", path: "email/bulk", icon: PaperPlaneTilt },
         { label: t("nav.metaAds") || "Meta Ads", path: "marketing/meta-ads", icon: Megaphone },
         { label: t("nav.voiceAgent") || "Voice Agent", path: "marketing/voice-agent", icon: Microphone },
