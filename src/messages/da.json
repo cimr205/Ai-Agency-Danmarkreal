@@ -4531,5 +4531,48 @@
       "disconnected": "Afbrudt",
       "needs_reauth": "Log ind igen"
     }
+  },
+  "websiteStep": {
+    "title": "Hvad er jeres hjemmeside?",
+    "desc": "Vi læser jeres hjemmeside og udfylder resten for jer. Det tager 1–2 minutter.",
+    "websiteLabel": "Hjemmeside",
+    "analyze": "Analysér min hjemmeside",
+    "skip": "Spring dette trin over",
+    "findingPages": "Finder hjemmesidens sider...",
+    "progress": "Analysens fremskridt",
+    "startFailed": "Analysen kunne ikke starte. Prøv igen, eller spring trinnet over.",
+    "tryAgain": "Prøv igen",
+    "reviewTitle": "Det har vi fundet",
+    "reviewDesc": "Ret det, der er forkert. Vi bruger det til at finde de rigtige leads og skrive opkaldsstrategier til jer.",
+    "readPages": "Læste {count} sider",
+    "source": "Kilde:",
+    "serviceName": "Ydelsens navn",
+    "serviceDescription": "Beskrivelse af ydelsen",
+    "servicePrice": "Pris (valgfri)",
+    "removeService": "Fjern ydelse",
+    "addService": "Tilføj ydelse",
+    "onePerLine": "Én pr. linje",
+    "missing": "Ikke fundet på hjemmesiden:",
+    "confirm": "Ser rigtigt ud – fortsæt",
+    "prefilled": "Udfyldt fra jeres hjemmeside",
+    "applyFailed": "Virksomheden er oprettet, men forretningsprofilen kunne ikke gemmes. I kan udfylde den senere.",
+    "fields": {
+      "company_name": "Firmanavn",
+      "one_liner": "Hvad I laver, i én sætning",
+      "description": "Beskrivelse",
+      "industry": "Branche",
+      "services": "Det sælger I",
+      "target_industries": "Kundernes brancher",
+      "target_company_size": "Kundernes størrelse",
+      "target_regions": "Områder",
+      "target_roles": "Hvem beslutter",
+      "pain_points": "Problemer I løser",
+      "usp": "Derfor vælger kunderne jer",
+      "value_proposition": "Værditilbud",
+      "tone": "Tone",
+      "language": "Sprog",
+      "competitors": "Konkurrenter",
+      "reference_customers": "Referencekunder"
+    }
   }
 }
