@@ -234,3 +234,15 @@ describe('lead-gen-api — email type', () => {
     expect(SRC).toMatch(/clean\.sort\(compareEmails\)/);
   });
 });
+
+describe('lead-gen-api — Firecrawl v2 (v1 removed 2026-12-10)', () => {
+  it('calls no removed v1 endpoint', () => {
+    expect(SRC).not.toMatch(/api\.firecrawl\.dev\/v1\//);
+    expect(SRC).toContain('https://api.firecrawl.dev/v2/search');
+    expect(SRC).toContain('https://api.firecrawl.dev/v2/scrape');
+  });
+
+  it('reads search results from data.web', () => {
+    expect(SRC).toMatch(/data\?\.data\?\.web/);
+  });
+});

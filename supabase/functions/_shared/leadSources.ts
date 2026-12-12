@@ -21,6 +21,7 @@ export type SourceIssue =
   | "no_credits"
   | "rate_limited"
   | "timeout"
+  | "gone"
   | "error"
   | "no_time";
 
@@ -36,6 +37,8 @@ export function httpIssue(status: number): SourceIssue {
   if (status === 402) return "no_credits";
   if (status === 429) return "rate_limited";
   if (status === 408 || status === 504) return "timeout";
+  // The provider removed the endpoint (Firecrawl v1 answered 410 from 2026-12-10).
+  if (status === 404 || status === 410) return "gone";
   return "error";
 }
 
@@ -81,6 +84,7 @@ const ISSUE_LABEL: Record<SourceIssue, string> = {
   no_credits: "ingen credits tilbage",
   rate_limited: "for mange forespørgsler lige nu",
   timeout: "svarede ikke i tide",
+  gone: "API-versionen findes ikke længere",
   error: "teknisk fejl",
   no_time: "sprunget over (ikke tid nok)",
 };

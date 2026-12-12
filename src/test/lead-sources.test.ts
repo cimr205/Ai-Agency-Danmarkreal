@@ -25,6 +25,8 @@ describe('source outcomes', () => {
     expect(httpIssue(402)).toBe('no_credits');
     expect(httpIssue(429)).toBe('rate_limited');
     expect(httpIssue(504)).toBe('timeout');
+    expect(httpIssue(410)).toBe('gone');
+    expect(httpIssue(404)).toBe('gone');
     expect(httpIssue(500)).toBe('error');
   });
 
