@@ -11,9 +11,9 @@ insert into public.companies (id, name) values
   ('86000000-0000-0000-0000-00000000000b', 'Social B');
 update public.profiles set company_id = '86000000-0000-0000-0000-00000000000a' where user_id = '86000000-0000-0000-0000-0000000000a1';
 update public.profiles set company_id = '86000000-0000-0000-0000-00000000000b' where user_id = '86000000-0000-0000-0000-0000000000b1';
-insert into public.user_roles (user_id, role) values
-  ('86000000-0000-0000-0000-0000000000a1', 'owner'),
-  ('86000000-0000-0000-0000-0000000000b1', 'employee');
+insert into public.user_roles (user_id, role, company_id) values
+  ('86000000-0000-0000-0000-0000000000a1', 'owner', '86000000-0000-0000-0000-00000000000a'),
+  ('86000000-0000-0000-0000-0000000000b1', 'employee', '86000000-0000-0000-0000-00000000000b');
 
 insert into public.social_accounts (id, company_id, platform, external_account_id, username) values
   ('86000000-0000-0000-0000-0000000000c1', '86000000-0000-0000-0000-00000000000a', 'tiktok', 'op_acc_a', 'brand_a'),

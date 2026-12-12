@@ -29,8 +29,13 @@ export interface SocialCtx { db: Db; userId: string; companyId: string; roles: S
 export async function socialAuth(req: Request): Promise<SocialCtx | Response> {
   const ctx = await requireCompanyAuth(req);
   if (ctx instanceof Response) return ctx;
-  const { data } = await ctx.supabase.from("user_roles").select("role").eq("user_id", ctx.user.id);
-  const roles = new Set<Role>((data ?? []).map((r: { role: Role }) => r.role));
+  // Same rule as public.has_role(): a role counts only in the user's own company (system_admin is global).
+  const { data } = await ctx.supabase.from("user_roles").select("role,company_id").eq("user_id", ctx.user.id);
+  const roles = new Set<Role>(
+    (data ?? [])
+      .filter((r: { role: Role; company_id: string | null }) => r.role === "system_admin" || r.company_id === ctx.companyId)
+      .map((r: { role: Role }) => r.role),
+  );
   return { db: ctx.supabase, userId: ctx.user.id, companyId: ctx.companyId, roles };
 }
 
