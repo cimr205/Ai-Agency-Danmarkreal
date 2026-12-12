@@ -249,3 +249,9 @@ export async function discoverViaCvr(
 
   return { places, outcome: tally.outcome(places.length) };
 }
+
+/** "no_email=6 off_topic=2", or "none". Logged, so codes and counts only. */
+export function describeSkips(reasons: Record<string, number>): string {
+  const parts = Object.entries(reasons).sort(([a], [b]) => a.localeCompare(b)).map(([reason, n]) => `${reason}=${n}`);
+  return parts.length > 0 ? parts.join(" ") : "none";
+}
