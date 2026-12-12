@@ -36,10 +36,11 @@ import {
 } from "../_shared/leadDiscovery.ts";
 import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
 import { createPacer, enrichWithCvr, needsCvrLookup, type CvrEnrichment } from "../_shared/leadCvr.ts";
-import { expandQuery } from "../_shared/queryExpansion.ts";
+import { ENOUGH_VARIANTS, expandQueryWithRetry } from "../_shared/queryExpansion.ts";
 import { discoverLeadCompaniesByName, lookupLeadCompanyByCvr } from "../_shared/companyLookup.ts";
 import {
   describeOutcomes,
+  describeSkips,
   discoverViaCvr,
   httpIssue,
   onlyNoResults,
@@ -1073,10 +1074,10 @@ async function runPipeline(
       await updateProgress(5, "AI analyserer søgning og udvider med relaterede brancher...");
       const niche = typeof filters.niche === "string" ? filters.niche.trim() : "";
       const cleanQuery = [normalizeUserQuery(query), niche].filter(Boolean).join(" ");
-      const expansion = await expandQuery(cleanQuery, await getCompanyAI(supabase, companyId));
+      const expansion = await expandQueryWithRetry(cleanQuery, await getCompanyAI(supabase, companyId));
       queryVariants = expansion.variants;
       // Only the code and the count: searches can hold personal data.
-      console.log(`Query expansion: reason=${expansion.reason} variants=${queryVariants.length}`);
+      console.log(`Query expansion: reason=${expansion.reason} variants=${queryVariants.length} attempts=${expansion.attempts}`);
       await updateProgress(8, "Indlæser eksisterende data til deduplikering...");
     }
 
@@ -1131,6 +1132,9 @@ async function runPipeline(
     let totalSkipped = resume?.skipped ?? 0;
     let totalDedup = resume?.dedup ?? 0;
     let stoppedEarly = false;
+    // Why places were not saved in this run. Counts only, never a name.
+    const skipReasons: Record<string, number> = {};
+    const skip = (reason: string) => { totalSkipped++; skipReasons[reason] = (skipReasons[reason] ?? 0) + 1; };
     const ENRICH_BATCH = 20; // Small enough to stop quickly and save as we go
     const last = Math.min(places.length, first + ENRICH_PER_RUN);
     let next = first;
@@ -1177,12 +1181,12 @@ async function runPipeline(
         // A page about something else, or a company in another town. Without
         // AI synonyms the topic check is too narrow, so it only lowers the score.
         const offTopic = !!webData.html && !mentionsSearch(webData.html, queryVariants, city);
-        if (offTopic && queryVariants.length >= 5) { totalSkipped++; continue; }
+        if (offTopic && queryVariants.length >= ENOUGH_VARIANTS) { skip("off_topic"); continue; }
         const listedLocation = locationMatch(place.formatted_address, city);
         const location = listedLocation === "unknown" && country === "dk"
           ? websiteLocationMatch(findDanishTowns(webData.html), city)
           : listedLocation;
-        if (location === "mismatch") { totalSkipped++; continue; }
+        if (location === "mismatch") { skip("other_town"); continue; }
         const companyName = place.source === "firecrawl"
           ? pickCompanyName(webData.frontHtml, place.name, websiteDomain)
           : place.name;
@@ -1215,17 +1219,17 @@ async function runPipeline(
 
         // If must_have_email filter is set, email is REQUIRED — skip without valid email
         if (filters.must_have_email && !hasUsableEmail) {
-          totalSkipped++;
+          skip(foundEmail ? "email_failed_check" : "no_email");
           continue;
         }
 
         // If must_have_phone filter is set, phone is REQUIRED
-        if (filters.must_have_phone && !phone) { totalSkipped++; continue; }
-        if (filters.must_have_website && !hasWebsite) { totalSkipped++; continue; }
+        if (filters.must_have_phone && !phone) { skip("no_phone"); continue; }
+        if (filters.must_have_website && !hasWebsite) { skip("no_website"); continue; }
         
         // Without any filter, still skip leads with NOTHING useful
         if (!hasUsableEmail && !hasPhone && !hasWebsite) {
-          totalSkipped++;
+          skip("no_contact");
           continue;
         }
 
@@ -1240,7 +1244,7 @@ async function runPipeline(
         const emailConf = calculateEmailConfidence(emailVerdict, emailType, sources.length);
         const domainConf = domainHasMx ? (domainHasSPF ? 75 : 50) : 25;
 
-        if (hasExcludedKeyword([webData.description], excluded)) { totalSkipped++; continue; }
+        if (hasExcludedKeyword([webData.description], excluded)) { skip("excluded_keyword"); continue; }
 
         // Dedup check
         const keys = identityKeys({ website, email: candidateEmail, phone });
@@ -1302,7 +1306,7 @@ async function runPipeline(
 
         // Auto-reject very low quality leads
         if ((result.lead_score as number) < minimumScore(filters.score_threshold, offTopic)) {
-          totalSkipped++;
+          skip("low_score");
           continue;
         }
 
@@ -1322,6 +1326,8 @@ async function runPipeline(
       const pct = Math.min(85, 20 + Math.round((i / places.length) * 65));
       await updateProgress(pct, `Beriger & kvalificerer leads... ${totalInserted} godkendte (${totalSkipped} afvist, ${totalDedup} duplikater) — ${i + batch.length}/${places.length}`, totalInserted);
     }
+
+    console.log(`Enrichment run ${run} skipped: ${describeSkips(skipReasons)}`);
 
     // Places are left: hand them on to a new request with its own CPU limit.
     if (next < places.length) {
