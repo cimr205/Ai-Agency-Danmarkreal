@@ -255,7 +255,10 @@ function matched(
 
 /**
  * Spaces out requests: at most `perMinute` in any minute of this run, and an
- * approximate shared count per minute across runs (the cache is not atomic).
+ * approximate shared count across runs (the cache is not atomic): the send
+ * times of the last 60 seconds, so the window slides. Counting clock minutes let 12 requests
+ * at the end of one minute and 12 at the start of the next go out within
+ * seconds, and cvrlookup.dk answered RATE_LIMIT_EXCEEDED (2026-12-10).
  * Returns false when the next free slot is after the deadline.
  */
 export function createPacer(opts: {
@@ -275,11 +278,13 @@ export function createPacer(opts: {
       while (sent.length && t - sent[0] >= 60_000) sent.shift();
       let wait = sent.length >= opts.perMinute ? sent[0] + 60_000 - t : 0;
 
-      const minute = Math.floor(t / 60_000);
       if (wait === 0 && opts.shared) {
-        const count = Number(await opts.shared.get(`lead-cvr-rate:${minute}`)) || 0;
-        if (count >= opts.perMinute) wait = (minute + 1) * 60_000 - t;
-        else await opts.shared.set(`lead-cvr-rate:${minute}`, count + 1, 120);
+        const stored = await opts.shared.get("lead-cvr-sent");
+        const recent = (Array.isArray(stored) ? stored : [])
+          .filter((s): s is number => typeof s === "number" && t - s < 60_000 && s <= t)
+          .sort((x, y) => x - y);
+        if (recent.length >= opts.perMinute) wait = recent[recent.length - opts.perMinute] + 60_000 - t;
+        else await opts.shared.set("lead-cvr-sent", [...recent, t], 120);
       }
       if (wait === 0) {
         sent.push(t);
