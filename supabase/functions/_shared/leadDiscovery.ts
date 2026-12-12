@@ -96,6 +96,21 @@ export function isDirectoryResult(url: string, title: string): boolean {
 }
 
 /** The comma-separated words the user wants to avoid. */
+export type ContactColumn = "business_email" | "phone" | "website";
+
+/**
+ * The result columns a search's "must have" boxes require. A result can lose
+ * its email after it was saved (the SMTP check removes an invalid one), so the
+ * requirement is checked again wherever results are shown or counted.
+ */
+export function requiredContactColumns(filters: Record<string, unknown> | null | undefined): ContactColumn[] {
+  const columns: ContactColumn[] = [];
+  if (filters?.must_have_email) columns.push("business_email");
+  if (filters?.must_have_phone) columns.push("phone");
+  if (filters?.must_have_website) columns.push("website");
+  return columns;
+}
+
 export function parseKeywords(value: unknown): string[] {
   return typeof value === "string" ? value.split(",").map((s) => s.trim()).filter(Boolean) : [];
 }

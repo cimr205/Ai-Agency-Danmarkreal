@@ -121,7 +121,8 @@ describe('lead-gen-api — resilience', () => {
   });
 
   it('an Apify fallback failure is caught and logged, not left to crash the whole search', () => {
-    expect(SRC).toMatch(/catch \(error\) \{ console\.warn\("Apify fallback error:", error\); return \[\]; \}/);
+    const apify = SRC.slice(SRC.indexOf('async function searchPlacesViaApify('), SRC.indexOf('// ─── Google Places'));
+    expect(apify).toMatch(/\} catch \(error\) \{\s*console\.warn\("Apify fallback error:"[^\n]*\n\s*return failed\(/);
   });
 });
 
