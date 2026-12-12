@@ -9,6 +9,7 @@ import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
 import {
   type AnalysisPage,
   cleanPageText,
+  MIN_PAGE_TEXT,
   icpFromProfile,
   normalizeWebsite,
   offersFromProfile,
@@ -142,19 +143,27 @@ async function discover(db: Db, row: Row) {
   await next(db, row.id, "read", 0);
 }
 
+/**
+ * Fetches the page directly first (free, and Firecrawl allows few requests at
+ * once: five in parallel got 429). Firecrawl only renders pages that came back
+ * almost empty, which usually means the site is built by JavaScript.
+ */
 async function readPage(url: string): Promise<AnalysisPage> {
-  const scraped = await firecrawl("scrape", { url, formats: ["markdown"], onlyMainContent: true, timeout: 20_000 }, 30_000) as
-    { data?: { markdown?: string; metadata?: { title?: string } } } | null;
-  if (scraped?.data?.markdown) {
-    return { url, title: scraped.data.metadata?.title?.slice(0, 200) ?? null, text: cleanPageText(scraped.data.markdown) };
-  }
+  let direct: AnalysisPage;
   try {
     const page = await fetchPublicPage(url);
     const title = page.html.match(/<title[^>]*>([^<]{0,200})/i)?.[1]?.trim() ?? null;
-    return { url, title, text: cleanPageText(htmlToLines(page.html).join("\n")) };
+    direct = { url, title, text: cleanPageText(htmlToLines(page.html).join("\n")) };
   } catch (e) {
-    return { url, error: e instanceof Error ? e.message.slice(0, 200) : "kunne ikke læses" };
+    direct = { url, error: e instanceof Error ? e.message.slice(0, 200) : "kunne ikke læses" };
   }
+  if ((direct.text?.length ?? 0) >= MIN_PAGE_TEXT) return direct;
+  const scraped = await firecrawl("scrape", { url, formats: ["markdown"], onlyMainContent: true, timeout: 20_000 }, 30_000) as
+    { data?: { markdown?: string; metadata?: { title?: string } } } | null;
+  if (scraped?.data?.markdown) {
+    return { url, title: scraped.data.metadata?.title?.slice(0, 200) ?? direct.title ?? null, text: cleanPageText(scraped.data.markdown) };
+  }
+  return direct;
 }
 
 async function read(db: Db, row: Row, offset: number) {
@@ -223,7 +232,7 @@ async function ai(db: Db, row: Row) {
         signal: AbortSignal.timeout(90_000),
         headers: { Authorization: `Bearer ${model.apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: model.model, models: model.models, temperature: 0.2, max_tokens: 3000,
+          model: model.model, models: model.models, temperature: 0.2, max_tokens: 2500,
           messages: [{ role: "system", content: PROFILE_SYSTEM_PROMPT }, { role: "user", content: prompt }],
         }),
       });

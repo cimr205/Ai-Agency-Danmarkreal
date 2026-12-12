@@ -86,11 +86,22 @@ describe('cleanPageText', () => {
 
 describe('profileUserPrompt', () => {
   it('includes the registry facts and stays within the text budget', () => {
-    const pages = Array.from({ length: 20 }, (_, i) => ({ url: `https://firma.dk/${i}`, text: 'a'.repeat(6000) }));
+    const pages = Array.from({ length: 20 }, (_, i) => ({ url: `https://firma.dk/${i}`, text: `${i}`.repeat(6000) }));
     const prompt = profileUserPrompt('https://firma.dk', pages, { name: 'Firma ApS', cvr: '12345678', industry: 'Rengøring' });
     expect(prompt).toContain('CVR 12345678');
     expect(prompt).toContain('branche: Rengøring');
     expect(prompt.length).toBeLessThan(PROMPT_TEXT_LIMIT + 3_000);
+  });
+
+  it('gives every page a share and drops menus and footers that repeat', () => {
+    const menu = 'Forside\nYdelser\nKontakt os';
+    const pages = [
+      { url: 'https://firma.dk/', text: `${menu}\n${'Vi polerer vinduer. '.repeat(2000)}` },
+      { url: 'https://firma.dk/priser', text: `${menu}\nPolering fra 499 kr.` },
+    ];
+    const prompt = profileUserPrompt('https://firma.dk', pages, null);
+    expect(prompt).toContain('Polering fra 499 kr.');
+    expect(prompt.match(/Kontakt os/g)).toHaveLength(1);
   });
 });
 

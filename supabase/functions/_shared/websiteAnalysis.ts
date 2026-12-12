@@ -7,9 +7,16 @@ import { isPublicHttpUrl } from "./growth-os/seo/onpage.ts";
 
 /** Pages read per website. Each costs one Firecrawl credit. */
 export const MAX_ANALYSIS_PAGES = 25;
-/** Characters kept per page, and in all pages together for the AI. */
+/**
+ * Characters kept per page, and in all pages together for the AI. The free
+ * Groq models allow about 8,000 tokens per minute including the answer, and a
+ * 45,000-character prompt was refused with 413 (2026-12-13), so the pages share
+ * about 14,000 characters (~4,000 tokens).
+ */
 export const PAGE_TEXT_LIMIT = 6_000;
-export const PROMPT_TEXT_LIMIT = 45_000;
+export const PROMPT_TEXT_LIMIT = 14_000;
+/** A page with less text than this was probably built by JavaScript; Firecrawl renders it. */
+export const MIN_PAGE_TEXT = 300;
 
 export interface AnalysisPage {
   url: string;
@@ -184,12 +191,25 @@ export function profileUserPrompt(site: string, pages: AnalysisPage[], registry:
       registry.startdate && `startet ${registry.startdate}`,
     ].filter(Boolean).join(", ")}`);
   }
-  for (const page of pages) {
-    if (!page.text || budget <= 0) continue;
-    const text = page.text.slice(0, budget);
-    budget -= text.length;
-    parts.push(`--- SIDE: ${page.url}${page.title ? ` (${page.title})` : ""}\n${text}`);
-  }
+  // Menus and footers repeat on every page: keep a line only the first time,
+  // and share what is left fairly, so every page read gets a say.
+  const seen = new Set<string>();
+  const texts = pages.filter((p) => p.text).map((page) => {
+    const lines = page.text!.split("\n").map((l) => l.trim()).filter((l) => {
+      if (!l) return false;
+      const key = l.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return { page, text: lines.join("\n") };
+  }).filter((t) => t.text);
+  texts.forEach(({ page, text }, i) => {
+    const share = Math.floor(budget / (texts.length - i));
+    const kept = text.slice(0, share);
+    budget -= kept.length;
+    if (kept) parts.push(`--- SIDE: ${page.url}${page.title ? ` (${page.title})` : ""}\n${kept}`);
+  });
   return parts.join("\n\n");
 }
 
