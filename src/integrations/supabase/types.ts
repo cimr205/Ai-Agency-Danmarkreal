@@ -10716,7 +10716,7 @@ export type Database = {
       quote_to_invoice: {
         Args: {
           p_due_date?: string
-          p_invoice_number: string
+          p_invoice_number?: string
           p_quote_id: string
         }
         Returns: Json
