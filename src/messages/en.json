@@ -4531,5 +4531,48 @@
       "disconnected": "Disconnected",
       "needs_reauth": "Sign in again"
     }
+  },
+  "websiteStep": {
+    "title": "What is your website?",
+    "desc": "We read your website and fill in the rest for you. It takes 1–2 minutes.",
+    "websiteLabel": "Website",
+    "analyze": "Analyse my website",
+    "skip": "Skip this step",
+    "findingPages": "Finding your website's pages...",
+    "progress": "Analysis progress",
+    "startFailed": "The analysis could not start. Try again, or skip this step.",
+    "tryAgain": "Try again",
+    "reviewTitle": "Here is what we found",
+    "reviewDesc": "Correct anything that is wrong. We use this to find the right leads and write call strategies for you.",
+    "readPages": "Read {count} pages",
+    "source": "Source:",
+    "serviceName": "Service name",
+    "serviceDescription": "Service description",
+    "servicePrice": "Price (optional)",
+    "removeService": "Remove service",
+    "addService": "Add service",
+    "onePerLine": "One per line",
+    "missing": "Not found on the website:",
+    "confirm": "Looks right – continue",
+    "prefilled": "Filled in from your website",
+    "applyFailed": "Your company was created, but the business profile could not be saved. You can fill it in later.",
+    "fields": {
+      "company_name": "Company name",
+      "one_liner": "What you do, in one sentence",
+      "description": "Description",
+      "industry": "Industry",
+      "services": "What you sell",
+      "target_industries": "Customer industries",
+      "target_company_size": "Customer size",
+      "target_regions": "Areas",
+      "target_roles": "Who decides",
+      "pain_points": "Problems you solve",
+      "usp": "Why customers choose you",
+      "value_proposition": "Value proposition",
+      "tone": "Tone",
+      "language": "Language",
+      "competitors": "Competitors",
+      "reference_customers": "Reference customers"
+    }
   }
 }

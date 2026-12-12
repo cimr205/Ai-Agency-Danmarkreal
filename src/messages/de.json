@@ -4531,5 +4531,48 @@
       "disconnected": "Getrennt",
       "needs_reauth": "Erneut anmelden"
     }
+  },
+  "websiteStep": {
+    "title": "Wie lautet Ihre Website?",
+    "desc": "Wir lesen Ihre Website und füllen den Rest für Sie aus. Das dauert 1–2 Minuten.",
+    "websiteLabel": "Website",
+    "analyze": "Meine Website analysieren",
+    "skip": "Diesen Schritt überspringen",
+    "findingPages": "Seiten der Website werden gesucht...",
+    "progress": "Fortschritt der Analyse",
+    "startFailed": "Die Analyse konnte nicht starten. Versuchen Sie es erneut oder überspringen Sie den Schritt.",
+    "tryAgain": "Erneut versuchen",
+    "reviewTitle": "Das haben wir gefunden",
+    "reviewDesc": "Korrigieren Sie, was nicht stimmt. Wir nutzen es, um passende Leads zu finden und Gesprächsstrategien zu schreiben.",
+    "readPages": "{count} Seiten gelesen",
+    "source": "Quelle:",
+    "serviceName": "Name der Leistung",
+    "serviceDescription": "Beschreibung der Leistung",
+    "servicePrice": "Preis (optional)",
+    "removeService": "Leistung entfernen",
+    "addService": "Leistung hinzufügen",
+    "onePerLine": "Eine pro Zeile",
+    "missing": "Nicht auf der Website gefunden:",
+    "confirm": "Stimmt so – weiter",
+    "prefilled": "Von Ihrer Website übernommen",
+    "applyFailed": "Ihr Unternehmen wurde erstellt, aber das Geschäftsprofil konnte nicht gespeichert werden. Sie können es später ausfüllen.",
+    "fields": {
+      "company_name": "Firmenname",
+      "one_liner": "Was Sie tun, in einem Satz",
+      "description": "Beschreibung",
+      "industry": "Branche",
+      "services": "Was Sie verkaufen",
+      "target_industries": "Branchen der Kunden",
+      "target_company_size": "Größe der Kunden",
+      "target_regions": "Regionen",
+      "target_roles": "Wer entscheidet",
+      "pain_points": "Probleme, die Sie lösen",
+      "usp": "Warum Kunden Sie wählen",
+      "value_proposition": "Wertversprechen",
+      "tone": "Tonalität",
+      "language": "Sprache",
+      "competitors": "Wettbewerber",
+      "reference_customers": "Referenzkunden"
+    }
   }
 }

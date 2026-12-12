@@ -142,6 +142,48 @@ it('onboarding: keeps optional steps visible after the required ones are done', 
   expect(container.querySelectorAll('li')).toHaveLength(0);
 });
 
+const skipWebsite = () => fireEvent.click(screen.getByRole('button', { name: 'Spring dette trin over' }));
+
+it('onboarding: starts by asking for the website, and the step can be skipped', () => {
+  h.user.company_id = null;
+  show(<OnboardingWizard onComplete={() => {}} />, '/da/app/onboarding');
+  expect(screen.getByText('Hvad er jeres hjemmeside?')).toBeInTheDocument();
+  expect(document.querySelector('#company-name')).toBeNull();
+  skipWebsite();
+  expect(document.querySelector('#company-name')).not.toBeNull();
+});
+
+it('onboarding: fills in the company from the website analysis', async () => {
+  h.user.company_id = null;
+  const profile = {
+    company_name: 'Firma fra siden', one_liner: 'Vinduespolering for erhverv', description: null, industry: 'Rengøring',
+    services: [{ name: 'Vinduespolering', description: 'Hver måned', target_customers: 'Kontorer', price_note: null }],
+    target_industries: ['Kontorer'], target_company_size: { min_employees: null, max_employees: null }, target_regions: [],
+    target_roles: [], pain_points: [], usp: [], value_proposition: null, tone: null, language: 'da', competitors: [],
+    reference_customers: [], sources: { services: ['https://firma.dk/ydelser'] }, missing: ['competitors'],
+  };
+  h.invoke.mockImplementation(async (_n: string, o?: { body?: { action?: string } }) => {
+    if (o?.body?.action === 'start') return { id: '00000000-0000-0000-0000-000000000001', website: 'https://firma.dk' };
+    if (o?.body?.action === 'status') {
+      return {
+        id: '00000000-0000-0000-0000-000000000001', website: 'https://firma.dk', status: 'done', progress: 100,
+        progress_label: 'Færdig', error_message: null, pages: [{ url: 'https://firma.dk/', title: 'Forside', read: true }],
+        facts: { emails: [], phones: [], cvr: '12345678', registry: { name: 'Firma ApS' } }, profile,
+      };
+    }
+    return { results: [] };
+  });
+  show(<OnboardingWizard onComplete={() => {}} />, '/da/app/onboarding');
+  fireEvent.change(screen.getByLabelText('Hjemmeside'), { target: { value: 'firma.dk' } });
+  fireEvent.click(screen.getByRole('button', { name: /Analysér min hjemmeside/ }));
+  await screen.findByText('Det har vi fundet', undefined, { timeout: 5000 });
+  expect(screen.getByDisplayValue('Vinduespolering')).toBeInTheDocument();
+  expect(screen.getByText(/Ikke fundet på hjemmesiden: Konkurrenter/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Ser rigtigt ud/ }));
+  expect(document.querySelector<HTMLInputElement>('#company-name')).toHaveValue('Firma ApS');
+  expect(screen.getByText('CVR 12345678 · Udfyldt fra jeres hjemmeside')).toBeInTheDocument();
+});
+
 it('onboarding: choosing another company also replaces the autofilled name', async () => {
   h.user.company_id = null;
   const company = (cvr: string, name: string) => ({ name, cvr, status: 'ACTIVE' });
@@ -149,6 +191,7 @@ it('onboarding: choosing another company also replaces the autofilled name', asy
     results: o?.body?.search === '11111111' ? [company('11111111', 'Firma A ApS')] : o?.body?.search === '22222222' ? [company('22222222', 'Firma B ApS')] : [],
   }));
   show(<OnboardingWizard onComplete={() => {}} />, '/da/app/onboarding');
+  skipWebsite();
   const name = () => document.querySelector<HTMLInputElement>('#company-name')!;
   fireEvent.change(screen.getByPlaceholderText(/Indtast CVR-nummer/), { target: { value: '11111111' } });
   await waitFor(() => expect(name()).toHaveValue('Firma A ApS'));
@@ -162,6 +205,7 @@ it('onboarding: keeps a company name that the user typed', async () => {
   h.user.company_id = null;
   h.invoke.mockResolvedValue({ results: [{ name: 'Firma A ApS', cvr: '11111111', status: 'ACTIVE' }] });
   show(<OnboardingWizard onComplete={() => {}} />, '/da/app/onboarding');
+  skipWebsite();
   const name = document.querySelector<HTMLInputElement>('#company-name')!;
   fireEvent.change(name, { target: { value: 'Mit eget navn' } });
   fireEvent.change(screen.getByPlaceholderText(/Indtast CVR-nummer/), { target: { value: '11111111' } });
@@ -172,6 +216,7 @@ it('onboarding: keeps a company name that the user typed', async () => {
 it('onboarding: every drop-down is named by its visible label', () => {
   h.user.company_id = null;
   show(<OnboardingWizard onComplete={() => {}} />, '/da/app/onboarding');
+  skipWebsite();
   for (const label of [/^Land$/, /^Tidszone$/, /^Antal medarbejdere/, /^Din rolle i virksomheden/]) {
     expect(screen.getByRole('combobox', { name: label })).toBeInTheDocument();
   }
