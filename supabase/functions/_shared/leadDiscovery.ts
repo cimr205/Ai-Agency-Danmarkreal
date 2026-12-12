@@ -96,6 +96,21 @@ export function isDirectoryResult(url: string, title: string): boolean {
 }
 
 /** The comma-separated words the user wants to avoid. */
+export type ContactColumn = "business_email" | "phone" | "website";
+
+/**
+ * The result columns a search's "must have" boxes require. A result can lose
+ * its email after it was saved (the SMTP check removes an invalid one), so the
+ * requirement is checked again wherever results are shown or counted.
+ */
+export function requiredContactColumns(filters: Record<string, unknown> | null | undefined): ContactColumn[] {
+  const columns: ContactColumn[] = [];
+  if (filters?.must_have_email) columns.push("business_email");
+  if (filters?.must_have_phone) columns.push("phone");
+  if (filters?.must_have_website) columns.push("website");
+  return columns;
+}
+
 export function parseKeywords(value: unknown): string[] {
   return typeof value === "string" ? value.split(",").map((s) => s.trim()).filter(Boolean) : [];
 }
@@ -347,6 +362,16 @@ export function mentionsSearch(html: string, searches: string[], city?: string):
   );
   if (text.length < 200 || words.size === 0) return true;
   return [...words].some((word) => text.includes(word));
+}
+
+// Bounded parts and a start-of-word check keep the search linear. Without
+// them a long run of letters with no "@" (an inline base64 image) is scanned
+// again from every position: 50 KB took 1.8 s of CPU and stopped a search.
+const EMAIL_PATTERN = /(?<![a-zA-Z0-9._%+-])[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]{1,253}\.[a-zA-Z]{2,24}/g;
+
+/** Email addresses in a page or a text. */
+export function findEmails(text: string): string[] {
+  return text.match(EMAIL_PATTERN) ?? [];
 }
 
 /**

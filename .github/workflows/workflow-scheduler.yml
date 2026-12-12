@@ -33,3 +33,25 @@ jobs:
             echo "Workflow drain attempt $attempt failed" >&2
           done
           exit 1
+
+  social-status-sync:
+    # Polls OpenPost for scheduled social posts and retries due ones.
+    # Skips (green) until SOCIAL_STATUS_SYNC_URL and SOCIAL_CRON_SECRET are configured.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Sync social post status
+        env:
+          SOCIAL_STATUS_SYNC_URL: ${{ secrets.SOCIAL_STATUS_SYNC_URL }}
+          SOCIAL_CRON_SECRET: ${{ secrets.SOCIAL_CRON_SECRET }}
+        run: |
+          if [ -z "$SOCIAL_STATUS_SYNC_URL" ] || [ -z "$SOCIAL_CRON_SECRET" ]; then
+            echo "Social status sync not configured; skipping."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error \
+            --connect-timeout 10 --max-time 120 \
+            -H "Authorization: Bearer $SOCIAL_CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"limit":25}' \
+            "$SOCIAL_STATUS_SYNC_URL"

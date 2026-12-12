@@ -14,6 +14,7 @@ import {
   domainEmailVerdict,
   extractPhoneNumbers,
   findDanishTowns,
+  findEmails,
   findRelevantPages,
   hasExcludedKeyword,
   identityKeys,
@@ -26,6 +27,7 @@ import {
   parseKeywords,
   pickCompanyName,
   findWebsiteCvrs,
+  requiredContactColumns,
   decodeEntities,
   scoreLead,
   toCrmLead,
@@ -35,6 +37,16 @@ import {
 import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
 import { createPacer, enrichWithCvr, needsCvrLookup, type CvrEnrichment } from "../_shared/leadCvr.ts";
 import { expandQuery } from "../_shared/queryExpansion.ts";
+import { discoverLeadCompaniesByName, lookupLeadCompanyByCvr } from "../_shared/companyLookup.ts";
+import {
+  describeOutcomes,
+  discoverViaCvr,
+  httpIssue,
+  onlyNoResults,
+  OutcomeTally,
+  type SourceIssue,
+  type SourceOutcome,
+} from "../_shared/leadSources.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -232,7 +244,7 @@ function calculateEmailConfidence(emailStatus: string, emailType: string, source
 // ─── Website Scraping (front page + the pages it links to) ──
 
 function extractEmailsFromHtml(html: string): string[] {
-  const emailMatches = html.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+  const emailMatches = findEmails(html);
   return [...new Set(emailMatches.filter(e => {
     const el = e.toLowerCase();
     return !el.includes("example") && !el.includes("wixpress") &&
@@ -337,7 +349,7 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
   // Firecrawl scrape fallback — if raw fetch got no emails, try Firecrawl regardless
   if (allEmails.size === 0 && FIRECRAWL_API_KEY) {
     try {
-      const fcRes = await fetchWithTimeout("https://api.firecrawl.dev/v1/scrape", {
+      const fcRes = await fetchWithTimeout("https://api.firecrawl.dev/v2/scrape", {
         timeout: 15_000,
         method: "POST",
         headers: {
@@ -379,14 +391,16 @@ interface PlaceResult {
   formatted_address?: string;
   business_status?: string;
   types?: string[];
-  rating?: number;
+  rating?: number | null;
   user_ratings_total?: number;
   website?: string | null;
   email?: string | null;
   phone?: string | null;
   url?: string | null;
   /** Which source returned the company. */
-  source?: "firecrawl" | "apify_google_maps" | "google_places";
+  source?: "firecrawl" | "cvr" | "apify_google_maps" | "google_places";
+  /** CVR number, for companies found in the register. */
+  cvr?: string;
 }
 
 function countryDisplayName(country: string) {
@@ -491,10 +505,13 @@ function parseFirecrawlResult(item: FirecrawlItem, country: string): PlaceResult
   };
 }
 
+type Discovered = { places: PlaceResult[]; outcome: SourceOutcome };
+
 async function searchViaFirecrawl(
   queryVariants: string[], country: string, city: string | undefined, shouldStop: StopCheck
-): Promise<PlaceResult[]> {
-  if (!FIRECRAWL_API_KEY) return [];
+): Promise<Discovered> {
+  const tally = new OutcomeTally("firecrawl");
+  if (!FIRECRAWL_API_KEY) return { places: [], outcome: { source: "firecrawl", status: "failed", issue: "not_configured" } };
 
   const uniqueQueries = buildSearchQueries(queryVariants, {
     countryName: countryDisplayName(country), city, majorCities: getMajorCities(country),
@@ -510,7 +527,7 @@ async function searchViaFirecrawl(
     const results = await Promise.allSettled(
       batch.map(async (query) => {
         try {
-          const res = await fetchWithTimeout("https://api.firecrawl.dev/v1/search", {
+          const res = await fetchWithTimeout("https://api.firecrawl.dev/v2/search", {
             timeout: 25_000,
             method: "POST",
             headers: {
@@ -520,11 +537,13 @@ async function searchViaFirecrawl(
             body: JSON.stringify({
               query,
               limit: 20,
+              ...(/^[a-z]{2}$/i.test(country) ? { country: country.toUpperCase() } : {}),
             }),
           });
 
           if (!res.ok) {
             const errBody = await res.text().catch(() => "");
+            tally.fail(httpIssue(res.status));
             if (res.status === 429) {
               // Rate limited — pause briefly and continue
               console.warn(`Firecrawl rate limited, pausing...`);
@@ -536,10 +555,14 @@ async function searchViaFirecrawl(
           }
 
           const data = await res.json();
-          if (!data.success || !Array.isArray(data.data)) return [];
+          // v2 returns { data: { web: [...] } }; v1 (removed 2026-12-10) returned { data: [...] }.
+          const items = Array.isArray(data?.data?.web) ? data.data.web
+            : Array.isArray(data?.data) ? data.data : null;
+          if (!data?.success || !items) { tally.fail("error"); return []; }
+          tally.answer();
 
           const places: PlaceResult[] = [];
-          for (const item of data.data) {
+          for (const item of items) {
             const place = parseFirecrawlResult(item, country);
             if (place) places.push(place);
 
@@ -553,6 +576,7 @@ async function searchViaFirecrawl(
           }
           return places;
         } catch (e) {
+          tally.fail(e instanceof DOMException && e.name === "AbortError" ? "timeout" : "error");
           console.warn(`Firecrawl search error: ${e}`);
           return [];
         }
@@ -568,6 +592,10 @@ async function searchViaFirecrawl(
       }
     }
 
+    // A rejected key or no credits fails every request the same way.
+    const soFar = tally.outcome(unique.size);
+    if (soFar.status === "failed" && (soFar.issue === "key_rejected" || soFar.issue === "no_credits")) break;
+
     // Rate limit protection: brief pause between batches
     if (i + BATCH < uniqueQueries.length) {
       await new Promise(r => setTimeout(r, 300));
@@ -575,7 +603,7 @@ async function searchViaFirecrawl(
   }
 
   console.log(`Firecrawl complete: ${unique.size} unique businesses`);
-  return Array.from(unique.values());
+  return { places: Array.from(unique.values()), outcome: tally.outcome(unique.size) };
 }
 
 // ─── Apify Google Maps Fallback ─────────────────────────────
@@ -644,28 +672,41 @@ function mapApifyGooglePlace(item: ApifyPlaceItem): PlaceResult | null {
   };
 }
 
+/** Apify's own limit for one run; the request waits a little longer. */
+const APIFY_MIN_MS = 30_000;
+
 async function searchPlacesViaApify(
-  queryVariants: string[], country: string, city: string | undefined, maxResults = 250
-): Promise<PlaceResult[]> {
-  if (!APIFY_API_TOKEN) return [];
+  queryVariants: string[], country: string, city: string | undefined, budgetMs: number, maxResults = 250
+): Promise<Discovered> {
+  const failed = (issue: SourceIssue): Discovered => ({ places: [], outcome: { source: "apify", status: "failed", issue } });
+  if (!APIFY_API_TOKEN) return failed("not_configured");
+  // A Google Maps run takes tens of seconds; with less time it can only time out.
+  if (budgetMs < APIFY_MIN_MS) return failed("no_time");
   const location = city ? `${city}, ${countryDisplayName(country)}` : countryDisplayName(country);
   const searchQueries = queryVariants.slice(0, 12).map((query) => `${query} in ${location}`);
   const perQuery = Math.min(Math.max(Math.ceil(maxResults / Math.max(searchQueries.length, 1)), 10), 100);
+  // The run stops itself before the request gives up, so no run is left going.
+  const runSeconds = Math.floor((budgetMs - 5_000) / 1000);
   try {
     const res = await fetchWithTimeout(
-      `https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items?token=${APIFY_API_TOKEN}`,
+      `https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items?timeout=${runSeconds}`,
       {
-        timeout: 20_000, method: "POST",
-        headers: { "Content-Type": "application/json" },
+        timeout: budgetMs, method: "POST",
+        // In a header, not the URL, so the token never ends up in a log.
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${APIFY_API_TOKEN}` },
         body: JSON.stringify({
           searchStringsArray: searchQueries, maxCrawledPlacesPerSearch: perQuery,
           language: "en", deeperCityScrape: false, skipClosedPlaces: true,
         }),
       },
     );
-    if (!res.ok) { console.warn(`Apify fallback failed: HTTP ${res.status}`); await res.text().catch(() => {}); return []; }
+    if (!res.ok) {
+      console.warn(`Apify fallback failed: HTTP ${res.status}`);
+      await res.text().catch(() => {});
+      return failed(httpIssue(res.status));
+    }
     const items = await res.json();
-    if (!Array.isArray(items)) return [];
+    if (!Array.isArray(items)) return failed("error");
     const unique = new Map<string, PlaceResult>();
     for (const item of items) {
       const mapped = mapApifyGooglePlace(item);
@@ -673,43 +714,65 @@ async function searchPlacesViaApify(
       if (!unique.has(mapped.place_id)) unique.set(mapped.place_id, mapped);
     }
     console.log(`Apify fallback complete: ${unique.size} unique places`);
-    return Array.from(unique.values());
-  } catch (error) { console.warn("Apify fallback error:", error); return []; }
+    const places = Array.from(unique.values());
+    return { places, outcome: places.length ? { source: "apify", status: "found", count: places.length } : { source: "apify", status: "no_results" } };
+  } catch (error) {
+    console.warn("Apify fallback error:", error instanceof Error ? error.name : "unknown");
+    return failed(error instanceof DOMException && error.name === "AbortError" ? "timeout" : "error");
+  }
 }
 
 // ─── Google Places (tertiary fallback) ──────────────────────
 
-function isFatalGooglePlacesStatus(status: string) {
-  return ["REQUEST_DENIED", "OVER_DAILY_LIMIT", "OVER_QUERY_LIMIT", "INVALID_REQUEST"].includes(status);
+/** Google's answer status as a source issue; null when Google answered. */
+function googlePlacesIssue(status: string): SourceIssue | null {
+  switch (status) {
+    case "OK": case "ZERO_RESULTS": return null;
+    case "REQUEST_DENIED": return "key_rejected";
+    case "OVER_DAILY_LIMIT": return "no_credits";
+    case "OVER_QUERY_LIMIT": return "rate_limited";
+    default: return "error";
+  }
 }
 
 async function searchViaGooglePlaces(
-  queryVariants: string[], country: string, city: string | undefined, startTime: number
-): Promise<PlaceResult[]> {
-  if (!GOOGLE_PLACES_API_KEY) return [];
+  queryVariants: string[], country: string, city: string | undefined, deadline: number
+): Promise<Discovered> {
+  const tally = new OutcomeTally("google");
+  if (!GOOGLE_PLACES_API_KEY) return { places: [], outcome: { source: "google", status: "failed", issue: "not_configured" } };
   const unique = new Map<string, PlaceResult>();
   const countryName = countryDisplayName(country);
   const uniqueSearches = buildSearchQueries(queryVariants, { countryName, city, majorCities: getMajorCities(country) });
   const BATCH = 25;
-  for (let i = 0; i < uniqueSearches.length; i += BATCH) {
-    if (timeLeftMs(startTime) < 30_000) break;
+  search: for (let i = 0; i < uniqueSearches.length; i += BATCH) {
+    if (deadline - Date.now() < 5_000) { if (i === 0) tally.fail("no_time"); break; }
     const batch = uniqueSearches.slice(i, i + BATCH);
     const results = await Promise.allSettled(batch.map(async q => {
       const params = new URLSearchParams({ query: q, key: GOOGLE_PLACES_API_KEY });
       const res = await fetchWithTimeout(`https://maps.googleapis.com/maps/api/place/textsearch/json?${params}`, { timeout: 4000 });
-      if (!res.ok) { await res.text().catch(() => {}); return { results: [] as PlaceResult[], status: "HTTP_ERROR" }; }
+      if (!res.ok) { await res.text().catch(() => {}); return { results: [] as PlaceResult[], issue: httpIssue(res.status) }; }
       const data = await res.json();
-      return { results: (data.results || []) as PlaceResult[], status: data.status || "UNKNOWN" };
+      return { results: (data.results || []) as PlaceResult[], issue: googlePlacesIssue(data.status || "UNKNOWN") };
     }));
     for (const r of results) {
-      if (r.status !== "fulfilled") continue;
-      if (isFatalGooglePlacesStatus(r.value.status)) return []; // Bail out
+      if (r.status !== "fulfilled") {
+        tally.fail(r.reason instanceof DOMException && r.reason.name === "AbortError" ? "timeout" : "error");
+        continue;
+      }
+      const { issue } = r.value;
+      if (issue) {
+        tally.fail(issue);
+        // The key or the account is the problem: every other request fails too.
+        if (issue !== "error" && issue !== "timeout") break search;
+        continue;
+      }
+      tally.answer();
       for (const place of r.value.results) {
         if (place?.place_id && !unique.has(place.place_id)) unique.set(place.place_id, { ...place, source: "google_places" });
       }
     }
   }
-  return Array.from(unique.values());
+  return { places: Array.from(unique.values()), outcome: tally.outcome(unique.size) };
 }
 
 function getPlaceDetails(place: PlaceResult): { website?: string; formatted_phone_number?: string; international_phone_number?: string; url?: string } {
@@ -722,40 +785,53 @@ function getPlaceDetails(place: PlaceResult): { website?: string; formatted_phon
   };
 }
 
-// ─── Discovery Phase (Firecrawl → Apify → Google) ───────────
+// ─── Discovery Phase (Firecrawl → CVR → Apify → Google) ─────
 
+/** Most of the discovery time CVR may use, so Apify and Google keep some. */
+const CVR_DISCOVERY_MS = 40_000;
+
+/**
+ * Asks the sources in turn and returns the first one's companies. When none
+ * has any, a search that really has no companies returns [], and one where a
+ * source failed throws with each source's reason, so it can be fixed.
+ */
 async function discoverPlaces(
-  queryVariants: string[], country: string, city: string | undefined, startTime: number, shouldStop: StopCheck
+  queryVariants: string[], country: string, city: string | undefined, deadline: number,
+  shouldStop: StopCheck, isCancelled: () => Promise<boolean>, lookupDeps: ReturnType<typeof companyLookupDeps>,
 ): Promise<PlaceResult[]> {
-  // 1. Try Firecrawl first (primary)
-  if (FIRECRAWL_API_KEY) {
-    console.log("Discovery: trying Firecrawl Search (primary)...");
-    const firecrawlResults = await searchViaFirecrawl(queryVariants, country, city, shouldStop);
-    if (firecrawlResults.length > 0) {
-      console.log(`Firecrawl returned ${firecrawlResults.length} results`);
-      return firecrawlResults;
-    }
-    console.warn("Firecrawl returned no results, trying fallbacks...");
-  }
-  if (await shouldStop()) return [];
+  const outcomes: SourceOutcome[] = [];
+  const skipped = (source: SourceOutcome["source"]): SourceOutcome => ({ source, status: "failed", issue: "no_time" });
+  const steps: Array<{ source: SourceOutcome["source"]; run: () => Promise<Discovered> }> = [
+    { source: "firecrawl", run: () => searchViaFirecrawl(queryVariants, country, city, shouldStop) },
+    ...(country === "dk" ? [{
+      source: "cvr" as const,
+      run: async () => {
+        const cvrDeadline = Math.min(deadline, Date.now() + CVR_DISCOVERY_MS);
+        const deps = { ...lookupDeps, reserve: createPacer({ perMinute: CVR_PER_MINUTE, deadline: cvrDeadline, shared: lookupDeps.cache }) };
+        return await discoverViaCvr(queryVariants, city, {
+          search: (term) => discoverLeadCompaniesByName(term, deps),
+          lookup: (cvr) => lookupLeadCompanyByCvr(cvr, deps),
+          shouldStop: async () => Date.now() >= cvrDeadline || await shouldStop(),
+        });
+      },
+    }] : []),
+    { source: "apify", run: () => searchPlacesViaApify(queryVariants, country, city, deadline - Date.now()) },
+    { source: "google", run: () => searchViaGooglePlaces(queryVariants, country, city, deadline) },
+  ];
 
-  // 2. Try Apify (secondary)
-  if (APIFY_API_TOKEN) {
-    console.log("Discovery: trying Apify fallback...");
-    const apifyResults = await searchPlacesViaApify(queryVariants, country, city);
-    if (apifyResults.length > 0) return apifyResults;
-    console.warn("Apify returned no results...");
+  for (const step of steps) {
+    if (await isCancelled()) return [];
+    if (await shouldStop()) { outcomes.push(skipped(step.source)); continue; }
+    console.log(`Discovery: trying ${step.source}...`);
+    const { places, outcome } = await step.run();
+    outcomes.push(outcome);
+    // Only the outcome: the companies and the search can hold personal data.
+    console.log(`Discovery: ${step.source} ${outcome.status}${outcome.status === "failed" ? ` (${outcome.issue})` : ""}`);
+    if (places.length > 0) return places;
   }
 
-  // 3. Try Google Places (tertiary)
-  if (GOOGLE_PLACES_API_KEY) {
-    console.log("Discovery: trying Google Places fallback...");
-    const googleResults = await searchViaGooglePlaces(queryVariants, country, city, startTime);
-    if (googleResults.length > 0) return googleResults;
-    console.warn("Google Places returned no results...");
-  }
-
-  throw new Error("Lead search failed: all data sources (Firecrawl, Apify, Google Maps) returned no results. Check your API keys and try a different search query.");
+  if (onlyNoResults(outcomes)) return [];
+  throw new Error(`Søgningen fandt ingen virksomheder. ${describeOutcomes(outcomes)}`);
 }
 
 // ─── Reacher SMTP Verification ──────────────────────────────
@@ -811,9 +887,20 @@ const CVR_DEADLINE_MS = 125_000;
 /** These reasons won't change within minutes, so stop instead of trying the next lead. */
 const CVR_STOP_REASONS = new Set(["not_configured", "key_rejected", "quota_exceeded", "rate_limited", "budget_denied"]);
 
-function startCvrWorker(sessionId: string, companyId: string, run: number) {
+/** Keeps the isolate alive for work that goes on after the response. */
+function inBackground(work: Promise<unknown>): void {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(work);
+}
+
+/**
+ * Starts a CVR run in its own request. The caller waits for the short 202:
+ * a request that was only sent could be lost when the caller's isolate shut
+ * down right after the search finished, and then no lead was looked up.
+ */
+async function startCvrWorker(sessionId: string, companyId: string, run: number): Promise<void> {
   if (!Deno.env.get("CVRLOOKUP_API_KEY") || run >= CVR_MAX_RUNS) return;
-  fetch(`${SUPABASE_URL}/functions/v1/lead-gen-api/cvr-worker`, {
+  await fetch(`${SUPABASE_URL}/functions/v1/lead-gen-api/cvr-worker`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -821,7 +908,11 @@ function startCvrWorker(sessionId: string, companyId: string, run: number) {
       apikey: SUPABASE_SERVICE_ROLE_KEY,
     },
     body: JSON.stringify({ sessionId, companyId, run }),
-  }).catch((e) => console.error("Failed to start CVR worker:", e));
+    signal: AbortSignal.timeout(15_000),
+  }).then((res) => {
+    if (res.status !== 202) console.error(`CVR worker did not start: ${res.status}`);
+    return res.body?.cancel();
+  }).catch((e) => console.error("Failed to start CVR worker:", e instanceof Error ? e.message : "unknown"));
 }
 
 type CvrRow = {
@@ -890,12 +981,62 @@ async function runCvrEnrichment(sessionId: string, companyId: string, run: numbe
   }
   // Counts only: names are personal data.
   console.log(`CVR worker: run ${run}, ${done} of ${batch.length} looked up${stopped ? ", stopped early" : ""}`);
-  if (!stopped && done > 0 && todo.length > batch.length) startCvrWorker(sessionId, companyId, run + 1);
+  if (!stopped && done > 0 && todo.length > batch.length) await startCvrWorker(sessionId, companyId, run + 1);
+}
+
+/**
+ * Places enriched per worker request. Each request has its own CPU limit (2 s),
+ * and reading websites uses it up: one request stopped with "CPU Time
+ * exceeded" after about 40 places. So a search hands the rest of its places
+ * on to a new request.
+ */
+const ENRICH_PER_RUN = 20;
+/** Requests one search may use for enrichment. */
+const MAX_ENRICH_RUNS = 6;
+
+/** What the next request needs to go on where the last one stopped. */
+type PipelineResume = {
+  places: PlaceResult[]; queryVariants: string[]; offset: number; run: number;
+  inserted: number; skipped: number; dedup: number;
+};
+
+function parseResume(value: unknown): PipelineResume | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const r = value as Record<string, unknown>;
+  const counts = [r.offset, r.run, r.inserted, r.skipped, r.dedup];
+  if (!Array.isArray(r.places) || r.places.length > 500 || !Array.isArray(r.queryVariants) ||
+    !counts.every((n) => Number.isInteger(n) && (n as number) >= 0)) return undefined;
+  return r as unknown as PipelineResume;
+}
+
+/**
+ * Starts the search worker in its own request and waits for its 202, so the
+ * request can't be lost when this isolate shuts down.
+ */
+async function startPipelineWorker(body: Record<string, unknown>): Promise<boolean> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/lead-gen-api/worker`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+    await res.body?.cancel();
+    if (res.status !== 202) console.error(`Search worker did not start: ${res.status}`);
+    return res.status === 202;
+  } catch (e) {
+    console.error("Failed to start search worker:", e instanceof Error ? e.message : "unknown");
+    return false;
+  }
 }
 
 async function runPipeline(
-  sessionId: string, companyId: string, _userId: string,
-  query: string, filters: Record<string, unknown>
+  sessionId: string, companyId: string, userId: string,
+  query: string, filters: Record<string, unknown>, resume?: PipelineResume,
 ) {
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
   const startTime = Date.now();
@@ -923,24 +1064,31 @@ async function runPipeline(
     const country = ((filters.country as string) || "dk").toLowerCase();
     const city = (filters.city as string) || extractCityFromQuery(query, country) || undefined;
 
-    // ── Phase 1: AI Query Expansion ──
-    await updateProgress(5, "AI analyserer søgning og udvider med relaterede brancher...");
-    const niche = typeof filters.niche === "string" ? filters.niche.trim() : "";
-    const cleanQuery = [normalizeUserQuery(query), niche].filter(Boolean).join(" ");
     const excluded = parseKeywords(filters.exclude_keywords);
-    const { variants: queryVariants, reason: expansionReason } =
-      await expandQuery(cleanQuery, await getCompanyAI(supabase, companyId));
-    // Only the code and the count: searches can hold personal data.
-    console.log(`Query expansion: reason=${expansionReason} variants=${queryVariants.length}`);
+    let queryVariants: string[];
+    if (resume) {
+      queryVariants = resume.queryVariants;
+    } else {
+      // ── Phase 1: AI Query Expansion ──
+      await updateProgress(5, "AI analyserer søgning og udvider med relaterede brancher...");
+      const niche = typeof filters.niche === "string" ? filters.niche.trim() : "";
+      const cleanQuery = [normalizeUserQuery(query), niche].filter(Boolean).join(" ");
+      const expansion = await expandQuery(cleanQuery, await getCompanyAI(supabase, companyId));
+      queryVariants = expansion.variants;
+      // Only the code and the count: searches can hold personal data.
+      console.log(`Query expansion: reason=${expansion.reason} variants=${queryVariants.length}`);
+      await updateProgress(8, "Indlæser eksisterende data til deduplikering...");
+    }
 
     // ── Phase 2: Load existing names for dedup ──
-    await updateProgress(8, "Indlæser eksisterende data til deduplikering...");
+    // A later request also counts the leads this search has saved so far.
     const known = await loadCrmIdentities(supabase, companyId);
     for (let offset = 0; ; offset += 1000) {
-      const { data, error } = await supabase.from("lead_gen_results")
+      let page = supabase.from("lead_gen_results")
         .select("company_name, website, business_email, phone, registration_number")
-        .eq("company_id", companyId).neq("session_id", sessionId)
-        .order("id").range(offset, offset + 999);
+        .eq("company_id", companyId);
+      if (!resume) page = page.neq("session_id", sessionId);
+      const { data, error } = await page.order("id").range(offset, offset + 999);
       if (error) throw new Error(error.message);
       for (const r of data) {
         if (r.company_name) known.names.add(r.company_name.toLowerCase().trim());
@@ -953,10 +1101,11 @@ async function runPipeline(
     console.log(`Dedup: ${known.keys.size} known identities`);
 
     // ── Phase 3: Discover Places ──
-    await updateProgress(12, `Søger virksomheder med ${queryVariants.length} varianter...`);
-    const places = (await discoverPlaces(queryVariants, country, city, startTime,
-      // Leave at least 70 seconds to read the companies' websites.
-      async () => timeLeftMs(startTime) < 70_000 || await isCancelled()))
+    if (!resume) await updateProgress(12, `Søger virksomheder med ${queryVariants.length} varianter...`);
+    // Leave at least 70 seconds to read the companies' websites.
+    const discoveryDeadline = startTime + WORKER_DEADLINE_MS - 70_000;
+    const places = resume ? resume.places : (await discoverPlaces(queryVariants, country, city, discoveryDeadline,
+      async () => Date.now() >= discoveryDeadline || await isCancelled(), isCancelled, companyLookupDeps(supabase)))
       // A city is a requirement: companies with an address elsewhere are left out.
       .filter((place) => locationMatch(place.formatted_address, city) !== "mismatch")
       .filter((place) => !hasExcludedKeyword([place.name, place.formatted_address, ...(place.types ?? [])], excluded));
@@ -972,26 +1121,30 @@ async function runPipeline(
       return;
     }
 
-    await updateProgress(20, `Fandt ${places.length} virksomheder — scraper websites og finder emails...`);
-    console.log(`Starting enrichment of ${places.length} places`);
+    const first = resume?.offset ?? 0;
+    const run = resume?.run ?? 0;
+    if (!resume) await updateProgress(20, `Fandt ${places.length} virksomheder — scraper websites og finder emails...`);
+    console.log(`Enrichment run ${run}: places ${first}-${Math.min(places.length, first + ENRICH_PER_RUN)} of ${places.length}`);
 
-    // ── Phase 4: Enrich places inline (no self-invocation) ──
-    let totalInserted = 0;
-    let totalSkipped = 0;
-    let totalDedup = 0;
+    // ── Phase 4: Enrich places, ENRICH_PER_RUN per request ──
+    let totalInserted = resume?.inserted ?? 0;
+    let totalSkipped = resume?.skipped ?? 0;
+    let totalDedup = resume?.dedup ?? 0;
     let stoppedEarly = false;
     const ENRICH_BATCH = 20; // Small enough to stop quickly and save as we go
+    const last = Math.min(places.length, first + ENRICH_PER_RUN);
+    let next = first;
 
-    for (let i = 0; i < places.length; i += ENRICH_BATCH) {
+    for (let i = first; i < last; i += ENRICH_BATCH) {
       if (timeLeftMs(startTime) < 30_000) {
         console.log(`Time limit reached at ${i}/${places.length}`);
-        stoppedEarly = true;
         break;
       }
 
       if (await isCancelled()) return;
 
-      const batch = places.slice(i, i + ENRICH_BATCH);
+      const batch = places.slice(i, Math.min(i + ENRICH_BATCH, last));
+      next = i + batch.length;
 
       // Get place details in parallel
       const detailsBatch = await Promise.allSettled(batch.map(p => getPlaceDetails(p)));
@@ -1120,7 +1273,7 @@ async function runPipeline(
           source_registry: source,
           source_list: [...new Set(sources)],
           company_linkedin: webData.companyLinkedin || null,
-          google_maps_url: source === "firecrawl" ? null : details.url || place.url || null,
+          google_maps_url: source === "firecrawl" || source === "cvr" ? null : details.url || place.url || null,
           review_count: place.user_ratings_total || 0,
           rating: typeof place.rating === "number" ? place.rating : null,
           technologies_detected: webData.technologies.length > 0 ? webData.technologies : null,
@@ -1136,7 +1289,10 @@ async function runPipeline(
             // Numbers only, no names: used to confirm the number against CVR.
             site_phones: webData.phones.slice(0, 3).map((p) => p.number),
             // The CVR numbers the website prints; checked against the register later.
-            site_cvrs: country === "dk" ? findWebsiteCvrs(webData.html) : [],
+            // A company found in the register brings its own number along.
+            site_cvrs: country === "dk"
+              ? [...new Set([...(place.cvr ? [place.cvr] : []), ...findWebsiteCvrs(webData.html)])]
+              : [],
             // Same name as a known company, but nothing else in common.
             possible_duplicate: possibleDuplicate,
           },
@@ -1165,6 +1321,16 @@ async function runPipeline(
       // Update progress with quality breakdown
       const pct = Math.min(85, 20 + Math.round((i / places.length) * 65));
       await updateProgress(pct, `Beriger & kvalificerer leads... ${totalInserted} godkendte (${totalSkipped} afvist, ${totalDedup} duplikater) — ${i + batch.length}/${places.length}`, totalInserted);
+    }
+
+    // Places are left: hand them on to a new request with its own CPU limit.
+    if (next < places.length) {
+      if (run + 1 < MAX_ENRICH_RUNS && await startPipelineWorker({
+        sessionId, companyId, userId, query, filters,
+        resume: { places, queryVariants, offset: next, run: run + 1, inserted: totalInserted, skipped: totalSkipped, dedup: totalDedup },
+      })) return;
+      console.log(`Enrichment stopped at ${next}/${places.length}`);
+      stoppedEarly = true;
     }
 
     console.log(`Enrichment done: ${totalInserted} inserted, ${totalSkipped} skipped, ${totalDedup} dedup`);
@@ -1229,10 +1395,16 @@ async function runPipeline(
     }
 
     // ── Final counts with quality breakdown ──
+    // Only results that still meet the "must have" boxes count (and are shown).
+    const counted = () => {
+      let q = supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId);
+      for (const column of requiredContactColumns(filters)) q = q.not(column, "is", null);
+      return q;
+    };
     const [finalCountRes, verifiedRes, hotRes] = await Promise.all([
-      supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId),
-      supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId).eq("email_status", "verified"),
-      supabase.from("lead_gen_results").select("id", { count: "exact", head: true }).eq("session_id", sessionId).gte("lead_score", 60),
+      counted(),
+      counted().eq("email_status", "verified"),
+      counted().gte("lead_score", 60),
     ]);
 
     const total = finalCountRes.count || 0;
@@ -1257,7 +1429,7 @@ async function runPipeline(
     });
 
     console.log(`Pipeline done: ${total} leads (${hotLeads} hot) in ${Math.round(elapsedMs(startTime) / 1000)}s`);
-    if (total > 0 && country === "dk") startCvrWorker(sessionId, companyId, 0);
+    if (total > 0 && country === "dk") await startCvrWorker(sessionId, companyId, 0);
   } catch (e) {
     console.error("Pipeline error:", e);
     await updateSession({
@@ -1296,6 +1468,8 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
 
       const body = await req.json();
       const { sessionId, companyId, userId, query, filters } = body;
+      const resume = body.resume === undefined ? undefined : parseResume(body.resume);
+      if (body.resume !== undefined && !resume) return errorResponse("Invalid resume state", 400);
       if (!sessionId || !companyId) return errorResponse("Missing worker params", 400);
 
       const workerSupabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -1303,8 +1477,9 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         .from("lead_gen_sessions").select("company_id").eq("id", sessionId).single();
       if (!session || session.company_id !== companyId) return errorResponse("Session/company mismatch", 403);
 
-      await runPipeline(sessionId, session.company_id, userId, query, filters || {});
-      return jsonResponse({ success: true });
+      // Answer at once so the caller can wait for the start without waiting for the work.
+      inBackground(runPipeline(sessionId, session.company_id, userId, query, filters || {}, resume));
+      return jsonResponse({ started: true }, 202);
     }
 
     // ── POST /cvr-worker (internal, same checks as /worker) ──
@@ -1317,8 +1492,10 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
       const { data: session } = await workerSupabase
         .from("lead_gen_sessions").select("company_id").eq("id", sessionId).single();
       if (!session || session.company_id !== companyId) return errorResponse("Session/company mismatch", 403);
-      await runCvrEnrichment(sessionId, session.company_id, Number(run) || 0);
-      return jsonResponse({ success: true });
+      // Answer at once so the caller can wait for the start without waiting for the run.
+      inBackground(runCvrEnrichment(sessionId, session.company_id, Number(run) || 0)
+        .catch((e) => console.error("CVR worker failed:", e instanceof Error ? e.message : "unknown")));
+      return jsonResponse({ started: true }, 202);
     }
 
     // All other routes need auth
@@ -1335,14 +1512,15 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
     if (req.method === "POST" && action === "sessions" && !resourceId) {
       // Check for running sessions
       const { data: running } = await supabase
-        .from("lead_gen_sessions").select("id, created_at, status, results_count")
+        .from("lead_gen_sessions").select("id, created_at, updated_at, status, results_count")
         .eq("company_id", companyId).in("status", ["pending", "running"]).limit(5);
 
       if (running && running.length > 0) {
         const now = Date.now();
         let blocked = false;
         for (const s of running) {
-          const age = now - new Date(s.created_at).getTime();
+          // A search that spans several requests is stuck only when it stops saving progress.
+          const age = now - new Date(s.updated_at ?? s.created_at).getTime();
           if (age > STUCK_SESSION_THRESHOLD_MS) {
             await supabase.from("lead_gen_sessions").update({
               status: "failed", error_message: INTERRUPTED_MESSAGE,
@@ -1363,17 +1541,13 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         .select().single();
       if (error) return errorResponse(error.message, 500);
 
-      // Fire-and-forget worker
-      const workerUrl = `${SUPABASE_URL}/functions/v1/lead-gen-api/worker`;
-      fetch(workerUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-          apikey: SUPABASE_SERVICE_ROLE_KEY,
-        },
-        body: JSON.stringify({ sessionId: session.id, companyId, userId, query, filters: filters || {} }),
-      }).catch(e => console.error("Failed to invoke worker:", e));
+      // The worker answers 202 at once and searches in the background.
+      if (!await startPipelineWorker({ sessionId: session.id, companyId, userId, query, filters: filters || {} })) {
+        await supabase.from("lead_gen_sessions").update({
+          status: "failed", error_message: INTERRUPTED_MESSAGE, completed_at: nowIso(), updated_at: nowIso(),
+        }).eq("id", session.id).eq("company_id", companyId);
+        return errorResponse("The search could not be started", 503);
+      }
 
       return jsonResponse({ data: { session } });
     }
@@ -1398,7 +1572,7 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
 
       // Auto-complete stuck sessions
       if ((session.status === "running" || session.status === "pending")) {
-        const age = Date.now() - new Date(session.created_at).getTime();
+        const age = Date.now() - new Date(session.updated_at ?? session.created_at).getTime();
         if (age > STUCK_SESSION_THRESHOLD_MS) {
           session.status = "failed";
           session.error_message = INTERRUPTED_MESSAGE;
@@ -1410,8 +1584,12 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         }
       }
 
-      const { data: results } = await supabase.from("lead_gen_results").select("*")
-        .eq("session_id", resourceId).eq("company_id", companyId).order("lead_score", { ascending: false }).limit(2000);
+      // The search's "must have" boxes: a result that has since lost a required
+      // field (an email that failed the SMTP check) is not shown, so it can't be imported either.
+      let resultsQuery = supabase.from("lead_gen_results").select("*")
+        .eq("session_id", resourceId).eq("company_id", companyId);
+      for (const column of requiredContactColumns(session.filters)) resultsQuery = resultsQuery.not(column, "is", null);
+      const { data: results } = await resultsQuery.order("lead_score", { ascending: false }).limit(2000);
       return jsonResponse({ data: { session, results: results || [] } });
     }
 
@@ -1445,7 +1623,7 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         .eq("id", resourceId).eq("company_id", companyId).maybeSingle();
       if (!session) return errorResponse("Session not found", 404);
       if (!Deno.env.get("CVRLOOKUP_API_KEY")) return errorResponse("CVR lookup is not configured", 503);
-      startCvrWorker(resourceId, companyId, 0);
+      await startCvrWorker(resourceId, companyId, 0);
       return jsonResponse({ started: true }, 202);
     }
 
@@ -1460,11 +1638,20 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
         if (!folder) return errorResponse("Folder not found", 404);
       }
 
+      const { data: importSession, error: importSessionErr } = await supabase.from("lead_gen_sessions").select("filters")
+        .eq("id", resourceId).eq("company_id", companyId).maybeSingle();
+      if (importSessionErr) return errorResponse(importSessionErr.message, 500);
+      if (!importSession) return errorResponse("Session not found", 404);
+      const required = requiredContactColumns(importSession.filters);
+
       const allResults: ImportableResult[] = [];
       for (let i = 0; i < result_ids.length; i += 50) {
-        const { data, error } = await supabase.from("lead_gen_results").select("*")
+        let page = supabase.from("lead_gen_results").select("*")
           .eq("session_id", resourceId).eq("company_id", companyId)
           .in("id", result_ids.slice(i, i + 50)).eq("imported", false);
+        // A result that has lost a field the search required is not imported.
+        for (const column of required) page = page.not(column, "is", null);
+        const { data, error } = await page;
         if (error) return errorResponse(error.message, 500);
         allResults.push(...data);
       }

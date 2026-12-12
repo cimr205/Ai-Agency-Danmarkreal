@@ -12,9 +12,12 @@ import { PasswordStrength } from '@/components/auth/PasswordStrength';
 import { PasswordInput } from '@/components/auth/PasswordInput';
 import { describeAuthError } from '@/lib/authErrors';
 import { describeValidationError } from '@/lib/validationErrors';
+import { t3 } from '@/lib/inlineI18n';
+
+const RESEND_WAIT_SECONDS = 60;
 
 export default function SignupPage() {
-  const { signup, loginWithGoogle, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { signup, resendConfirmation, loginWithGoogle, isAuthenticated, isLoading: authLoading } = useAuth();
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : 'en';
   const { t } = useI18n();
@@ -34,9 +37,23 @@ export default function SignupPage() {
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Set once the account must be confirmed by email. Stays on the page, since a
+  // toast is easy to miss and the user has no other way forward.
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [resendWait, setResendWait] = useState(0);
+  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
   const stuckTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => () => clearTimeout(stuckTimerRef.current), []);
+
+  // The form is gone, so move keyboard and screen reader users to the new step.
+  useEffect(() => { if (confirmEmail) confirmHeadingRef.current?.focus(); }, [confirmEmail]);
+
+  useEffect(() => {
+    if (resendWait <= 0) return;
+    const timer = setTimeout(() => setResendWait(s => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendWait]);
 
   // If email confirmation is disabled, signup returns a live session and
   // AuthContext flips isAuthenticated — redirect into the app. If it's
@@ -64,7 +81,10 @@ export default function SignupPage() {
       const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
       const { needsEmailConfirmation } = await signup(email, password, fullName);
       if (needsEmailConfirmation) {
-        toast({ title: t('auth.checkEmail'), description: t('auth.checkEmailConfirm') });
+        setConfirmEmail(email);
+        setResendWait(RESEND_WAIT_SECONDS);
+        setPassword('');
+        setConfirmPassword('');
         setLoading(false);
       } else {
         toast({ title: t('auth.accountCreated'), description: t('auth.welcomeAboard') });
@@ -84,6 +104,19 @@ export default function SignupPage() {
     }
   };
 
+  const handleResend = async () => {
+    setLoading(true);
+    try {
+      await resendConfirmation(confirmEmail);
+      setResendWait(RESEND_WAIT_SECONDS);
+      toast({ title: t3('Vi har bedt om en ny bekræftelsesmail', 'We requested a new confirmation email', 'Wir haben eine neue Bestätigungs-E-Mail angefordert') });
+    } catch (err) {
+      toast({ variant: 'destructive', title: t('auth.error'), description: describeAuthError(err, t) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleGoogle = async () => {
     setLoading(true);
     try {
@@ -93,6 +126,33 @@ export default function SignupPage() {
       setLoading(false);
     }
   };
+
+  if (confirmEmail) {
+    return (
+      <AuthLayout>
+        <div className="min-h-screen grid place-items-center px-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card/80 backdrop-blur p-8 space-y-4">
+            <h1 ref={confirmHeadingRef} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">{t('auth.checkEmail')}</h1>
+            <p className="text-sm text-muted-foreground break-words">
+              {t3('Åbn linket i bekræftelsesmailen til', 'Open the link in the confirmation email for', 'Öffne den Link in der Bestätigungs-E-Mail für')} <strong className="text-foreground">{confirmEmail}</strong>.{' '}
+              {t3('Kig også i spam. Har du allerede en konto, skal du logge ind i stedet.', 'Check your spam folder too. If you already have an account, sign in instead.', 'Sieh auch im Spam-Ordner nach. Wenn du schon ein Konto hast, melde dich stattdessen an.')}
+            </p>
+            <Button className="w-full h-11" disabled={loading || resendWait > 0} onClick={handleResend}>
+              {t3('Send mailen igen', 'Resend email', 'E-Mail erneut senden')}{resendWait > 0 ? ` (${resendWait})` : ''}
+            </Button>
+            {!invitedEmail && (
+              <Button variant="outline" className="w-full h-11" disabled={loading} onClick={() => setConfirmEmail('')}>
+                {t3('Brug en anden email', 'Use another email', 'Andere E-Mail verwenden')}
+              </Button>
+            )}
+            <p className="text-center text-sm">
+              <Link to={`/${locale}/auth/login`} className="text-primary hover:underline font-medium">{t('auth.signIn')}</Link>
+            </p>
+          </div>
+        </div>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout>

@@ -141,6 +141,13 @@ describe('explainError — action context and details', () => {
     expect(explained.message).toMatch(/hente CVR-oplysninger/i);
   });
 
+  it('does not repeat the area when the action already names it (QA 00488b0)', () => {
+    const err = appError({ functionName: 'ai-health', status: 500 });
+    const explained = explainError(err, { locale: 'en', action: 'Check the AI connection' });
+    expect(explained.message).toMatch(/^Check the AI connection: /);
+    expect(explained.message).not.toMatch(/\(AI connection\)/);
+  });
+
   it('carries functionName, status, requestId and timestamp in details for the "Show details" panel', () => {
     const err = appError({ status: 404, requestId: 'req-abc' });
     const explained = explainError(err, { locale: 'en' });

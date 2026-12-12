@@ -1,4 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
+import { assertIsolatedTarget } from "./tests/e2e/qa-target";
+
+// Never point the suite at production (see tests/e2e/qa-target.ts).
+assertIsolatedTarget();
 
 /**
  * AI Agency Danmark — QA Autopilot (E2E).
@@ -15,7 +19,9 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   workers: 1,
-  retries: process.env.CI ? 1 : 0,
+  // No retries: a green retry hides an unexplained failure.
+  retries: 0,
+  globalSetup: "./tests/e2e/global-setup.ts",
   reporter: [
     ["list"],
     ["html", { outputFolder: "docs/qa/report", open: "never" }],
@@ -23,7 +29,7 @@ export default defineConfig({
   ],
   use: {
     baseURL: BASE_URL,
-    channel: "chrome",
+    channel: process.env.QA_CHANNEL || "chrome",
     headless: true,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
@@ -35,7 +41,8 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Desktop Chrome"], channel: "chrome", viewport: { width: 390, height: 844 } } },
   ],
   webServer: {
-    command: "npm run dev",
+    // The isolated release candidate is the production build, not the dev server.
+    command: process.env.QA_ISOLATED === "1" ? "npx vite preview --port 8080 --strictPort" : "npm run dev",
     url: BASE_URL,
     reuseExistingServer: true,
     timeout: 120_000,

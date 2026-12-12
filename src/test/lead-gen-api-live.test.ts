@@ -69,10 +69,48 @@ describe('lead-gen-api — /worker route (fixed 2026-11-11)', () => {
     expect(workerBlockMatch![0]).toMatch(/runPipeline\(sessionId, session\.company_id,/);
   });
 
-  it('the one legitimate caller (POST /sessions\' fire-and-forget fetch) already sends the matching service-role Authorization header', () => {
-    const sessionsBlockMatch = SRC.match(/const workerUrl[\s\S]*?\}\)\.catch/);
-    expect(sessionsBlockMatch).not.toBeNull();
-    expect(sessionsBlockMatch![0]).toMatch(/Authorization: `Bearer \$\{SUPABASE_SERVICE_ROLE_KEY\}`/);
+  it('the one legitimate caller (startPipelineWorker) sends the matching service-role Authorization header', () => {
+    const starter = SRC.slice(SRC.indexOf('async function startPipelineWorker'), SRC.indexOf('async function runPipeline'));
+    expect(starter).toMatch(/functions\/v1\/lead-gen-api\/worker/);
+    expect(starter).toMatch(/Authorization: `Bearer \$\{SUPABASE_SERVICE_ROLE_KEY\}`/);
+  });
+
+  it('answers 202 before the search and every start waits for that answer', () => {
+    expect(workerBlockMatch![0]).toMatch(/inBackground\(runPipeline\(/);
+    expect(workerBlockMatch![0]).not.toMatch(/await runPipeline/);
+    expect(workerBlockMatch![0]).toMatch(/jsonResponse\(\{ started: true \}, 202\)/);
+    const calls = SRC.match(/(?<!function )(?:await )?startPipelineWorker\(/g) ?? [];
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(calls.filter((c) => !c.startsWith('await'))).toHaveLength(0);
+  });
+
+  it('rejects a resume state that is not well formed', () => {
+    expect(workerBlockMatch![0]).toMatch(/parseResume\(body\.resume\)/);
+    expect(workerBlockMatch![0]).toMatch(/Invalid resume state", 400/);
+  });
+});
+
+describe('lead-gen-api — enrichment spread over requests', () => {
+  const pipeline = SRC.slice(SRC.indexOf('async function runPipeline'), SRC.indexOf('// ─── Route Handler'));
+
+  it('enriches at most ENRICH_PER_RUN places per request and hands the rest on', () => {
+    expect(SRC).toMatch(/const ENRICH_PER_RUN = 20;/);
+    expect(pipeline).toMatch(/Math\.min\(places\.length, first \+ ENRICH_PER_RUN\)/);
+    expect(pipeline).toMatch(/resume: \{ places, queryVariants, offset: next, run: run \+ 1,/);
+  });
+
+  it('caps the number of requests, and then says the search stopped early', () => {
+    expect(SRC).toMatch(/const MAX_ENRICH_RUNS = \d+;/);
+    expect(pipeline).toMatch(/run \+ 1 < MAX_ENRICH_RUNS/);
+    expect(pipeline).toMatch(/stoppedEarly = true/);
+  });
+
+  it('a later request dedups against the leads this search already saved', () => {
+    expect(pipeline).toMatch(/if \(!resume\) page = page\.neq\("session_id", sessionId\)/);
+  });
+
+  it('a search is stuck only when it stops saving progress', () => {
+    expect(SRC.match(/new Date\((?:s|session)\.updated_at \?\? (?:s|session)\.created_at\)/g)).toHaveLength(2);
   });
 });
 
@@ -83,7 +121,8 @@ describe('lead-gen-api — resilience', () => {
   });
 
   it('an Apify fallback failure is caught and logged, not left to crash the whole search', () => {
-    expect(SRC).toMatch(/catch \(error\) \{ console\.warn\("Apify fallback error:", error\); return \[\]; \}/);
+    const apify = SRC.slice(SRC.indexOf('async function searchPlacesViaApify('), SRC.indexOf('// ─── Google Places'));
+    expect(apify).toMatch(/\} catch \(error\) \{\s*console\.warn\("Apify fallback error:"[^\n]*\n\s*return failed\(/);
   });
 });
 
@@ -119,7 +158,8 @@ describe('lead-gen-api — data integrity (fixed 2026-12-01)', () => {
 
   it('reports an interrupted search as failed, not as done', () => {
     expect(SRC).not.toMatch(/auto-fuldført/);
-    expect(SRC.match(/error_message: INTERRUPTED_MESSAGE/g)).toHaveLength(2);
+    // Two stuck checks, and a search whose worker could not be started.
+    expect(SRC.match(/error_message: INTERRUPTED_MESSAGE/g)).toHaveLength(3);
   });
 
   it('reads company websites only through the SSRF guard', () => {
@@ -137,7 +177,7 @@ describe('lead-gen-api — AI search variants', () => {
   it('logs only a reason code and a count, never the search', () => {
     const logs = SRC.split('\n').filter((line) => /console\.(log|warn|error)/.test(line));
     expect(logs.filter((line) => /cleanQuery|\$\{query\}/.test(line))).toEqual([]);
-    expect(SRC).toMatch(/reason=\$\{expansionReason\} variants=\$\{queryVariants\.length\}/);
+    expect(SRC).toMatch(/reason=\$\{expansion\.reason\} variants=\$\{queryVariants\.length\}/);
   });
 });
 
@@ -154,6 +194,17 @@ describe('lead-gen-api — CVR enrichment', () => {
     const route = SRC.slice(SRC.indexOf('action === "cvr-worker"'), SRC.indexOf('// All other routes need auth'));
     expect(route).toMatch(/constantTimeEqual\(authHeader, `Bearer \$\{SUPABASE_SERVICE_ROLE_KEY\}`\)/);
     expect(route).toMatch(/session\.company_id !== companyId/);
+  });
+
+  it('waits for the CVR worker to accept a run, and the worker answers before the run', () => {
+    // A request that was only sent was lost when the search's isolate shut down.
+    const calls = SRC.match(/(?<!function )(?:await )?startCvrWorker\(/g) ?? [];
+    expect(calls.filter((c) => !c.startsWith('await')).length).toBe(0);
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    const route = SRC.slice(SRC.indexOf('action === "cvr-worker"'), SRC.indexOf('// All other routes need auth'));
+    expect(route).toMatch(/inBackground\(runCvrEnrichment\(/);
+    expect(route).not.toMatch(/await runCvrEnrichment/);
+    expect(route).toMatch(/jsonResponse\(\{ started: true \}, 202\)/);
   });
 
   it('lets users start a lookup only for their own session', () => {
@@ -181,5 +232,17 @@ describe('lead-gen-api — email type', () => {
     expect(SRC).not.toMatch(/function classifyEmailType/);
     expect(SRC).toMatch(/emailType === "personal" \|\| emailType === "generic"\) score \+= 15/);
     expect(SRC).toMatch(/clean\.sort\(compareEmails\)/);
+  });
+});
+
+describe('lead-gen-api — Firecrawl v2 (v1 removed 2026-12-10)', () => {
+  it('calls no removed v1 endpoint', () => {
+    expect(SRC).not.toMatch(/api\.firecrawl\.dev\/v1\//);
+    expect(SRC).toContain('https://api.firecrawl.dev/v2/search');
+    expect(SRC).toContain('https://api.firecrawl.dev/v2/scrape');
+  });
+
+  it('reads search results from data.web', () => {
+    expect(SRC).toMatch(/data\?\.data\?\.web/);
   });
 });

@@ -1,3 +1,4 @@
+import { qaSupabaseUrl } from "./qa-target";
 import { test, expect, type Page } from "@playwright/test";
 import { LOCALE } from "./registry";
 import { expectAppMounted } from "./helpers";
@@ -13,7 +14,7 @@ import { expectAppMounted } from "./helpers";
  * via assigned_to + the task's presence; true multi-user role separation is a
  * documented limitation. Tenant A writes only; Tenant B proves isolation.
  */
-const SUPABASE_URL = "https://vbxlpxhvojlaisxcipyh.supabase.co";
+const SUPABASE_URL = qaSupabaseUrl();
 test.use({ storageState: "tests/e2e/.auth/tenantA.json" });
 test.setTimeout(90_000);
 
@@ -66,11 +67,11 @@ test.describe("Tenant A — service task lifecycle", () => {
       await expect(dlg).toBeVisible({ timeout: 10_000 });
       await dlg.locator("#title").fill(shared.taskTitle);
       await dlg.locator("#due_date").fill(today);
-      // assignee (2nd combobox) → the only teammate (the admin)
-      await dlg.getByRole("combobox").nth(1).click();
+      // assignee → the only teammate (the admin)
+      await dlg.getByLabel(/assigned to|tildelt til/i).click();
       await page.getByRole("option").nth(1).click();
-      // related customer (3rd combobox)
-      await dlg.getByRole("combobox").nth(2).click();
+      // related customer (customers and leads share one picker)
+      await dlg.getByLabel(/customer or lead|kunde eller lead/i).click();
       await page.getByRole("option", { name: shared.customerName }).click();
       await dlg.getByRole("button", { name: /create|opret|gem/i }).click();
       await expect(dlg).toBeHidden({ timeout: 10_000 });
@@ -113,7 +114,7 @@ test.describe("Tenant A — service task lifecycle", () => {
     await test.step("the task is traceable on the customer timeline", async () => {
       await page.goto(`/${LOCALE}/app/clients/${shared.customerId}`, { waitUntil: "domcontentloaded" });
       await expectAppMounted(page);
-      await expect(page.getByText(new RegExp(`Opgave:.*${shared.customerName}`)).first()).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText(new RegExp(`(Task|Opgave): .*${shared.customerName}`)).first()).toBeVisible({ timeout: 10_000 });
     });
   });
 });

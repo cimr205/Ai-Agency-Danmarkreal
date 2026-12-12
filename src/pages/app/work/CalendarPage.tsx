@@ -487,6 +487,7 @@ export default function CalendarPage() {
                       onScroll={top => { gridScroll.current = top; }}
                       onSlotClick={onSlotClick}
                       onEventClick={openItem}
+                      onDayClick={d => { goTo(d); setView('day'); }}
                     />
                   </div>
                 </>

@@ -1,4 +1,4 @@
-project_id = "inyrwsygghdjhmqejgwk"
+project_id = "vbxlpxhvojlaisxcipyh"
 
 # Cross-tenant admin endpoint — must always require a verified session JWT.
 # Explicit (not just relying on the platform default) so a future accidental
@@ -145,4 +145,18 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.ai-router]
+verify_jwt = false
+
+# Social publishing (UGCdrop → Claude → OpenPost). User-facing functions require a JWT;
+# the status sync is server-to-server and checks SOCIAL_CRON_SECRET itself.
+[functions.social-connect]
+verify_jwt = true
+
+[functions.social-compose]
+verify_jwt = true
+
+[functions.social-publish]
+verify_jwt = true
+
+[functions.social-status-sync]
 verify_jwt = false

@@ -7866,6 +7866,499 @@ export type Database = {
           },
         ]
       }
+      social_accounts: {
+        Row: {
+          avatar_url: string | null
+          company_id: string
+          connected_at: string
+          connected_by: string | null
+          disconnected_at: string | null
+          external_account_id: string
+          first_publish_approved_at: string | null
+          first_publish_approved_by: string | null
+          id: string
+          platform: string
+          provider: string
+          status: string
+          updated_at: string
+          username: string | null
+        }
+        Insert: {
+          avatar_url?: string | null
+          company_id: string
+          connected_at?: string
+          connected_by?: string | null
+          disconnected_at?: string | null
+          external_account_id: string
+          first_publish_approved_at?: string | null
+          first_publish_approved_by?: string | null
+          id?: string
+          platform: string
+          provider?: string
+          status?: string
+          updated_at?: string
+          username?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          company_id?: string
+          connected_at?: string
+          connected_by?: string | null
+          disconnected_at?: string | null
+          external_account_id?: string
+          first_publish_approved_at?: string | null
+          first_publish_approved_by?: string | null
+          id?: string
+          platform?: string
+          provider?: string
+          status?: string
+          updated_at?: string
+          username?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_accounts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_automation_policies: {
+        Row: {
+          company_id: string
+          max_posts_per_day: number
+          min_minutes_between_posts: number
+          mode: string
+          monthly_credit_cap: number | null
+          paused: boolean
+          quiet_hours_end: string
+          quiet_hours_start: string
+          social_account_id: string
+          timezone: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          company_id: string
+          max_posts_per_day?: number
+          min_minutes_between_posts?: number
+          mode?: string
+          monthly_credit_cap?: number | null
+          paused?: boolean
+          quiet_hours_end?: string
+          quiet_hours_start?: string
+          social_account_id: string
+          timezone?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          company_id?: string
+          max_posts_per_day?: number
+          min_minutes_between_posts?: number
+          mode?: string
+          monthly_credit_cap?: number | null
+          paused?: boolean
+          quiet_hours_end?: string
+          quiet_hours_start?: string
+          social_account_id?: string
+          timezone?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_automation_policies_social_account_id_company_id_fkey"
+            columns: ["social_account_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id", "company_id"]
+          },
+        ]
+      }
+      social_brand_sources: {
+        Row: {
+          body: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          body: string
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_brand_sources_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_oauth_pending: {
+        Row: {
+          created_at: string
+          key_version: number
+          oauth_client_id: string
+          redirect_uri: string
+          state_id: string
+          verifier_ciphertext: string
+          verifier_iv: string
+        }
+        Insert: {
+          created_at?: string
+          key_version?: number
+          oauth_client_id: string
+          redirect_uri: string
+          state_id: string
+          verifier_ciphertext: string
+          verifier_iv: string
+        }
+        Update: {
+          created_at?: string
+          key_version?: number
+          oauth_client_id?: string
+          redirect_uri?: string
+          state_id?: string
+          verifier_ciphertext?: string
+          verifier_iv?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_oauth_pending_state_id_fkey"
+            columns: ["state_id"]
+            isOneToOne: true
+            referencedRelation: "oauth_states"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_openpost_workspaces: {
+        Row: {
+          company_id: string
+          created_at: string
+          openpost_workspace_id: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          openpost_workspace_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          openpost_workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_openpost_workspaces_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_post_events: {
+        Row: {
+          actor_kind: string
+          actor_user_id: string | null
+          company_id: string
+          created_at: string
+          detail: Json
+          event: string
+          from_status: string | null
+          id: string
+          post_id: string
+          provider_request_id: string | null
+          to_status: string | null
+        }
+        Insert: {
+          actor_kind: string
+          actor_user_id?: string | null
+          company_id: string
+          created_at?: string
+          detail?: Json
+          event: string
+          from_status?: string | null
+          id?: string
+          post_id: string
+          provider_request_id?: string | null
+          to_status?: string | null
+        }
+        Update: {
+          actor_kind?: string
+          actor_user_id?: string | null
+          company_id?: string
+          created_at?: string
+          detail?: Json
+          event?: string
+          from_status?: string | null
+          id?: string
+          post_id?: string
+          provider_request_id?: string | null
+          to_status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_post_events_post_id_company_id_fkey"
+            columns: ["post_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "social_posts"
+            referencedColumns: ["id", "company_id"]
+          },
+        ]
+      }
+      social_posts: {
+        Row: {
+          approval_required: boolean
+          approved_at: string | null
+          approved_by: string | null
+          approved_payload_hash: string | null
+          attempt_count: number
+          caption: string
+          claims: Json
+          company_id: string
+          created_at: string
+          created_by: string | null
+          cta: string | null
+          external_post_id: string | null
+          external_url: string | null
+          hashtags: string[]
+          id: string
+          idempotency_key: string
+          input_refs: Json
+          last_error: string | null
+          last_error_code: string | null
+          last_synced_at: string | null
+          media_mime: string
+          media_url: string
+          model: string
+          model_provider: string
+          next_attempt_at: string | null
+          openpost_media_id: string | null
+          openpost_publication_id: string | null
+          openpost_revision: number | null
+          payload_hash: string
+          platform: string
+          prompt_version: string
+          scheduled_for: string | null
+          social_account_id: string
+          source_asset_id: string
+          source_kind: string
+          status: string
+          unverified_claims: Json
+          updated_at: string
+        }
+        Insert: {
+          approval_required?: boolean
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_payload_hash?: string | null
+          attempt_count?: number
+          caption: string
+          claims?: Json
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          cta?: string | null
+          external_post_id?: string | null
+          external_url?: string | null
+          hashtags?: string[]
+          id?: string
+          idempotency_key: string
+          input_refs?: Json
+          last_error?: string | null
+          last_error_code?: string | null
+          last_synced_at?: string | null
+          media_mime: string
+          media_url: string
+          model: string
+          model_provider?: string
+          next_attempt_at?: string | null
+          openpost_media_id?: string | null
+          openpost_publication_id?: string | null
+          openpost_revision?: number | null
+          payload_hash: string
+          platform: string
+          prompt_version: string
+          scheduled_for?: string | null
+          social_account_id: string
+          source_asset_id: string
+          source_kind?: string
+          status?: string
+          unverified_claims?: Json
+          updated_at?: string
+        }
+        Update: {
+          approval_required?: boolean
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_payload_hash?: string | null
+          attempt_count?: number
+          caption?: string
+          claims?: Json
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          cta?: string | null
+          external_post_id?: string | null
+          external_url?: string | null
+          hashtags?: string[]
+          id?: string
+          idempotency_key?: string
+          input_refs?: Json
+          last_error?: string | null
+          last_error_code?: string | null
+          last_synced_at?: string | null
+          media_mime?: string
+          media_url?: string
+          model?: string
+          model_provider?: string
+          next_attempt_at?: string | null
+          openpost_media_id?: string | null
+          openpost_publication_id?: string | null
+          openpost_revision?: number | null
+          payload_hash?: string
+          platform?: string
+          prompt_version?: string
+          scheduled_for?: string | null
+          social_account_id?: string
+          source_asset_id?: string
+          source_kind?: string
+          status?: string
+          unverified_claims?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_posts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_posts_social_account_id_company_id_fkey"
+            columns: ["social_account_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id", "company_id"]
+          },
+        ]
+      }
+      social_provider_credentials: {
+        Row: {
+          access_ciphertext: string
+          access_iv: string
+          company_id: string
+          connected_by: string | null
+          expires_at: string | null
+          key_version: number
+          oauth_client_id: string | null
+          provider: string
+          refresh_ciphertext: string | null
+          refresh_iv: string | null
+          scopes: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          access_ciphertext: string
+          access_iv: string
+          company_id: string
+          connected_by?: string | null
+          expires_at?: string | null
+          key_version?: number
+          oauth_client_id?: string | null
+          provider: string
+          refresh_ciphertext?: string | null
+          refresh_iv?: string | null
+          scopes?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          access_ciphertext?: string
+          access_iv?: string
+          company_id?: string
+          connected_by?: string | null
+          expires_at?: string | null
+          key_version?: number
+          oauth_client_id?: string | null
+          provider?: string
+          refresh_ciphertext?: string | null
+          refresh_iv?: string | null
+          scopes?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_provider_credentials_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_settings: {
+        Row: {
+          brand_language: string
+          company_id: string
+          emergency_stop: boolean
+          emergency_stop_at: string | null
+          emergency_stop_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          brand_language?: string
+          company_id: string
+          emergency_stop?: boolean
+          emergency_stop_at?: string | null
+          emergency_stop_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          brand_language?: string
+          company_id?: string
+          emergency_stop?: boolean
+          emergency_stop_at?: string | null
+          emergency_stop_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_settings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           active_user_count: number | null
@@ -10286,6 +10779,10 @@ export type Database = {
       set_company_mode: {
         Args: { _company_id: string; _mode: string }
         Returns: boolean
+      }
+      social_claim_post_for_publish: {
+        Args: { p_company_id: string; p_post_id: string }
+        Returns: Json
       }
       transition_deal_stage: {
         Args: {
