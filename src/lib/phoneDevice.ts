@@ -103,7 +103,7 @@ export function disconnectPhone() {
 
 export function getPhonePairingUrl(locale: string): string {
   if (typeof window === 'undefined') return '';
-  return `${window.location.origin}/${locale}/app/marketing/cold-caller?connectPhone=1`;
+  return `${window.location.origin}/${locale}/app/crm/power-dialer?connectPhone=1`;
 }
 
 export { CONNECTED_PHONE_KEY };

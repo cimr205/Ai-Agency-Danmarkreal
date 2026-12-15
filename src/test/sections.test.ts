@@ -10,6 +10,7 @@ describe('sectionFromPath', () => {
     ['/da/app/crm/dashboard', 'crm'],
     ['/en/app/crm/leads', 'crm'],
     ['/en/app/crm/deals', 'crm'],
+    ['/da/app/crm/power-dialer', 'crm'],
     ['/da/app/marketing/meta-ads', 'marketing'],
     ['/da/app/email/bulk', 'marketing'],
     ['/da/app/ai/media', 'marketing'],
