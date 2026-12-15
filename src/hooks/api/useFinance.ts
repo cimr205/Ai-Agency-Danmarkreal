@@ -201,15 +201,15 @@ export function useCreateInvoice() {
   return useMutation({
     mutationFn: async (input: CreateInvoiceInput) => {
       const { session, companyId } = await getProfileWithCompany();
-      // Generate invoice number
-      const { data: invoiceNumber, error: numErr } = await supabase.rpc('generate_invoice_number', { _company_id: companyId });
-      if (numErr) throw numErr;
-
+      // The invoice number is assigned atomically by a BEFORE INSERT trigger
+      // (assign_invoice_number) under a per-company lock, and guarded by a
+      // unique index — so two concurrent creates can never share a number.
+      // Leaving it unset here is what lets the trigger assign it.
       const { data, error } = await supabase
         .from('invoices')
         .insert({
           ...input,
-          invoice_number: invoiceNumber as string,
+          invoice_number: '', // blank → the trigger assigns the real number
           lines: input.lines as unknown as Json,
           company_id: companyId,
           created_by: session.user.id,
