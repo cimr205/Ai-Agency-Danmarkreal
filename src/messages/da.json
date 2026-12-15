@@ -2490,6 +2490,23 @@
     }
   },
   "leadGen": {
+    "verdict": {
+      "view_quality": "Bekræftet + tjekkes",
+      "view_verified": "Bekræftet i CVR",
+      "view_checking": "Tjekkes",
+      "view_unconfirmed": "Ikke bekræftet",
+      "view_rejected": "Afvist",
+      "view_all": "Alle",
+      "reason_no_match": "Ikke fundet i CVR",
+      "reason_ambiguous": "Flere mulige firmaer i CVR",
+      "reason_other_town": "Registreret i en anden by",
+      "reason_industry_unclear": "Branchen i CVR passer måske ikke til søgningen",
+      "reason_protection_unknown": "Reklamebeskyttelse ukendt",
+      "reason_advertising_protected": "Reklamebeskyttet: må ikke kontaktes",
+      "reason_inactive": "Ikke længere aktiv i CVR",
+      "reason_other_industry": "Anden branche i CVR",
+      "emptyView": "Ingen leads i denne visning."
+    },
     "deleteSearch": "Slet søgning",
     "deleteSearchTitle": "Slet søgningen?",
     "deleteSearchDesc": "Søgningen \"{query}\" og alle dens resultater slettes. Det kan ikke fortrydes. Leads, du allerede har importeret, påvirkes ikke.",

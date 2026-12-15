@@ -86,7 +86,7 @@ describe('lead-gen-api, which makes its AI call in _shared/queryExpansion.ts', (
   it('sends the models[] fallback too, and has no AI call of its own', () => {
     const read = (file: string) => readFileSync(path.resolve(process.cwd(), 'supabase/functions', file), 'utf-8');
     expect(read('_shared/queryExpansion.ts')).toMatch(/model: ai\.model, models: ai\.models,/);
-    expect(read('lead-gen-api/index.ts')).toMatch(/await expandQuery\(cleanQuery, await getCompanyAI\(/);
+    expect(read('lead-gen-api/index.ts')).toMatch(/await expandQueryWithRetry\(cleanQuery, await getCompanyAI\(/);
     expect(read('lead-gen-api/index.ts')).not.toMatch(/ai\.url|ai\.apiKey/);
   });
 });
