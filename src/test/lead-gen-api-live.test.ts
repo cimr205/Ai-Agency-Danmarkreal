@@ -219,9 +219,12 @@ describe('lead-gen-api — CVR enrichment', () => {
     }
     expect(SRC).toMatch(/const CVR_PER_MINUTE = 12;/);
     // At most batch × runs leads per search, each at most MAX_LOOKUPS_PER_LEAD lookups.
+    // Every lead a search can save is checked (2026-12-12, CVR as gatekeeper),
+    // but one search stays under 2% of the Basic plan's 25,000 a month.
     const batch = Number(SRC.match(/const CVR_BATCH = (\d+);/)?.[1]);
     const runs = Number(SRC.match(/const CVR_MAX_RUNS = (\d+);/)?.[1]);
-    expect(batch * runs * MAX_LOOKUPS_PER_LEAD).toBeLessThanOrEqual(110);
+    expect(batch * runs).toBeGreaterThanOrEqual(120);
+    expect(batch * runs * MAX_LOOKUPS_PER_LEAD).toBeLessThanOrEqual(500);
     // One run must fit the pace: 12 a minute within the 125 s deadline.
     expect(batch * MAX_LOOKUPS_PER_LEAD).toBeLessThanOrEqual(24);
   });

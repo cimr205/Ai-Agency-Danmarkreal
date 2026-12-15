@@ -2490,6 +2490,23 @@
     }
   },
   "leadGen": {
+    "verdict": {
+      "view_quality": "Bestätigt + in Prüfung",
+      "view_verified": "Im CVR bestätigt",
+      "view_checking": "In Prüfung",
+      "view_unconfirmed": "Nicht bestätigt",
+      "view_rejected": "Abgelehnt",
+      "view_all": "Alle",
+      "reason_no_match": "Nicht im CVR gefunden",
+      "reason_ambiguous": "Mehrere mögliche Firmen im CVR",
+      "reason_other_town": "In einer anderen Stadt registriert",
+      "reason_industry_unclear": "Branche im CVR passt evtl. nicht zur Suche",
+      "reason_protection_unknown": "Werbeschutz unbekannt",
+      "reason_advertising_protected": "Werbegeschützt: nicht kontaktieren",
+      "reason_inactive": "Im CVR nicht mehr aktiv",
+      "reason_other_industry": "Andere Branche im CVR",
+      "emptyView": "Keine Leads in dieser Ansicht."
+    },
     "deleteSearch": "Suche löschen",
     "deleteSearchTitle": "Suche löschen?",
     "deleteSearchDesc": "Die Suche \"{query}\" und alle Ergebnisse werden gelöscht. Das kann nicht rückgängig gemacht werden. Bereits importierte Leads sind nicht betroffen.",

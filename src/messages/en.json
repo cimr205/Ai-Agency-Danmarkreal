@@ -2470,6 +2470,23 @@
     }
   },
   "leadGen": {
+    "verdict": {
+      "view_quality": "Verified + checking",
+      "view_verified": "Verified in CVR",
+      "view_checking": "Being checked",
+      "view_unconfirmed": "Not confirmed",
+      "view_rejected": "Rejected",
+      "view_all": "All",
+      "reason_no_match": "Not found in CVR",
+      "reason_ambiguous": "Several possible companies in CVR",
+      "reason_other_town": "Registered in another town",
+      "reason_industry_unclear": "Industry in CVR may not fit the search",
+      "reason_protection_unknown": "Advertising protection unknown",
+      "reason_advertising_protected": "Advertising protected: do not contact",
+      "reason_inactive": "No longer active in CVR",
+      "reason_other_industry": "Another industry in CVR",
+      "emptyView": "No leads in this view."
+    },
     "deleteSearch": "Delete search",
     "deleteSearchTitle": "Delete this search?",
     "deleteSearchDesc": "The search \"{query}\" and all its results will be deleted. This cannot be undone. Leads you have already imported are not affected.",

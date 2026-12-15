@@ -11,7 +11,7 @@
  */
 
 import type { LeadLookupResult, LookupCompany, UnavailableReason } from "./companyLookup.ts";
-import { locationMatch } from "./leadDiscovery.ts";
+import { industryFits, locationMatch } from "./leadDiscovery.ts";
 
 export type SourceName = "firecrawl" | "cvr" | "apify" | "google";
 
@@ -198,9 +198,11 @@ function toPlace(company: LookupCompany): CvrPlace {
 
 /**
  * Finds active companies in the CVR register whose name holds the search
- * terms, in the requested city. Each one is looked up in full, and only kept
- * when it is known not to be advertising protected ("reklamebeskyttet") and
- * has a website or a phone number.
+ * terms, in the requested city. A company whose registered industry does not
+ * fit the search ("Tømrerkroen", a restaurant, for "tømrer") is left out
+ * before any lookup. Each one left is looked up in full, and only kept when it
+ * is known not to be advertising protected ("reklamebeskyttet") and has a
+ * website or a phone number.
  */
 export async function discoverViaCvr(
   queryVariants: string[], city: string | undefined, deps: CvrDiscoveryDeps,
@@ -221,7 +223,8 @@ export async function discoverViaCvr(
     }
     tally.answer();
     for (const company of found.results) {
-      if (company.status === "ACTIVE" && inCity(company, city) && !candidates.has(company.cvr)) {
+      if (company.status === "ACTIVE" && inCity(company, city) && !candidates.has(company.cvr) &&
+        industryFits(company.industry, queryVariants, city) !== false) {
         candidates.set(company.cvr, company);
       }
     }
@@ -242,6 +245,7 @@ export async function discoverViaCvr(
       // Unknown protection counts as protected: the register forbids marketing to them.
       if (!company || company.cvr !== cvr || company.advertising_protected !== false) continue;
       if (company.status !== "ACTIVE" || !inCity(company, city)) continue;
+      if (industryFits(company.industry, queryVariants, city) === false) continue;
       if (!company.website && !company.phone) continue;
       places.push(toPlace(company));
     }
@@ -254,4 +258,60 @@ export async function discoverViaCvr(
 export function describeSkips(reasons: Record<string, number>): string {
   const parts = Object.entries(reasons).sort(([a], [b]) => a.localeCompare(b)).map(([reason, n]) => `${reason}=${n}`);
   return parts.length > 0 ? parts.join(" ") : "none";
+}
+
+/** A company found by any source, as far as merging needs it. */
+export interface MergeablePlace {
+  name: string;
+  website?: string | null;
+  cvr?: string;
+}
+
+function domainOf(website: string | null | undefined): string | null {
+  if (!website) return null;
+  try {
+    return new URL(/^https?:\/\//i.test(website) ? website : `https://${website}`).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The companies of two sources together, the first source's list unchanged
+ * and first. A company from the second that the first already has (same
+ * website domain, CVR number or name) is left out. The first list is never
+ * merged within itself: search results often share a page title ("Forside").
+ */
+export function mergePlaces<T extends MergeablePlace>(first: T[], second: T[]): T[] {
+  const keys = (place: T) => [
+    domainOf(place.website) && `d:${domainOf(place.website)}`,
+    place.cvr && `c:${place.cvr}`,
+    place.name.trim() && `n:${place.name.trim().toLocaleLowerCase("da")}`,
+  ].filter((key): key is string => !!key);
+  const seen = new Set(first.flatMap(keys));
+  const merged = [...first];
+  for (const place of second) {
+    const own = keys(place);
+    if (own.some((key) => seen.has(key))) continue;
+    own.forEach((key) => seen.add(key));
+    merged.push(place);
+  }
+  return merged;
+}
+
+/**
+ * What to do with a page that may be about something else. offTopic: the page
+ * never mentions the search. industry: whether the company's industry in the
+ * CVR register fits the search (null: not known). The register is the
+ * stronger signal both ways: a fitting industry saves a page that only uses
+ * other words, and a different one drops the page even when the search has
+ * few variants. Without it, a page off topic is dropped only when the search
+ * has enough variants, and otherwise scored down.
+ */
+export function topicVerdict(
+  offTopic: boolean, enoughVariants: boolean, industry: boolean | null,
+): { offTopic: boolean; drop: "off_topic" | "other_industry" | null } {
+  if (industry === true || !offTopic) return { offTopic: false, drop: null };
+  if (industry === false) return { offTopic: true, drop: "other_industry" };
+  return { offTopic: true, drop: enoughVariants ? "off_topic" : null };
 }
