@@ -967,6 +967,65 @@ export type Database = {
           },
         ]
       }
+      business_analyses: {
+        Row: {
+          applied_at: string | null
+          company_id: string | null
+          created_at: string
+          error_message: string | null
+          facts: Json
+          id: string
+          pages: Json
+          profile: Json | null
+          progress: number
+          progress_label: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          website: string
+        }
+        Insert: {
+          applied_at?: string | null
+          company_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          facts?: Json
+          id?: string
+          pages?: Json
+          profile?: Json | null
+          progress?: number
+          progress_label?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          website: string
+        }
+        Update: {
+          applied_at?: string | null
+          company_id?: string | null
+          created_at?: string
+          error_message?: string | null
+          facts?: Json
+          id?: string
+          pages?: Json
+          profile?: Json | null
+          progress?: number
+          progress_label?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          website?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_analyses_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       calendar_events: {
         Row: {
           attendee_ids: string[]

@@ -21,6 +21,7 @@ import { CvrLookupField } from '@/components/shared/CvrLookupField';
 import { formatLocalPrice, resolveCheckoutCurrency, useLocalPrice } from '@/lib/currency';
 import { logProductEvent } from '@/lib/productEvents';
 import { redeemAccessCode } from '@/lib/accessCode';
+import { WebsiteAnalysisStep, type WebsiteAnalysisResult } from './WebsiteAnalysisStep';
 
 interface OnboardingWizardProps {
   onComplete: () => void;
@@ -89,6 +90,8 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const [showAccessCode, setShowAccessCode] = useState(false);
   const [accessCode, setAccessCode] = useState('');
   const usingAccessCode = showAccessCode && accessCode.trim().length > 0;
+  // Step 0: the website analysis, or null when skipped. undefined = not answered yet.
+  const [websiteResult, setWebsiteResult] = useState<WebsiteAnalysisResult | null | undefined>(undefined);
   const [moduleSeats, setModuleSeats] = useState<Record<Module, string>>({
     crm: '', hr: '', marketing: '', finance: '',
   });
@@ -122,6 +125,33 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
   const goBack = () => setStep(s => Math.max(s - 1, 1));
 
+  const handleWebsiteDone = (result: WebsiteAnalysisResult | null) => {
+    setWebsiteResult(result);
+    if (!result) return;
+    // Prefill from the website and the CVR register; what the user typed wins.
+    const name = result.registryName || result.profile.company_name;
+    if (name && !companyName.trim()) {
+      setCompanyName(name);
+      lookedUpName.current = name;
+    }
+    if (result.cvr && !cvr) setCvr(result.cvr);
+    if (result.profile.industry && !industry.trim()) setIndustry(result.profile.industry);
+  };
+
+  // Saves the business profile on the new company: company details where
+  // empty, a default ICP, and the services as draft offers. A failure must not
+  // stop sign-up, so it only shows a notice.
+  const applyWebsiteProfile = async () => {
+    if (!websiteResult) return;
+    try {
+      await invokeFunction('website-analysis', {
+        body: { action: 'apply', id: websiteResult.analysisId, profile: websiteResult.profile },
+      });
+    } catch {
+      toast({ title: t('websiteStep.applyFailed') });
+    }
+  };
+
   const handleSubmit = async () => {
     if (billingMode === 'per_module' && !usingAccessCode) {
       const hasAnySeats = Object.values(moduleSeats).some(v => Number(v) > 0);
@@ -153,6 +183,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
       if (!companyId) throw new Error('Could not create company');
 
       logProductEvent('company_created', companyId);
+      await applyWebsiteProfile();
 
       // Access code: redeem before refreshProfile — once the profile has a
       // company the Onboarding page redirects away and unmounts this wizard.
@@ -207,6 +238,8 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
     }
   };
 
+  if (websiteResult === undefined) return <WebsiteAnalysisStep onDone={handleWebsiteDone} />;
+
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <Card className="w-full max-w-lg">
@@ -260,6 +293,9 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                 />
               </div>
 
+              {country === 'DK' && websiteResult?.cvr && cvr === websiteResult.cvr && (
+                <p className="text-xs text-muted-foreground">CVR {cvr} · {t('websiteStep.prefilled')}</p>
+              )}
               {country === 'DK' && (
                 <CvrLookupField
                   onResult={result => {
