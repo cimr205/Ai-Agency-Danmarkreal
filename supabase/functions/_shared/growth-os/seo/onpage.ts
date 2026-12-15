@@ -36,7 +36,7 @@ export async function fetchPublicPage(raw: string, fetchFn: typeof fetch = fetch
   const started = now();
   for (let hop = 0; hop <= 5; hop++) {
     const check = isPublicHttpUrl(current);
-    if (!check.ok) throw new Error(`refused URL (${check.reason})`);
+    if (check.ok === false) throw new Error(`refused URL (${check.reason})`);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);
     try {
