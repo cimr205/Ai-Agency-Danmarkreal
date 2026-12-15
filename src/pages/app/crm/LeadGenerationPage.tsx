@@ -43,8 +43,11 @@ import {
   useDeleteSavedSearch,
   useStartCvrLookup,
   cvrLookupNeeded,
+  inLeadView,
   leadCvr,
+  leadVerdict,
   type LeadGenResult,
+  type LeadView,
 } from "@/hooks/api/useLeadGen";
 import { LeadCvrCell } from "@/components/leadgen/LeadCvrCell";
 import { useLeadFolders, useCreateLeadFolder } from "@/hooks/api/useLeads";
@@ -156,10 +159,23 @@ export default function LeadGenerationPage() {
   const { data: folders } = useLeadFolders();
   const createFolder = useCreateLeadFolder();
   const activeSession = sessionQuery.data;
-  const results = activeSession?.results || [];
+  const allResults = useMemo(() => activeSession?.results || [], [activeSession?.results]);
+  // Only Danish searches are checked in the CVR register; the others show everything.
+  const judged = ((activeSession?.filters?.country as string | undefined) ?? "dk").toLowerCase() === "dk";
+  const [view, setView] = useState<LeadView>("quality");
+  const results = judged ? allResults.filter((r) => inLeadView(r, view)) : allResults;
+  const viewCounts = useMemo(() => {
+    const counts: Record<LeadView, number> = { quality: 0, verified: 0, checking: 0, unconfirmed: 0, rejected: 0, all: allResults.length };
+    for (const r of allResults) {
+      const { group } = leadVerdict(r);
+      counts[group]++;
+      if (group === "verified" || group === "checking") counts.quality++;
+    }
+    return counts;
+  }, [allResults]);
   const isRunning = activeSession?.status === "pending" || activeSession?.status === "running";
-  const cvrPending = results.some((r) => leadCvr(r)?.status === "pending");
-  const cvrMissing = results.filter((r) => !r.imported && cvrLookupNeeded(r)).length;
+  const cvrPending = allResults.some((r) => leadCvr(r)?.status === "pending");
+  const cvrMissing = allResults.filter((r) => !r.imported && cvrLookupNeeded(r)).length;
 
   const currentFilters = useMemo(() => ({
     city: city || undefined,
@@ -252,9 +268,10 @@ export default function LeadGenerationPage() {
     if (f.country) setCountry(f.country);
     if (f.niche) setNiche(f.niche);
     if (f.exclude_keywords) setExcludeKeywords(f.exclude_keywords);
-    if (f.must_have_email) setMustEmail(true);
-    if (f.must_have_phone) setMustPhone(true);
-    if (f.must_have_website) setMustWebsite(true);
+    // Set every box, so a box ticked before loading never carries over.
+    setMustEmail(!!f.must_have_email);
+    setMustPhone(!!f.must_have_phone);
+    setMustWebsite(!!f.must_have_website);
     if (f.score_threshold) setScoreThreshold(f.score_threshold);
   };
 
@@ -415,7 +432,7 @@ export default function LeadGenerationPage() {
       )}
 
       {/* ── EMPTY STATE ───── */}
-      {activeSession?.status === "done" && results.length === 0 && (
+      {activeSession?.status === "done" && allResults.length === 0 && (
         <Card className="p-8 text-center animate-fade-in">
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-warning/10 mb-3">
             <Ban className="h-6 w-6 text-warning" />
@@ -433,7 +450,7 @@ export default function LeadGenerationPage() {
       )}
 
       {/* ── RESULTS TABLE ───────────────────────────────────── */}
-      {activeSession && results.length > 0 && (
+      {activeSession && allResults.length > 0 && (
         <Card className="p-0 overflow-hidden animate-fade-in">
           <div className="flex items-center justify-between px-5 py-3 border-b border-border">
             <h2 className="text-sm font-semibold text-foreground">
@@ -461,6 +478,16 @@ export default function LeadGenerationPage() {
               </Button>
             </div>
           </div>
+          {judged && (
+            <div className="flex flex-wrap gap-2 px-5 py-2 border-b border-border">
+              {(["quality", "verified", "checking", "unconfirmed", "rejected", "all"] as const).map((v) => (
+                <Button key={v} size="sm" variant={view === v ? "secondary" : "ghost"} className="h-7 text-xs"
+                  onClick={() => { setView(v); setSelectedIds(new Set()); }}>
+                  {t(`leadGen.verdict.view_${v}`)} ({viewCounts[v]})
+                </Button>
+              ))}
+            </div>
+          )}
           <ScrollArea className="max-h-[600px]">
             <Table>
               <TableHeader>
@@ -494,6 +521,11 @@ export default function LeadGenerationPage() {
                           <span className={leadCvr(r)?.status === "matched" && (leadCvr(r) as { advertising_protected?: boolean | null }).advertising_protected === true
                             ? "font-black text-sm text-destructive" : "font-medium text-sm"}>{r.company_name}</span>
                           {r.niche && <span className="block text-[11px] text-muted-foreground">{r.niche}</span>}
+                          {judged && leadVerdict(r).reason && (
+                            <span className={`block text-[11px] ${leadVerdict(r).group === "rejected" ? "text-destructive" : "text-muted-foreground"}`}>
+                              {t(`leadGen.verdict.reason_${leadVerdict(r).reason}`)}
+                            </span>
+                          )}
                           {r.review_count > 0 && (
                             <span className="block text-[10px] text-muted-foreground">
                               ⭐ {r.rating || "?"} ({t("leadGen.reviewCount").replace("{count}", String(r.review_count))})
@@ -582,6 +614,13 @@ export default function LeadGenerationPage() {
                     </TableRow>
                   );
                 })}
+                {results.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
+                      {t("leadGen.verdict.emptyView")}
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </ScrollArea>

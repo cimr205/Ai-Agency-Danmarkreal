@@ -287,8 +287,8 @@ async function cvrlookupByCvr(ctx: Context, cvr: string): Promise<LookupCompany 
   return people ? { ...mapped, people } : mapped;
 }
 
-async function cvrlookupByName(ctx: Context, query: string): Promise<LookupCompany[]> {
-  const data = await cvrlookupGet(ctx, `/company/search?q=${encodeURIComponent(query)}&limit=20&status=all`);
+async function cvrlookupByName(ctx: Context, query: string, limit = 20, status = "all"): Promise<LookupCompany[]> {
+  const data = await cvrlookupGet(ctx, `/company/search?q=${encodeURIComponent(query)}&limit=${limit}&status=${status}`);
   return list(data?.companies).map(fromCvrlookup).filter(isCompany);
 }
 
@@ -630,6 +630,25 @@ export async function searchLeadCompaniesByName(name: string, deps: LeadLookupDe
     `lead-name:${query.toLocaleLowerCase("da")}`,
     (results) => (results.length ? TTL.search : TTL.notFound),
     async (ctx) => rankCompanies(await cvrlookupByName(ctx, query), query).slice(0, MAX_RESULTS),
+    deps,
+  );
+}
+
+/** Most hits one discovery search returns (the API allows 1-50). */
+export const DISCOVERY_SEARCH_LIMIT = 50;
+
+/**
+ * Active companies whose name contains the term, for finding new leads (e.g.
+ * "tømrer"). Hits have no contact details or advertising protection: look
+ * each one up with lookupLeadCompanyByCvr before using it.
+ */
+export async function discoverLeadCompaniesByName(term: string, deps: LeadLookupDeps): Promise<LeadLookupResult> {
+  const query = term.trim().replace(/\s+/g, " ").slice(0, 100);
+  return await leadLookup(
+    `lead-discover:${query.toLocaleLowerCase("da")}`,
+    (results) => (results.length ? TTL.search : TTL.notFound),
+    async (ctx) => (await cvrlookupByName(ctx, query, DISCOVERY_SEARCH_LIMIT, "active"))
+      .filter((company) => company.status === "ACTIVE"),
     deps,
   );
 }

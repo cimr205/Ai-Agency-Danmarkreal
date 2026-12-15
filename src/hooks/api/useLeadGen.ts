@@ -82,6 +82,29 @@ export function leadCvr(result: Pick<LeadGenResult, "metadata">): LeadCvr | null
   return cvr && typeof cvr === "object" && "status" in cvr ? (cvr as LeadCvr) : null;
 }
 
+/**
+ * How the CVR register judged a result for its search (metadata.cvr_verdict,
+ * see cvrVerdict in supabase/functions/_shared/leadCvr.ts). "checking": not
+ * judged yet.
+ */
+export type LeadVerdictGroup = "verified" | "checking" | "unconfirmed" | "rejected";
+const VERDICT_GROUPS: ReadonlySet<string> = new Set(["verified", "unconfirmed", "rejected"]);
+
+export function leadVerdict(result: Pick<LeadGenResult, "metadata">): { group: LeadVerdictGroup; reason: string | null } {
+  const verdict = result.metadata?.cvr_verdict as { status?: unknown; reason?: unknown } | null | undefined;
+  const status = typeof verdict?.status === "string" && VERDICT_GROUPS.has(verdict.status) ? verdict.status as LeadVerdictGroup : "checking";
+  return { group: status, reason: status !== "checking" && typeof verdict?.reason === "string" ? verdict.reason : null };
+}
+
+/** What the page shows: by default the verified results and those not judged yet. */
+export type LeadView = "quality" | LeadVerdictGroup | "all";
+export function inLeadView(result: Pick<LeadGenResult, "metadata">, view: LeadView): boolean {
+  const { group } = leadVerdict(result);
+  if (view === "all") return true;
+  if (view === "quality") return group === "verified" || group === "checking";
+  return group === view;
+}
+
 /** Mirrors needsCvrLookup(cvr, true) in supabase/functions/_shared/leadCvr.ts. */
 export const CVR_MATCHER = 2;
 export function cvrLookupNeeded(result: Pick<LeadGenResult, "metadata">): boolean {

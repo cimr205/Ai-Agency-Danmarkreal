@@ -4,6 +4,11 @@
  */
 
 export const MAX_VARIANTS = 18;
+/**
+ * Below this many variants a search is asked once more, and a page that never
+ * mentions the search is only scored down, not dropped (synonyms can be missing).
+ */
+export const ENOUGH_VARIANTS = 5;
 const TIMEOUT_MS = 8_000;
 const MAX_VARIANT_LENGTH = 100;
 /** Far more than max_tokens allows. Keeps reading a strange answer fast. */
@@ -123,6 +128,26 @@ function httpReason(status: number): ExpansionReason {
   return status === 404 ? "model_not_found" : "http_error";
 }
 
+// The provider or the key is wrong: asking again gives the same answer.
+const FINAL: ReadonlySet<ExpansionReason> = new Set(["not_configured", "key_or_credit_refused", "model_not_found"]);
+
+/**
+ * Asks once more when the answer gave too few variants: in one week 2 of 8
+ * searches ran on the user's own words alone.
+ * The answer with the most variants is used.
+ */
+export async function expandQueryWithRetry(
+  query: string,
+  ai: ExpansionAI | null,
+  fetchFn: typeof fetch = fetch,
+  timeoutMs = TIMEOUT_MS,
+): Promise<Expansion & { attempts: number }> {
+  const first = await expandQuery(query, ai, fetchFn, timeoutMs);
+  if (first.variants.length >= ENOUGH_VARIANTS || FINAL.has(first.reason)) return { ...first, attempts: 1 };
+  const second = await expandQuery(query, ai, fetchFn, timeoutMs);
+  return { ...(second.variants.length > first.variants.length ? second : first), attempts: 2 };
+}
+
 /** Never throws: without a usable answer, only the user's own search is used. */
 export async function expandQuery(
   query: string,
@@ -147,7 +172,7 @@ export async function expandQuery(
         reasoning: { effort: "none" },
         messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: query }],
         temperature: 0.4,
-        max_tokens: 600,
+        max_tokens: 1200, // 600 cut Danish answers off after 7-15 variants
       }),
     });
     if (!response.ok) {

@@ -121,7 +121,8 @@ describe('lead-gen-api — resilience', () => {
   });
 
   it('an Apify fallback failure is caught and logged, not left to crash the whole search', () => {
-    expect(SRC).toMatch(/catch \(error\) \{ console\.warn\("Apify fallback error:", error\); return \[\]; \}/);
+    const apify = SRC.slice(SRC.indexOf('async function searchPlacesViaApify('), SRC.indexOf('// ─── Google Places'));
+    expect(apify).toMatch(/\} catch \(error\) \{\s*console\.warn\("Apify fallback error:"[^\n]*\n\s*return failed\(/);
   });
 });
 
@@ -218,9 +219,12 @@ describe('lead-gen-api — CVR enrichment', () => {
     }
     expect(SRC).toMatch(/const CVR_PER_MINUTE = 12;/);
     // At most batch × runs leads per search, each at most MAX_LOOKUPS_PER_LEAD lookups.
+    // Every lead a search can save is checked (2026-12-12, CVR as gatekeeper),
+    // but one search stays under 2% of the Basic plan's 25,000 a month.
     const batch = Number(SRC.match(/const CVR_BATCH = (\d+);/)?.[1]);
     const runs = Number(SRC.match(/const CVR_MAX_RUNS = (\d+);/)?.[1]);
-    expect(batch * runs * MAX_LOOKUPS_PER_LEAD).toBeLessThanOrEqual(110);
+    expect(batch * runs).toBeGreaterThanOrEqual(120);
+    expect(batch * runs * MAX_LOOKUPS_PER_LEAD).toBeLessThanOrEqual(500);
     // One run must fit the pace: 12 a minute within the 125 s deadline.
     expect(batch * MAX_LOOKUPS_PER_LEAD).toBeLessThanOrEqual(24);
   });
@@ -231,5 +235,17 @@ describe('lead-gen-api — email type', () => {
     expect(SRC).not.toMatch(/function classifyEmailType/);
     expect(SRC).toMatch(/emailType === "personal" \|\| emailType === "generic"\) score \+= 15/);
     expect(SRC).toMatch(/clean\.sort\(compareEmails\)/);
+  });
+});
+
+describe('lead-gen-api — Firecrawl v2 (v1 removed 2026-12-10)', () => {
+  it('calls no removed v1 endpoint', () => {
+    expect(SRC).not.toMatch(/api\.firecrawl\.dev\/v1\//);
+    expect(SRC).toContain('https://api.firecrawl.dev/v2/search');
+    expect(SRC).toContain('https://api.firecrawl.dev/v2/scrape');
+  });
+
+  it('reads search results from data.web', () => {
+    expect(SRC).toMatch(/data\?\.data\?\.web/);
   });
 });

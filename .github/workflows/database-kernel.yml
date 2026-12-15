@@ -27,6 +27,8 @@ jobs:
         run: supabase test db
       - name: Concurrency and idempotency
         run: bash supabase/tests/runtime_concurrency.sh
+      - name: Social publish claim concurrency
+        run: bash supabase/tests/social_claim_concurrency.sh
       - name: Tenant REST attack regression
         run: |
           npm ci
@@ -75,6 +77,6 @@ jobs:
       - name: Install npm dependencies required by Deno node imports
         run: npm ci
       - name: Typecheck operating paths
-        run: deno check supabase/functions/ai-router/index.ts supabase/functions/ai-operating-manager/index.ts supabase/functions/autopilot-execute/index.ts supabase/functions/composio-integration/index.ts supabase/functions/gmail-send/index.ts supabase/functions/gmail-sync/index.ts supabase/functions/meta-sync/index.ts supabase/functions/workflow-runner/index.ts supabase/functions/meta-lead-webhook/index.ts supabase/functions/create-invoice-checkout/index.ts supabase/functions/stripe-payment-webhook/index.ts
+        run: deno check supabase/functions/ai-router/index.ts supabase/functions/ai-operating-manager/index.ts supabase/functions/autopilot-execute/index.ts supabase/functions/composio-integration/index.ts supabase/functions/gmail-send/index.ts supabase/functions/gmail-sync/index.ts supabase/functions/meta-sync/index.ts supabase/functions/workflow-runner/index.ts supabase/functions/meta-lead-webhook/index.ts supabase/functions/create-invoice-checkout/index.ts supabase/functions/stripe-payment-webhook/index.ts supabase/functions/social-connect/index.ts supabase/functions/social-compose/index.ts supabase/functions/social-publish/index.ts supabase/functions/social-status-sync/index.ts
       - name: Provider signature fixtures
-        run: deno test supabase/functions/_shared/aiRouter_test.ts supabase/functions/_shared/providerSignatures_test.ts supabase/functions/_shared/stripeSignature_test.ts
+        run: deno test --allow-read supabase/functions/_shared/aiRouter_test.ts supabase/functions/_shared/providerSignatures_test.ts supabase/functions/_shared/stripeSignature_test.ts supabase/functions/_shared/social/

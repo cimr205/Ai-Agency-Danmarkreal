@@ -96,6 +96,21 @@ export function isDirectoryResult(url: string, title: string): boolean {
 }
 
 /** The comma-separated words the user wants to avoid. */
+export type ContactColumn = "business_email" | "phone" | "website";
+
+/**
+ * The result columns a search's "must have" boxes require. A result can lose
+ * its email after it was saved (the SMTP check removes an invalid one), so the
+ * requirement is checked again wherever results are shown or counted.
+ */
+export function requiredContactColumns(filters: Record<string, unknown> | null | undefined): ContactColumn[] {
+  const columns: ContactColumn[] = [];
+  if (filters?.must_have_email) columns.push("business_email");
+  if (filters?.must_have_phone) columns.push("phone");
+  if (filters?.must_have_website) columns.push("website");
+  return columns;
+}
+
 export function parseKeywords(value: unknown): string[] {
   return typeof value === "string" ? value.split(",").map((s) => s.trim()).filter(Boolean) : [];
 }
@@ -347,6 +362,29 @@ export function mentionsSearch(html: string, searches: string[], city?: string):
   );
   if (text.length < 200 || words.size === 0) return true;
   return [...words].some((word) => text.includes(word));
+}
+
+/** Word stems this long catch "tømrerfirma" and "Tømrer- og bygningssnedkervirksomhed" alike. */
+const INDUSTRY_STEM = 6;
+// Words that are in many industry names and say nothing about the trade.
+const INDUSTRY_NOISE = new Set(["virksomhed", "forretning", "forretninger", "arbejde", "service", "andre", "anden", "øvrige"]);
+
+/**
+ * Whether a company's industry in the CVR register ("Tømrer- og
+ * bygningssnedkervirksomhed") fits the search and its variants. Compares word
+ * stems, so it errs towards true; null when the industry is unknown.
+ */
+export function industryFits(industry: string | null | undefined, searches: string[], city?: string): boolean | null {
+  const text = fold(industry ?? "");
+  if (!text) return null;
+  const ignore = new Set([...COMMON_WORDS, ...INDUSTRY_NOISE, ...fold(city ?? "").split(/\s+/)]);
+  const stems = new Set(
+    searches.flatMap((search) => fold(search).split(/[^\p{L}\p{N}]+/u))
+      .filter((w) => w.length > 2 && !ignore.has(w))
+      .map((w) => w.slice(0, INDUSTRY_STEM)),
+  );
+  if (stems.size === 0) return null;
+  return [...stems].some((stem) => text.includes(stem));
 }
 
 // Bounded parts and a start-of-word check keep the search linear. Without
