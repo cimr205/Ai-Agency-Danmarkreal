@@ -14,7 +14,7 @@ import {
   type LookupCompany,
   type UnavailableReason,
 } from "./companyLookup.ts";
-import { identityKeys } from "./leadDiscovery.ts";
+import { identityKeys, industryFits, locationMatch } from "./leadDiscovery.ts";
 import { normalizePhoneNumber } from "./normalizePhone.ts";
 
 export interface CvrLeadInput {
@@ -59,6 +59,9 @@ export type CvrEnrichment =
     owners: CvrOwner[];
     /** Owners could not be fetched, so an empty list means unknown. */
     owners_unknown: boolean;
+    /** The register's industry and postcode and town, to check the lead against the search. */
+    industry?: string | null;
+    town?: string | null;
     fetched_at: string;
     source: "cvrlookup.dk";
   }
@@ -248,6 +251,8 @@ function matched(
     phone: checkPhone(company.phone, lead.phones),
     owners: fullRecord ? ownersOf(company) : [],
     owners_unknown: !fullRecord,
+    industry: company.industry ?? null,
+    town: [company.zipcode, company.city].filter(Boolean).join(" ") || null,
     fetched_at: fetchedAt,
     source: "cvrlookup.dk",
   };
@@ -295,3 +300,45 @@ export function createPacer(opts: {
     }
   };
 }
+
+// ── Verdict ─────────────────────────────────────────────────────────────
+
+export type CvrVerdict =
+  | { status: "verified" }
+  | { status: "unconfirmed"; reason: "no_match" | "ambiguous" | "other_town" | "industry_unclear" | "protection_unknown" }
+  | { status: "rejected"; reason: "advertising_protected" | "inactive" | "other_industry" };
+
+export interface VerdictSearch {
+  /** The search and its AI variants. */
+  terms: string[];
+  city?: string;
+  /**
+   * False when only the user's own words are known (a lookup started later
+   * from the page): then a different industry is not enough to reject.
+   */
+  allVariants: boolean;
+}
+
+/**
+ * Whether the register confirms a lead for this search. Verified: an active
+ * company, known not to be advertising protected, in the searched town, whose
+ * industry fits. Rejected: it must not or cannot be contacted for this search.
+ * Unconfirmed: the register could not tell, so a person should look. A town
+ * nearby ("Viby J" for "Aarhus") is unconfirmed, never rejected. Null while
+ * the register has not answered.
+ */
+export function cvrVerdict(cvr: CvrEnrichment, search: VerdictSearch): CvrVerdict | null {
+  if (cvr.status === "unavailable") return null;
+  if (cvr.status !== "matched") return { status: "unconfirmed", reason: cvr.status };
+  if (cvr.company_status !== "ACTIVE") return { status: "rejected", reason: "inactive" };
+  if (cvr.advertising_protected === true) return { status: "rejected", reason: "advertising_protected" };
+  // Unknown protection is never verified (it may be protected), but a person can check it.
+  if (cvr.advertising_protected !== false) return { status: "unconfirmed", reason: "protection_unknown" };
+  const fits = industryFits(cvr.industry, search.terms, search.city);
+  if (fits === false) {
+    return search.allVariants ? { status: "rejected", reason: "other_industry" } : { status: "unconfirmed", reason: "industry_unclear" };
+  }
+  if (search.city && locationMatch(cvr.town, search.city) === "mismatch") return { status: "unconfirmed", reason: "other_town" };
+  return { status: "verified" };
+}
+

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { industryFits } from '../../supabase/functions/_shared/leadDiscovery';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   discoverLeadCompaniesByName,
@@ -11,8 +12,10 @@ import {
   describeOutcomes,
   discoverViaCvr,
   httpIssue,
+  mergePlaces,
   onlyNoResults,
   OutcomeTally,
+  topicVerdict,
   type CvrDiscoveryDeps,
 } from '../../supabase/functions/_shared/leadSources';
 
@@ -198,8 +201,105 @@ describe('lead-gen-api discovery (source guards)', () => {
     expect(LEAD_GEN).not.toMatch(/run-sync-get-dataset-items\?token=/);
   });
 
-  it('asks the CVR register for Danish searches', () => {
-    expect(LEAD_GEN).toMatch(/country === "dk" \? \[\{\s*source: "cvr"/);
+  it('asks the CVR register for Danish searches, together with Firecrawl', () => {
+    expect(LEAD_GEN).toMatch(/Promise\.all\(\[\s*searchViaFirecrawl\([^)]*\),\s*country === "dk" \? viaCvr\(\)/);
+    expect(LEAD_GEN).toContain('mergePlaces<PlaceResult>(web.places, register?.places ?? [])');
     expect(LEAD_GEN).toContain('discoverLeadCompaniesByName(term, deps)');
+  });
+});
+
+describe('industryFits', () => {
+  const tomrer = ['tømrer', 'tømrerfirma', 'snedker', 'tagdækker'];
+
+  it('matches the register\'s industry names by word stem', () => {
+    expect(industryFits('Tømrer- og bygningssnedkervirksomhed', ['tømrer'])).toBe(true);
+    expect(industryFits('Tømrerforretninger', ['tømrerfirma'])).toBe(true);
+    expect(industryFits('VVS- og blikkenslagerforretninger', ['VVS Randers'], 'Randers')).toBe(true);
+    expect(industryFits('Frisørsaloner', ['frisør'])).toBe(true);
+    expect(industryFits('Elinstallationsvirksomhed', ['elektriker', 'el-installatør'])).toBe(true);
+  });
+
+  it('says no to another trade', () => {
+    expect(industryFits('Restauranter', tomrer)).toBe(false);
+    expect(industryFits('Reklamebureauer', tomrer, 'Aarhus')).toBe(false);
+  });
+
+  it('ignores the city and words every industry name has', () => {
+    expect(industryFits('Udlejning af erhvervsejendomme i Aarhus', ['Aarhus'], 'Aarhus')).toBeNull();
+    expect(industryFits('Anden virksomhed', ['tømrer virksomhed'])).toBe(false);
+  });
+
+  it('is unknown without an industry or a search word', () => {
+    expect(industryFits(null, tomrer)).toBeNull();
+    expect(industryFits('', tomrer)).toBeNull();
+    expect(industryFits('Restauranter', ['og', 'firma'])).toBeNull();
+  });
+});
+
+describe('discoverViaCvr and the industry', () => {
+  it('leaves out a company of another trade before looking it up', async () => {
+    const kro = company({ cvr: '22222222', name: 'Tømrerkroen ApS', industry: 'Restauranter' });
+    const { lookup, deps } = cvrDeps([kro, company()], { '11111111': company(), '22222222': kro });
+    const { places } = await discoverViaCvr(['tømrer'], 'Aarhus', deps);
+    expect(places.map((p) => p.cvr)).toEqual(['11111111']);
+    expect(lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a company whose industry the search hit does not give', async () => {
+    const hit = company({ industry: null });
+    const { places } = await discoverViaCvr(['tømrer'], 'Aarhus', cvrDeps([hit], { '11111111': company() }).deps);
+    expect(places).toHaveLength(1);
+  });
+});
+
+describe('mergePlaces', () => {
+  const web = [
+    { name: 'Forside', website: 'https://www.holmtomrer.dk/' },
+    { name: 'Forside', website: 'https://andersentag.dk' },
+  ];
+
+  it('adds the register\'s companies the web search did not find', () => {
+    const cvr = [
+      { name: 'Holm Tømrer ApS', website: 'https://holmtomrer.dk', cvr: '11111111' },
+      { name: 'Nygaard Byg ApS', website: null, cvr: '33333333' },
+    ];
+    expect(mergePlaces(web, cvr).map((p) => p.name)).toEqual(['Forside', 'Forside', 'Nygaard Byg ApS']);
+  });
+
+  it('never merges the web results within themselves', () => {
+    expect(mergePlaces(web, [])).toEqual(web);
+  });
+
+  it('knows a company by its CVR number or name too', () => {
+    type Place = { name: string; website?: string | null; cvr?: string };
+    const first: Place[] = [{ name: 'Holm Tømrer ApS', website: null, cvr: '11111111' }];
+    expect(mergePlaces<Place>(first, [{ name: 'Other', cvr: '11111111' }, { name: 'holm tømrer aps' }])).toEqual(first);
+  });
+});
+
+describe('topicVerdict', () => {
+  it('keeps a page on topic without asking the register', () => {
+    expect(topicVerdict(false, true, null)).toEqual({ offTopic: false, drop: null });
+  });
+
+  it('lets a fitting industry save a page that uses other words', () => {
+    expect(topicVerdict(true, true, true)).toEqual({ offTopic: false, drop: null });
+  });
+
+  it('drops another industry even when the search has few variants (TipAarhus, 12 Dec)', () => {
+    expect(topicVerdict(true, false, false)).toEqual({ offTopic: true, drop: 'other_industry' });
+  });
+
+  it('without the register: drops with enough variants, else scores down', () => {
+    expect(topicVerdict(true, true, null)).toEqual({ offTopic: true, drop: 'off_topic' });
+    expect(topicVerdict(true, false, null)).toEqual({ offTopic: true, drop: null });
+  });
+});
+
+describe('lead-gen-api industry check (source guards)', () => {
+  it('checks the industry only for pages that never mention the search, a few per run', () => {
+    expect(LEAD_GEN).toContain('const industry = mentions ? null : await industryOf(place, webData.html);');
+    expect(LEAD_GEN).toMatch(/industryLookups >= INDUSTRY_LOOKUPS_PER_RUN/);
+    expect(LEAD_GEN).toContain('if (topic.drop) { skip(topic.drop); continue; }');
   });
 });
