@@ -1,4 +1,4 @@
-project_id = "vbxlpxhvojlaisxcipyh"
+project_id = "wzprtuffudjphuisfqnt"
 
 # Cross-tenant admin endpoint — must always require a verified session JWT.
 # Explicit (not just relying on the platform default) so a future accidental
