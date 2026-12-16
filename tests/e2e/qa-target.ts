@@ -2,7 +2,7 @@
  * Where the E2E suite is allowed to point. Every spec and the global setup
  * read the backend from here, so no test can silently hit production.
  */
-const PRODUCTION_REFS = ["vbxlpxhvojlaisxcipyh"];
+const PRODUCTION_REFS = ["wzprtuffudjphuisfqnt", "vbxlpxhvojlaisxcipyh"];
 
 function isLocalHost(url: string) {
   try {
