@@ -4,8 +4,10 @@
  * instead of calling a registry API itself.
  *
  * Sources, in order:
- *  1. cvrlookup.dk  full CVR data + name search. Needs CVRLOOKUP_API_KEY.
- *                   Terms allow use inside commercial products.
+ *  1. The register: full CVR data + name search. cvrbase.dk when
+ *                   CVRBASE_API_KEY is set, otherwise cvrlookup.dk
+ *                   (CVRLOOKUP_API_KEY). Only one of them is ever asked.
+ *                   cvrbase.dk forbids reselling its data as a dataset.
  *  2. cvrapi.dk     exact CVR numbers only: 50 free lookups/day per IP, and a
  *                   name search returns a single guess. Optional CVRAPI_TOKEN.
  *                   The terms forbid working around the quota, so we stop
@@ -18,7 +20,7 @@
  */
 
 export type CompanyStatus = "ACTIVE" | "DISSOLVED" | "BANKRUPTCY" | "RECONSTRUCTION" | "UNKNOWN";
-export type LookupSource = "cvrlookup" | "cvrapi" | "gleif";
+export type LookupSource = "cvrbase" | "cvrlookup" | "cvrapi" | "gleif";
 
 export interface CompanyPerson {
   /** A person, or a company that owns this one. */
@@ -292,6 +294,179 @@ async function cvrlookupByName(ctx: Context, query: string, limit = 20, status =
   return list(data?.companies).map(fromCvrlookup).filter(isCompany);
 }
 
+// ── cvrbase.dk ──────────────────────────────────────────────────────────
+
+/** Anything not listed (e.g. under liquidation) is UNKNOWN, never ACTIVE. */
+function cvrbaseStatus(value: unknown): CompanyStatus {
+  const status = text(value)?.toUpperCase() ?? "";
+  if (status === "NORMAL" || status === "AKTIV") return "ACTIVE";
+  if (status === "UNDER_KONKURS") return "BANKRUPTCY";
+  if (status === "UNDER_REKONSTRUKTION") return "RECONSTRUCTION";
+  if (/^(OPHOERT|OPLØST|TVANGSOPLØST|SLETTET)/.test(status)) return "DISSOLVED";
+  return "UNKNOWN";
+}
+
+/** Without this list, a search only returns active companies. */
+const CVRBASE_ALL_STATUSES = [
+  "NORMAL", "AKTIV", "UNDER_KONKURS", "UNDER_REKONSTRUKTION", "UNDER_FRIVILLIG_LIKVIDATION", "UNDER_TVANGSOPLØSNING",
+  "OPHOERT", "TVANGSOPLØST", "OPLØST_EFTER_KONKURS", "OPLØST_EFTER_FRIVILLIG_LIKVIDATION", "OPLØST_EFTER_ERKLÆRING",
+  "OPLØST_EFTER_FUSION", "OPLØST_EFTER_SPALTNING",
+].join(",");
+
+/** "ANTAL_200_499" → "200-499", "ANTAL_1000_PLUS" → "1000+". */
+function cvrbaseInterval(value: unknown): string | null {
+  return text(value)?.replace(/^ANTAL_/, "").replace(/_PLUS$/, "+").replace("_", "-") ?? null;
+}
+
+function fromCvrbase(raw: Json): LookupCompany | null {
+  const name = text(raw.name);
+  const cvr = normalizeCvr(text(raw.cvrNumber) ?? "");
+  if (!name || !cvr) return null;
+  const floor = [text(raw.addressFloor) && `${text(raw.addressFloor)}.`, text(raw.addressDoor)].filter(Boolean).join(" ");
+  const street = [text(raw.addressStreet), text(raw.addressHouseNumber)].filter(Boolean).join(" ");
+  return {
+    name,
+    cvr,
+    address: street ? [street, floor].filter(Boolean).join(", ") : null,
+    zipcode: text(raw.addressZipcode),
+    city: text(raw.addressCity),
+    phone: text(raw.phone),
+    email: text(raw.email),
+    website: text(raw.website),
+    industry: text(raw.industryText),
+    industrycode: text(raw.industryCode),
+    employees: text(raw.employeeCountExact) ?? cvrbaseInterval(raw.employeeCountInterval),
+    companyform: text(raw.companyFormLabel),
+    status: cvrbaseStatus(raw.status),
+    startdate: text(raw.foundingDate)?.slice(0, 10) ?? null,
+    advertising_protected: typeof raw.adProtected === "boolean" ? raw.adProtected : null,
+    source: "cvrbase",
+  };
+}
+
+/** Search hits use other field names, and also hold people's names: never copy those. */
+function fromCvrbaseHit(raw: Json): LookupCompany | null {
+  const name = text(raw.name);
+  const cvr = normalizeCvr(text(raw.cvr_number) ?? "");
+  if (!name || !cvr) return null;
+  return {
+    name,
+    cvr,
+    address: text(raw.address)?.replace(/,\s*\d{4}\s[^,]*$/, "") ?? null,
+    zipcode: text(raw.zipcode),
+    city: text(raw.city),
+    phone: text(raw.phone),
+    email: text(raw.email),
+    website: text(raw.website),
+    industry: text(raw.industry_description),
+    industrycode: text(raw.industry_code),
+    employees: text(raw.employee_count) ?? cvrbaseInterval(raw.employee_interval),
+    companyform: text(raw.company_form_description),
+    status: cvrbaseStatus(raw.status),
+    startdate: typeof raw.founding_date === "number" ? new Date(raw.founding_date * 1000).toISOString().slice(0, 10) : null,
+    // Only the full record is trusted for this.
+    advertising_protected: null,
+    source: "cvrbase",
+  };
+}
+
+/** The API's role codes for owners, as the register names them. */
+function cvrbaseOwnerRole(participant: Json): string | null {
+  const role = text(participant.role)?.toLowerCase();
+  const description = text(participant.roleDescription);
+  if (role === "fully_responsible_participant") return "Fuldt ansvarlig deltager";
+  // "owner" is documented as "Legale ejere". Any other description (such as
+  // "Reel ejer") is kept, so it is never taken for a legal owner.
+  if (role === "owner") return !description || /^(owner|legale? ejere?)$/i.test(description) ? "Ejer" : description;
+  return role === "ejerregister" ? description ?? "Ejerregister" : null;
+}
+
+function peopleFromCvrbase(raw: Json, now: number): CompanyPeople | undefined {
+  const current = list(raw.participants).filter((p) => {
+    const end = text(p.validTo);
+    return !end || Date.parse(end) > now;
+  });
+  const owners = named(current.map((p): CompanyOwner | null => {
+    const name = text(p.name);
+    const role = cvrbaseOwnerRole(p);
+    if (!name || !role) return null;
+    const share = text(p.ownershipShareText)?.replace(/\s*%$/, "").replace(/\./g, ",") ?? null;
+    return {
+      name,
+      role,
+      share: share && `${share}%`,
+      share_is_minimum: share !== null && !share.includes("-") && !/^100(,0+)?$/.test(share),
+    };
+  }));
+  const management = named(current.map((p): CompanyPerson | null => {
+    const name = text(p.name);
+    const isManagement = /^(director|board|direktion|bestyrelse)$/i.test(text(p.role) ?? "");
+    return name && isManagement ? { name, role: text(p.roleDescription) } : null;
+  }));
+  return owners.length || management.length ? { owners, management, signature_rule: null } : undefined;
+}
+
+/** Null when the company does not exist. */
+async function cvrbaseGet(ctx: Context, path: string): Promise<Json | null> {
+  const key = ctx.deps.env("CVRBASE_API_KEY")!;
+  const res = await request(ctx, `https://app.cvrbase.dk/api/v1${path}`, { "x-api-key": key });
+  const body = await readJson(res);
+  // A wrong address also gives 404, but as a web page without `error`.
+  if (res.status === 404 && text(body.error)) return null;
+  if (res.status === 401 || res.status === 403) throw new SourceError(`key rejected (${res.status})`, 10 * MINUTE, "key_rejected");
+  if (res.status === 429) {
+    // Rate limits say when to try again; a used-up monthly quota does not.
+    const retryAfter = Number(res.headers.get("retry-after"));
+    if (retryAfter > 0 && retryAfter <= HOUR) throw new SourceError("rate limited", Math.max(retryAfter, MINUTE), "rate_limited");
+    throw new SourceError("quota exceeded", 6 * HOUR, "quota_exceeded");
+  }
+  if (!res.ok) throw new SourceError(`HTTP ${res.status}`);
+  return body;
+}
+
+async function cvrbaseByCvr(ctx: Context, cvr: string): Promise<LookupCompany | null> {
+  const data = await cvrbaseGet(ctx, `/companies/${cvr}`);
+  if (!data) return null;
+  const mapped = fromCvrbase(obj(data.company));
+  if (!mapped) throw new SourceError("unexpected response");
+  const people = peopleFromCvrbase(data, ctx.now());
+  return people ? { ...mapped, people } : mapped;
+}
+
+async function cvrbaseByName(ctx: Context, query: string, limit = 20, status = "all"): Promise<LookupCompany[]> {
+  const statuses = status === "active" ? "NORMAL,AKTIV" : CVRBASE_ALL_STATUSES;
+  // suggest=true matches name, CVR number and industry, not people's names.
+  const data = await cvrbaseGet(
+    ctx,
+    `/companies/search?query=${encodeURIComponent(query)}&suggest=true&perPage=${limit}&status=${encodeURIComponent(statuses)}`,
+  );
+  if (!Array.isArray(data?.hits)) throw new SourceError("unexpected response");
+  return list(data.hits).map(fromCvrbaseHit).filter(isCompany);
+}
+
+// ── The register in use ─────────────────────────────────────────────────
+
+/** Shown with lead data, so it is clear where it came from. */
+export type RegisterSource = "cvrbase.dk" | "cvrlookup.dk";
+
+interface Register {
+  id: "cvrbase" | "cvrlookup";
+  source: RegisterSource;
+  byCvr: (ctx: Context, cvr: string) => Promise<LookupCompany | null>;
+  byName: (ctx: Context, query: string, limit?: number, status?: string) => Promise<LookupCompany[]>;
+}
+
+function registerFor(env: LookupDeps["env"]): Register | null {
+  if (env("CVRBASE_API_KEY")) return { id: "cvrbase", source: "cvrbase.dk", byCvr: cvrbaseByCvr, byName: cvrbaseByName };
+  if (env("CVRLOOKUP_API_KEY")) return { id: "cvrlookup", source: "cvrlookup.dk", byCvr: cvrlookupByCvr, byName: cvrlookupByName };
+  return null;
+}
+
+/** Whether leads can be looked up in the CVR register at all. */
+export function hasCvrRegister(env: LookupDeps["env"]): boolean {
+  return registerFor(env) !== null;
+}
+
 // ── cvrapi.dk ───────────────────────────────────────────────────────────
 
 /** "28/11 - 1931" → "1931-11-28" */
@@ -486,9 +661,8 @@ export async function lookupCompanyByCvr(cvr: string, deps: LookupDeps): Promise
   const ctx = createContext(deps);
 
   let company: LookupCompany | null | undefined;
-  if (deps.env("CVRLOOKUP_API_KEY")) {
-    company = await ask(ctx, "cvrlookup", () => cvrlookupByCvr(ctx, cvr));
-  }
+  const register = registerFor(deps.env);
+  if (register) company = await ask(ctx, register.id, () => register.byCvr(ctx, cvr));
   if (company === undefined) company = await ask(ctx, "cvrapi", () => cvrapiByCvr(ctx, cvr));
   // A GLEIF miss proves nothing, so only a hit counts as an answer.
   const partial = company === undefined;
@@ -513,9 +687,8 @@ export async function searchCompaniesByName(name: string, deps: LookupDeps): Pro
   const ctx = createContext(deps);
 
   let found: LookupCompany[] | undefined;
-  if (deps.env("CVRLOOKUP_API_KEY")) {
-    found = await ask(ctx, "cvrlookup", () => cvrlookupByName(ctx, query));
-  }
+  const register = registerFor(deps.env);
+  if (register) found = await ask(ctx, register.id, () => register.byName(ctx, query));
   const partial = found === undefined;
   if (found === undefined) {
     found = await ask(ctx, "gleif", () => gleifByName(ctx, query));
@@ -530,8 +703,8 @@ export async function searchCompaniesByName(name: string, deps: LookupDeps): Pro
 // ── Lead research ───────────────────────────────────────────────────────
 
 export type LeadLookupResult =
-  /** fetched_at: when cvrlookup.dk answered (ISO). A cached answer keeps its original time. */
-  | { status: "ok"; results: LookupCompany[]; fetched_at: string }
+  /** fetched_at: when the register answered (ISO). A cached answer keeps its original time and source. */
+  | { status: "ok"; results: LookupCompany[]; fetched_at: string; source?: RegisterSource }
   | { status: "unavailable"; reason: UnavailableReason };
 
 export interface LeadLookupDeps extends LookupDeps {
@@ -539,27 +712,28 @@ export interface LeadLookupDeps extends LookupDeps {
    * Reserves budget for one lookup, per tenant and for leads as a whole. Must
    * be atomic. Called once per lookup that isn't cached; nothing is sent when
    * it returns false or throws. Keep leads well below the plan's limits: a 429
-   * pauses cvrlookup.dk for autofill too.
+   * pauses the register for autofill too.
    */
   reserve: () => Promise<boolean>;
 }
 
 /**
- * Only cvrlookup.dk: cvrapi.dk's terms don't allow this use, and GLEIF doesn't
+ * Only the register: cvrapi.dk's terms don't allow this use, and GLEIF doesn't
  * cover most companies. It has its own cache keys, because a cached "not found"
  * in the normal lookup may come from another source.
  */
 async function leadLookup(
   cacheKey: string,
   ttl: (results: LookupCompany[]) => number,
-  run: (ctx: Context) => Promise<LookupCompany[]>,
+  run: (ctx: Context, register: Register) => Promise<LookupCompany[]>,
   deps: LeadLookupDeps,
 ): Promise<LeadLookupResult> {
-  if (!deps.env("CVRLOOKUP_API_KEY")) return { status: "unavailable", reason: "not_configured" };
+  const register = registerFor(deps.env);
+  if (!register) return { status: "unavailable", reason: "not_configured" };
   const cached = await deps.cache.get(cacheKey);
-  if (cached) return { status: "ok", ...(cached as { results: LookupCompany[]; fetched_at: string }) };
+  if (cached) return { status: "ok", ...(cached as { results: LookupCompany[]; fetched_at: string; source?: RegisterSource }) };
 
-  const paused = await deps.cache.get("pause:cvrlookup");
+  const paused = await deps.cache.get(`pause:${register.id}`);
   // Older pause markers are `true` and don't say why.
   if (paused) return { status: "unavailable", reason: typeof paused === "string" ? paused as UnavailableReason : "error" };
 
@@ -573,14 +747,14 @@ async function leadLookup(
 
   try {
     const ctx = createContext(deps);
-    const results = await run(ctx);
-    const answer = { results, fetched_at: new Date(ctx.now()).toISOString() };
+    const results = await run(ctx, register);
+    const answer = { results, fetched_at: new Date(ctx.now()).toISOString(), source: register.source };
     await deps.cache.set(cacheKey, answer, ttl(results));
     return { status: "ok", ...answer };
   } catch (err) {
     if (!(err instanceof SourceError)) throw err;
-    console.warn(`company-lookup: cvrlookup unavailable for leads: ${err.message}`);
-    if (err.pauseSeconds > 0) await deps.cache.set("pause:cvrlookup", err.reason, err.pauseSeconds);
+    console.warn(`company-lookup: ${register.id} unavailable for leads: ${err.message}`);
+    if (err.pauseSeconds > 0) await deps.cache.set(`pause:${register.id}`, err.reason, err.pauseSeconds);
     return { status: "unavailable", reason: err.reason };
   }
 }
@@ -611,8 +785,8 @@ export async function lookupLeadCompanyByCvr(cvr: string, deps: LeadLookupDeps):
   return await leadLookup(
     `lead-cvr:${cvr}`,
     (results) => (results.length ? TTL.company : TTL.notFound),
-    async (ctx) => {
-      const company = await cvrlookupByCvr(ctx, cvr);
+    async (ctx, register) => {
+      const company = await register.byCvr(ctx, cvr);
       if (company && company.cvr !== cvr) throw new SourceError("unexpected company");
       return company ? [forLeads(company)] : [];
     },
@@ -629,7 +803,7 @@ export async function searchLeadCompaniesByName(name: string, deps: LeadLookupDe
   return await leadLookup(
     `lead-name:${query.toLocaleLowerCase("da")}`,
     (results) => (results.length ? TTL.search : TTL.notFound),
-    async (ctx) => rankCompanies(await cvrlookupByName(ctx, query), query).slice(0, MAX_RESULTS),
+    async (ctx, register) => rankCompanies(await register.byName(ctx, query), query).slice(0, MAX_RESULTS),
     deps,
   );
 }
@@ -647,7 +821,7 @@ export async function discoverLeadCompaniesByName(term: string, deps: LeadLookup
   return await leadLookup(
     `lead-discover:${query.toLocaleLowerCase("da")}`,
     (results) => (results.length ? TTL.search : TTL.notFound),
-    async (ctx) => (await cvrlookupByName(ctx, query, DISCOVERY_SEARCH_LIMIT, "active"))
+    async (ctx, register) => (await register.byName(ctx, query, DISCOVERY_SEARCH_LIMIT, "active"))
       .filter((company) => company.status === "ACTIVE"),
     deps,
   );

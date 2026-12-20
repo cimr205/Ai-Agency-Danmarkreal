@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  discoverLeadCompaniesByName,
+  hasCvrRegister,
   isMalformedCvr,
   lookupCompanyByCvr,
   lookupLeadCompanyByCvr,
@@ -12,7 +14,7 @@ import {
   type LookupDeps,
 } from '../../supabase/functions/_shared/companyLookup';
 
-type Reply = { status?: number; body?: unknown } | Error;
+type Reply = { status?: number; body?: unknown; headers?: Record<string, string> } | Error;
 
 function setup(routes: Record<string, Reply | Reply[]>, env: Record<string, string> = {}) {
   const store = new Map<string, unknown>();
@@ -30,7 +32,7 @@ function setup(routes: Record<string, Reply | Reply[]>, env: Record<string, stri
       const entry = routes[match];
       const reply = Array.isArray(entry) ? (entry.length > 1 ? entry.shift()! : entry[0]) : entry;
       if (reply instanceof Error) throw reply;
-      return new Response(JSON.stringify(reply.body ?? {}), { status: reply.status ?? 200 });
+      return new Response(JSON.stringify(reply.body ?? {}), { status: reply.status ?? 200, headers: reply.headers });
     }) as unknown as typeof fetch,
   };
   return { deps, calls, store, countTo: (part: string) => calls.filter((c) => c.url.includes(part)).length };
@@ -347,7 +349,7 @@ describe('lead lookups', () => {
 
   it('tells a missing company from an unavailable source', async () => {
     const missing = setup({ '/company/': { status: 404, body: { error: { code: 'COMPANY_NOT_FOUND' } } } }, KEY);
-    expect(await lookupLeadCompanyByCvr('99999999', { ...missing.deps, reserve: allow() })).toEqual({ status: 'ok', results: [], fetched_at: expect.any(String) });
+    expect(await lookupLeadCompanyByCvr('99999999', { ...missing.deps, reserve: allow() })).toEqual({ status: 'ok', results: [], fetched_at: expect.any(String), source: 'cvrlookup.dk' });
     const wrong = setup({ '/company/': { body: cvrlookupCompany } }, KEY);
     expect(await lookupLeadCompanyByCvr('99999999', { ...wrong.deps, reserve: allow() })).toEqual({ status: 'unavailable', reason: 'error' });
   });
@@ -374,5 +376,108 @@ describe('lead lookups', () => {
     expect(result).toMatchObject({ status: 'ok', results: [{ cvr: '10000001' }] });
     expect(JSON.stringify(result)).not.toContain('Ejer Person');
     expect(countTo('gleif')).toBe(0);
+  });
+});
+
+describe('cvrbase.dk as the register', () => {
+  const BASE = { CVRBASE_API_KEY: 'base_secret', CVRLOOKUP_API_KEY: 'cvr_secret' };
+  const reserve = async () => true;
+  const person = (name: string, role: string, roleDescription: string, share: string | null = null, validTo: string | null = null) =>
+    ({ participantType: 'person', name, role, roleDescription, ownershipShareText: share, validTo });
+  const full = (over: Record<string, unknown> = {}, participants: unknown[] = []) => ({
+    company: {
+      cvrNumber: 10000001, name: 'Testselskabet ApS', status: 'NORMAL', companyFormLabel: 'Anpartsselskab',
+      foundingDate: '2020-01-01', industryCode: '433200', industryText: 'Tømrer- og bygningssnedkeraktiviteter',
+      addressStreet: 'Prøvegade', addressHouseNumber: '1', addressFloor: '2', addressDoor: 'tv',
+      addressZipcode: '1234', addressCity: 'Testby', phone: '12345678', email: null, website: 'example.com',
+      adProtected: true, employeeCountInterval: 'ANTAL_1000_PLUS', employeeCountExact: null, ...over,
+    },
+    participants,
+  });
+
+  it('is used instead of cvrlookup.dk, with the key in a header only', async () => {
+    const { deps, calls } = setup({ 'cvrbase.dk': { body: full() } }, BASE);
+    const { results } = await lookupCompanyByCvr('10000001', deps);
+    expect(results[0]).toMatchObject({
+      name: 'Testselskabet ApS', cvr: '10000001', address: 'Prøvegade 1, 2. tv', zipcode: '1234', city: 'Testby',
+      phone: '12345678', website: 'example.com', employees: '1000+', status: 'ACTIVE', startdate: '2020-01-01',
+      advertising_protected: true, source: 'cvrbase',
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].headers['x-api-key']).toBe('base_secret');
+    expect(calls[0].url).not.toContain('base_secret');
+  });
+
+  it.each([
+    ['AKTIV', 'ACTIVE'], ['UNDER_KONKURS', 'BANKRUPTCY'], ['UNDER_REKONSTRUKTION', 'RECONSTRUCTION'],
+    ['OPLØST_EFTER_KONKURS', 'DISSOLVED'], ['OPHOERT', 'DISSOLVED'], ['TVANGSOPLØST', 'DISSOLVED'],
+    ['UNDER_FRIVILLIG_LIKVIDATION', 'UNKNOWN'], [null, 'UNKNOWN'],
+  ])('maps status %s to %s', async (status, expected) => {
+    const { deps } = setup({ 'cvrbase.dk': { body: full({ status }) } }, BASE);
+    expect((await lookupCompanyByCvr('10000001', deps)).results[0].status).toBe(expected);
+  });
+
+  it('keeps unknown advertising protection unknown', async () => {
+    const { deps } = setup({ 'cvrbase.dk': { body: full({ adProtected: null }) } }, BASE);
+    expect((await lookupCompanyByCvr('10000001', deps)).results[0].advertising_protected).toBeNull();
+  });
+
+  it('gives leads only current legal owners, never beneficial owners or management', async () => {
+    const participants = [
+      person('Legal Ejer', 'owner', 'owner', '33.33'),
+      person('Tidligere Ejer', 'owner', 'owner', '50', '2021-01-01'),
+      person('Reel Person', 'owner', 'Reel ejer', '66.67-89.99'),
+      person('Register Person', 'EJERREGISTER', 'Reel ejer', '100'),
+      person('Dir Ektør', 'director', 'Direktør'),
+      person('Stif Ter', 'founder', 'founder'),
+    ];
+    const { deps } = setup({ 'cvrbase.dk': { body: full({}, participants) } }, BASE);
+    const lead = await lookupLeadCompanyByCvr('10000001', { ...deps, reserve });
+    expect(lead).toMatchObject({ status: 'ok', source: 'cvrbase.dk' });
+    expect(lead.status === 'ok' && lead.results[0].people).toEqual({
+      owners: [{ name: 'Legal Ejer', role: 'Ejer', share: '33,33%', share_is_minimum: true }],
+      management: [], signature_rule: null,
+    });
+    const people = (await lookupCompanyByCvr('10000001', deps)).results[0].people!;
+    expect(people.owners.map((o) => o.name)).toEqual(['Legal Ejer', 'Reel Person', 'Register Person']);
+    expect(people.owners[1]).toMatchObject({ role: 'Reel ejer', share: '66,67-89,99%', share_is_minimum: false });
+    expect(people.management).toEqual([{ name: 'Dir Ektør', role: 'Direktør' }]);
+  });
+
+  it('maps search hits without people or advertising protection', async () => {
+    const hit = {
+      cvr_number: 10000001, name: 'Tømrer Test ApS', status: 'NORMAL', address: 'Prøvegade 1, 8200 Aarhus N',
+      zipcode: '8200', city: 'Aarhus N', industry_description: 'Tømrer', founding_date: 1079395200, owner_names: ['Hemmelig Person'],
+    };
+    const { deps, calls } = setup({ 'cvrbase.dk': { body: { hits: [hit, { ...hit, cvr_number: 10000002, status: 'OPHOERT' }] } } }, BASE);
+    const found = await discoverLeadCompaniesByName('tømrer', { ...deps, reserve });
+    expect(found).toMatchObject({ status: 'ok', results: [{ cvr: '10000001', address: 'Prøvegade 1', startdate: '2004-03-16', advertising_protected: null }] });
+    expect(found.status === 'ok' && found.results).toHaveLength(1);
+    expect(JSON.stringify(found)).not.toContain('Hemmelig');
+    expect(calls[0].url).toContain('query=tømrer&suggest=true&perPage=50&status=NORMAL,AKTIV');
+  });
+
+  it('tells a missing company from a wrong address', async () => {
+    const missing = setup({ 'cvrbase.dk': { status: 404, body: { error: 'Company with CVR 1 not found.' } } }, BASE);
+    expect(await lookupLeadCompanyByCvr('10000001', { ...missing.deps, reserve })).toMatchObject({ status: 'ok', results: [] });
+    const page = setup({ 'cvrbase.dk': { status: 404 } }, BASE);
+    expect(await lookupLeadCompanyByCvr('10000001', { ...page.deps, reserve })).toEqual({ status: 'unavailable', reason: 'error' });
+  });
+
+  it.each([
+    [401, undefined, 'key_rejected'], [403, undefined, 'key_rejected'],
+    [429, { 'retry-after': '2' }, 'rate_limited'], [429, undefined, 'quota_exceeded'],
+  ])('pauses after HTTP %s (%j) as %s', async (status, headers, reason) => {
+    const { deps, countTo } = setup({ 'cvrbase.dk': { status, headers, body: { error: 'x' } } }, BASE);
+    expect(await lookupLeadCompanyByCvr('10000001', { ...deps, reserve })).toEqual({ status: 'unavailable', reason });
+    expect(await lookupLeadCompanyByCvr('10000002', { ...deps, reserve })).toEqual({ status: 'unavailable', reason });
+    expect(countTo('cvrbase.dk')).toBe(1);
+    expect(countTo('cvrlookup.dk')).toBe(0);
+  });
+
+  it('knows whether a register is configured', () => {
+    expect(hasCvrRegister((name) => ({ CVRBASE_API_KEY: 'x' } as Record<string, string>)[name])).toBe(true);
+    expect(hasCvrRegister((name) => ({ CVRLOOKUP_API_KEY: 'x' } as Record<string, string>)[name])).toBe(true);
+    expect(hasCvrRegister(() => undefined)).toBe(false);
   });
 });
