@@ -14,12 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - uses: actions/checkout@v4
       - name: Drain durable workflow queue
         env:
-          WORKFLOW_DRAIN_URL: ${{ secrets.WORKFLOW_DRAIN_URL }}
           WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
         run: |
-          test -n "$WORKFLOW_DRAIN_URL"
+          PROJECT_REF=$(bash scripts/supabase-project-ref.sh)
+          WORKFLOW_DRAIN_URL="https://${PROJECT_REF}.supabase.co/functions/v1/workflow-runner"
           test -n "$WORKFLOW_DRAIN_SECRET"
           for attempt in 1 2 3; do
             if curl --fail-with-body --silent --show-error \
@@ -36,17 +37,19 @@ jobs:
 
   social-status-sync:
     # Polls OpenPost for scheduled social posts and retries due ones.
-    # Skips (green) until SOCIAL_STATUS_SYNC_URL and SOCIAL_CRON_SECRET are configured.
+    # Optional until SOCIAL_CRON_SECRET is configured; URL is derived from project_id.
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - uses: actions/checkout@v4
       - name: Sync social post status
         env:
-          SOCIAL_STATUS_SYNC_URL: ${{ secrets.SOCIAL_STATUS_SYNC_URL }}
           SOCIAL_CRON_SECRET: ${{ secrets.SOCIAL_CRON_SECRET }}
         run: |
-          if [ -z "$SOCIAL_STATUS_SYNC_URL" ] || [ -z "$SOCIAL_CRON_SECRET" ]; then
-            echo "Social status sync not configured; skipping."
+          PROJECT_REF=$(bash scripts/supabase-project-ref.sh)
+          SOCIAL_STATUS_SYNC_URL="https://${PROJECT_REF}.supabase.co/functions/v1/social-status-sync"
+          if [ -z "$SOCIAL_CRON_SECRET" ]; then
+            echo "::warning::SOCIAL_CRON_SECRET missing; social status sync not configured."
             exit 0
           fi
           curl --fail-with-body --silent --show-error \
