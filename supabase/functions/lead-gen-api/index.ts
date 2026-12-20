@@ -40,7 +40,7 @@ import {
   createPacer, cvrVerdict, enrichWithCvr, needsCvrLookup, type CvrEnrichment, type VerdictSearch,
 } from "../_shared/leadCvr.ts";
 import { ENOUGH_VARIANTS, expandQueryWithRetry } from "../_shared/queryExpansion.ts";
-import { discoverLeadCompaniesByName, lookupLeadCompanyByCvr } from "../_shared/companyLookup.ts";
+import { discoverLeadCompaniesByName, hasCvrRegister, lookupLeadCompanyByCvr } from "../_shared/companyLookup.ts";
 import {
   describeOutcomes,
   describeSkips,
@@ -956,7 +956,7 @@ function inBackground(work: Promise<unknown>): void {
 async function startCvrWorker(
   sessionId: string, companyId: string, run: number, search?: { terms: string[]; allVariants: boolean },
 ): Promise<void> {
-  if (!Deno.env.get("CVRLOOKUP_API_KEY") || run >= CVR_MAX_RUNS) return;
+  if (!hasCvrRegister((name) => Deno.env.get(name)) || run >= CVR_MAX_RUNS) return;
   await fetch(`${SUPABASE_URL}/functions/v1/lead-gen-api/cvr-worker`, {
     method: "POST",
     headers: {
@@ -1716,7 +1716,7 @@ Deno.serve(withSentry("lead-gen-api", async (req) => {
       const { data: session } = await supabase.from("lead_gen_sessions").select("id")
         .eq("id", resourceId).eq("company_id", companyId).maybeSingle();
       if (!session) return errorResponse("Session not found", 404);
-      if (!Deno.env.get("CVRLOOKUP_API_KEY")) return errorResponse("CVR lookup is not configured", 503);
+      if (!hasCvrRegister((name) => Deno.env.get(name))) return errorResponse("CVR lookup is not configured", 503);
       await startCvrWorker(resourceId, companyId, 0);
       return jsonResponse({ started: true }, 202);
     }

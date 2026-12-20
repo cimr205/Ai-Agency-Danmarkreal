@@ -1,7 +1,7 @@
 /**
  * Ties a lead found on the web to its CVR record, and confirms its phone
- * number and owners from the register. Only cvrlookup.dk is used (see
- * companyLookup.ts for why).
+ * number and owners from the register. Only the register in use is
+ * asked (see companyLookup.ts for why).
  *
  * Nothing here is guessed: a CVR number is only kept when at least two
  * independent facts agree, and a phone number is only "confirmed" when the
@@ -12,6 +12,7 @@ import {
   searchLeadCompaniesByName,
   type LeadLookupDeps,
   type LookupCompany,
+  type RegisterSource,
   type UnavailableReason,
 } from "./companyLookup.ts";
 import { identityKeys, industryFits, locationMatch } from "./leadDiscovery.ts";
@@ -63,9 +64,9 @@ export type CvrEnrichment =
     industry?: string | null;
     town?: string | null;
     fetched_at: string;
-    source: "cvrlookup.dk";
+    source: RegisterSource;
   }
-  | { status: "no_match" | "ambiguous"; fetched_at: string; source: "cvrlookup.dk"; matcher?: number }
+  | { status: "no_match" | "ambiguous"; fetched_at: string; source: RegisterSource; matcher?: number }
   | { status: "unavailable"; reason: UnavailableReason };
 
 const COMPANY_FORMS =
@@ -223,7 +224,7 @@ export async function enrichWithCvr(lead: CvrLeadInput, deps: LeadLookupDeps): P
 
   const match = pickCvrMatch(lead, search.results.map((c) => full.get(c.cvr) ?? c));
   if (match === null || match === "ambiguous") {
-    return { status: match === null ? "no_match" : "ambiguous", fetched_at: fetchedAt, source: "cvrlookup.dk", matcher: CVR_MATCHER };
+    return { status: match === null ? "no_match" : "ambiguous", fetched_at: fetchedAt, source: search.source ?? "cvrlookup.dk", matcher: CVR_MATCHER };
   }
   if (!full.has(match.company.cvr)) {
     const stop = await fetchFull(match.company.cvr);
@@ -254,7 +255,7 @@ function matched(
     industry: company.industry ?? null,
     town: [company.zipcode, company.city].filter(Boolean).join(" ") || null,
     fetched_at: fetchedAt,
-    source: "cvrlookup.dk",
+    source: company.source === "cvrbase" ? "cvrbase.dk" : "cvrlookup.dk",
   };
 }
 
