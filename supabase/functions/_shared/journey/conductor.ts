@@ -120,21 +120,26 @@ export interface JourneyContext {
 
 export async function loadContext(p: ConductorPorts, j: JourneyRow): Promise<JourneyContext> {
   const db = p.db;
-  const customer = await one(db.from("customers").select("id,name,email,notes,attribution").eq("id", j.customer_id).eq("company_id", j.company_id).maybeSingle());
+  // Independent reads, one round trip: this runs before every journey step.
+  const [customer, company, owner, strategy, offerRows, settings, factRows] = await Promise.all([
+    one(db.from("customers").select("id,name,email,notes,attribution").eq("id", j.customer_id).eq("company_id", j.company_id).maybeSingle()),
+    one(db.from("companies").select("name,industry,phone,email,website").eq("id", j.company_id).maybeSingle()),
+    one(db.from("user_roles").select("user_id,role").eq("company_id", j.company_id).in("role", ["owner", "company_admin"]).order("role", { ascending: false }).limit(1).maybeSingle()),
+    j.strategy_version
+      ? one(db.from("growth_strategies").select("params").eq("company_id", j.company_id).eq("key", j.strategy_key ?? "sales.playbook").eq("version", j.strategy_version).maybeSingle())
+      : Promise.resolve(null),
+    one<Array<Any>>(db.from("tenant_offers").select("id,name,description,target_customers,not_included,price_note,required_needs,requires_meeting,objection_answers,unit_price").eq("company_id", j.company_id).eq("status", "approved")),
+    one(db.from("booking_settings").select("timezone").eq("company_id", j.company_id).maybeSingle()),
+    one<Array<Any>>(db.from("ai_company_memory").select("id,memory_key,value,source_type,valid_until,approved_at")
+      .eq("company_id", j.company_id).eq("approval_status", "confirmed").in("memory_class", ["business_fact", "hard_policy"])
+      .order("approved_at", { ascending: false }).limit(80)),
+  ]);
   if (!customer) throw new StepError("Customer not found", "data", false);
-  const company = await one(db.from("companies").select("name,industry,phone,email,website").eq("id", j.company_id).maybeSingle());
-  const owner = await one(db.from("user_roles").select("user_id,role").eq("company_id", j.company_id).in("role", ["owner", "company_admin"]).order("role", { ascending: false }).limit(1).maybeSingle());
   if (!owner) throw new StepError("Workspace has no owner", "data", false);
-  const strategy = j.strategy_version
-    ? await one(db.from("growth_strategies").select("params").eq("company_id", j.company_id).eq("key", j.strategy_key ?? "sales.playbook").eq("version", j.strategy_version).maybeSingle())
-    : null;
-  const offers = (await one<Array<Any>>(db.from("tenant_offers").select("id,name,description,target_customers,not_included,price_note,required_needs,requires_meeting,objection_answers,unit_price").eq("company_id", j.company_id).eq("status", "approved"))) ?? [];
+  const offers = offerRows ?? [];
   const priced = offers.filter((o) => o.unit_price != null);
   const offerRow = j.offer_id ? offers.find((o) => o.id === j.offer_id) : null;
-  const settings = await one(db.from("booking_settings").select("timezone").eq("company_id", j.company_id).maybeSingle());
-  const facts = (await one<Array<Any>>(db.from("ai_company_memory").select("id,memory_key,value,source_type,valid_until,approved_at")
-    .eq("company_id", j.company_id).eq("approval_status", "confirmed").in("memory_class", ["business_fact", "hard_policy"])
-    .order("approved_at", { ascending: false }).limit(80))) ?? [];
+  const facts = factRows ?? [];
   const nowIso = p.now().toISOString();
   const knowledge: KnowledgeItem[] = facts.filter((f) => !f.valid_until || f.valid_until > nowIso)
     .map((f) => ({ id: `fact:${f.memory_key}`, text: `${f.memory_key}: ${factText(f.value)}`.slice(0, 800), source: f.source_type ?? "owner" }));
@@ -162,16 +167,21 @@ function factText(v: unknown): string {
 
 async function brainInput(p: ConductorPorts, ctx: JourneyContext, msg: { ref: string; text: string }): Promise<BrainInput> {
   const j = ctx.j;
-  const mails = (await one<Array<Any>>(p.db.from("emails").select("direction,body_text,snippet,created_at").eq("company_id", j.company_id)
-    .eq("customer_id", ctx.customer.id).order("created_at", { ascending: false }).limit(11))) ?? [];
-  const dms = (await one<Array<Any>>(p.db.from("social_messages").select("direction,body,sent_at").eq("company_id", j.company_id)
-    .eq("customer_id", ctx.customer.id).order("sent_at", { ascending: false }).limit(11))) ?? [];
+  const [mailRows, dmRows, quoteRow] = await Promise.all([
+    one<Array<Any>>(p.db.from("emails").select("direction,body_text,snippet,created_at").eq("company_id", j.company_id)
+      .eq("customer_id", ctx.customer.id).order("created_at", { ascending: false }).limit(11)),
+    one<Array<Any>>(p.db.from("social_messages").select("direction,body,sent_at").eq("company_id", j.company_id)
+      .eq("customer_id", ctx.customer.id).order("sent_at", { ascending: false }).limit(11)),
+    j.quote_id ? one(p.db.from("quotes").select("total,currency,version").eq("id", j.quote_id).maybeSingle()) : Promise.resolve(null),
+  ]);
+  const mails = mailRows ?? [];
+  const dms = dmRows ?? [];
   // One conversation across channels, newest first; the newest is the message being answered.
   const rows = [...mails.map((r) => ({ direction: r.direction, at: String(r.created_at ?? ""), text: String(r.body_text ?? r.snippet ?? "") })),
     ...dms.map((r) => ({ direction: r.direction, at: String(r.sent_at ?? ""), text: String(r.body ?? "") }))]
     .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 11);
   const history = rows.slice(1).reverse().map((r) => ({ direction: (r.direction === "inbound" ? "in" : "out") as "in" | "out", at: r.at, text: r.text }));
-  const quote = j.quote_id ? await one(p.db.from("quotes").select("total,currency,version").eq("id", j.quote_id).maybeSingle()) : null;
+  const quote = quoteRow;
   const needs: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(j.needs ?? {})) if (k !== "proposed_slots") needs[k] = (v as { value: unknown })?.value;
   const slots = needValue<string[]>(j, "proposed_slots") ?? [];
@@ -243,6 +253,13 @@ async function sendEmail(p: ConductorPorts, ctx: JourneyContext, msg: EmailInten
     await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider: p.email.name, provider_message_id: res.providerMessageId, status: "sent_to_provider" } });
     return SENT;
   } catch (e) {
+    // A timeout can come after the provider accepted the mail. If the send was
+    // recorded under our Message-ID it happened: finish it, never send twice.
+    const recorded = await one(p.db.from("emails").select("provider_message_id").eq("company_id", ctx.j.company_id).eq("message_id_header", messageId).maybeSingle());
+    if (recorded) {
+      await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: recorded.provider_message_id, reconciled: true, after_error: (e as Error).message } });
+      return SENT;
+    }
     await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: false, _result: null, _error: (e as Error).message });
     throw new StepError(`email provider: ${(e as Error).message}`, "provider");
   }
@@ -285,16 +302,23 @@ async function sendSocial(p: ConductorPorts, ctx: JourneyContext, msg: EmailInte
     await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider: p.social.name, provider_message_id: res.providerMessageId, platform: w.platform, mode: w.mode } });
     return SENT;
   } catch (e) {
+    const recorded = await one(p.db.from("social_messages").select("external_id").eq("company_id", ctx.j.company_id).eq("autopilot_action_id", g.action_id).maybeSingle());
+    if (recorded) {
+      await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: recorded.external_id, reconciled: true, after_error: (e as Error).message } });
+      return SENT;
+    }
     await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: false, _result: null, _error: (e as Error).message });
     throw new StepError(`social provider: ${(e as Error).message}`, "provider");
   }
 }
 
 async function latestInbound(p: ConductorPorts, ctx: JourneyContext): Promise<{ ref: string; text: string }> {
-  const email = await one(p.db.from("emails").select("id,body_text,snippet,received_at").eq("company_id", ctx.j.company_id)
-    .eq("customer_id", ctx.customer.id).eq("direction", "inbound").order("received_at", { ascending: false }).limit(1).maybeSingle());
-  const dm = await one(p.db.from("social_messages").select("id,body,sent_at").eq("company_id", ctx.j.company_id)
-    .eq("customer_id", ctx.customer.id).eq("direction", "inbound").order("sent_at", { ascending: false }).limit(1).maybeSingle());
+  const [email, dm] = await Promise.all([
+    one(p.db.from("emails").select("id,body_text,snippet,received_at").eq("company_id", ctx.j.company_id)
+      .eq("customer_id", ctx.customer.id).eq("direction", "inbound").order("received_at", { ascending: false }).limit(1).maybeSingle()),
+    one(p.db.from("social_messages").select("id,body,sent_at").eq("company_id", ctx.j.company_id)
+      .eq("customer_id", ctx.customer.id).eq("direction", "inbound").order("sent_at", { ascending: false }).limit(1).maybeSingle()),
+  ]);
   if (dm && (!email || String(dm.sent_at) > String(email.received_at ?? ""))) return { ref: `social:${dm.id}`, text: String(dm.body ?? "") };
   if (email) return { ref: `email:${email.id}`, text: String(email.body_text ?? email.snippet ?? "") };
   return { ref: `customer:${ctx.customer.id}`, text: String(ctx.customer.notes ?? "") };

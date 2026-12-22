@@ -90,6 +90,7 @@ the evidence artifact `journey-e2e-report`.
 | CVR (filter inactive companies, advertising protection) | Mission step `verifyCvr` → `enrichWithCvr` + `cvrVerdict` (`mission-research/index.ts`); an unanswered register stays unconfirmed, never verified | `mission-research.test.ts` (verified, inactive, protected, no answer) | MOCK PASS; live BLOCKED (Datafordeler) |
 | Firecrawl | `firecrawlSite` in the mission step: CVR, phone and own-domain e-mail from the company's own site; budget reserved first | `research-sources.test.ts`, `mission-research.test.ts` | MOCK PASS; live BLOCKED (key) |
 | Source selection by target group, fallback, documentation, cost control | `planResearch`: TED first for public buyers, web for private; each method has role, reason, cost and the missing key. With no discovery source the mission stops and names the key. Paid calls reserve budget first. | `mission-research.test.ts`, `mission_research.test.sql` | MOCK PASS / PASS CI |
+| The AI chooses the research method and target groups from the company's knowledge | Mastra `growth-strategist` (`src/mastra/agents/sales/strategist-agent.ts`) → `_shared/strategist.ts` validation: every segment, query and channel must cite confirmed knowledge; invented words, regions, excluded groups and unknown channels are rejected; not connected channels are gaps; high uncertainty asks the owner. Worker `growth-os/conductor/strategy.ts` re-plans only when knowledge changes. Its queries lead the mission search. | `strategist.test.ts` (four company types, refrain cases, Mastra path); E2E 2e: grounded query kept, invented one rejected, owner question opened, no new model call while knowledge is unchanged, re-plan after the owner's answer (run 51121338631) | PASS CI (scripted model); live quality BLOCKED (LLM key) |
 | Dedupe on CVR/domain, contact eligibility kept separate from score | `dedupeCandidates`, `mission_lead_candidates`, `check_outreach` | pgTAP | PASS CI |
 | News signals | `searchBraveNews`: last month, only items that name the company, kept as dated evidence | `research-sources.test.ts`, `mission-research.test.ts` | MOCK PASS; live BLOCKED (Brave key) |
 
@@ -113,16 +114,16 @@ the evidence artifact `journey-e2e-report`.
 | Meta lead webhook, receipts retried after failure | `meta-lead-webhook` | `webhook-receipt-retry.test.ts` | MOCK PASS |
 | Inbound → closer asks for the missing needs, no invented price | conductor `closer.reply` | E2E: "closer asks for the missing needs" | PASS CI |
 | p95 from received to first safe action ≤ 2 s at 1/10/50 events/s | runLoop poll every 200 ms; benchmark in E2E part 5 | E2E part 5, run 51099223906: p95 264 / 274 / 1,043 ms, 0 unanswered | PASS CI (local DB, simulated provider; provider receipt and delivery not measured) |
-| Out-of-order, a worker restart between send and commit, uncertain sends reconciled before retry | stale-run guard in `complete_journey_run`; reconcile via Message-ID | code; E2E latency found the race | PARTIAL: no test kills the worker mid-send |
+| Out-of-order, a worker restart between send and commit, uncertain sends reconciled before retry | stale-run guard in `complete_journey_run`; after a restart the lease expires and the gate returns `reconcile`; after a provider timeout the conductor looks for the send under our own Message-ID (social: the action id) before marking it failed | E2E 2b: "a timeout after the provider accepted is reconciled, and the customer gets the mail once" | PASS CI for a timeout after acceptance (simulated provider). PARTIAL: no test kills the worker process mid-send; live Gmail reconcile needs a Gmail `rfc822msgid` lookup (NOT DONE) |
 
 ## 08 Organic social
 
 | Requirement | Implementation | Test | Status |
 |---|---|---|---|
 | Comment → intent → lead → one allowed private reply within 7 days | `ingest_social_comment`, `socialComments.ts` | `social_comment_leads.test.sql`, `social-comments.test.ts` | PASS CI / MOCK PASS |
-| Send public and private replies | Meta Graph contract | — | BLOCKED (Meta app review) |
+| Facebook/Instagram DMs and private replies in the same journey, CRM and memory as e-mail | `record_social_message` (DM → lead → journey, once per message id), `social_reply_window` (24 h window, one private reply within 7 days, 750/h on Instagram, opt-out), conductor `sendSocial` through the `social.message` policy gate, `MetaSocialProvider` (Send API, `messaging_type RESPONSE`, `recipient.comment_id`) | `social_conversations.test.sql` (16), `social-messages.test.ts`; E2E 2d: a DM is answered in the conversation, nothing is sent outside the window, "stop" ends it (run 51121338631) | PASS CI (simulated provider); live BLOCKED (Meta app review, Page token) |
 | Content strategy, calendar, publishing | existing social publishing (OpenPost) | `social` tests | MOCK PASS; live BLOCKED |
-| TikTok: Comment-to-Message only in US/VN/ID/TH; public reply otherwise | — | — | NOT DONE (blocked by region; TikTok app needed) |
+| TikTok: Comment-to-Message only in US/VN/ID/TH; public reply otherwise | — | — | NOT DONE: the regional availability could not be verified in TikTok's public docs; a TikTok app and audit are needed. Unaudited apps can only post privately (verified) |
 
 ## 09 Paid, SEO, GEO
 
@@ -189,7 +190,7 @@ the evidence artifact `journey-e2e-report`.
 | Replay, race, out-of-order, opt-out, missing consent, revoke and resume, invalid quote, duplicate payment webhook | pgTAP chain, E2E, `stripeSignature_test.ts` | PASS CI |
 | Provider 400/401/403/429/500/timeout → retry, dead-letter, safe fallback | connector issue mapping (mock), E2E timeout → retry → dead-letter | PASS CI (timeout); MOCK PASS (status codes) |
 | Prompt injection from website, mail or comment | The customer's message is delimited as data; the server rejects links, numbers and claims the cited knowledge does not contain; amounts and permissions never come from text | `closer-brain.test.ts` attack variants; E2E 2c (a link from a manipulated answer never reaches the customer) | PASS CI (validation); live model behaviour BLOCKED (LLM key) |
-| Playwright UI | `qa-release.yml` | — | NOT RUN for the new Sales engine page |
+| Playwright UI | `tests/e2e/sales-engine.spec.ts` in `qa-release.yml` (isolated Supabase): Control Room correct/reject/approve once, customers and steps, filters, meeting held, pause/resume, follow-up and booking settings, payment card, tenant isolation; each click checked in the database | PASS (run 51120265080: 18/18 on desktop, tablet and mobile). The setup had broken on the new onboarding website step and is fixed |
 
 ## 13 Owner checklist
 

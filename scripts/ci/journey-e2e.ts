@@ -311,6 +311,18 @@ async function main() {
   check("repeated provider failure stops at dead-letter and asks the owner", jdl.blocked_reason === "dead_letter" && (dlReq as unknown[]).length === 1 && !lastMailTo(dMail),
     { blocked: jdl.blocked_reason, dlReq });
 
+  // A timeout after the provider accepted the mail: reconciled by Message-ID, never sent twice.
+  const tMail = `tid-${randomBytes(3).toString("hex")}@kunde.test`;
+  const tc = await must(svc.from("customers").insert({ company_id: A.id, name: "Tine Holt", email: tMail, record_type: "lead", acquisition_source: "website_form" }).select("id").single(), "lead T");
+  email.loseAnswers(1);
+  await customerSays(A, tc.id, tMail, "Hej, kan I renovere vores badeværelse?");
+  const jt = await drive("w-t", tc.id, 3);
+  await svc.from("sales_journeys").update({ next_action_at: new Date().toISOString() }).eq("id", jt.id);
+  await drive("w-t", tc.id, 2);
+  const tRuns = await must(svc.from("sales_journey_runs").select("outcome").eq("journey_id", jt.id), "runs T") as Array<{ outcome: string }>;
+  check("a timeout after the provider accepted is reconciled, and the customer gets the mail once", email.sent.filter((m) => m.to === tMail).length === 1
+    && !tRuns.some((r) => r.outcome === "retry"), { sends: email.sent.filter((m) => m.to === tMail).length, runs: tRuns });
+
   // ── 2c. AI Closer through Mastra: knowledge, owner correction, server validation ──
   {
     const brain = mastraCloserBrain(scriptedCloserModel(), "scripted:e2e");

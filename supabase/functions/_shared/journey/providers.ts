@@ -42,14 +42,18 @@ export class SimulatedEmailProvider implements EmailProvider {
   readonly sent: OutgoingEmail[] = [];
   private db: Db;
   private failNext: number;
+  private lostAnswers = 0;
   constructor(db: Db, failNext = 0) { this.db = db; this.failNext = failNext; }
   failTimes(n: number) { this.failNext = n; }
+  /** The next n sends are accepted and recorded, but the answer is lost (a timeout after acceptance). */
+  loseAnswers(n: number) { this.lostAnswers = n; }
   async send(m: OutgoingEmail) {
     if (this.failNext > 0) { this.failNext--; throw new Error("simulated provider timeout"); }
     const acc = await ownerAndAccount(this.db, m.companyId);
     const id = `sim-${crypto.randomUUID()}`;
     await recordOutbound(this.db, acc, m, id, null);
     this.sent.push(m);
+    if (this.lostAnswers > 0) { this.lostAnswers--; throw new Error("simulated timeout after the provider accepted"); }
     return { providerMessageId: id };
   }
 }
