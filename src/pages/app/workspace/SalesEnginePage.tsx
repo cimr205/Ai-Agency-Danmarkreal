@@ -60,7 +60,7 @@ function RequestCard({ r }: { r: ControlRoomRequest }) {
   };
 
   return (
-    <Card>
+    <Card data-testid={`request-${r.id}`}>
       <CardHeader className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">{t(`salesEngine.kind.${r.kind}`)}</Badge>
@@ -237,7 +237,7 @@ function MeetingsTab() {
   return (
     <ul className="divide-y divide-border rounded-md border border-border text-sm">
       {data.map((m) => (
-        <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+        <li key={m.id} data-testid={`meeting-${m.id}`} className="flex flex-wrap items-center justify-between gap-3 p-3">
           <div>
             <div className="font-medium text-foreground">{fmt.date(m.starts_at)} · {m.customers?.name ?? m.attendee_name}</div>
             <div className="text-xs text-muted-foreground">{m.purpose}{m.location ? ` · ${m.location}` : ""} · {t(`salesEngine.meetings.status.${m.status}`)}</div>
@@ -318,7 +318,10 @@ function PaymentsCard() {
   const disconnect = useDisconnectStripe();
   const status = merchant.data?.status ?? "none";
   const start = async () => {
-    try { window.location.assign(await connect.mutateAsync()); } catch (e) { fail(e); }
+    try { window.location.assign(await connect.mutateAsync()); } catch (e) {
+      if ((e as { code?: string })?.code === "stripe_not_configured") toast.error(t("salesEngine.settings.notConfigured"));
+      else fail(e);
+    }
   };
   return (
     <Card>

@@ -51,6 +51,8 @@ jobs:
             echo "VITE_SUPABASE_URL=$API_URL"
             echo "VITE_SUPABASE_PUBLISHABLE_KEY=$ANON_KEY"
             echo "QA_MAILPIT_URL=${INBUCKET_URL:-${MAILPIT_URL:-}}"
+            # Service role of this throwaway Supabase only: specs seed synthetic data with it.
+            echo "QA_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
 
       - name: Per-run access code (never stored)
