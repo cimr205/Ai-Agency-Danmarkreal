@@ -33,7 +33,7 @@ export interface PostChoice {
   consentShown: boolean;
 }
 
-export class TikTokError extends Error { constructor(public code: string, msg?: string) { super(msg ?? code); } }
+export class TikTokError extends Error { readonly code: string; constructor(code: string, msg?: string) { super(msg ?? code); this.code = code; } }
 
 async function call<T>(token: string, path: string, body: unknown, f: Fetch): Promise<T> {
   const res = await f(`${API}/${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=UTF-8" }, body: body === undefined ? undefined : JSON.stringify(body) });
