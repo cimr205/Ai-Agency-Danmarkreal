@@ -35,27 +35,43 @@ recorded as "VERIFIED CI (pgTAP)", one step below VERIFIED QA.
 | Closer | Quote acceptance link bound to version + content hash | VERIFIED CI (pgTAP) | `quote_acceptance.test.sql` |
 | Closer | AI cannot mark a deal won without acceptance or payment | IMPLEMENTED BUT UNVERIFIED | guard in `ai-operating-manager`; evidence fn in `quote_acceptance.test.sql` |
 | Closer | AI quotes from approved offers, floor price, discount within permission | VERIFIED CI (pgTAP) | `ai_quotes.test.sql` |
-| Closer | Negotiation dialogue | NOT IMPLEMENTED | |
-| Booking | Google Calendar availability and booking | BLOCKED | needs Google Calendar OAuth |
-| Payment | Stripe test-mode flow and tenant Connect | BLOCKED | needs Stripe test keys / Connect |
+| Closer | Dialogue: needs discovery, objections, negotiation within owner cap, revised quote | VERIFIED CI (E2E + pgTAP) | `journey-e2e.ts` part 1, `sales_journey_chain.test.sql`, `journey-closer.test.ts` |
+| Journey | Whole chain inbound → needs → meeting → quote → accept → invoice → paid → mission progress | VERIFIED CI (E2E, simulated email/payment) | `journey-e2e.ts` part 1 |
+| Journey | Parallel workers, no duplicate sends/actions, no cross-tenant send, compliance | VERIFIED CI (E2E) | `journey-e2e.ts` part 3 |
+| Journey | Provider timeout → retry with backoff → one send; repeated failure → dead-letter + Control Room | VERIFIED CI (E2E) | `journey-e2e.ts` part 2b |
+| Control Room | Requests with why/data/recipient/consequences; approve once, rule, correct, reject; approval page resumes journey once | VERIFIED CI (E2E + pgTAP) | `journey-e2e.ts` part 2 |
+| Control Room | Sales engine page (requests, journeys, meetings, playbook, settings) | IMPLEMENTED BUT UNVERIFIED | no Playwright run yet |
+| Worker | Mastra tick workflow + Node conductor loop, health, learning cycle, Dockerfile, Railway manifest | VERIFIED CI (E2E runs ticks through Mastra); NOT DEPLOYED | `growth-os/conductor`, `src/mastra/workflows/sales-journey.ts` |
+| Inbound | p95 first action ≤ 2 s at 1/10/50 events/s | see latest E2E run (part 5) | `journey-e2e-report` artifact |
+| Booking | Slots from working hours/meetings/busy blocks, lock, no double booking, reschedule, cancel, outcome | VERIFIED CI (E2E + pgTAP) | `book_meeting`, `sales_journey_chain.test.sql` |
+| Booking | Google Calendar free/busy and event sync | BLOCKED | needs Google Calendar OAuth; adapter not written |
+| Payment | Payment link → reconcile → paid, idempotent | VERIFIED CI (simulated provider) | `journey-e2e.ts` part 1 |
+| Payment | Stripe Connect on the tenant's account | BLOCKED | `StripeConnectPaymentProvider` written; needs Stripe Connect test. Existing `create-invoice-checkout` charges the platform account |
 | Social | Comment parsing, intent, 7-day one-time private reply rule | MOCK TESTED | `social-comments.test.ts` |
 | Social | Comment storage, lead creation, dedupe, isolation | VERIFIED CI (pgTAP) | `social_comment_leads.test.sql` |
 | Social | Sending public/private replies | BLOCKED | needs Meta app review (pages_messaging, instagram_manage_messages) |
-| Social | TikTok | NOT IMPLEMENTED | TikTok has no equivalent comment-to-DM API in scope |
-| Ads/SEO/GEO | Budget guard, audits | NOT IMPLEMENTED | |
+| Social | TikTok | NOT IMPLEMENTED | Comment-to-Message only in US/VN/ID/TH; needs a TikTok app |
+| Ads | Budget guard (fresh spend, max +50 %, owner limit), evidence-based pause/raise proposals | VERIFIED CI (pgTAP) | `ads_budget_guard.test.sql` |
+| Ads | Execute pause/budget on Meta, guard re-checked | MOCK TESTED; live BLOCKED (Meta ads access) | `adsExecutor_test.ts` |
+| SEO | Technical audit, opportunities, draft publishing | MOCK TESTED | `growth-os/seo/*_test.ts` |
+| GEO | Readiness vs confirmed facts (no ranking claims) | MOCK TESTED | `geo_test.ts` |
 | Learning | Mission scorecard from records; one learning record per ended mission | VERIFIED CI (pgTAP) | `mission_scorecard.test.sql` |
-| Learning | Strategy optimisation from learning records | NOT IMPLEMENTED | |
+| Learning | Playbook experiments: holdout, min sample, z-test promote, rollback, post-promotion monitor | VERIFIED CI (pgTAP + E2E) | `strategy_learning.test.sql`, `journey-e2e.ts` part 4 |
+
+Full requirement-by-requirement trace: `docs/ai/REQUIREMENTS_TRACE.md`.
 
 ## Next steps (in order)
 
-1. Keep CI green: database-kernel, edge-functions, type drift.
-2. Incremental Gmail sync from `gmail_history_id`, then route replies through
-   the reply classifier.
-3. Calendar booking contract (free/busy, create, cancel) behind permission.
-4. AI quote drafting from confirmed prices with discount cap, then acceptance
-   link → invoice → Stripe test payment.
-5. Meta comment webhook → lead, with dedupe and allowed private reply.
-6. Learning records per mission outcome; evaluation dashboard.
+1. Isolated Supabase QA project: apply migrations there, run the E2E script
+   against it (owner action: create the project).
+2. Deploy the conductor worker to Railway against QA only, verify /health
+   and the latency benchmark on a warm worker.
+3. Live adapters once access exists: Gmail send (OAuth), Google Calendar
+   free/busy, Stripe Connect test mode, Meta replies and ads.
+4. Wire CVR verification and Firecrawl enrichment into the mission research
+   step; Brave News signals.
+5. Incremental Gmail sync from history id; delivery receipts as a state.
+6. Playwright run of the Sales engine page in `qa-release.yml`.
 
 ## Owner actions
 

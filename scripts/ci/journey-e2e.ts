@@ -333,8 +333,19 @@ async function main() {
     }
     const d = custs.map((c) => (firstOut.has(c) ? firstOut.get(c)! - firstIn.get(c)! : Infinity)).sort((x, y) => x - y);
     const p = (q: number) => d[Math.min(d.length - 1, Math.ceil(q * d.length) - 1)];
-    lat[`${rate}_per_s`] = { n: d.length, achieved_rate: achieved, p50_ms: p(0.5), p95_ms: p(0.95), max_ms: d[d.length - 1], unanswered: d.filter((x) => x === Infinity).length, worker_errors: status.last_error };
+    lat[`${rate}_per_s`] = { n: d.length, achieved_rate: achieved, p50_ms: p(0.5), p95_ms: p(0.95), max_ms: d[d.length - 1], unanswered: d.filter((x) => x === Infinity).length,
+      worker_errors: status.last_error, processed: status.processed, outcomes: status.outcomes };
+    if (d.some((x) => x === Infinity)) {
+      // Evidence for the failure instead of a bare number.
+      const sample = custs.slice(0, 3);
+      const js = await must(svc.from("sales_journeys").select("id,stage,next_action,next_action_at,blocked_reason,attempts,lease_owner").in("customer_id", sample), "diag journeys");
+      const runs = await must(svc.from("sales_journey_runs").select("journey_id,action,outcome,detail,error_class,claimed_at,finished_at")
+        .in("journey_id", (js as Array<{ id: string }>).map((x) => x.id)).order("claimed_at"), "diag runs");
+      const health = await must(svc.rpc("journey_queue_health"), "diag health");
+      console.log(`diag ${rate}/s`, JSON.stringify({ js, runs, health }).slice(0, 4000));
+    }
     check(`first action p95 ≤ 2 s at ${rate} events/s`, p(0.95) <= 2000, lat[`${rate}_per_s`]);
+    if (d.every((x) => x === Infinity)) break; // the same cause would repeat at higher rates
   }
   report.latency = lat;
 
