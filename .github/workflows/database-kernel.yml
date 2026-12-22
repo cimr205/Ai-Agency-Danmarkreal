@@ -39,6 +39,18 @@ jobs:
           export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           npx vitest run src/test/tenant-isolation.integration.test.ts
+      - name: Growth engine end to end (simulated providers, synthetic tenants)
+        run: |
+          eval "$(supabase status -o env)"
+          export API_URL ANON_KEY SERVICE_ROLE_KEY
+          JOURNEY_E2E_REPORT=/tmp/journey-e2e.json node --experimental-strip-types scripts/ci/journey-e2e.ts
+      - name: Upload journey evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-e2e-report
+          path: /tmp/journey-e2e.json
+          if-no-files-found: ignore
       - name: Generated types are current
         run: |
           supabase gen types typescript --local > /tmp/database.types.ts
@@ -79,6 +91,6 @@ jobs:
       - name: Install npm dependencies required by Deno node imports
         run: npm ci
       - name: Typecheck operating paths
-        run: deno check supabase/functions/ai-router/index.ts supabase/functions/ai-operating-manager/index.ts supabase/functions/autopilot-execute/index.ts supabase/functions/composio-integration/index.ts supabase/functions/gmail-send/index.ts supabase/functions/gmail-sync/index.ts supabase/functions/meta-sync/index.ts supabase/functions/workflow-runner/index.ts supabase/functions/meta-lead-webhook/index.ts supabase/functions/create-invoice-checkout/index.ts supabase/functions/stripe-payment-webhook/index.ts supabase/functions/social-connect/index.ts supabase/functions/social-compose/index.ts supabase/functions/social-publish/index.ts supabase/functions/social-status-sync/index.ts supabase/functions/stripe-subscription-webhook/index.ts supabase/functions/inbound-form/index.ts supabase/functions/mission-research/index.ts supabase/functions/quote-accept/index.ts supabase/functions/gmail-push/index.ts supabase/functions/gmail-watch/index.ts
+        run: deno check supabase/functions/ai-router/index.ts supabase/functions/ai-operating-manager/index.ts supabase/functions/autopilot-execute/index.ts supabase/functions/composio-integration/index.ts supabase/functions/gmail-send/index.ts supabase/functions/gmail-sync/index.ts supabase/functions/meta-sync/index.ts supabase/functions/workflow-runner/index.ts supabase/functions/meta-lead-webhook/index.ts supabase/functions/create-invoice-checkout/index.ts supabase/functions/stripe-payment-webhook/index.ts supabase/functions/social-connect/index.ts supabase/functions/social-compose/index.ts supabase/functions/social-publish/index.ts supabase/functions/social-status-sync/index.ts supabase/functions/stripe-subscription-webhook/index.ts supabase/functions/inbound-form/index.ts supabase/functions/mission-research/index.ts supabase/functions/quote-accept/index.ts supabase/functions/gmail-push/index.ts supabase/functions/gmail-watch/index.ts supabase/functions/_shared/journey/conductor.ts supabase/functions/_shared/journey/providers.ts
       - name: Provider signature fixtures
         run: deno test --allow-read supabase/functions/_shared/aiRouter_test.ts supabase/functions/_shared/providerSignatures_test.ts supabase/functions/_shared/stripeSignature_test.ts supabase/functions/_shared/social/

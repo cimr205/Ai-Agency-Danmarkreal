@@ -244,7 +244,8 @@ begin
   update public.sales_journeys set
     stage = _to, stage_changed_at = now(), updated_at = now(), attempts = 0,
     next_action = v_plan.action, next_action_at = v_plan.due_at,
-    blocked_reason = case when _actor = 'customer' then null else blocked_reason end
+    -- A new stage is a new situation: an older wait no longer applies.
+    blocked_reason = null
   where id = _journey_id;
   insert into public.sales_journey_steps(journey_id, company_id, from_stage, to_stage, action, actor, evidence)
   values (_journey_id, v_j.company_id, v_from, _to, _action, _actor, coalesce(_evidence, '{}'::jsonb));
@@ -529,14 +530,14 @@ begin
   if _outcome = 'done' then
     update public.sales_journeys set lease_owner = null, lease_until = null, attempts = 0, updated_at = now(),
       next_action = case when _next_action is not null then _next_action
-                         when next_action = v_run.action and stage_changed_at < v_run.claimed_at then null
+                         when next_action = v_run.action and next_action_at <= v_run.claimed_at then null
                          else next_action end,
       next_action_at = coalesce(_next_at, case when _next_action is not null then now() else next_action_at end)
      where id = v_j.id;
   elsif _outcome = 'waiting' then
     update public.sales_journeys set lease_owner = null, lease_until = null, attempts = 0, updated_at = now(),
-      next_action = case when next_action = v_run.action and stage_changed_at < v_run.claimed_at then _next_action else next_action end,
-      next_action_at = case when next_action = v_run.action and stage_changed_at < v_run.claimed_at then _next_at else next_action_at end
+      next_action = case when next_action = v_run.action and next_action_at <= v_run.claimed_at then _next_action else next_action end,
+      next_action_at = case when next_action = v_run.action and next_action_at <= v_run.claimed_at then coalesce(_next_at, now()) else next_action_at end
      where id = v_j.id;
   elsif _outcome = 'retry' and not v_dead then
     update public.sales_journeys set lease_owner = null, lease_until = null, updated_at = now(),
@@ -755,6 +756,20 @@ begin
 end; $$;
 revoke all on function public.decide_control_room_request(uuid,text,jsonb,jsonb) from public, anon;
 grant execute on function public.decide_control_room_request(uuid,text,jsonb,jsonb) to authenticated;
+
+create or replace function public.journey_mark_follow_up(_journey_id uuid)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare v_j public.sales_journeys; v_plan record;
+begin
+  if auth.role() <> 'service_role' then raise exception 'Service role required' using errcode = '42501'; end if;
+  update public.sales_journeys set follow_ups_sent = follow_ups_sent + 1, last_outbound_at = now(), updated_at = now()
+   where id = _journey_id returning * into v_j;
+  select * into v_plan from public.journey_plan(v_j);
+  update public.sales_journeys set next_action = v_plan.action, next_action_at = v_plan.due_at where id = _journey_id;
+end; $$;
+revoke all on function public.journey_mark_follow_up(uuid) from public, anon, authenticated;
+grant execute on function public.journey_mark_follow_up(uuid) to service_role;
 
 create or replace function public.set_sales_autopilot(_paused boolean, _disabled_channels text[] default null,
   _follow_up_days integer default null, _max_follow_ups integer default null)

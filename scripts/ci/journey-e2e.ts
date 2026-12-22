@@ -1,0 +1,304 @@
+/// <reference types="node" />
+/**
+ * Whole growth engine, end to end, against a local Supabase (CI clean-install
+ * job). Synthetic tenants, simulated email and payment providers: nothing
+ * leaves the machine. Proves that the same records the product writes move
+ * one customer from inbound inquiry to paid invoice and learning, that the
+ * owner's permissions and the Control Room steer it, that parallel workers
+ * never duplicate a send, that tenants never see each other, and how fast
+ * the first action follows an inbound event.
+ *
+ * Run: node --experimental-strip-types scripts/ci/journey-e2e.ts
+ * Env: API_URL, ANON_KEY, SERVICE_ROLE_KEY (from `supabase status -o env`)
+ * Writes a JSON evidence report to JOURNEY_E2E_REPORT (default /tmp/journey-e2e.json).
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { ConductorPorts } from "../../supabase/functions/_shared/journey/conductor.ts";
+import { assertSimulationAllowed, SimulatedEmailProvider, SimulatedPaymentProvider } from "../../supabase/functions/_shared/journey/providers.ts";
+import { newStatus, pollOnce, runLoop } from "../../growth-os/conductor/loop.ts";
+import { runLearningCycle } from "../../growth-os/conductor/learning.ts";
+
+const URL = process.env.API_URL ?? process.env.SUPABASE_URL ?? "";
+const ANON = process.env.ANON_KEY ?? "";
+const SERVICE = process.env.SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+process.env.SUPABASE_URL = URL;
+process.env.GROWTH_SIMULATED_PROVIDERS = "1";
+assertSimulationAllowed((k) => process.env[k]);
+
+const svc = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+const anon = createClient(URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+const report: { checks: Array<{ name: string; ok: boolean; detail?: unknown }>; latency?: unknown; journey?: unknown } = { checks: [] };
+let failures = 0;
+
+function check(name: string, ok: boolean, detail?: unknown) {
+  report.checks.push({ name, ok, detail });
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail !== undefined && !ok ? ` — ${JSON.stringify(detail)}` : ""}`);
+  if (!ok) failures++;
+}
+
+async function must<T>(p: PromiseLike<{ data: T; error: unknown }>, what: string): Promise<T> {
+  const { data, error } = await p;
+  if (error) throw new Error(`${what}: ${JSON.stringify(error)}`);
+  return data;
+}
+
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const email = new SimulatedEmailProvider(svc);
+const payments = new SimulatedPaymentProvider("http://localhost:8080");
+function ports(worker: string): ConductorPorts {
+  return {
+    db: svc, email, payments, appUrl: "http://localhost:8080", worker, now: () => new Date(),
+    randomToken: () => randomBytes(32).toString("base64url"), sha256Hex: async (s) => sha(s),
+  };
+}
+
+interface Tenant { id: string; ownerId: string; owner: SupabaseClient; offerId: string; mailbox: string }
+
+async function makeTenant(label: string, opts: { grantEmail: boolean }): Promise<Tenant> {
+  const run = randomBytes(3).toString("hex");
+  const ownerEmail = `owner-${label}-${run}@e2e.test`;
+  const password = `E2e-${randomBytes(9).toString("base64url")}`;
+  const user = await must(svc.auth.admin.createUser({ email: ownerEmail, password, email_confirm: true }), "create owner");
+  const ownerId = user.user!.id;
+  const company = await must(svc.from("companies").insert({ name: `E2E ${label} ${run}` }).select("id").single(), "company");
+  await must(svc.from("profiles").update({ company_id: company.id }).eq("user_id", ownerId), "profile");
+  await svc.from("user_roles").delete().eq("user_id", ownerId);
+  await must(svc.from("user_roles").insert({ user_id: ownerId, role: "owner", company_id: company.id }), "role");
+  const mailbox = `sales-${label}-${run}@e2e.test`;
+  await must(svc.from("email_accounts").insert({ company_id: company.id, user_id: ownerId, email_address: mailbox, access_token: "simulated", provider: "gmail", status: "connected" }), "mailbox");
+
+  const owner = createClient(URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+  await must(owner.auth.signInWithPassword({ email: ownerEmail, password }), "owner sign-in");
+
+  // Onboarding → understanding: the owner confirms what the business sells.
+  const fact = await must(owner.rpc("propose_business_fact", { _key: "offer.bathroom", _value: { name: "Badeværelse", price: 100000 }, _source_type: "interview" }), "fact");
+  await must(owner.rpc("confirm_business_facts", { _ids: [(fact as { id: string }).id] }), "confirm fact");
+  const offer = await must(owner.from("tenant_offers").insert({
+    company_id: company.id, name: "Badeværelse", description: "Renovering af badeværelse", status: "approved",
+    unit_price: 100000, min_unit_price: 88000, price_unit: "job", currency: "DKK",
+  }).select("id").single(), "offer");
+  await must(owner.rpc("save_offer_sales_rules", { _offer_id: offer.id, _requires_meeting: true, _required_needs: ["location", "timing"],
+    _objection_answers: { price: "Prisen dækker materialer, arbejdsløn og fem års garanti." } }), "sales rules");
+  await must(owner.rpc("save_booking_settings", { _settings: { timezone: "Europe/Copenhagen", min_notice_hours: 2 } }), "booking");
+
+  // Strategy: the owner's bounded permissions. Tenant B leaves email to approval.
+  if (opts.grantEmail) {
+    await must(owner.rpc("grant_ai_action_policy", { _action_name: "email.send", _purpose: "Svar og opfølgning til kunder", _max_per_day: 500, _channel: "email" }), "grant email");
+  }
+  await must(owner.rpc("grant_ai_action_policy", { _action_name: "quote.create", _purpose: "Tilbud inden for rammer", _max_amount: 200000, _currency: "DKK", _max_per_day: 50, _max_discount_pct: 10 }), "grant quote");
+  await must(owner.rpc("grant_ai_action_policy", { _action_name: "invoice.create", _purpose: "Faktura efter accept", _max_amount: 200000, _currency: "DKK", _max_per_day: 50 }), "grant invoice");
+  return { id: company.id, ownerId, owner, offerId: offer.id, mailbox };
+}
+
+async function customerSays(t: Tenant, customerId: string, from: string, text: string) {
+  await must(svc.from("emails").insert({
+    company_id: t.id, user_id: t.ownerId, email_account_id: (await must(svc.from("email_accounts").select("id").eq("company_id", t.id).single(), "acc")).id,
+    customer_id: customerId, direction: "inbound", from_address: from, to_addresses: [t.mailbox], subject: "Re: badeværelse",
+    body_text: text, snippet: text.slice(0, 200), gmail_id: `in-${randomBytes(6).toString("hex")}`, received_at: new Date().toISOString(),
+  }), "inbound email");
+}
+
+async function journeyOf(customerId: string) {
+  return await must(svc.from("sales_journeys").select("*").eq("customer_id", customerId).single(), "journey");
+}
+
+/** Runs the conductor until the journey has nothing due now (bounded). */
+async function drive(worker: string, customerId: string, maxPolls = 12) {
+  const status = newStatus(worker);
+  for (let i = 0; i < maxPolls; i++) {
+    const j = await journeyOf(customerId);
+    if (!j.next_action || j.blocked_reason || new Date(j.next_action_at).getTime() > Date.now()) return j;
+    await pollOnce(ports(worker), status, { limit: 50, perTenant: 50 });
+  }
+  return await journeyOf(customerId);
+}
+
+function lastMailTo(to: string) {
+  return [...email.sent].reverse().find((m) => m.to === to);
+}
+
+async function main() {
+  const A = await makeTenant("a", { grantEmail: true });
+  const B = await makeTenant("b", { grantEmail: false });
+  const mission = await must(A.owner.rpc("create_growth_mission", { _title: "Betalte opgaver i Q1", _goal_type: "paid_revenue", _target_value: 500000,
+    _deadline: new Date(Date.now() + 90 * 86400_000).toISOString(), _target_unit: "DKK" }), "mission") as { id: string; status: string };
+  check("mission is active (owner created it)", mission.status === "active", mission);
+
+  // ── 1. Inbound inquiry → needs → meeting → quote → negotiation → accept → invoice → paid ──
+  const custEmail = `mette-${randomBytes(3).toString("hex")}@kunde.test`;
+  const cust = await must(svc.from("customers").insert({ company_id: A.id, name: "Mette Hansen", email: custEmail, record_type: "lead",
+    acquisition_source: "website_form", attribution: { mission_id: mission.id } }).select("id").single(), "lead");
+  await customerSays(A, cust.id, custEmail, "Hej. Vi vil gerne have renoveret vores badeværelse.");
+  let j = await drive("w-chain", cust.id);
+  check("closer asks for the missing needs", /hvor|adresse|postnummer|hvornår/i.test(lastMailTo(custEmail)?.body ?? ""), lastMailTo(custEmail)?.body);
+  check("journey linked to mission", j.mission_id === mission.id, j.mission_id);
+
+  await customerSays(A, cust.id, custEmail, "Vi bor i 8000 Aarhus og vil gerne have det lavet i marts.");
+  j = await drive("w-chain", cust.id);
+  const slotsMail = lastMailTo(custEmail);
+  check("needs recorded from the customer's own words", j.needs?.location && j.needs?.timing, j.needs);
+  check("slots proposed from real availability", /^1\. /m.test(slotsMail?.body ?? "") && (j.needs?.proposed_slots?.value?.length ?? 0) > 0, slotsMail?.body);
+
+  await customerSays(A, cust.id, custEmail, "Nr. 2 passer fint");
+  j = await drive("w-chain", cust.id);
+  check("meeting booked in the chosen slot", j.stage === "meeting_booked" && !!j.meeting_id, { stage: j.stage });
+  const meeting = await must(svc.from("meetings").select("*").eq("id", j.meeting_id).single(), "meeting");
+  check("booked slot is the proposed slot #2", new Date(meeting.starts_at).toISOString() === j.needs.proposed_slots.value[1], { meeting: meeting.starts_at });
+  const double = await must(svc.rpc("book_meeting", { _company_id: A.id, _customer_id: cust.id, _starts_at: meeting.starts_at, _purpose: "x", _idempotency_key: `other-${randomBytes(3).toString("hex")}` }), "double");
+  check("double booking of the same slot is refused", (double as { booked: boolean }).booked === false, double);
+
+  // The meeting happened: only the owner can say so.
+  await must(A.owner.rpc("complete_meeting", { _meeting_id: j.meeting_id, _outcome: "held" }), "held");
+  j = await drive("w-chain", cust.id);
+  const quoteMail = lastMailTo(custEmail);
+  const token1 = quoteMail?.body.match(/\/q\/([A-Za-z0-9_-]+)/)?.[1];
+  check("quote created and sent with an acceptance link", j.stage === "quote_sent" && !!token1, { stage: j.stage, blocked: j.blocked_reason });
+
+  await customerSays(A, cust.id, custEmail, "Det er lidt for dyrt. Kan I give 15 % rabat?");
+  j = await drive("w-chain", cust.id);
+  const revised = await must(svc.from("quotes").select("id,total,status").eq("company_id", A.id).eq("customer_id", cust.id).order("created_at", { ascending: false }).limit(1).single(), "revised");
+  const quoteMail2 = lastMailTo(custEmail);
+  const token2 = quoteMail2?.body.match(/\/q\/([A-Za-z0-9_-]+)/)?.[1];
+  check("negotiation stays inside the owner's 10 % limit", Number(revised.total) === 112500, revised);
+  check("revised quote sent with a new link", !!token2 && token2 !== token1 && j.stage === "quote_sent", { stage: j.stage });
+  const stale = await anon.rpc("accept_quote_by_token", { _token_hash: sha(token1!), _name: "Mette Hansen", _ip_hash: sha("ip"), _user_agent: "e2e" });
+  check("old acceptance link no longer works", !!stale.error || (stale.data as { accepted?: boolean })?.accepted === false, stale.data ?? stale.error);
+
+  const acc = await anon.rpc("accept_quote_by_token", { _token_hash: sha(token2!), _name: "Mette Hansen", _ip_hash: sha("ip"), _user_agent: "e2e" });
+  check("customer accepts through the public link", !acc.error, acc.error);
+  j = await drive("w-chain", cust.id);
+  const invoice = await must(svc.from("invoices").select("id,amount,status").eq("id", j.invoice_id).single(), "invoice");
+  const payMail = lastMailTo(custEmail);
+  check("invoice issued for the accepted amount", Number(invoice.amount) === 112500, invoice);
+  check("payment link sent and invoice marked pending", j.stage === "payment_pending" && /\/pay\/simulated\//.test(payMail?.body ?? ""), { stage: j.stage });
+
+  payments.markPaid(j.needs.payment_ref.value);
+  await svc.from("sales_journeys").update({ next_action_at: new Date().toISOString() }).eq("id", j.id); // the 24 h reconcile, now
+  j = await drive("w-chain", cust.id);
+  const paidInv = await must(svc.from("invoices").select("status").eq("id", j.invoice_id).single(), "paid");
+  check("payment reconciled: invoice paid, journey paid", paidInv.status === "paid" && j.stage === "paid", { inv: paidInv.status, stage: j.stage });
+  const m2 = await must(svc.from("growth_missions").select("progress_value").eq("id", mission.id).single(), "mission progress");
+  check("mission progress counts the paid revenue once", Number(m2.progress_value) === 112500, m2);
+  const card = await must(A.owner.rpc("mission_scorecard", { _mission_id: mission.id }), "scorecard");
+  check("scorecard shows the paid revenue", JSON.stringify(card).includes("112500"), card);
+
+  const steps = await must(svc.from("sales_journey_steps").select("from_stage,to_stage,action").eq("journey_id", j.id).order("created_at"), "steps");
+  report.journey = steps;
+  const path = steps.map((s: { to_stage: string }) => s.to_stage);
+  for (const s of ["responded", "needs_known", "meeting_booked", "opportunity", "quote_draft", "quote_sent", "negotiating", "accepted", "invoiced", "payment_pending", "paid"]) {
+    check(`journey passed through ${s}`, path.includes(s), path);
+  }
+  const sentToMette = email.sent.filter((m) => m.to === custEmail).length;
+  const outboundRows = await must(svc.from("emails").select("id", { count: "exact", head: false }).eq("customer_id", cust.id).eq("direction", "outbound"), "outbound");
+  check("every simulated send left exactly one outbound email row", outboundRows.length === sentToMette, { sentToMette, rows: outboundRows.length });
+
+  // ── 2. Control Room: tenant B has no email permission → ask, approve once, resume ──
+  const bMail = `jonas-${randomBytes(3).toString("hex")}@kunde.test`;
+  const bCust = await must(svc.from("customers").insert({ company_id: B.id, name: "Jonas Berg", email: bMail, record_type: "lead", acquisition_source: "website_form" }).select("id").single(), "lead B");
+  await customerSays(B, bCust.id, bMail, "Hej, vi vil gerne høre om et nyt badeværelse.");
+  let jb = await drive("w-b", bCust.id);
+  const reqs = await must(B.owner.from("control_room_requests").select("*").eq("status", "open"), "requests");
+  check("without permission nothing is sent and the owner is asked", !lastMailTo(bMail) && jb.blocked_reason === "awaiting_owner" && reqs.length === 1, { blocked: jb.blocked_reason, reqs: reqs.length });
+  check("request explains why, recipient and consequences", !!reqs[0]?.why && reqs[0]?.recipient === bMail, reqs[0]);
+  const leakA = await must(A.owner.from("control_room_requests").select("id").eq("id", reqs[0].id), "leak A");
+  const leakJ = await must(A.owner.from("sales_journeys").select("id").eq("id", jb.id), "leak J");
+  check("tenant A cannot see tenant B's request or journey", leakA.length === 0 && leakJ.length === 0, { leakA, leakJ });
+  const cross = await A.owner.rpc("decide_control_room_request", { _request_id: reqs[0].id, _decision: "approved_once" });
+  check("tenant A cannot decide tenant B's request", !!cross.error, cross.data);
+  await must(B.owner.rpc("decide_control_room_request", { _request_id: reqs[0].id, _decision: "approved_once" }), "approve");
+  jb = await drive("w-b", bCust.id);
+  check("approved once: the mail goes out and the journey resumes", !!lastMailTo(bMail) && !jb.blocked_reason, { blocked: jb.blocked_reason });
+  const sentB = email.sent.filter((m) => m.to === bMail).length;
+  check("approved action ran exactly once", sentB === 1, sentB);
+
+  // ── 3. Outbound + compliance + parallel workers: no duplicates, no leaks ──
+  const N = 30;
+  const leads: Array<{ id: string; email: string; t: Tenant; consent: boolean }> = [];
+  for (const t of [A, B]) {
+    const rows = Array.from({ length: N }, (_, i) => ({ company_id: t.id, name: `Lead ${i}`, email: `lead${i}-${randomBytes(3).toString("hex")}@firma.test`, record_type: "lead", acquisition_source: "research" }));
+    const ins = await must(svc.from("customers").insert(rows).select("id,email"), "leads");
+    for (const [i, r] of (ins as Array<{ id: string; email: string }>).entries()) leads.push({ ...r, t, consent: i % 3 !== 0 });
+  }
+  // Two thirds gave marketing consent; one third did not and must get nothing.
+  await must(svc.from("contact_bases").insert(leads.filter((l) => l.consent).map((l) => ({
+    company_id: l.t.id, customer_id: l.id, normalized_email: l.email, channel: "email", basis: "marketing_consent", evidence: { source: "e2e form" },
+  }))), "consents");
+  await must(B.owner.rpc("grant_ai_action_policy", { _action_name: "email.send", _purpose: "Opfølgning", _max_per_day: 500, _channel: "email" }), "grant B");
+  const before = email.sent.length;
+  const workers = Array.from({ length: 4 }, (_, i) => ({ status: newStatus(`w-par-${i}`), name: `w-par-${i}` }));
+  for (let round = 0; round < 6; round++) {
+    await Promise.all(workers.map((w) => pollOnce(ports(w.name), w.status, { limit: 15, perTenant: 8, concurrency: 4 })));
+  }
+  const outreach = email.sent.slice(before);
+  const perLead = new Map<string, number>();
+  for (const m of outreach) perLead.set(m.to, (perLead.get(m.to) ?? 0) + 1);
+  const consented = leads.filter((l) => l.consent);
+  check("every consented lead got exactly one first mail", consented.every((l) => perLead.get(l.email) === 1), consented.filter((l) => perLead.get(l.email) !== 1).map((l) => [l.email, perLead.get(l.email)]));
+  check("no lead without a legal basis got any mail", leads.filter((l) => !l.consent).every((l) => !perLead.has(l.email)));
+  check("marketing mails carry an opt-out", outreach.every((m) => /STOP/.test(m.body)));
+  const acts = await must(svc.from("autopilot_actions").select("idempotency_key").in("company_id", [A.id, B.id]), "actions");
+  const keys = (acts as Array<{ idempotency_key: string }>).map((a) => a.idempotency_key);
+  check("no duplicate actions across 4 parallel workers", new Set(keys).size === keys.length, { total: keys.length, unique: new Set(keys).size });
+  const crossSend = outreach.filter((m) => leads.find((l) => l.email === m.to)?.t.id !== m.companyId);
+  check("no mail was sent from the wrong tenant", crossSend.length === 0, crossSend.length);
+
+  // ── 4. Learning → improved strategy, tested before it replaces anything ──
+  const prop = await must(svc.rpc("derive_strategy_proposal", { _company_id: A.id, _min_sample: 10 }), "derive");
+  const exp = await must(svc.from("strategy_experiments").select("status,metric").eq("company_id", A.id), "experiments");
+  check("weak reply rate yields a bounded strategy experiment, not a silent change", (exp as unknown[]).length === 1 && (exp as Array<{ status: string }>)[0].status === "running", { prop, exp });
+  const active = await must(svc.from("growth_strategies").select("version,status").eq("company_id", A.id).eq("status", "active"), "active");
+  check("the active playbook is unchanged until the test wins", (active as Array<{ version: number }>)[0]?.version === 1, active);
+  const cycle = await runLearningCycle(svc);
+  check("hourly learning cycle runs without error", typeof cycle.proposed === "number", cycle);
+
+  // ── 5. Latency: inbound event → first action, worker running ──
+  const lat: Record<string, unknown> = {};
+  for (const rate of [1, 10, 50]) {
+    const abort = new AbortController();
+    const status = newStatus(`w-lat-${rate}`);
+    const loop = runLoop(ports(`w-lat-${rate}`), status, { pollMs: 200, signal: abort.signal, concurrency: 10 });
+    const count = rate === 1 ? 5 : rate === 10 ? 30 : 100;
+    const emails: string[] = [];
+    const custs: string[] = [];
+    const startedAt = Date.now();
+    for (let i = 0; i < count; i++) {
+      const e = `lat${rate}-${i}-${randomBytes(3).toString("hex")}@kunde.test`;
+      emails.push(e);
+      const c = await must(svc.from("customers").insert({ company_id: A.id, name: `Lat ${i}`, email: e, record_type: "lead", acquisition_source: "website_form" }).select("id").single(), "lat lead");
+      custs.push(c.id);
+      await customerSays(A, c.id, e, "Hej, kan I renovere et badeværelse i 2100 København i april?");
+      const behind = startedAt + ((i + 1) * 1000) / rate - Date.now();
+      if (behind > 0) await new Promise((r) => setTimeout(r, behind));
+    }
+    const achieved = Math.round((count / ((Date.now() - startedAt) / 1000)) * 10) / 10;
+    const deadline = Date.now() + 20_000;
+    while (Date.now() < deadline && emails.some((e) => !lastMailTo(e))) await new Promise((r) => setTimeout(r, 100));
+    abort.abort();
+    await loop;
+    // Time to the outbound row, measured by the database clock.
+    const rows = await must(svc.from("emails").select("customer_id,created_at,direction").in("customer_id", custs).order("created_at"), "lat rows");
+    const firstIn = new Map<string, number>(); const firstOut = new Map<string, number>();
+    for (const r of rows as Array<{ customer_id: string; created_at: string; direction: string }>) {
+      const m = r.direction === "inbound" ? firstIn : firstOut;
+      if (!m.has(r.customer_id)) m.set(r.customer_id, new Date(r.created_at).getTime());
+    }
+    const d = custs.map((c) => (firstOut.has(c) ? firstOut.get(c)! - firstIn.get(c)! : Infinity)).sort((x, y) => x - y);
+    const p = (q: number) => d[Math.min(d.length - 1, Math.ceil(q * d.length) - 1)];
+    lat[`${rate}_per_s`] = { n: d.length, achieved_rate: achieved, p50_ms: p(0.5), p95_ms: p(0.95), max_ms: d[d.length - 1], unanswered: d.filter((x) => x === Infinity).length, worker_errors: status.last_error };
+    check(`first action p95 ≤ 2 s at ${rate} events/s`, p(0.95) <= 2000, lat[`${rate}_per_s`]);
+  }
+  report.latency = lat;
+
+  const health = await must(svc.rpc("journey_queue_health"), "health");
+  check("queue health reports real numbers", typeof (health as { due: number }).due === "number", health);
+}
+
+main()
+  .catch((e) => { failures++; console.error("FAIL e2e crashed:", e); })
+  .finally(() => {
+    writeFileSync(process.env.JOURNEY_E2E_REPORT ?? "/tmp/journey-e2e.json", JSON.stringify(report, null, 2));
+    console.log(`\n${report.checks.length - failures} passed, ${failures} failed`);
+    process.exit(failures ? 1 : 0);
+  });

@@ -1,0 +1,503 @@
+// Journey conductor: executes the next planned action of one claimed sales
+// journey. The database decides the stage and the plan; this module gathers
+// the facts, asks the policy gate, calls the provider and reports an honest
+// outcome. It never marks anything as done on the AI's word: stages move only
+// when the resulting records exist (email row, meeting, quote, payment).
+// Pure TypeScript with injected ports, so it runs in Deno and in Node/Mastra.
+import { parseOutreachCheck } from "../outreach.ts";
+import {
+  bookingConfirmation, classifyCustomerMessage, decideCloserMove, extractNeeds, firstOutreachMessage, followUpMessage,
+  type OfferRules, paymentMessage, quoteMessage, slotProposalMessage, withOptOutIf,
+} from "./closer.ts";
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+export interface Db {
+  rpc(fn: string, args?: Record<string, unknown>): PromiseLike<{ data: Any; error: Any }>;
+  from(table: string): Any;
+}
+
+export interface OutgoingEmail {
+  companyId: string; customerId: string; to: string; subject: string; body: string;
+  /** Stable RFC 5322 Message-ID: lets a retry find a send that already happened. */
+  messageId: string; actionId: string;
+}
+export interface EmailProvider {
+  readonly name: string;
+  /** Sends and records the outbound email row; returns the provider id. */
+  send(m: OutgoingEmail): Promise<{ providerMessageId: string }>;
+}
+export interface PaymentProvider {
+  readonly name: string;
+  createLink(i: { companyId: string; invoiceId: string; amount: number; currency: string; idempotencyKey: string }): Promise<{ ref: string; url: string }>;
+  status(ref: string): Promise<"paid" | "pending" | "failed">;
+}
+export interface ConductorPorts {
+  db: Db;
+  email: EmailProvider;
+  payments: PaymentProvider;
+  appUrl: string;
+  worker: string;
+  now(): Date;
+  randomToken(): string;
+  sha256Hex(s: string): Promise<string>;
+}
+
+export interface JourneyRow {
+  id: string; company_id: string; customer_id: string; mission_id: string | null; channel: string; stage: string;
+  offer_id: string | null; needs: Record<string, { value: unknown }>; quote_id: string | null; invoice_id: string | null;
+  meeting_id: string | null; strategy_key: string | null; strategy_version: number | null; next_action: string | null;
+  follow_ups_sent: number; attempts: number;
+}
+export interface ClaimedRun { run_id: string; journey: JourneyRow }
+
+export type ErrorClass = "validation" | "auth" | "provider" | "timeout" | "model" | "data" | "policy" | "regression" | "unknown";
+export interface StepOutcome {
+  outcome: "done" | "waiting" | "retry" | "blocked" | "skipped";
+  detail?: Record<string, unknown>;
+  errorClass?: ErrorClass;
+  retrySeconds?: number;
+  nextAction?: string | null;
+  nextAt?: string | null;
+  blockedReason?: string;
+}
+
+export class StepError extends Error {
+  readonly errorClass: ErrorClass;
+  readonly retryable: boolean;
+  constructor(message: string, errorClass: ErrorClass, retryable = true) {
+    super(message);
+    this.errorClass = errorClass;
+    this.retryable = retryable;
+  }
+}
+
+async function call<T = Any>(db: Db, fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await db.rpc(fn, args);
+  if (error) {
+    const code = String(error.code ?? "");
+    const cls: ErrorClass = code === "42501" ? "auth" : code.startsWith("22") ? "validation" : code === "55000" || code === "P0002" ? "data" : "unknown";
+    throw new StepError(`${fn}: ${error.message ?? "failed"}`, cls, cls === "unknown");
+  }
+  return data as T;
+}
+
+async function one<T = Any>(q: PromiseLike<{ data: Any; error: Any }>): Promise<T | null> {
+  const { data, error } = await q;
+  if (error) throw new StepError(error.message ?? "query failed", "unknown");
+  return (data ?? null) as T | null;
+}
+
+export interface JourneyContext {
+  j: JourneyRow;
+  customer: { id: string; name: string; email: string | null; notes: string | null; attribution: Record<string, unknown> | null };
+  companyName: string;
+  actor: string;
+  playbook: Record<string, unknown>;
+  offer: OfferRules | null;
+  approvedOffers: Array<{ id: string; name: string }>;
+  timeZone: string;
+}
+
+export async function loadContext(p: ConductorPorts, j: JourneyRow): Promise<JourneyContext> {
+  const db = p.db;
+  const customer = await one(db.from("customers").select("id,name,email,notes,attribution").eq("id", j.customer_id).eq("company_id", j.company_id).maybeSingle());
+  if (!customer) throw new StepError("Customer not found", "data", false);
+  const company = await one(db.from("companies").select("name").eq("id", j.company_id).maybeSingle());
+  const owner = await one(db.from("user_roles").select("user_id,role").eq("company_id", j.company_id).in("role", ["owner", "company_admin"]).order("role", { ascending: false }).limit(1).maybeSingle());
+  if (!owner) throw new StepError("Workspace has no owner", "data", false);
+  const strategy = j.strategy_version
+    ? await one(db.from("growth_strategies").select("params").eq("company_id", j.company_id).eq("key", j.strategy_key ?? "sales.playbook").eq("version", j.strategy_version).maybeSingle())
+    : null;
+  const offers = (await one<Array<Any>>(db.from("tenant_offers").select("id,name,required_needs,requires_meeting,objection_answers,unit_price").eq("company_id", j.company_id).eq("status", "approved"))) ?? [];
+  const priced = offers.filter((o) => o.unit_price != null);
+  const offerRow = j.offer_id ? offers.find((o) => o.id === j.offer_id) : null;
+  const settings = await one(db.from("booking_settings").select("timezone").eq("company_id", j.company_id).maybeSingle());
+  return {
+    j, customer, companyName: company?.name ?? "", actor: owner.user_id,
+    playbook: (strategy?.params as Record<string, unknown>) ?? {},
+    offer: offerRow ? { id: offerRow.id, name: offerRow.name, requiredNeeds: offerRow.required_needs ?? [], requiresMeeting: !!offerRow.requires_meeting, objectionAnswers: offerRow.objection_answers ?? {} } : null,
+    approvedOffers: priced.map((o) => ({ id: o.id, name: o.name })),
+    timeZone: settings?.timezone ?? "Europe/Copenhagen",
+  };
+}
+
+// ── policy gate + email ─────────────────────────────────────────────────
+interface Gate { go: boolean; action_id?: string; awaiting_owner?: boolean; replay?: boolean; rejected?: boolean; reconcile?: boolean; by?: string; request_id?: string }
+
+async function gate(p: ConductorPorts, j: JourneyRow, action: string, input: Record<string, unknown>, reason: string, request: Record<string, unknown>): Promise<Gate> {
+  return await call<Gate>(p.db, "journey_gate_action", { _journey_id: j.id, _action_name: action, _input: input, _reason: reason, _request: request });
+}
+
+function gateOutcome(g: Gate, what: string): StepOutcome {
+  if (g.awaiting_owner) return { outcome: "blocked", blockedReason: "awaiting_owner", detail: { what, request_id: g.request_id, action_id: g.action_id } };
+  if (g.rejected) return { outcome: "skipped", detail: { what, rejected: true } };
+  return { outcome: "done", detail: { what, replay: true } };
+}
+
+// One shape (the project compiles without strict narrowing): outcome is set when not sent.
+interface SendResult { sent: boolean; outcome: StepOutcome }
+const SENT: SendResult = { sent: true, outcome: { outcome: "done" } };
+
+interface EmailIntent {
+  subject: string;
+  /** The text the owner sees; secrets such as accept links are placeholders here. */
+  body: string;
+  purpose: "marketing" | "service";
+  gateKey: string; title: string; why: string;
+  extraInput?: Record<string, unknown>;
+  /** Side effects that may only happen after the gate said go; returns the final body. */
+  prepare?: () => Promise<string>;
+}
+
+async function sendEmail(p: ConductorPorts, ctx: JourneyContext, msg: EmailIntent): Promise<SendResult> {
+  const to = ctx.customer.email?.trim();
+  if (!to) return { sent: false, outcome: { outcome: "blocked", blockedReason: "no_email", detail: { what: msg.gateKey } } };
+  const check = parseOutreachCheck(await call(p.db, "check_outreach", { _company_id: ctx.j.company_id, _channel: "email", _email: to, _purpose: msg.purpose, _customer_id: ctx.customer.id }));
+  if (!check.allowed) {
+    return { sent: false, outcome: { outcome: "blocked", blockedReason: `contact_not_allowed:${check.reason}`, detail: { alternatives: check.alternatives } } };
+  }
+  const previewBody = withOptOutIf(msg.body, check.requiresOptOut);
+  // The gate input is what the owner approves; links with secrets stay out of it.
+  const input = { to, subject: msg.subject, purpose: msg.purpose, key: msg.gateKey, ...(msg.extraInput ?? {}) };
+  const g = await gate(p, ctx.j, "email.send", input, msg.why, {
+    title: msg.title, why: msg.why, recipient: to,
+    preview: { subject: msg.subject, body: previewBody },
+    consequence_accept: "Mailen sendes til kunden fra jeres forbundne konto.",
+    consequence_reject: "Mailen sendes ikke; sagen venter på jer.",
+  });
+  if (!g.go) return { sent: false, outcome: gateOutcome(g, msg.gateKey) };
+  const messageId = `<journey-${g.action_id}@ai-agency.dk>`;
+  if (g.reconcile) {
+    const already = await one(p.db.from("emails").select("id,provider_message_id").eq("company_id", ctx.j.company_id).eq("message_id_header", messageId).maybeSingle());
+    if (already) {
+      await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: already.provider_message_id, reconciled: true } });
+      return SENT;
+    }
+  }
+  try {
+    const body = msg.prepare ? withOptOutIf(await msg.prepare(), check.requiresOptOut) : previewBody;
+    const res = await p.email.send({ companyId: ctx.j.company_id, customerId: ctx.customer.id, to, subject: msg.subject, body, messageId, actionId: g.action_id! });
+    await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider: p.email.name, provider_message_id: res.providerMessageId, status: "sent_to_provider" } });
+    return SENT;
+  } catch (e) {
+    await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: false, _result: null, _error: (e as Error).message });
+    throw new StepError(`email provider: ${(e as Error).message}`, "provider");
+  }
+}
+
+async function latestInbound(p: ConductorPorts, ctx: JourneyContext): Promise<{ ref: string; text: string }> {
+  const email = await one(p.db.from("emails").select("id,body_text,snippet,received_at").eq("company_id", ctx.j.company_id)
+    .eq("customer_id", ctx.customer.id).eq("direction", "inbound").order("received_at", { ascending: false }).limit(1).maybeSingle());
+  if (email) return { ref: `email:${email.id}`, text: String(email.body_text ?? email.snippet ?? "") };
+  return { ref: `customer:${ctx.customer.id}`, text: String(ctx.customer.notes ?? "") };
+}
+
+function needValue<T = unknown>(j: JourneyRow, key: string): T | undefined {
+  const v = j.needs?.[key];
+  return (v && typeof v === "object" && "value" in v ? (v as { value: T }).value : undefined);
+}
+
+async function reload(p: ConductorPorts, id: string): Promise<JourneyRow> {
+  const j = await one<JourneyRow>(p.db.from("sales_journeys").select("*").eq("id", id).single());
+  if (!j) throw new StepError("Journey vanished", "data", false);
+  return j;
+}
+
+async function escalate(p: ConductorPorts, ctx: JourneyContext, req: Record<string, unknown>): Promise<StepOutcome> {
+  const id = await call<string>(p.db, "open_control_room_request", { _company_id: ctx.j.company_id, _request: { journey_id: ctx.j.id, mission_id: ctx.j.mission_id, ...req } });
+  return { outcome: "blocked", blockedReason: "awaiting_owner", detail: { request_id: id } };
+}
+
+async function missionProgress(p: ConductorPorts, ctx: JourneyContext, goal: string, delta: number, key: string) {
+  if (!ctx.j.mission_id || delta <= 0) return;
+  const m = await one(p.db.from("growth_missions").select("goal_type,status").eq("id", ctx.j.mission_id).maybeSingle());
+  if (m?.goal_type === goal && m.status === "active") {
+    await call(p.db, "record_mission_progress", { _mission_id: ctx.j.mission_id, _company_id: ctx.j.company_id, _delta: delta, _idempotency_key: key, _detail: { journey_id: ctx.j.id } });
+  }
+}
+
+// ── actions ─────────────────────────────────────────────────────────────
+type Handler = (p: ConductorPorts, ctx: JourneyContext) => Promise<StepOutcome>;
+
+const outreachPlan: Handler = async (p, ctx) => {
+  if (!ctx.customer.email) return { outcome: "blocked", blockedReason: "no_email" };
+  const check = parseOutreachCheck(await call(p.db, "check_outreach", { _company_id: ctx.j.company_id, _channel: "email", _email: ctx.customer.email, _purpose: "marketing", _customer_id: ctx.customer.id }));
+  if (!check.allowed) {
+    return { outcome: "blocked", blockedReason: `no_contact_basis:${check.reason}`, detail: { alternatives: check.alternatives } };
+  }
+  await call(p.db, "journey_apply", { _journey_id: ctx.j.id, _to: "contact_eligible", _action: "outreach.eligible", _actor: "system", _evidence: { ref: `basis:${check.basis ?? check.reason}`, reason: check.reason } });
+  return { outcome: "done" };
+};
+
+const outreachSend: Handler = async (p, ctx) => {
+  const offerName = ctx.offer?.name ?? ctx.approvedOffers[0]?.name ?? null;
+  const signal = typeof ctx.customer.attribution?.signal === "string" ? ctx.customer.attribution.signal as string : null;
+  const m = firstOutreachMessage(ctx.playbook, { contactName: ctx.customer.name, companyName: ctx.companyName, offerName, signal });
+  const r = await sendEmail(p, ctx, { ...m, purpose: "marketing", gateKey: "outreach.first", title: `Første mail til ${ctx.customer.name}`, why: "Kontaktet efter dokumenteret grundlag", extraInput: { strategy_version: ctx.j.strategy_version } });
+  return r.sent ? { outcome: "done" } : r.outcome;
+};
+
+const outreachFollowUp: Handler = async (p, ctx) => {
+  const m = followUpMessage(ctx.playbook, { contactName: ctx.customer.name, companyName: ctx.companyName });
+  const r = await sendEmail(p, ctx, { ...m, purpose: "marketing", gateKey: `outreach.follow_up.${ctx.j.follow_ups_sent + 1}`, title: `Opfølgning til ${ctx.customer.name}`, why: "Intet svar på første mail" });
+  if (!r.sent) return r.outcome;
+  await call(p.db, "journey_mark_follow_up", { _journey_id: ctx.j.id });
+  return { outcome: "done" };
+};
+
+const closerReply: Handler = async (p, ctx) => {
+  const msg = await latestInbound(p, ctx);
+  const classified = classifyCustomerMessage(msg.text, p.now());
+  let j = ctx.j;
+  const facts = extractNeeds(msg.text);
+  let move = decideCloserMove(stateOf(ctx, j), msg.text, classified);
+  if (move.move === "choose_offer" || Object.keys(facts).length) {
+    await call(p.db, "record_journey_needs", { _journey_id: j.id, _facts: facts, _source_ref: msg.ref, _offer_id: move.move === "choose_offer" ? move.offerId : null });
+    j = await reload(p, j.id);
+    ctx = await loadContext(p, j);
+    move = decideCloserMove(stateOf(ctx, j), msg.text, classified);
+  }
+  switch (move.move) {
+    case "stop": case "ignore": return { outcome: "waiting", nextAction: null };
+    case "close_lost": {
+      const r = await sendEmail(p, ctx, { subject: "Tak for dit svar", body: move.reply, purpose: "service", gateKey: "closer.close_lost", title: "Afslut dialog høfligt", why: "Kunden har takket nej" });
+      if (!r.sent) return r.outcome;
+      await call(p.db, "journey_apply", { _journey_id: j.id, _to: "lost", _action: "customer.declined", _actor: "customer", _evidence: { ref: msg.ref } });
+      return { outcome: "done" };
+    }
+    case "ask_offer": case "ask_needs": case "answer_objection": case "point_to_acceptance": {
+      const r = await sendEmail(p, ctx, { subject: "Re: din henvendelse", body: `Hej ${ctx.customer.name.split(" ")[0]}\n\n${move.reply}\n\nVenlig hilsen\n${ctx.companyName}`,
+        purpose: "service", gateKey: `closer.${move.move}.${msg.ref}`, title: `Svar til ${ctx.customer.name}`, why: "Svar på kundens henvendelse" });
+      if (!r.sent) return r.outcome;
+      if (move.move === "answer_objection" && move.followUpAt) return { outcome: "waiting", nextAction: "closer.quote_follow_up", nextAt: move.followUpAt };
+      return { outcome: "waiting", nextAction: null };
+    }
+    case "needs_complete":
+      // Without a meeting requirement the next step is the quote; an existing quote is never duplicated.
+      return { outcome: "done", nextAction: j.quote_id ? null : "quote.create" };
+    case "propose_meeting": return { outcome: "done", nextAction: "booking.propose" };
+    case "book_slot": {
+      const slots = (needValue<string[]>(j, "proposed_slots") ?? []);
+      const slot = slots[move.slotIndex];
+      const res = await call(p.db, "book_meeting", { _company_id: j.company_id, _customer_id: ctx.customer.id, _starts_at: slot,
+        _purpose: ctx.offer?.requiresMeeting ? "Besigtigelse" : "Møde", _idempotency_key: `book:${j.id}:${slot}`, _attendee_email: ctx.customer.email, _attendee_name: ctx.customer.name, _booked_by: "customer" });
+      if (!res.booked) return { outcome: "done", nextAction: "booking.propose", detail: { reason: res.reason } };
+      await missionProgress(p, ctx, "meetings", 1, `journey-meeting:${j.id}`);
+      const m = bookingConfirmation(res.starts_at, { contactName: ctx.customer.name, companyName: ctx.companyName, purpose: ctx.offer?.requiresMeeting ? "Besigtigelse" : "Møde", timeZone: ctx.timeZone });
+      const r = await sendEmail(p, { ...ctx, j: await reload(p, j.id) }, { ...m, purpose: "service", gateKey: `booking.confirm.${res.meeting_id}`, title: "Bekræft booking", why: "Kunden valgte en tid" });
+      return r.sent ? { outcome: "done" } : r.outcome;
+    }
+    case "negotiate": {
+      if (!j.quote_id) return { outcome: "waiting", nextAction: null };
+      const res = await call(p.db, "negotiate_quote", { _company_id: j.company_id, _quote_id: j.quote_id, _requested_discount_pct: move.requestedDiscountPct, _actor: ctx.actor });
+      if (res.outcome === "counter" || res.outcome === "revised") {
+        await call(p.db, "record_journey_needs", { _journey_id: j.id, _facts: { last_negotiation: { discountPct: res.discount_pct, requestedPct: res.requested_pct } }, _source_ref: msg.ref });
+        return { outcome: "done", detail: res };
+      }
+      const answer = ctx.offer?.objectionAnswers.price;
+      if (answer) {
+        const r = await sendEmail(p, ctx, { subject: "Re: prisen", body: `Hej ${ctx.customer.name.split(" ")[0]}\n\n${answer}\n\nVenlig hilsen\n${ctx.companyName}`, purpose: "service", gateKey: `closer.price_answer.${msg.ref}`, title: "Svar på prisindvending", why: "Kunden ønsker lavere pris end tilladt" });
+        return r.sent ? { outcome: "waiting", nextAction: null } : r.outcome;
+      }
+      return escalate(p, ctx, { kind: "escalation", action_name: "quote.create", title: `Kunden ønsker ${move.requestedDiscountPct} % rabat`,
+        why: `Den tilladte grænse er nået (politik ${res.policy_cap ?? 0} %, bundpris ${res.floor_cap} %).`, amount: res.total, currency: "DKK",
+        consequence_accept: "Giv en regel med højere rabat, så sender closeren et nyt tilbud.", consequence_reject: "Closeren holder prisen.",
+        safe_alternative: "closer.quote_follow_up", dedupe_key: `discount:${j.id}:${move.requestedDiscountPct}` });
+    }
+    case "escalate":
+      return escalate(p, ctx, { kind: move.factKey ? "missing_fact" : "escalation", title: move.title, why: move.why, fact_key: move.factKey,
+        recipient: ctx.customer.email, dedupe_key: `closer:${j.id}:${msg.ref}` });
+    default: return { outcome: "waiting", nextAction: null };
+  }
+};
+
+function stateOf(ctx: JourneyContext, j: JourneyRow) {
+  const needs: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(j.needs ?? {})) needs[k] = (v as { value: unknown })?.value;
+  return { stage: j.stage, needs, offer: ctx.offer, approvedOffers: ctx.approvedOffers, hasSentQuote: ["quote_sent", "negotiating"].includes(j.stage), proposedSlots: (needs.proposed_slots as string[]) ?? [] };
+}
+
+const bookingPropose: Handler = async (p, ctx) => {
+  const from = p.now();
+  const slots = await call<Array<{ starts_at: string }>>(p.db, "meeting_slots", { _company_id: ctx.j.company_id, _from: from.toISOString(), _to: new Date(from.getTime() + 14 * 86400_000).toISOString(), _limit: 3 });
+  if (!slots?.length) {
+    return escalate(p, ctx, { kind: "missing_fact", title: "Ingen ledige tider de næste 14 dage", why: "Kalenderen og arbejdstiderne giver ingen ledige tider.", fact_key: "booking.capacity", dedupe_key: `noslots:${ctx.j.id}` });
+  }
+  const iso = slots.map((s) => new Date(s.starts_at).toISOString());
+  await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { proposed_slots: iso }, _source_ref: "booking.propose" });
+  const m = slotProposalMessage(iso, { contactName: ctx.customer.name, companyName: ctx.companyName, purpose: ctx.offer?.requiresMeeting ? "Besigtigelse" : "Møde", timeZone: ctx.timeZone });
+  const r = await sendEmail(p, ctx, { ...m, purpose: "service", gateKey: `booking.propose.${iso[0]}`, title: `Foreslå tider til ${ctx.customer.name}`, why: "Kunden skal vælge en tid" });
+  return r.sent ? { outcome: "waiting", nextAction: null } : r.outcome;
+};
+
+const bookingFollowUp: Handler = async (p, ctx) => {
+  if (!ctx.j.meeting_id) return { outcome: "waiting", nextAction: null };
+  const m = await one(p.db.from("meetings").select("status,starts_at").eq("id", ctx.j.meeting_id).maybeSingle());
+  if (!m || m.status !== "booked") return { outcome: "waiting", nextAction: null };
+  // Only people know whether a meeting happened: ask, do not assume.
+  return escalate(p, ctx, { kind: "missing_fact", title: `Blev mødet med ${ctx.customer.name} gennemført?`,
+    why: "Marker mødet som gennemført eller udeblevet, så fortsætter salget.", data_basis: { meeting_id: ctx.j.meeting_id, starts_at: m.starts_at },
+    dedupe_key: `meeting-outcome:${ctx.j.meeting_id}` });
+};
+
+const quoteCreate: Handler = async (p, ctx) => {
+  if (!ctx.offer) return closerReply(p, ctx);
+  const quantity = Number(needValue(ctx.j, "quantity") ?? 1) || 1;
+  const input = { offer_id: ctx.offer.id, quantity, discount_pct: 0, customer_id: ctx.customer.id };
+  const g = await gate(p, ctx.j, "quote.create", input, "Kundens behov er afdækket", { title: `Tilbud på ${ctx.offer.name} til ${ctx.customer.name}`, why: "Behov og ydelse er kendt", recipient: ctx.customer.email });
+  if (!g.go) return gateOutcome(g, "quote.create");
+  try {
+    const res = await call(p.db, "ai_create_quote", { _company_id: ctx.j.company_id, _actor: ctx.actor, _offer_id: ctx.offer.id, _quantity: quantity, _discount_pct: 0, _customer_id: ctx.customer.id });
+    await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: res });
+    return { outcome: "done", detail: { quote_id: res.quote_id, total: res.total } };
+  } catch (e) {
+    await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: false, _result: null, _error: (e as Error).message });
+    throw e;
+  }
+};
+
+const quoteSend: Handler = async (p, ctx) => {
+  const q = await one(p.db.from("quotes").select("id,status,title,total").eq("company_id", ctx.j.company_id)
+    .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).in("status", ["draft", "sent"]).order("created_at", { ascending: false }).limit(1).maybeSingle());
+  if (!q) return { outcome: "waiting", nextAction: null };
+  const neg = needValue<{ discountPct: number; requestedPct: number }>(ctx.j, "last_negotiation");
+  const compose = (link: string) => quoteMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, title: q.title, total: Number(q.total),
+    currency: "DKK", link, revised: neg && ctx.j.stage === "negotiating" ? neg : undefined });
+  const preview = compose("[accept-link]");
+  const r = await sendEmail(p, ctx, {
+    ...preview, purpose: "service", gateKey: `quote.send.${q.id}`, title: `Send tilbud til ${ctx.customer.name}`, why: "Tilbuddet er klar",
+    extraInput: { quote_id: q.id, total: q.total },
+    // Only after the gate: mark the quote sent and mint a fresh acceptance link.
+    prepare: async () => {
+      const token = p.randomToken();
+      const hash = await p.sha256Hex(token);
+      const current = await one(p.db.from("quotes").select("status").eq("id", q.id).maybeSingle());
+      await call(p.db, current?.status === "draft" ? "ai_send_quote" : "ai_reissue_quote_link",
+        { _company_id: ctx.j.company_id, _quote_id: q.id, _token_hash: hash, _actor: ctx.actor });
+      return compose(`${p.appUrl.replace(/\/$/, "")}/da/q/${token}`).body;
+    },
+  });
+  return r.sent ? { outcome: "done" } : r.outcome;
+};
+
+const quoteFollowUp: Handler = async (p, ctx) => {
+  if (needValue(ctx.j, "quote_reminded") === ctx.j.quote_id) return { outcome: "waiting", nextAction: null };
+  const r = await sendEmail(p, ctx, { subject: "Har du haft mulighed for at se tilbuddet?", purpose: "service",
+    body: `Hej ${ctx.customer.name.split(" ")[0]}\n\nHar du haft mulighed for at kigge på tilbuddet? Du er velkommen til at skrive, hvis noget skal justeres.\n\nVenlig hilsen\n${ctx.companyName}`,
+    gateKey: `quote.reminder.${ctx.j.quote_id}`, title: "Påmind om tilbud", why: "Ingen reaktion på tilbuddet" });
+  if (!r.sent) return r.outcome;
+  await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { quote_reminded: ctx.j.quote_id }, _source_ref: "quote.reminder" });
+  return { outcome: "waiting", nextAction: null };
+};
+
+const invoiceCreate: Handler = async (p, ctx) => {
+  const q = await one(p.db.from("quotes").select("id,total,status").eq("company_id", ctx.j.company_id)
+    .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).eq("status", "accepted").order("accepted_at", { ascending: false }).limit(1).maybeSingle());
+  if (!q) return { outcome: "waiting", nextAction: null };
+  const g = await gate(p, ctx.j, "invoice.create", { customer_id: ctx.customer.id, amount: Number(q.total), currency: "DKK", quote_id: q.id },
+    "Kunden har accepteret tilbuddet", { title: `Faktura til ${ctx.customer.name}`, why: "Accepteret tilbud", amount: q.total, currency: "DKK", recipient: ctx.customer.email });
+  if (!g.go) return gateOutcome(g, "invoice.create");
+  const res = await call(p.db, "ai_invoice_from_quote", { _company_id: ctx.j.company_id, _quote_id: q.id, _actor: ctx.actor });
+  await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: res });
+  return { outcome: "done", detail: res };
+};
+
+const paymentRequest: Handler = async (p, ctx) => {
+  if (!ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
+  const inv = await one(p.db.from("invoices").select("id,amount,status").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
+  if (!inv) return { outcome: "waiting", nextAction: null };
+  const compose = (url: string) => paymentMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, amount: Number(inv.amount), currency: "DKK", url });
+  let ref = "";
+  const r = await sendEmail(p, ctx, {
+    ...compose("[payment-link]"), purpose: "service", gateKey: `payment.request.${inv.id}`, title: `Send betalingslink til ${ctx.customer.name}`,
+    why: "Faktura er oprettet", extraInput: { invoice_id: inv.id, amount: inv.amount },
+    prepare: async () => {
+      // The provider de-duplicates on the invoice, so a retry returns the same link.
+      const link = await p.payments.createLink({ companyId: ctx.j.company_id, invoiceId: inv.id, amount: Number(inv.amount), currency: "DKK", idempotencyKey: `invoice:${inv.id}` });
+      ref = link.ref;
+      await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { payment_ref: link.ref, payment_provider: p.payments.name }, _source_ref: `invoice:${inv.id}` });
+      return compose(link.url).body;
+    },
+  });
+  if (!r.sent) return r.outcome;
+  await call(p.db, "mark_invoice_payment_requested", { _company_id: ctx.j.company_id, _invoice_id: inv.id, _provider: p.payments.name, _provider_ref: ref || "reconciled" });
+  return { outcome: "done" };
+};
+
+const paymentReconcile: Handler = async (p, ctx) => {
+  const ref = needValue<string>(ctx.j, "payment_ref");
+  if (!ref || !ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
+  const status = await p.payments.status(ref);
+  if (status === "pending") return { outcome: "waiting", nextAction: "payment.reconcile", nextAt: new Date(p.now().getTime() + 86400_000).toISOString() };
+  const inv = await one(p.db.from("invoices").select("id,amount").eq("id", ctx.j.invoice_id).maybeSingle());
+  if (status === "paid") {
+    await call(p.db, "register_invoice_payment_service", { p_company_id: ctx.j.company_id, p_invoice_id: inv.id, p_amount: Number(inv.amount), p_payment_method: p.payments.name, p_paid_at: p.now().toISOString(), p_idempotency_key: ref, p_external_reference: ref });
+  } else {
+    await call(p.db, "record_invoice_payment_failure", { _company_id: ctx.j.company_id, _invoice_id: inv.id, _reason: "provider reported failure" });
+  }
+  return { outcome: "done" };
+};
+
+const learningRecord: Handler = async (p, ctx) => {
+  const inv = ctx.j.invoice_id ? await one(p.db.from("invoices").select("amount").eq("id", ctx.j.invoice_id).maybeSingle()) : null;
+  await missionProgress(p, ctx, "paid_revenue", Number(inv?.amount ?? 0), `journey-paid:${ctx.j.id}`);
+  return { outcome: "done", nextAction: null };
+};
+
+export const HANDLERS: Record<string, Handler> = {
+  // Qualification belongs to the mission's research step; the journey waits visibly instead of guessing.
+  "research.qualify": async () => ({ outcome: "blocked", blockedReason: "needs_qualification" }),
+  "outreach.plan": outreachPlan,
+  "outreach.send": outreachSend,
+  "outreach.follow_up": outreachFollowUp,
+  "closer.reply": closerReply,
+  "booking.propose": bookingPropose,
+  "booking.follow_up": bookingFollowUp,
+  "quote.create": quoteCreate,
+  "quote.send": quoteSend,
+  "closer.quote_follow_up": quoteFollowUp,
+  "invoice.create": invoiceCreate,
+  "payment.request": paymentRequest,
+  "payment.reconcile": paymentReconcile,
+  "learning.record": learningRecord,
+};
+
+/** Backoff with jitter: 30 s, 1 min, 2 min … capped at 30 min. */
+export function backoffSeconds(attempt: number, random = Math.random): number {
+  const base = Math.min(1800, 30 * 2 ** Math.max(0, attempt - 1));
+  return Math.round(base * (0.8 + random() * 0.4));
+}
+
+/** Runs the planned action and returns its outcome; does not record it. */
+export async function executeClaimedJourney(p: ConductorPorts, run: ClaimedRun): Promise<StepOutcome> {
+  const action = run.journey.next_action ?? "";
+  const handler = HANDLERS[action];
+  if (!handler) return { outcome: "blocked", blockedReason: `unknown_action:${action}`, errorClass: "regression" };
+  try {
+    return await handler(p, await loadContext(p, run.journey));
+  } catch (e) {
+    const err = e instanceof StepError ? e : new StepError((e as Error).message ?? String(e), "unknown");
+    return err.retryable
+      ? { outcome: "retry", errorClass: err.errorClass, retrySeconds: backoffSeconds(run.journey.attempts), detail: { error: err.message.slice(0, 500) } }
+      : { outcome: "blocked", errorClass: err.errorClass, blockedReason: `error:${err.errorClass}`, detail: { error: err.message.slice(0, 500) } };
+  }
+}
+
+/** Releases the lease and plans what comes next. */
+export async function recordRunOutcome(p: ConductorPorts, run: ClaimedRun, result: StepOutcome): Promise<void> {
+  await call(p.db, "complete_journey_run", {
+    _run_id: run.run_id, _worker: p.worker, _outcome: result.outcome, _detail: result.detail ?? {}, _error_class: result.errorClass ?? null,
+    _retry_seconds: result.retrySeconds ?? null, _next_action: result.nextAction ?? null, _next_at: result.nextAt ?? null, _blocked_reason: result.blockedReason ?? null,
+  });
+}
+
+export async function runClaimedJourney(p: ConductorPorts, run: ClaimedRun): Promise<StepOutcome> {
+  const result = await executeClaimedJourney(p, run);
+  await recordRunOutcome(p, run, result);
+  return result;
+}
+
+export async function claimDueJourneys(p: ConductorPorts, limit = 20, perTenant = 5, leaseSeconds = 120): Promise<ClaimedRun[]> {
+  return (await call<ClaimedRun[]>(p.db, "claim_due_journeys", { _worker: p.worker, _limit: limit, _per_tenant: perTenant, _lease_seconds: leaseSeconds })) ?? [];
+}

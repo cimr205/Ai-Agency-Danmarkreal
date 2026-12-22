@@ -1,0 +1,76 @@
+/// <reference types="node" />
+/**
+ * Growth conductor service (Railway). Runs the sales journeys of every
+ * tenant while nobody is logged in. Not deployed by this branch.
+ *
+ * Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, APP_URL
+ * Email:        GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (Gmail send from each company's connected account)
+ * Payments:     STRIPE_SECRET_KEY (Stripe Connect; tenant account id in payment_merchant_accounts)
+ * QA only:      GROWTH_SIMULATED_PROVIDERS=1 against a local/QA database
+ * Optional:     PORT (8080), CONDUCTOR_POLL_MS (250), CONDUCTOR_CONCURRENCY (5)
+ */
+import { createServer } from "node:http";
+import { createHash, randomBytes } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import type { ConductorPorts, EmailProvider, PaymentProvider } from "../../supabase/functions/_shared/journey/conductor.ts";
+import {
+  assertSimulationAllowed, GmailEmailProvider, SimulatedEmailProvider, SimulatedPaymentProvider, StripeConnectPaymentProvider,
+} from "../../supabase/functions/_shared/journey/providers.ts";
+import { healthOf, newStatus, runLoop } from "./loop.ts";
+import { runLearningCycle } from "./learning.ts";
+
+const env = (k: string) => process.env[k] || undefined;
+const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "APP_URL"].filter((k) => !env(k));
+const worker = `conductor-${(env("RAILWAY_REPLICA_ID") ?? randomBytes(4).toString("hex")).slice(0, 8)}`;
+const status = newStatus(worker);
+const abort = new AbortController();
+let loop: Promise<void> = Promise.resolve();
+
+if (missing.length) {
+  status.state = "error";
+  status.last_error = `missing env: ${missing.join(", ")}`;
+  console.error(`[conductor] ${status.last_error}`);
+} else {
+  const db = createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+  let email: EmailProvider; let payments: PaymentProvider;
+  if (env("GROWTH_SIMULATED_PROVIDERS") === "1") {
+    assertSimulationAllowed(env);
+    email = new SimulatedEmailProvider(db);
+    payments = new SimulatedPaymentProvider(env("APP_URL")!);
+    console.warn("[conductor] SIMULATED providers: QA only, nothing reaches real customers");
+  } else {
+    email = new GmailEmailProvider(db, { clientId: env("GOOGLE_CLIENT_ID") ?? "", clientSecret: env("GOOGLE_CLIENT_SECRET") ?? "" });
+    payments = new StripeConnectPaymentProvider(env("STRIPE_SECRET_KEY") ?? "", async (companyId) => {
+      const { data } = await db.from("payment_merchant_accounts").select("stripe_account_id").eq("company_id", companyId).eq("status", "active").maybeSingle();
+      return data?.stripe_account_id ?? null;
+    }, { success: `${env("APP_URL")}/da/betalt`, cancel: `${env("APP_URL")}/da/betaling-afbrudt` });
+  }
+  const ports: ConductorPorts = {
+    db, email, payments, appUrl: env("APP_URL")!, worker, now: () => new Date(),
+    randomToken: () => randomBytes(32).toString("base64url"),
+    sha256Hex: async (s) => createHash("sha256").update(s).digest("hex"),
+  };
+  loop = runLoop(ports, status, { pollMs: Math.max(100, Number(env("CONDUCTOR_POLL_MS") ?? 250)), signal: abort.signal, concurrency: Number(env("CONDUCTOR_CONCURRENCY") ?? 5) })
+    .catch((e) => { status.state = "error"; status.last_error = (e as Error).message; });
+  // Learning once an hour: propose, evaluate and watch playbook experiments.
+  const learn = () => runLearningCycle(db).catch((e) => { status.last_error = `learning: ${(e as Error).message}`; });
+  const timer = setInterval(learn, 3_600_000);
+  abort.signal.addEventListener("abort", () => clearInterval(timer));
+
+  createServer(async (req, res) => {
+    if (req.url !== "/health") { res.writeHead(404).end(); return; }
+    const { data } = await db.rpc("journey_queue_health");
+    const h = healthOf(status, data ?? null);
+    res.writeHead(h.status, { "content-type": "application/json" }).end(JSON.stringify(h.body));
+  }).listen(Number(env("PORT") ?? 8080));
+}
+
+// Graceful shutdown: stop claiming, let in-flight actions finish, then exit.
+for (const sig of ["SIGTERM", "SIGINT"] as const) {
+  process.on(sig, async () => {
+    status.state = "stopping";
+    abort.abort();
+    await Promise.race([loop, new Promise((r) => setTimeout(r, 25_000))]);
+    process.exit(0);
+  });
+}

@@ -411,6 +411,23 @@ end; $$;
 revoke all on function public.ai_send_quote(uuid,uuid,text,uuid,integer) from public, anon, authenticated;
 grant execute on function public.ai_send_quote(uuid,uuid,text,uuid,integer) to service_role;
 
+-- A sent quote whose mail did not go out gets a fresh link (the old token was never delivered).
+create or replace function public.ai_reissue_quote_link(_company_id uuid, _quote_id uuid, _token_hash text, _actor uuid, _valid_days integer default 30)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_q public.quotes; v_link public.quote_acceptance_links;
+begin
+  if auth.role() <> 'service_role' then raise exception 'Service role required' using errcode = '42501'; end if;
+  if coalesce(_token_hash, '') !~ '^[0-9a-f]{64}$' then raise exception 'Token hash must be sha256 hex' using errcode = '22023'; end if;
+  select * into v_q from public.quotes where id = _quote_id and company_id = _company_id for update;
+  if not found then raise exception 'Quote not found' using errcode = 'P0002'; end if;
+  if v_q.status <> 'sent' then raise exception 'Only a sent quote gets a new link' using errcode = '55000'; end if;
+  v_link := public.issue_quote_link_internal(v_q, _token_hash, _valid_days, _actor);
+  return jsonb_build_object('link_id', v_link.id, 'quote_id', v_q.id);
+end; $$;
+revoke all on function public.ai_reissue_quote_link(uuid,uuid,text,uuid,integer) from public, anon, authenticated;
+grant execute on function public.ai_reissue_quote_link(uuid,uuid,text,uuid,integer) to service_role;
+
 -- Negotiation without guesswork: the discount the closer may give is the
 -- smallest of what the customer asked, the owner's policy cap and what the
 -- offer's floor price allows. A bigger ask is answered with the best allowed
