@@ -36,7 +36,10 @@ select ok((select count(*) from public.sales_journeys where company_id = '8f0000
 select public.journey_apply(id, 'attempted', 'outreach.sent', 'ai', '{}') from public.sales_journeys where company_id = '8f000000-0000-0000-0000-0000000000a1';
 select public.journey_apply(id, 'responded', 'customer.replied', 'customer', '{}') from public.sales_journeys
  where company_id = '8f000000-0000-0000-0000-0000000000a1'
-   and (strategy_arm = 'candidate' or (strategy_arm = 'control' and abs(hashtext(id::text)) % 2 = 0));
+   and (strategy_arm = 'candidate' or id in (
+     -- Exactly every second control journey: a hash of random ids made the control rate drift between runs.
+     select id from (select id, row_number() over (order by created_at, id) as rn from public.sales_journeys
+                      where company_id = '8f000000-0000-0000-0000-0000000000a1' and strategy_arm = 'control') x where rn % 2 = 0));
 
 create temporary table d as select public.evaluate_strategy_experiment((select (r ->> 'experiment_id')::uuid from e)) as r;
 grant select on d to service_role;

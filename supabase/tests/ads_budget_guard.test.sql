@@ -1,7 +1,7 @@
 -- Paid growth guard: no increase on stale data or in big jumps, owner limits
 -- hold, proposals come from evidence and are never duplicated or executed.
 begin;
-select plan(11);
+select plan(12);
 
 insert into public.companies(id, name) values
   ('ad000000-0000-0000-0000-0000000000a1', 'Ads tenant A'),
@@ -66,6 +66,16 @@ select is(public.ads_budget_guard('ad000000-0000-0000-0000-0000000000a1', 'c-win
   'within the owner rule and with fresh data the increase passes');
 select is(public.ads_budget_guard('ad000000-0000-0000-0000-0000000000a1', 'c-win', 420) ->> 'allowed', 'false',
   'above the owner maximum it does not');
+
+-- Meta allows at most 4 budget changes per hour: a fifth is refused here, before Meta.
+insert into public.autopilot_actions(company_id, user_id, action_id, idempotency_key, action_type, category, headline, status,
+  execution_function, execution_payload, payload, connector, last_attempt_at)
+select 'ad000000-0000-0000-0000-0000000000a1', 'ad000000-0000-0000-0000-0000000000a2', 'qa-bc-' || g, 'qa-bc-' || g, 'ads.budget.change', 'marketing',
+  'Budget', 'completed', 'ads.budget.change', '{"campaign_id":"c-win"}', '{"campaign_id":"c-win"}', 'meta', now() - (g || ' minutes')::interval
+from generate_series(1, 4) g;
+select is(public.ads_budget_guard('ad000000-0000-0000-0000-0000000000a1', 'c-win', 360) ->> 'reason', 'meta_change_rate',
+  'a fifth budget change within the hour is refused (Meta allows four)');
+delete from public.autopilot_actions where action_id like 'qa-bc-%';
 
 create temp table proposals on commit drop as select public.propose_ads_optimizations('ad000000-0000-0000-0000-0000000000a1') as r;
 grant select on proposals to service_role;

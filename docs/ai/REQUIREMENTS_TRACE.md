@@ -52,7 +52,7 @@ the evidence artifact `journey-e2e-report`.
 | An unknown status is not success | The conductor maps an unknown action to `blocked`/`regression`. A provider error becomes a retry, never done. | E2E 2b | PASS CI |
 | Control loop observe → … → learn | Events → journey plan → gate → provider → stage triggers → scorecard → strategy experiments | E2E parts 1 and 4 | PASS CI |
 | Missions with budget, deadline, success and stop criteria, parent/child | `growth_missions` | `growth_missions.test.sql` | PASS CI |
-| LLM for interpretation and language; no silent fallback to an unsuitable model | The closer is deterministic for amounts and transitions. The model router exists. | `ai-model-fallback.test.ts` | PARTIAL: the closer's wording is templated; LLM phrasing is not wired into the closer |
+| LLM for interpretation and language; no silent fallback to an unsuitable model | The closer is led by a Mastra agent (`src/mastra/agents/sales/closer-agent.ts`, structured output) through the model router as a `complex` task. The server validates every decision (`_shared/journey/brain.ts`: citations, numbers, links, claims, stage rules, opt-out). Templates are only the fallback, and every run records which one answered. | `closer-brain.test.ts` (56 scenarios across tradespeople, agencies, consultants and SaaS, plus attack variants); E2E 2c through the real Mastra agent with a scripted model | PASS CI (wiring and validation). Live model quality BLOCKED (no LLM key): `closer-eval.yml` measures it once a key is set |
 
 ## 03 Onboarding and memory
 
@@ -73,7 +73,7 @@ the evidence artifact `journey-e2e-report`.
 | The request states what, why, data, uncertainty, recipient, amount, consequences and a safe alternative | `control_room_requests` | E2E: "request explains why, recipient and consequences" | PASS CI |
 | Approve once, grant a bounded rule, correct, reject | `decide_control_room_request`; Sales engine page | E2E (approve once); pgTAP chain (rule, correct) | PASS CI |
 | A one-time approval does not change a permanent rule | `approved_once` only sets that action to approved | `sales_journey_chain.test.sql` | PASS CI |
-| A price correction is saved as a confirmed fact | `corrected` → `propose_business_fact` + `confirm` | `sales_journey_chain.test.sql` | PASS CI |
+| An owner correction is saved as a confirmed fact and resumes the journey | `corrected` → `propose_business_fact` (source `owner`) + `confirm` | `sales_journey_chain.test.sql` 7b; E2E 2c (the model then cites the corrected fact); Playwright "Control Room: correct …" | PASS CI. An earlier version of this table marked this PASS while the path failed on a constraint; CI found it, and it is fixed |
 | Stop a mission, disable a channel, pause, revoke | `set_growth_mission_status`, `set_sales_autopilot`, `revoke` | pgTAP | PASS CI |
 | Pending jobs re-check revocation | The gate evaluates the policy at execution time | `ai_action_policies.test.sql` (policy changed while queued) | PASS CI |
 | Approval on the existing approval page resumes the journey once | trigger `journey_action_decided`; Operating Manager hands the action to the conductor | E2E: "approval page decision closes the request and resumes the journey once" | PASS CI |
@@ -84,14 +84,14 @@ the evidence artifact `journey-e2e-report`.
 
 | Requirement | Implementation | Test | Status |
 |---|---|---|---|
-| One connector contract with evidence | `researchSources.ts` (Brave, TED) | `research-sources.test.ts` | MOCK PASS |
+| One connector contract with evidence | `researchSources.ts` (Brave web, Brave News, TED, Firecrawl) | `research-sources.test.ts` | MOCK PASS |
 | TED | `searchTed` | mock, plus the live shape was checked once | MOCK PASS, live shape verified |
 | Brave | `searchBrave` | mock | BLOCKED (key) |
-| CVR (filter inactive companies, advertising protection) | `leadCvr.ts`, `companyLookup.ts` in lead-gen; `advertising_protected` in outreach | `advertising-protection.test.ts`, `company-lookup.test.ts` | PARTIAL: not yet called from the mission research step |
-| Firecrawl | `leadSources.ts` (lead-gen), `website-analysis` | mock | PARTIAL / BLOCKED (key); not part of the mission step |
-| Source selection and fallback: free source first, budget stop, honest partial count | `missionResearch.ts` | `mission-research.test.ts`, `mission_research.test.sql` | MOCK PASS / PASS CI |
+| CVR (filter inactive companies, advertising protection) | Mission step `verifyCvr` → `enrichWithCvr` + `cvrVerdict` (`mission-research/index.ts`); an unanswered register stays unconfirmed, never verified | `mission-research.test.ts` (verified, inactive, protected, no answer) | MOCK PASS; live BLOCKED (Datafordeler) |
+| Firecrawl | `firecrawlSite` in the mission step: CVR, phone and own-domain e-mail from the company's own site; budget reserved first | `research-sources.test.ts`, `mission-research.test.ts` | MOCK PASS; live BLOCKED (key) |
+| Source selection by target group, fallback, documentation, cost control | `planResearch`: TED first for public buyers, web for private; each method has role, reason, cost and the missing key. With no discovery source the mission stops and names the key. Paid calls reserve budget first. | `mission-research.test.ts`, `mission_research.test.sql` | MOCK PASS / PASS CI |
 | Dedupe on CVR/domain, contact eligibility kept separate from score | `dedupeCandidates`, `mission_lead_candidates`, `check_outreach` | pgTAP | PASS CI |
-| News signals | Brave covers web search | — | NOT DONE (Brave News, RSS) |
+| News signals | `searchBraveNews`: last month, only items that name the company, kept as dated evidence | `research-sources.test.ts`, `mission-research.test.ts` | MOCK PASS; live BLOCKED (Brave key) |
 
 ## 06 Lead generation → outreach
 
@@ -103,7 +103,7 @@ the evidence artifact `journey-e2e-report`.
 | Reply engine: positive, question, objection, no, opt-out, unknown → escalate | `classifyCustomerMessage`, `decideCloserMove` | `journey-closer.test.ts` (16 tests) | PASS CI |
 | Gmail send from the authorised account; Message-ID for reconciliation after a timeout | `GmailEmailProvider` (raw RFC 5322 with our own Message-ID); conductor reconcile on `executing` | code | BLOCKED (Google OAuth/Gmail live) |
 | Gmail push, watch, history checkpoint | `gmail-push`, `gmail-watch` | `gmail-push.test.ts` | MOCK PASS; live BLOCKED |
-| Incremental sync from history id | — | — | NOT DONE |
+| Incremental sync from history id | `gmailHistory.ts` in `gmail-sync`: `history.list` from the stored id; 404 → full sync (as the Gmail API requires); the checkpoint moves only when every message was stored | `gmail-history.test.ts` | MOCK PASS; live BLOCKED (Google OAuth) |
 
 ## 07 Inbound
 
@@ -135,6 +135,23 @@ the evidence artifact `journey-e2e-report`.
 | Search Console analytics | — | — | BLOCKED (Search Console property and OAuth) |
 | GEO readiness: structured data, consistency with confirmed facts, services and areas; no ranking claims | `growth-os/seo/geo.ts` | `geo_test.ts` | MOCK PASS |
 
+## 09b Official channel limits (checked against the providers' own documentation, December 2026)
+
+| Channel | Limit | Source | Enforced where |
+|---|---|---|---|
+| Gmail (Workspace) | 2,000 messages per user per day; 10,000 recipients per day | knowledge.workspace.google.com, "Gmail sending limits in Google Workspace" | Policy `max_per_day` on `email.send` (owner sets it lower) |
+| Gmail (gmail.com) | 500 recipients per message and about 500 messages per day | support.google.com/mail/answer/22839 | same |
+| Gmail API | 6,000 quota units per user per minute; `messages.send` 100, `history.list` 2 | developers.google.com/gmail/api/reference/quota | Incremental sync uses `history.list` |
+| Gmail push | `watch` must be renewed at least every 7 days (Google recommends daily); history id too old → 404 → full sync | developers.google.com/gmail/api/guides/push, guides/sync | `gmail-watch`, `gmailHistory.ts` |
+| Facebook Page private reply | one message per comment, within 7 days | developers.facebook.com/docs/messenger-platform/discovery/private-replies | `social_reply_window`, `record_social_message` |
+| Messenger / Instagram DM | 24 hours after the person's last message (Human Agent tag: 7 days, manual replies only, not used by the AI) | Messenger policy overview; Instagram messaging API | `social_reply_window` |
+| Instagram private reply | one per comment within 7 days; follow-ups only after the person answers, within 24 hours; 750 per hour per account | developers.facebook.com/docs/instagram-platform/private-replies; Graph API rate limiting | `social_reply_window` |
+| Instagram publishing | the page states both 100 (rate-limit section) and 50 (limitations section) posts per 24 hours | developers.facebook.com/docs/instagram-platform/content-publishing | Not enforced in code yet; use 50 until Meta resolves the conflict |
+| Meta Marketing API | ad set budget changes at most 4 per hour; 100 mutations per second per app and ad account | developers.facebook.com/docs/marketing-api/overview/rate-limiting | `ads_budget_guard` bounds the step and refuses a fifth change within the hour (`ads_budget_guard.test.sql`) |
+| TikTok Content Posting | unaudited apps can only post privately; no daily cap stated | developers.tiktok.com/doc/content-posting-api-get-started | Not integrated (TikTok app and audit needed) |
+| TikTok comment-to-message by region | not verifiable from the public docs index | — | NOT VERIFIED |
+| Search Console API | 1,200 queries per minute per site and per user; 40,000 per minute and 30,000,000 per day per project | developers.google.com/webmaster-tools/limits | Not integrated (Search Console OAuth) |
+
 ## 10 Meeting booker and closer
 
 | Requirement | Implementation | Test | Status |
@@ -146,7 +163,7 @@ the evidence artifact `journey-e2e-report`.
 | Inspection before a binding quote | offer `requires_meeting` → booking first | E2E | PASS CI |
 | Versioned quote, explicit acceptance of a specific version, a change needs a new acceptance | `quote_acceptance_links` (version + content hash), reissue | E2E: "old acceptance link no longer works" | PASS CI |
 | Invoice only after acceptance; paid only on verified payment | `ai_invoice_from_quote`, `register_invoice_payment_service` | E2E; pgTAP "no invoice before acceptance" | PASS CI |
-| The payment goes to the tenant's merchant, not the platform | `StripeConnectPaymentProvider` (`Stripe-Account` header), `payment_merchant_accounts` | code | BLOCKED (Stripe Connect test). Note: the existing `create-invoice-checkout` charges the platform account and must move to Connect before go-live |
+| The payment goes to the tenant's merchant, not the platform | Checkout on the connected account (`create-invoice-checkout`, provider `Stripe-Account`); no platform fallback; webhook checks `event.account` against the invoice's company and the amount and currency; onboarding and `account.updated` | `stripe-connect.test.ts` (two companies, a not connected one and a pending one), `stripe_connect_routing.test.sql` | MOCK PASS / PASS CI; live BLOCKED (Stripe Connect test account and `STRIPE_CONNECT_WEBHOOK_SECRET`) |
 | Exceptions → a concrete Control Room request | closer `escalate`, discount above the limit, no slots, meeting outcome | pgTAP and E2E | PASS CI |
 
 ## 11 Operations, learning and economics
@@ -171,7 +188,7 @@ the evidence artifact `journey-e2e-report`.
 | Two tenants, forged ids, cross-tenant | `tenant-isolation.integration.test.ts`; E2E (tenant A cannot see or decide B) | PASS CI |
 | Replay, race, out-of-order, opt-out, missing consent, revoke and resume, invalid quote, duplicate payment webhook | pgTAP chain, E2E, `stripeSignature_test.ts` | PASS CI |
 | Provider 400/401/403/429/500/timeout → retry, dead-letter, safe fallback | connector issue mapping (mock), E2E timeout → retry → dead-letter | PASS CI (timeout); MOCK PASS (status codes) |
-| Prompt injection from website, mail or comment | The closer never takes amounts or permissions from text; the server caps the discount | `journey-closer.test.ts`, E2E cap | PARTIAL (no dedicated injection corpus) |
+| Prompt injection from website, mail or comment | The customer's message is delimited as data; the server rejects links, numbers and claims the cited knowledge does not contain; amounts and permissions never come from text | `closer-brain.test.ts` attack variants; E2E 2c (a link from a manipulated answer never reaches the customer) | PASS CI (validation); live model behaviour BLOCKED (LLM key) |
 | Playwright UI | `qa-release.yml` | — | NOT RUN for the new Sales engine page |
 
 ## 13 Owner checklist

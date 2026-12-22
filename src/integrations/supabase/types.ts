@@ -9742,6 +9742,86 @@ export type Database = {
           },
         ]
       }
+      social_messages: {
+        Row: {
+          account_id: string
+          autopilot_action_id: string | null
+          body: string
+          comment_event_id: string | null
+          company_id: string
+          contact_id: string
+          created_at: string
+          customer_id: string | null
+          direction: string
+          external_id: string
+          id: string
+          kind: string
+          platform: string
+          sent_at: string
+        }
+        Insert: {
+          account_id: string
+          autopilot_action_id?: string | null
+          body?: string
+          comment_event_id?: string | null
+          company_id: string
+          contact_id: string
+          created_at?: string
+          customer_id?: string | null
+          direction: string
+          external_id: string
+          id?: string
+          kind?: string
+          platform: string
+          sent_at?: string
+        }
+        Update: {
+          account_id?: string
+          autopilot_action_id?: string | null
+          body?: string
+          comment_event_id?: string | null
+          company_id?: string
+          contact_id?: string
+          created_at?: string
+          customer_id?: string | null
+          direction?: string
+          external_id?: string
+          id?: string
+          kind?: string
+          platform?: string
+          sent_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_messages_autopilot_action_id_fkey"
+            columns: ["autopilot_action_id"]
+            isOneToOne: false
+            referencedRelation: "autopilot_actions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_messages_comment_event_id_fkey"
+            columns: ["comment_event_id"]
+            isOneToOne: false
+            referencedRelation: "social_comment_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_messages_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_messages_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       social_oauth_pending: {
         Row: {
           created_at: string
@@ -13265,6 +13345,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      record_social_message: { Args: { _message: Json }; Returns: Json }
       regenerate_activation_code: {
         Args: { _company_id: string }
         Returns: string
@@ -13486,6 +13567,10 @@ export type Database = {
         Args: { _company_id: string; _mission_id: string; _state: Json }
         Returns: undefined
       }
+      save_mission_strategy: {
+        Args: { _company_id: string; _mission_id: string; _strategy: Json }
+        Returns: Json
+      }
       save_offer_sales_rules: {
         Args: {
           _objection_answers: Json
@@ -13610,8 +13695,16 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      social_account_company: {
+        Args: { _account_id: string; _platform: string }
+        Returns: string
+      }
       social_claim_post_for_publish: {
         Args: { p_company_id: string; p_post_id: string }
+        Returns: Json
+      }
+      social_reply_window: {
+        Args: { _company_id: string; _customer_id: string }
         Returns: Json
       }
       store_research_candidate: {
