@@ -36,6 +36,9 @@ verify_jwt = false
 [functions.mission-research]
 verify_jwt = false
 
+[functions.quote-accept]
+verify_jwt = false
+
 [functions.stripe-payment-webhook]
 verify_jwt = false
 

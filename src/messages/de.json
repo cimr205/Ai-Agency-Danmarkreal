@@ -1140,7 +1140,10 @@
     "markSent": "Als gesendet markieren",
     "markAccepted": "Als angenommen markieren",
     "markRejected": "Als abgelehnt markieren",
-    "createInvoice": "Rechnung erstellen"
+    "createInvoice": "Rechnung erstellen",
+    "copyAcceptLink": "Annahmelink kopieren",
+    "acceptLinkCopied": "Link kopiert. Der Kunde kann das Angebot dort annehmen.",
+    "acceptLinkFailed": "Der Link konnte nicht erstellt werden."
   },
   "roles": {
     "employee": "Mitarbeiter",
@@ -4954,6 +4957,24 @@
     "actions": {
       "task_created_by_policy": "Aufgabe erstellt",
       "approval_requested": "Wartet auf Freigabe"
+    }
+  },
+  "quoteAccept": {
+    "title": "Angebot",
+    "vat": "MwSt.",
+    "total": "Gesamt",
+    "validUntil": "Gültig bis",
+    "accepted": "Das Angebot ist angenommen. Danke.",
+    "name": "Ihr vollständiger Name",
+    "confirm": "Ich nehme dieses Angebot zu den angezeigten Bedingungen an.",
+    "accept": "Angebot annehmen",
+    "state": {
+      "not_found": "Dieser Link ist ungültig.",
+      "expired": "Das Angebot ist abgelaufen. Bitte fordern Sie ein neues an.",
+      "changed": "Das Angebot wurde geändert. Bitte fordern Sie einen neuen Link an.",
+      "replaced": "Ein neuerer Link hat diesen ersetzt.",
+      "unavailable": "Das Angebot kann nicht mehr angenommen werden.",
+      "name_required": "Bitte vollständigen Namen eingeben."
     }
   }
 }

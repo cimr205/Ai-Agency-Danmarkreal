@@ -1140,7 +1140,10 @@
     "markSent": "Markér som sendt",
     "markAccepted": "Markér som accepteret",
     "markRejected": "Markér som afvist",
-    "createInvoice": "Opret faktura"
+    "createInvoice": "Opret faktura",
+    "copyAcceptLink": "Kopiér acceptlink",
+    "acceptLinkCopied": "Linket er kopieret. Kunden kan acceptere tilbuddet der.",
+    "acceptLinkFailed": "Linket kunne ikke oprettes."
   },
   "roles": {
     "employee": "Medarbejder",
@@ -4954,6 +4957,24 @@
     "actions": {
       "task_created_by_policy": "Opgave oprettet",
       "approval_requested": "Venter på godkendelse"
+    }
+  },
+  "quoteAccept": {
+    "title": "Tilbud",
+    "vat": "Moms",
+    "total": "I alt",
+    "validUntil": "Gælder til",
+    "accepted": "Tilbuddet er accepteret. Tak.",
+    "name": "Dit fulde navn",
+    "confirm": "Jeg accepterer dette tilbud på de viste vilkår.",
+    "accept": "Acceptér tilbud",
+    "state": {
+      "not_found": "Linket er ikke gyldigt.",
+      "expired": "Tilbuddet er udløbet. Kontakt virksomheden for et nyt.",
+      "changed": "Tilbuddet er ændret, siden linket blev sendt. Bed om et nyt link.",
+      "replaced": "Et nyere link har erstattet dette.",
+      "unavailable": "Tilbuddet kan ikke længere accepteres.",
+      "name_required": "Skriv dit fulde navn."
     }
   }
 }

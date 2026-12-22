@@ -10709,6 +10709,10 @@ export type Database = {
         Args: { _company_id: string; _quota_type: string }
         Returns: boolean
       }
+      issue_quote_acceptance_link: {
+        Args: { _quote_id: string; _token_hash: string; _valid_days?: number }
+        Returns: Json
+      }
       claim_ai_action_by_policy: {
         Args: { _action_id: string; _company_id: string }
         Returns: Json

@@ -586,6 +586,13 @@ async function executeRegisteredAction(db: any, authHeader: string, companyId: s
     if (error) throw new Error(error.message); if (!data) throw new Error("Lead blev ikke fundet"); return data;
   }
   if (name === "crm.deal.move_stage") {
+    // The AI's view of the customer's interest never closes a deal; evidence does.
+    if (String(input.stage).toLowerCase() === "won") {
+      const { data: evidence } = await db.rpc("deal_close_evidence", { _company_id: companyId, _deal_id: input.deal_id });
+      if (!evidence?.accepted_quote_id && !evidence?.paid_invoice_id) {
+        throw new Error("En handel kan først markeres som vundet, når kunden har accepteret et tilbud eller betalt en faktura");
+      }
+    }
     const { data, error } = await db.rpc("transition_deal_stage_service", {
       p_company_id: companyId, p_deal_id: input.deal_id, p_target_stage: input.stage, p_actor: userId,
     });

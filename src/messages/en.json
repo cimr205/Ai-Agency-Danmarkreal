@@ -1120,7 +1120,10 @@
     "markSent": "Mark as sent",
     "markAccepted": "Mark as accepted",
     "markRejected": "Mark as rejected",
-    "createInvoice": "Create invoice"
+    "createInvoice": "Create invoice",
+    "copyAcceptLink": "Copy acceptance link",
+    "acceptLinkCopied": "Link copied. The customer can accept the quote there.",
+    "acceptLinkFailed": "The link could not be created."
   },
   "roles": {
     "employee": "Employee",
@@ -4954,6 +4957,24 @@
     "actions": {
       "task_created_by_policy": "Task created",
       "approval_requested": "Waiting for approval"
+    }
+  },
+  "quoteAccept": {
+    "title": "Quote",
+    "vat": "VAT",
+    "total": "Total",
+    "validUntil": "Valid until",
+    "accepted": "The quote is accepted. Thank you.",
+    "name": "Your full name",
+    "confirm": "I accept this quote on the terms shown.",
+    "accept": "Accept quote",
+    "state": {
+      "not_found": "This link is not valid.",
+      "expired": "The quote has expired. Contact the company for a new one.",
+      "changed": "The quote has been changed since this link was sent. Ask for a new link.",
+      "replaced": "A newer link has replaced this one.",
+      "unavailable": "The quote can no longer be accepted.",
+      "name_required": "Write your full name."
     }
   }
 }
