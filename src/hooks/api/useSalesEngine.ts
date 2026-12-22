@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/useAuth";
+import { invokeFunction } from "@/lib/functions";
 
 type Tables = Database["public"]["Tables"];
 export type SalesJourney = Tables["sales_journeys"]["Row"] & { customers: { name: string; email: string | null } | null };
@@ -126,4 +127,29 @@ export function useSetAutopilot() {
 
 export function useRollbackStrategy() {
   return useRpcMutation((_: void) => supabase.rpc("rollback_strategy", { _key: "sales.playbook" }), ["growth-strategies"]);
+}
+
+export type MerchantAccount = Pick<Tables["payment_merchant_accounts"]["Row"], "stripe_account_id" | "status" | "charges_enabled">;
+
+export function useMerchantAccount() {
+  return useCompanyQuery("merchant-account", async () => {
+    const { data, error } = await supabase.from("payment_merchant_accounts").select("stripe_account_id,status,charges_enabled").maybeSingle();
+    if (error) throw error;
+    return data as MerchantAccount | null;
+  });
+}
+
+/** Starts Stripe's hosted onboarding for the company's own connected account. */
+export function useConnectStripe() {
+  return useMutation({
+    mutationFn: async () => {
+      const r = await invokeFunction<{ url?: string }>("stripe-connect-onboarding", { body: {} });
+      if (!r?.url) throw new Error("No onboarding link");
+      return r.url;
+    },
+  });
+}
+
+export function useDisconnectStripe() {
+  return useRpcMutation((_: void) => supabase.rpc("disconnect_merchant_account"), ["merchant-account"]);
 }

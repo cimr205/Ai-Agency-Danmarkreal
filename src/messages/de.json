@@ -5098,7 +5098,20 @@
       "slotMinutes": "Termindauer (Min.)",
       "noticeHours": "Mindestvorlauf (Std.)",
       "bufferMinutes": "Puffer (Min.)",
-      "save": "Speichern"
+      "save": "Speichern",
+      "payments": "Kundenzahlungen",
+      "paymentsHint": "Kunden zahlen direkt an Ihr Unternehmen auf Ihr eigenes Stripe-Konto. Die Plattform erhält nie das Geld Ihrer Kunden.",
+      "stripeStatus": "Stripe-Konto",
+      "status_none": "Nicht verbunden",
+      "status_pending": "Wartet auf Stripe",
+      "status_restricted": "Stripe benötigt weitere Angaben",
+      "status_active": "Aktiv – Zahlungen gehen auf Ihr Konto",
+      "status_disconnected": "Getrennt",
+      "connect": "Stripe verbinden",
+      "continue": "Bei Stripe fortfahren",
+      "disconnect": "Onlinezahlung stoppen",
+      "disconnectConfirm": "Zahlungslinks funktionieren erst wieder, wenn Sie neu verbinden.",
+      "notConfigured": "Stripe ist auf der Plattform noch nicht eingerichtet."
     },
     "strategy": {
       "active": "Aktives Playbook",

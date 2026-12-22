@@ -11,6 +11,7 @@
 //   commercially (TED legal notice). Verified live 2026-12-22.
 
 export type ResearchSource = "brave" | "ted";
+export type SignalKind = "web_mention" | "public_tender" | "tender_awarded" | "news" | "register_verified" | "site_contact";
 export type ConnectorIssue =
   | "not_configured" | "key_rejected" | "rate_limited" | "no_credits"
   | "http_error" | "invalid_response" | "timeout" | "invalid_request";
@@ -27,7 +28,7 @@ export interface ResearchCandidate {
   name: string;
   website: string | null;
   country: string | null;
-  signals: Array<{ kind: "web_mention" | "public_tender" | "tender_awarded"; evidence: Evidence }>;
+  signals: Array<{ kind: SignalKind; evidence: Evidence }>;
 }
 
 export type ConnectorResult =
@@ -248,10 +249,82 @@ export function qualify(candidate: ResearchCandidate, icp: Icp, threshold = 50):
   hits.forEach((t) => reasons.push(`matches:${t}`));
   if (evidence.some((s) => s.kind === "public_tender")) { score += 30; reasons.push("open_public_tender"); }
   if (candidate.website) { score += 10; reasons.push("has_website"); }
+  if (evidence.some((s) => s.kind === "register_verified")) { score += 15; reasons.push("cvr_verified"); }
+  if (evidence.some((s) => s.kind === "news")) { score += 10; reasons.push("recent_news"); }
   if (icp.country && candidate.country && !candidate.country.startsWith(icp.country.slice(0, 2).toUpperCase())) {
     score -= 40; reasons.push("outside_market");
   }
   return { candidate, score, reasons, qualified: hits.length > 0 && score >= threshold };
+}
+
+// ── Brave News: dated public news about a named company ────────────────
+export interface NewsItem { title: string; url: string; age: string | null; source: string | null; description: string }
+export type NewsResult = { ok: true; items: NewsItem[]; requests: number } | { ok: false; issue: ConnectorIssue; requests: number; status?: number };
+
+/** News in Danish media from the last month that mentions the company by name. */
+export async function searchBraveNews(companyName: string, apiKey: string | undefined, fetcher: Fetch = fetch): Promise<NewsResult> {
+  if (!apiKey) return { ok: false, issue: "not_configured", requests: 0 };
+  const name = companyName.trim();
+  if (name.length < 3 || name.length > 200) return { ok: false, issue: "invalid_request", requests: 0 };
+  const params = new URLSearchParams({ q: `"${name}"`, country: "DK", search_lang: "da", count: "5", freshness: "pm" });
+  let res: Response;
+  try {
+    res = await timed(fetcher, `https://api.search.brave.com/res/v1/news/search?${params}`, {
+      headers: { Accept: "application/json", "X-Subscription-Token": apiKey },
+    }, 10_000);
+  } catch {
+    return { ok: false, issue: "timeout", requests: 1 };
+  }
+  if (!res.ok) return { ok: false, issue: issueFromStatus(res.status), requests: 1, status: res.status };
+  let body: unknown;
+  try { body = await res.json(); } catch { return { ok: false, issue: "invalid_response", requests: 1 }; }
+  const results = (body as { results?: unknown })?.results;
+  if (!Array.isArray(results)) return { ok: true, items: [], requests: 1 };
+  const folded = norm(name);
+  const items = (results as Array<Record<string, unknown>>).map((r) => ({
+    title: String(r.title ?? "").replace(/<[^>]+>/g, "").trim(), url: String(r.url ?? ""), age: typeof r.age === "string" ? r.age : null,
+    source: typeof (r.meta_url as Record<string, unknown> | undefined)?.hostname === "string" ? String((r.meta_url as Record<string, unknown>).hostname) : null,
+    description: String(r.description ?? "").replace(/<[^>]+>/g, "").trim(),
+  }))
+    // Only items that actually name the company: a search hit is not evidence.
+    .filter((i) => /^https:\/\//.test(i.url) && norm(`${i.title} ${i.description}`).includes(folded));
+  return { ok: true, items, requests: 1 };
+}
+
+// ── Firecrawl: the company's own site, for contact data and CVR ────────
+export interface SiteFacts { phones: string[]; emails: string[]; siteCvrs: string[]; url: string }
+export type SiteResult = { ok: true; facts: SiteFacts; requests: number } | { ok: false; issue: ConnectorIssue; requests: number; status?: number };
+
+export function siteFactsFrom(markdown: string, url: string): SiteFacts {
+  const domain = domainOf(url);
+  const phoneHits = [...new Set([...markdown.matchAll(/(?:\+45[\s-]?)?\b(\d{2}[\s-]?\d{2}[\s-]?\d{2}[\s-]?\d{2})\b/g)].map((m) => m[1].replace(/\D/g, "")))];
+  const phones = phoneHits.slice(0, 6);
+  const emails = [...new Set((markdown.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).map((e) => e.toLowerCase()))]
+    // Contact data on the company's own domain only; third-party addresses are not the company's.
+    .filter((e) => !domain || e.endsWith(`@${domain}`) || e.endsWith(`.${domain}`)).slice(0, 5);
+  const siteCvrs = [...new Set([...markdown.matchAll(/\bCVR[\s.:-]*(?:nr\.?|nummer)?[\s.:-]*(\d{2}\s?\d{2}\s?\d{2}\s?\d{2})\b/gi)].map((m) => m[1].replace(/\s/g, "")))];
+  // A CVR number has eight digits too: it is not a phone number.
+  return { phones: phones.filter((p) => !siteCvrs.includes(p)), emails, siteCvrs, url };
+}
+
+export async function firecrawlSite(url: string, apiKey: string | undefined, fetcher: Fetch = fetch): Promise<SiteResult> {
+  if (!apiKey) return { ok: false, issue: "not_configured", requests: 0 };
+  if (!/^https:\/\/[^/\s]+/.test(url) || !isCompanySite(url)) return { ok: false, issue: "invalid_request", requests: 0 };
+  let res: Response;
+  try {
+    res = await timed(fetcher, "https://api.firecrawl.dev/v2/scrape", {
+      method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ url, formats: ["markdown"], onlyMainContent: false }),
+    }, 20_000);
+  } catch {
+    return { ok: false, issue: "timeout", requests: 1 };
+  }
+  if (!res.ok) return { ok: false, issue: issueFromStatus(res.status), requests: 1, status: res.status };
+  let body: unknown;
+  try { body = await res.json(); } catch { return { ok: false, issue: "invalid_response", requests: 1 }; }
+  const md = (body as { data?: { markdown?: unknown } })?.data?.markdown;
+  if (typeof md !== "string") return { ok: false, issue: "invalid_response", requests: 1 };
+  return { ok: true, facts: siteFactsFrom(md, url), requests: 1 };
 }
 
 /** One candidate per company: by domain, else by normalised name. Signals are merged. */

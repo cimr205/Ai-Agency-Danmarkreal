@@ -5,7 +5,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { withSentry } from "../_shared/sentry.ts";
-import { type ConfirmedFacts, type MissionRow, runResearchStep, splitFact } from "../_shared/missionResearch.ts";
+import { type CvrCheck, type ConfirmedFacts, type MissionRow, runResearchStep, splitFact } from "../_shared/missionResearch.ts";
+import { firecrawlSite, type ResearchCandidate, searchBraveNews, type SiteFacts } from "../_shared/researchSources.ts";
+import { createPacer, cvrVerdict, enrichWithCvr } from "../_shared/leadCvr.ts";
+import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
+
+/** Register lookups per minute for research; kept below the lead module's own pace. */
+const CVR_PER_MINUTE = 6;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -31,11 +37,26 @@ async function confirmedFacts(db: Db, companyId: string): Promise<ConfirmedFacts
 
 async function step(db: Db, mission: MissionRow) {
   const facts = await confirmedFacts(db, mission.company_id);
+  const braveKey = Deno.env.get("BRAVE_SEARCH_API_KEY") || undefined;
+  const firecrawlKey = Deno.env.get("FIRECRAWL_API_KEY") || undefined;
+  const lookup = companyLookupDeps(db);
+  const cvrDeps = { ...lookup, reserve: createPacer({ perMinute: CVR_PER_MINUTE, deadline: Date.now() + 45_000, shared: lookup.cache }) };
+  const verifyCvr = async (c: ResearchCandidate, site: SiteFacts | null): Promise<CvrCheck> => {
+    const enr = await enrichWithCvr({ company_name: c.name, website: c.website, email: site?.emails[0] ?? null, phones: site?.phones ?? [], address: null,
+      site_cvrs: site?.siteCvrs ?? [] }, cvrDeps);
+    const v = cvrVerdict(enr, { terms: [...facts.industries, ...facts.services], city: facts.regions[0], allVariants: true });
+    if (!v) return null;
+    const cvr = enr.status === "matched" ? enr.cvr : undefined;
+    return v.status === "verified" ? { verdict: "verified", cvr } : { verdict: v.status, reason: v.reason, cvr };
+  };
   const result = await runResearchStep(mission, facts, {
-    braveKey: Deno.env.get("BRAVE_SEARCH_API_KEY") || undefined,
+    braveKey,
+    verifyCvr,
+    readSite: firecrawlKey ? async (url) => { const r = await firecrawlSite(url, firecrawlKey); return r.ok ? r.facts : null; } : undefined,
+    newsFor: braveKey ? async (name) => { const r = await searchBraveNews(name, braveKey); return r.ok ? r.items : null; } : undefined,
     reserveBudget: async (amount, key) => {
       const { data, error } = await db.rpc("reserve_mission_budget", {
-        _mission_id: mission.id, _company_id: mission.company_id, _amount: amount, _idempotency_key: key, _detail: { kind: "brave_request" },
+        _mission_id: mission.id, _company_id: mission.company_id, _amount: amount, _idempotency_key: key, _detail: { kind: key.split(":")[0] },
       });
       return !error && data === true;
     },

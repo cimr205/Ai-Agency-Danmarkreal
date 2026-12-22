@@ -2,7 +2,7 @@
 // contract and error handling, not that the live APIs answer.
 import { describe, expect, it } from "vitest";
 import {
-  dedupeCandidates, isCompanySite, qualify, searchBrave, searchTed, tedExpertQuery, type ResearchCandidate,
+  dedupeCandidates, firecrawlSite, isCompanySite, qualify, searchBrave, searchBraveNews, searchTed, siteFactsFrom, tedExpertQuery, type ResearchCandidate,
 } from "../../supabase/functions/_shared/researchSources";
 
 const json = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -114,5 +114,31 @@ describe("qualification and dedupe", () => {
   it("does not take directories or social networks for a company site", () => {
     expect(isCompanySite("https://www.facebook.com/hansen")).toBe(false);
     expect(isCompanySite("https://hansen.dk")).toBe(true);
+  });
+});
+
+describe("news and own-site connectors", () => {
+  const json = (b: unknown, status = 200) => async () => new Response(JSON.stringify(b), { status });
+  it("keeps only news items that actually name the company", async () => {
+    const r = await searchBraveNews("Tømrer Hansen", "k", json({ results: [
+      { title: "Tømrer Hansen åbner i Skejby", url: "https://www.jp.dk/a/1", age: "2 dage", meta_url: { hostname: "jp.dk" }, description: "" },
+      { title: "Boligmarkedet stiger", url: "https://www.dr.dk/b", description: "Intet om firmaet" },
+      { title: "Tømrer Hansen", url: "http://insecure.example/x", description: "" },
+    ] }));
+    expect(r.ok && r.items.map((i) => i.url)).toEqual(["https://www.jp.dk/a/1"]);
+  });
+  it("maps provider failures to issues and needs a key", async () => {
+    expect(await searchBraveNews("Firma", undefined)).toMatchObject({ ok: false, issue: "not_configured", requests: 0 });
+    expect(await searchBraveNews("Firma", "k", json({}, 429))).toMatchObject({ ok: false, issue: "rate_limited" });
+    expect(await firecrawlSite("https://firma.dk", "k", json({}, 402))).toMatchObject({ ok: false, issue: "no_credits" });
+    expect(await firecrawlSite("https://firma.dk", undefined)).toMatchObject({ ok: false, issue: "not_configured" });
+  });
+  it("reads CVR, phone and own-domain e-mail from the company's site", async () => {
+    const r = await firecrawlSite("https://www.firma.dk", "k", json({ data: { markdown: "Kontakt: info@firma.dk eller ring +45 86 12 34 56. CVR-nr.: 12 34 56 78. Partner: x@gmail.com" } }));
+    expect(r.ok && r.facts).toMatchObject({ phones: ["86123456"], emails: ["info@firma.dk"], siteCvrs: ["12345678"] });
+  });
+  it("refuses directories and non-https URLs", async () => {
+    expect(siteFactsFrom("", "https://firma.dk").phones).toEqual([]);
+    expect(await firecrawlSite("http://firma.dk", "k")).toMatchObject({ ok: false, issue: "invalid_request" });
   });
 });

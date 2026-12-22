@@ -1,7 +1,7 @@
 // MOCK TESTED: fake Brave/TED responses and an in-memory store. Proves the
 // step logic (resume, budget stop, honest partial result), not the live APIs.
 import { describe, expect, it } from "vitest";
-import { type MissionRow, planQueries, type ResearchState, runResearchStep, splitFact } from "../../supabase/functions/_shared/missionResearch";
+import { type MissionRow, planQueries, planResearch, type ResearchState, runResearchStep, splitFact } from "../../supabase/functions/_shared/missionResearch";
 import type { ResearchCandidate } from "../../supabase/functions/_shared/researchSources";
 
 const facts = { industries: ["tømrer"], services: [], exclusions: ["konkurs"], regions: ["Aarhus", "Odense"], cpvCodes: [] };
@@ -115,12 +115,74 @@ describe("runResearchStep", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("marks Brave as not configured without a key and makes no request", async () => {
+  it("stops and names the missing key when no discovery source can run, without a request", async () => {
     let saved: ResearchState = {};
     const r = await runResearchStep(mission(), facts, {
       reserveBudget: async () => true, store: memoryStore().store, saveState: async (st) => { saved = st; },
     });
-    expect(r.kind).toBe("progressed");
-    expect(saved.lastIssue).toMatchObject({ source: "brave", issue: "not_configured" });
+    expect(r).toMatchObject({ kind: "blocked", reason: "no_discovery_source:BRAVE_SEARCH_API_KEY" });
+    expect(saved.plan?.methods.find((m) => m.method === "brave_web")).toMatchObject({ available: false, missing: "BRAVE_SEARCH_API_KEY" });
+  });
+});
+
+describe("research plan and enrichment", () => {
+  it("chooses TED first for companies that sell to public buyers, web search for private ones", () => {
+    const pub = planResearch({ industries: ["kommuner"], services: ["vejvedligehold"], exclusions: [], regions: [], cpvCodes: ["45233141"] }, { brave: true, cvr: true, firecrawl: true });
+    expect(pub.order.slice(0, 2)).toEqual(["ted", "brave_web"]);
+    const priv = planResearch(facts, { brave: true, cvr: true, firecrawl: false });
+    expect(priv.order).toEqual(["brave_web", "cvr", "brave_news"]);
+    expect(priv.methods.find((m) => m.method === "firecrawl")).toMatchObject({ available: false, missing: "FIRECRAWL_API_KEY" });
+    const noCpv = planResearch({ ...facts, industries: ["kommune"] }, { brave: false, cvr: true, firecrawl: false });
+    expect(noCpv.methods.find((m) => m.method === "ted")).toMatchObject({ available: false, missing: "research.cpv_codes" });
+    for (const m of pub.methods) expect(m.why.length).toBeGreaterThan(20);
+  });
+
+  it("verifies matching candidates in CVR, rejects inactive or protected ones, enriches and adds dated news as evidence", async () => {
+    const calls: string[] = [];
+    const fetcher = braveFetcher({ "tømrer Aarhus#0": [
+      { title: "Tømrer Hansen | Aarhus", url: "https://tomrerhansen.dk/", description: "Tømrer i Aarhus" },
+      { title: "Lukket Tømrer", url: "https://lukkettomrer.dk/", description: "Tømrer Aarhus" },
+      { title: "Beskyttet Tømrer", url: "https://beskyttet.dk/", description: "Tømrer Aarhus" },
+    ] }, calls);
+    const mem = memoryStore();
+    const reserved: string[] = [];
+    let saved: ResearchState = {};
+    await runResearchStep(mission(), { ...facts, regions: ["Aarhus"] }, {
+      braveKey: "k", fetcher, store: mem.store, saveState: async (st) => { saved = st; },
+      reserveBudget: async (_a, key) => { reserved.push(key); return true; },
+      readSite: async (url) => ({ url, phones: ["86123456"], emails: [], siteCvrs: url.includes("hansen") ? ["12345678"] : [] }),
+      verifyCvr: async (c) => c.name.startsWith("Lukket") ? { verdict: "rejected", reason: "inactive" }
+        : c.name.startsWith("Beskyttet") ? { verdict: "rejected", reason: "advertising_protected" } : { verdict: "verified", cvr: "12345678" },
+      newsFor: async (name) => name.startsWith("Tømrer Hansen") ? [{ title: "Tømrer Hansen åbner afdeling i Skejby", url: "https://www.jp.dk/a/1", age: "3 dage", source: "jp.dk", description: "" }] : [],
+    });
+    const byName = Object.fromEntries(mem.stored.map((x) => [x.c.name, x]));
+    expect(byName["Tømrer Hansen"].qualified).toBe(true);
+    expect(byName["Tømrer Hansen"].c.signals.map((s) => s.kind)).toEqual(expect.arrayContaining(["web_mention", "site_contact", "register_verified", "news"]));
+    expect(byName["Lukket Tømrer"].qualified).toBe(false);
+    expect(byName["Beskyttet Tømrer"].qualified).toBe(false);
+    expect(saved.enrichment).toMatchObject({ cvrVerified: 1, cvrRejected: 2, news: 1 });
+    expect(reserved.filter((k) => k.startsWith("firecrawl:"))).toHaveLength(3);
+  });
+
+  it("keeps a candidate unconfirmed, not verified, when the register cannot answer", async () => {
+    const fetcher = braveFetcher({ "tømrer Aarhus#0": [{ title: "Tømrer Jensen", url: "https://tomrerjensen.dk/", description: "Tømrer Aarhus" }] }, []);
+    const mem = memoryStore();
+    await runResearchStep(mission(), { ...facts, regions: ["Aarhus"] }, {
+      braveKey: "k", fetcher, store: mem.store, saveState: async () => {}, reserveBudget: async () => true, verifyCvr: async () => null,
+    });
+    expect(mem.stored[0].c.signals.some((s) => s.kind === "register_verified")).toBe(false);
+  });
+
+  it("does not pay for enrichment when the budget says no", async () => {
+    const fetcher = braveFetcher({ "tømrer Aarhus#0": [{ title: "Tømrer Jensen", url: "https://tomrerjensen.dk/", description: "Tømrer Aarhus" }] }, []);
+    let read = 0;
+    let saved: ResearchState = {};
+    await runResearchStep(mission(), { ...facts, regions: ["Aarhus"] }, {
+      braveKey: "k", fetcher, store: memoryStore().store, saveState: async (st) => { saved = st; },
+      reserveBudget: async (_a, key) => key.startsWith("brave:"), readSite: async (url) => { read++; return { url, phones: [], emails: [], siteCvrs: [] }; },
+      newsFor: async () => { read++; return []; },
+    });
+    expect(read).toBe(0);
+    expect(saved.enrichment?.skipped).toMatchObject({ budget_firecrawl: 1, budget_news: 1 });
   });
 });

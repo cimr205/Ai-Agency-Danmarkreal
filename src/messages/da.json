@@ -5098,7 +5098,20 @@
       "slotMinutes": "Mødelængde (min)",
       "noticeHours": "Mindste varsel (timer)",
       "bufferMinutes": "Buffer (min)",
-      "save": "Gem"
+      "save": "Gem",
+      "payments": "Kundebetalinger",
+      "paymentsHint": "Kunderne betaler direkte til din virksomhed på jeres egen Stripe-konto. Platformen modtager aldrig dine kunders penge.",
+      "stripeStatus": "Stripe-konto",
+      "status_none": "Ikke forbundet",
+      "status_pending": "Afventer Stripe",
+      "status_restricted": "Stripe mangler oplysninger",
+      "status_active": "Aktiv – betalinger går til jeres konto",
+      "status_disconnected": "Afbrudt",
+      "connect": "Forbind Stripe",
+      "continue": "Fortsæt hos Stripe",
+      "disconnect": "Stop onlinebetaling",
+      "disconnectConfirm": "Betalingslinks virker ikke, før I forbinder igen.",
+      "notConfigured": "Stripe er endnu ikke sat op på platformen."
     },
     "strategy": {
       "active": "Aktiv playbook",

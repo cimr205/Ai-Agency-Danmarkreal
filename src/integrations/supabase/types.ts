@@ -7925,30 +7925,39 @@ export type Database = {
           company_id: string
           connected_at: string
           connected_by: string | null
+          details_submitted: boolean
+          last_event_id: string | null
           provider: string
           status: string
           stripe_account_id: string
           updated_at: string
+          verified_at: string | null
         }
         Insert: {
           charges_enabled?: boolean
           company_id: string
           connected_at?: string
           connected_by?: string | null
+          details_submitted?: boolean
+          last_event_id?: string | null
           provider?: string
           status?: string
           stripe_account_id: string
           updated_at?: string
+          verified_at?: string | null
         }
         Update: {
           charges_enabled?: boolean
           company_id?: string
           connected_at?: string
           connected_by?: string | null
+          details_submitted?: boolean
+          last_event_id?: string | null
           provider?: string
           status?: string
           stripe_account_id?: string
           updated_at?: string
+          verified_at?: string | null
         }
         Relationships: [
           {
@@ -11860,6 +11869,34 @@ export type Database = {
         }
         Returns: Json
       }
+      apply_merchant_account_update: {
+        Args: {
+          _charges_enabled: boolean
+          _company_id: string
+          _details_submitted: boolean
+          _event_id: string
+          _stripe_account_id: string
+        }
+        Returns: {
+          charges_enabled: boolean
+          company_id: string
+          connected_at: string
+          connected_by: string | null
+          details_submitted: boolean
+          last_event_id: string | null
+          provider: string
+          status: string
+          stripe_account_id: string
+          updated_at: string
+          verified_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payment_merchant_accounts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       attach_invoice_checkout_session: {
         Args: {
           p_company_id: string
@@ -12322,6 +12359,28 @@ export type Database = {
       derive_strategy_proposal: {
         Args: { _company_id: string; _min_sample?: number }
         Returns: Json
+      }
+      disconnect_merchant_account: {
+        Args: never
+        Returns: {
+          charges_enabled: boolean
+          company_id: string
+          connected_at: string
+          connected_by: string | null
+          details_submitted: boolean
+          last_event_id: string | null
+          provider: string
+          status: string
+          stripe_account_id: string
+          updated_at: string
+          verified_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payment_merchant_accounts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       emit_workspace_event:
         | {
@@ -13248,6 +13307,32 @@ export type Database = {
             }
             Returns: Json
           }
+      register_merchant_account: {
+        Args: {
+          _actor: string
+          _company_id: string
+          _stripe_account_id: string
+        }
+        Returns: {
+          charges_enabled: boolean
+          company_id: string
+          connected_at: string
+          connected_by: string | null
+          details_submitted: boolean
+          last_event_id: string | null
+          provider: string
+          status: string
+          stripe_account_id: string
+          updated_at: string
+          verified_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payment_merchant_accounts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       reject_business_fact: { Args: { _id: string }; Returns: undefined }
       reschedule_meeting: {
         Args: {

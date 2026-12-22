@@ -5098,7 +5098,20 @@
       "slotMinutes": "Meeting length (min)",
       "noticeHours": "Minimum notice (hours)",
       "bufferMinutes": "Buffer (min)",
-      "save": "Save"
+      "save": "Save",
+      "payments": "Customer payments",
+      "paymentsHint": "Customers pay your company directly on your own Stripe account. The platform never receives your customers' money.",
+      "stripeStatus": "Stripe account",
+      "status_none": "Not connected",
+      "status_pending": "Waiting for Stripe",
+      "status_restricted": "Stripe needs more information",
+      "status_active": "Active – payments go to your account",
+      "status_disconnected": "Disconnected",
+      "connect": "Connect Stripe",
+      "continue": "Continue at Stripe",
+      "disconnect": "Stop online payments",
+      "disconnectConfirm": "Online payment links stop working until you connect again.",
+      "notConfigured": "Stripe is not set up on the platform yet."
     },
     "strategy": {
       "active": "Active playbook",

@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { CalendarCheck, CheckCircle2, Loader2, PauseCircle, PlayCircle, RotateCcw, ShieldQuestion, XCircle } from "lucide-react";
+import { CalendarCheck, CheckCircle2, CreditCard, ExternalLink, Loader2, PauseCircle, PlayCircle, RotateCcw, ShieldQuestion, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   type ControlRoomRequest, type SalesJourney, useAutopilotSettings, useBookingSettings, useCancelMeeting, useCompleteMeeting,
   useControlRoomRequests, useDecideRequest, useJourneySteps, useMeetings, useRollbackStrategy, useSalesJourneys, useSaveBookingSettings,
-  useSetAutopilot, useStrategies,
+  useConnectStripe, useDisconnectStripe, useMerchantAccount, useSetAutopilot, useStrategies,
 } from "@/hooks/api/useSalesEngine";
 
 function useFmt() {
@@ -302,7 +305,63 @@ function SettingsTab() {
           <Button size="sm" disabled={saveBooking.isPending} onClick={() => run(saveBooking.mutateAsync({ slot_minutes: Number(sl), min_notice_hours: Number(no), buffer_minutes: Number(bu) }))}>{t("salesEngine.settings.save")}</Button>
         </CardContent>
       </Card>
+      <PaymentsCard />
     </div>
+  );
+}
+
+function PaymentsCard() {
+  const { t } = useI18n();
+  const fail = useFail();
+  const merchant = useMerchantAccount();
+  const connect = useConnectStripe();
+  const disconnect = useDisconnectStripe();
+  const status = merchant.data?.status ?? "none";
+  const start = async () => {
+    try { window.location.assign(await connect.mutateAsync()); } catch (e) { fail(e); }
+  };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base"><CreditCard className="h-4 w-4" />{t("salesEngine.settings.payments")}</CardTitle>
+        <CardDescription>{t("salesEngine.settings.paymentsHint")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {merchant.isLoading ? <Loading /> : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1 text-sm">
+              <div className="text-muted-foreground">{t("salesEngine.settings.stripeStatus")}</div>
+              <Badge variant={status === "active" ? "default" : "secondary"} data-testid="merchant-status">{t(`salesEngine.settings.status_${status}`)}</Badge>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              {status !== "active" && (
+                <Button size="sm" onClick={start} disabled={connect.isPending}>
+                  {connect.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}
+                  {t(status === "none" || status === "disconnected" ? "salesEngine.settings.connect" : "salesEngine.settings.continue")}
+                </Button>
+              )}
+              {(status === "active" || status === "pending" || status === "restricted") && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild><Button size="sm" variant="outline" disabled={disconnect.isPending}>{t("salesEngine.settings.disconnect")}</Button></AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{t("salesEngine.settings.disconnect")}</AlertDialogTitle>
+                      <AlertDialogDescription>{t("salesEngine.settings.disconnectConfirm")}</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+                      <AlertDialogAction onClick={async () => { try { await disconnect.mutateAsync(); toast.success(t("salesEngine.toast.saved")); } catch (e) { fail(e); } }}>
+                        {t("salesEngine.settings.disconnect")}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
