@@ -132,7 +132,12 @@ test.describe("sales engine (tenant A)", () => {
     await expect(row).toBeVisible();
     await row.click();
     await expect(row).toHaveAttribute("aria-expanded", "true");
-    await page.getByRole("button", { name: /^Waiting/ }).click();
+    // The filter that matches the journey's real state shows the customer; the opposite one does not.
+    const j = await must(svc.from("sales_journeys").select("blocked_reason,next_action").eq("id", s.journeyId).single(), "journey");
+    const [match, other] = j.blocked_reason ? [/^Waiting/, /^In progress/] : [/^In progress/, /^Waiting/];
+    await page.getByRole("button", { name: other }).click();
+    await expect(page.getByRole("button", { name: new RegExp(s.customerName) })).toHaveCount(0);
+    await page.getByRole("button", { name: match }).click();
     await expect(page.getByRole("button", { name: new RegExp(s.customerName) })).toBeVisible();
 
     test.skip(!s.meetingId, "no free slot in the seeded booking settings");
@@ -152,18 +157,18 @@ test.describe("sales engine (tenant A)", () => {
     const before = await sw.getAttribute("aria-checked");
     await sw.click();
     await expect(sw).toHaveAttribute("aria-checked", before === "true" ? "false" : "true");
-    await expect.poll(async () => (await must(svc.from("sales_autopilot_settings").select("paused").eq("company_id", companyId).single(), "auto")).paused)
+    await expect.poll(async () => (await must(svc.from("sales_autopilot_settings").select("paused").eq("company_id", companyId).maybeSingle(), "auto"))?.paused ?? null)
       .toBe(before === "true");
     await sw.click();
     await expect(sw).toHaveAttribute("aria-checked", before ?? "true");
 
     await page.locator("#se-fu").fill("4");
     await page.getByRole("button", { name: "Save", exact: true }).first().click();
-    await expect.poll(async () => (await must(svc.from("sales_autopilot_settings").select("follow_up_days").eq("company_id", companyId).single(), "auto")).follow_up_days).toBe(4);
+    await expect.poll(async () => (await must(svc.from("sales_autopilot_settings").select("follow_up_days").eq("company_id", companyId).maybeSingle(), "auto"))?.follow_up_days ?? null).toBe(4);
 
     await page.locator("#se-no").fill("12");
     await page.getByRole("button", { name: "Save", exact: true }).nth(1).click();
-    await expect.poll(async () => (await must(svc.from("booking_settings").select("min_notice_hours").eq("company_id", companyId).single(), "booking")).min_notice_hours).toBe(12);
+    await expect.poll(async () => (await must(svc.from("booking_settings").select("min_notice_hours").eq("company_id", companyId).maybeSingle(), "booking"))?.min_notice_hours ?? null).toBe(12);
 
     await expect(page.getByTestId("merchant-status")).toHaveText("Not connected");
     await page.getByRole("button", { name: "Connect Stripe" }).click();
