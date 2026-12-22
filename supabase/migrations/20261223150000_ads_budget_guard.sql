@@ -113,7 +113,7 @@ begin
         jsonb_build_object('campaign_id', r.meta_campaign_id), jsonb_build_object('campaign_id', r.meta_campaign_id),
         format('%s DKK brugt de seneste 7 dage uden konverteringer eller leads.', r.spend), 'medium', true, 'meta', 'ads-optimizer',
         'meta_campaign', r.meta_campaign_id)
-      on conflict (company_id, idempotency_key) do nothing;
+      on conflict (company_id, idempotency_key) where idempotency_key is not null do nothing;
       v_out := v_out || jsonb_build_object('campaign', r.meta_campaign_id, 'proposal', 'pause', 'spend', r.spend);
     end if;
   end loop;
@@ -133,7 +133,7 @@ begin
         jsonb_build_object('campaign_id', v_best.meta_campaign_id, 'daily_budget', round(v_best.daily_budget * 1.2, 2)),
         format('Laveste pris pr. konvertering (%s DKK) med friske data; +20 %% inden for jeres ramme.', v_best.cost_per_conversion),
         'high', true, 'meta', 'ads-optimizer', 'meta_campaign', v_best.meta_campaign_id, v_guard)
-      on conflict (company_id, idempotency_key) do nothing;
+      on conflict (company_id, idempotency_key) where idempotency_key is not null do nothing;
       v_out := v_out || jsonb_build_object('campaign', v_best.meta_campaign_id, 'proposal', 'raise', 'guard', v_guard);
     end if;
   end if;

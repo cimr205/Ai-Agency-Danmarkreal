@@ -19,7 +19,7 @@ interface ActionDefinition {
   requiredFields: Record<string, "string" | "number" | "date" | "datetime" | "uuid" | "email" | "object">;
   optionalFields?: Record<string, "string" | "number" | "date" | "datetime" | "uuid" | "email" | "object">;
   risk: "low" | "medium" | "high" | "critical";
-  connector: "internal" | "email.send" | "integration";
+  connector: "internal" | "email.send" | "integration" | "meta.ads";
   rollback: string | null;
 }
 
