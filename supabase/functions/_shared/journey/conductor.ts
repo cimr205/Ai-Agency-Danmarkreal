@@ -5,8 +5,9 @@
 // when the resulting records exist (email row, meeting, quote, payment).
 // Pure TypeScript with injected ports, so it runs in Deno and in Node/Mastra.
 import { parseOutreachCheck } from "../outreach.ts";
+import { type BrainAudit, type BrainInput, type BrainOffer, type CloserBrain, decideWithBrain, type KnowledgeItem } from "./brain.ts";
 import {
-  bookingConfirmation, classifyCustomerMessage, decideCloserMove, extractNeeds, firstOutreachMessage, followUpMessage,
+  bookingConfirmation, classifyCustomerMessage, type CloserMove, decideCloserMove, extractNeeds, firstOutreachMessage, followUpMessage, formatSlot,
   type OfferRules, paymentMessage, quoteMessage, slotProposalMessage, withOptOutIf,
 } from "./closer.ts";
 
@@ -41,6 +42,8 @@ export interface ConductorPorts {
   now(): Date;
   randomToken(): string;
   sha256Hex(s: string): Promise<string>;
+  /** The language model that leads the dialogue. Without it the deterministic closer answers. */
+  brain?: CloserBrain | null;
 }
 
 export interface JourneyRow {
@@ -97,28 +100,69 @@ export interface JourneyContext {
   offer: OfferRules | null;
   approvedOffers: Array<{ id: string; name: string }>;
   timeZone: string;
+  industry: string | null;
+  brainOffers: BrainOffer[];
+  knowledge: KnowledgeItem[];
 }
 
 export async function loadContext(p: ConductorPorts, j: JourneyRow): Promise<JourneyContext> {
   const db = p.db;
   const customer = await one(db.from("customers").select("id,name,email,notes,attribution").eq("id", j.customer_id).eq("company_id", j.company_id).maybeSingle());
   if (!customer) throw new StepError("Customer not found", "data", false);
-  const company = await one(db.from("companies").select("name").eq("id", j.company_id).maybeSingle());
+  const company = await one(db.from("companies").select("name,industry,phone,email,website").eq("id", j.company_id).maybeSingle());
   const owner = await one(db.from("user_roles").select("user_id,role").eq("company_id", j.company_id).in("role", ["owner", "company_admin"]).order("role", { ascending: false }).limit(1).maybeSingle());
   if (!owner) throw new StepError("Workspace has no owner", "data", false);
   const strategy = j.strategy_version
     ? await one(db.from("growth_strategies").select("params").eq("company_id", j.company_id).eq("key", j.strategy_key ?? "sales.playbook").eq("version", j.strategy_version).maybeSingle())
     : null;
-  const offers = (await one<Array<Any>>(db.from("tenant_offers").select("id,name,required_needs,requires_meeting,objection_answers,unit_price").eq("company_id", j.company_id).eq("status", "approved"))) ?? [];
+  const offers = (await one<Array<Any>>(db.from("tenant_offers").select("id,name,description,target_customers,not_included,price_note,required_needs,requires_meeting,objection_answers,unit_price").eq("company_id", j.company_id).eq("status", "approved"))) ?? [];
   const priced = offers.filter((o) => o.unit_price != null);
   const offerRow = j.offer_id ? offers.find((o) => o.id === j.offer_id) : null;
   const settings = await one(db.from("booking_settings").select("timezone").eq("company_id", j.company_id).maybeSingle());
+  const facts = (await one<Array<Any>>(db.from("ai_company_memory").select("id,memory_key,value,source_type,valid_until,approved_at")
+    .eq("company_id", j.company_id).eq("approval_status", "confirmed").in("memory_class", ["business_fact", "hard_policy"])
+    .order("approved_at", { ascending: false }).limit(80))) ?? [];
+  const nowIso = p.now().toISOString();
+  const knowledge: KnowledgeItem[] = facts.filter((f) => !f.valid_until || f.valid_until > nowIso)
+    .map((f) => ({ id: `fact:${f.memory_key}`, text: `${f.memory_key}: ${factText(f.value)}`.slice(0, 800), source: f.source_type ?? "owner" }));
+  for (const [k, v] of [["phone", company?.phone], ["email", company?.email], ["website", company?.website]] as const) {
+    if (v) knowledge.push({ id: `company:${k}`, text: `${k}: ${v}`, source: "company_profile" });
+  }
   return {
     j, customer, companyName: company?.name ?? "", actor: owner.user_id,
     playbook: (strategy?.params as Record<string, unknown>) ?? {},
     offer: offerRow ? { id: offerRow.id, name: offerRow.name, requiredNeeds: offerRow.required_needs ?? [], requiresMeeting: !!offerRow.requires_meeting, objectionAnswers: offerRow.objection_answers ?? {} } : null,
     approvedOffers: priced.map((o) => ({ id: o.id, name: o.name })),
     timeZone: settings?.timezone ?? "Europe/Copenhagen",
+    industry: company?.industry ?? null,
+    brainOffers: priced.map((o) => ({ id: o.id, name: o.name, description: o.description ?? "", targetCustomers: o.target_customers ?? "", notIncluded: o.not_included ?? "",
+      priceNote: o.price_note ?? null, requiredNeeds: o.required_needs ?? [], requiresMeeting: !!o.requires_meeting, approvedObjections: o.objection_answers ?? {} })),
+    knowledge,
+  };
+}
+
+function factText(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (v && typeof v === "object" && "value" in (v as Record<string, unknown>)) return factText((v as Record<string, unknown>).value);
+  return JSON.stringify(v);
+}
+
+async function brainInput(p: ConductorPorts, ctx: JourneyContext, msg: { ref: string; text: string }): Promise<BrainInput> {
+  const j = ctx.j;
+  const rows = (await one<Array<Any>>(p.db.from("emails").select("direction,body_text,snippet,created_at").eq("company_id", j.company_id)
+    .eq("customer_id", ctx.customer.id).order("created_at", { ascending: false }).limit(11))) ?? [];
+  const history = rows.slice(1).reverse().map((r) => ({ direction: (r.direction === "inbound" ? "in" : "out") as "in" | "out", at: String(r.created_at ?? ""),
+    text: String(r.body_text ?? r.snippet ?? "") }));
+  const quote = j.quote_id ? await one(p.db.from("quotes").select("total,currency,version").eq("id", j.quote_id).maybeSingle()) : null;
+  const needs: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(j.needs ?? {})) if (k !== "proposed_slots") needs[k] = (v as { value: unknown })?.value;
+  const slots = needValue<string[]>(j, "proposed_slots") ?? [];
+  return {
+    company: { name: ctx.companyName, industry: ctx.industry }, knowledge: ctx.knowledge, offers: ctx.brainOffers, selectedOfferId: ctx.offer?.id ?? null,
+    stage: j.stage, needs, quote: quote ? { total: Number(quote.total), currency: quote.currency ?? "DKK", version: Number(quote.version ?? 1) } : null,
+    proposedSlots: slots.map((iso, index) => ({ index, label: formatSlot(iso, ctx.timeZone) })),
+    playbook: { tone: ctx.playbook.tone as string | undefined, cta: ctx.playbook.cta as string | undefined },
+    history, message: msg, now: p.now().toISOString(),
   };
 }
 
@@ -250,14 +294,37 @@ const closerReply: Handler = async (p, ctx) => {
   const msg = await latestInbound(p, ctx);
   const classified = classifyCustomerMessage(msg.text, p.now());
   let j = ctx.j;
-  const facts = extractNeeds(msg.text);
-  let move = decideCloserMove(stateOf(ctx, j), msg.text, classified);
-  if (move.move === "choose_offer" || Object.keys(facts).length) {
-    await call(p.db, "record_journey_needs", { _journey_id: j.id, _facts: facts, _source_ref: msg.ref, _offer_id: move.move === "choose_offer" ? move.offerId : null });
-    j = await reload(p, j.id);
-    ctx = await loadContext(p, j);
+  const brain = await decideWithBrain(p.brain, await brainInputIfNeeded(p, ctx, msg), stateOf(ctx, j), classified);
+  let move: CloserMove;
+  if (brain.kind === "model") {
+    const { facts, offerId } = brain.value;
+    if (offerId || Object.keys(facts).length) {
+      await call(p.db, "record_journey_needs", { _journey_id: j.id, _facts: facts, _source_ref: msg.ref, _offer_id: offerId });
+      j = await reload(p, j.id);
+      ctx = await loadContext(p, j);
+    }
+    move = brain.value.move;
+  } else {
+    const facts = extractNeeds(msg.text);
     move = decideCloserMove(stateOf(ctx, j), msg.text, classified);
+    if (move.move === "choose_offer" || Object.keys(facts).length) {
+      await call(p.db, "record_journey_needs", { _journey_id: j.id, _facts: facts, _source_ref: msg.ref, _offer_id: move.move === "choose_offer" ? move.offerId : null });
+      j = await reload(p, j.id);
+      ctx = await loadContext(p, j);
+      move = decideCloserMove(stateOf(ctx, j), msg.text, classified);
+    }
   }
+  const result = await actOnMove(p, ctx, j, msg, move);
+  result.detail = { ...(result.detail ?? {}), brain: brain.audit satisfies BrainAudit };
+  return result;
+};
+
+async function brainInputIfNeeded(p: ConductorPorts, ctx: JourneyContext, msg: { ref: string; text: string }): Promise<BrainInput> {
+  // Without a model the input is never read; skip the extra queries.
+  return p.brain ? await brainInput(p, ctx, msg) : ({ message: msg } as BrainInput);
+}
+
+async function actOnMove(p: ConductorPorts, ctx: JourneyContext, j: JourneyRow, msg: { ref: string; text: string }, move: CloserMove): Promise<StepOutcome> {
   switch (move.move) {
     case "stop": case "ignore": return { outcome: "waiting", nextAction: null };
     case "close_lost": {
@@ -310,7 +377,7 @@ const closerReply: Handler = async (p, ctx) => {
         recipient: ctx.customer.email, dedupe_key: `closer:${j.id}:${msg.ref}` });
     default: return { outcome: "waiting", nextAction: null };
   }
-};
+}
 
 function stateOf(ctx: JourneyContext, j: JourneyRow) {
   const needs: Record<string, unknown> = {};

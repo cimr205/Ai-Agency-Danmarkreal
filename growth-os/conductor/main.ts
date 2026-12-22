@@ -18,6 +18,7 @@ import {
 } from "../../supabase/functions/_shared/journey/providers.ts";
 import { healthOf, newStatus, runLoop } from "./loop.ts";
 import { runLearningCycle } from "./learning.ts";
+import { closerBrainFromEnv } from "../../src/mastra/agents/sales/closer-agent.ts";
 
 const env = (k: string) => process.env[k] || undefined;
 const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "APP_URL"].filter((k) => !env(k));
@@ -45,10 +46,16 @@ if (missing.length) {
       return data?.stripe_account_id ?? null;
     }, { success: `${env("APP_URL")}/da/betalt`, cancel: `${env("APP_URL")}/da/betaling-afbrudt` });
   }
+  // The closer is led by a language model when one is configured; otherwise
+  // the deterministic closer answers and every run records that it did.
+  const closer = closerBrainFromEnv(process.env);
+  if (closer.brain) console.log(`[conductor] AI closer: ${closer.reason}`);
+  else console.warn(`[conductor] AI closer not configured, deterministic fallback only: ${closer.reason}`);
   const ports: ConductorPorts = {
     db, email, payments, appUrl: env("APP_URL")!, worker, now: () => new Date(),
     randomToken: () => randomBytes(32).toString("base64url"),
     sha256Hex: async (s) => createHash("sha256").update(s).digest("hex"),
+    brain: closer.brain,
   };
   loop = runLoop(ports, status, { pollMs: Math.max(100, Number(env("CONDUCTOR_POLL_MS") ?? 250)), signal: abort.signal, concurrency: Number(env("CONDUCTOR_CONCURRENCY") ?? 5) })
     .catch((e) => { status.state = "error"; status.last_error = (e as Error).message; });
@@ -61,7 +68,7 @@ if (missing.length) {
     if (req.url !== "/health") { res.writeHead(404).end(); return; }
     const { data } = await db.rpc("journey_queue_health");
     const h = healthOf(status, data ?? null);
-    res.writeHead(h.status, { "content-type": "application/json" }).end(JSON.stringify(h.body));
+    res.writeHead(h.status, { "content-type": "application/json" }).end(JSON.stringify({ ...h.body, closer: closer.brain ? { mode: "model", model: closer.brain.id } : { mode: "fallback_only", reason: closer.reason } }));
   }).listen(Number(env("PORT") ?? 8080));
 }
 
