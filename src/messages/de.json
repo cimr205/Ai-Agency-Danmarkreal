@@ -4673,7 +4673,8 @@
       "emailSend": "E-Mails über Ihr verbundenes Konto senden",
       "hrEmployeeCreate": "Mitarbeiterprofile anlegen",
       "hrLeaveReview": "Urlaub genehmigen oder ablehnen",
-      "integrationToolExecute": "Aktionen in verbundenen Apps ausführen"
+      "integrationToolExecute": "Aktionen in verbundenen Apps ausführen",
+      "quoteCreate": "Angebote aus freigegebenen Leistungen erstellen"
     },
     "categories": {
       "tasks": "Aufgaben",

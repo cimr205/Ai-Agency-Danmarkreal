@@ -89,6 +89,12 @@ const ACTIONS: Record<string, ActionDefinition> = {
     optionalFields: { title: "string", description: "string", start_time: "datetime", end_time: "datetime", event_type: "string" },
     risk: "medium", connector: "internal", rollback: "Ændringen fremgår af handlingsloggen.",
   },
+  "quote.create": {
+    name: "quote.create", description: "Udarbejd et tilbud ud fra en godkendt ydelse", requiredRoles: MANAGER_ROLES,
+    requiredFields: { offer_id: "uuid", quantity: "number" },
+    optionalFields: { discount_pct: "number", customer_id: "uuid", deal_id: "uuid", valid_days: "number" },
+    risk: "high", connector: "internal", rollback: "Tilbuddet er en kladde og kan slettes før afsendelse.",
+  },
   "invoice.create": {
     name: "invoice.create", description: "Opret en fakturakladde", requiredRoles: MANAGER_ROLES,
     requiredFields: { customer_id: "uuid", amount: "number" },
@@ -617,6 +623,15 @@ async function executeRegisteredAction(db: any, authHeader: string, companyId: s
     const { data, error } = await db.from("calendar_events").update({ ...changes, updated_by: userId })
       .eq("id", eventId).eq("company_id", companyId).select("id,title,start_time,end_time,event_type").maybeSingle();
     if (error) throw new Error(error.message); if (!data) throw new Error("Kalenderaftalen blev ikke fundet"); return data;
+  }
+  if (name === "quote.create") {
+    // Prices, floor and approval come from the database, not from the model.
+    const { data, error } = await db.rpc("ai_create_quote", {
+      _company_id: companyId, _actor: userId, _offer_id: input.offer_id, _quantity: input.quantity,
+      _discount_pct: input.discount_pct ?? 0, _customer_id: input.customer_id ?? null, _deal_id: input.deal_id ?? null,
+      _valid_days: input.valid_days ?? 30,
+    });
+    if (error) throw new Error(error.message); return data;
   }
   if (name === "invoice.create") {
     const number = (input.invoice_number as string | undefined) ?? `AI-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`;

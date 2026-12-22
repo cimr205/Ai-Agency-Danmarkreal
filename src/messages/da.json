@@ -4673,7 +4673,8 @@
       "emailSend": "Send emails fra din forbundne konto",
       "hrEmployeeCreate": "Opret medarbejderprofiler",
       "hrLeaveReview": "Godkend eller afvis ferie",
-      "integrationToolExecute": "Udfør handlinger i forbundne apps"
+      "integrationToolExecute": "Udfør handlinger i forbundne apps",
+      "quoteCreate": "Udarbejd tilbud ud fra godkendte ydelser"
     },
     "categories": {
       "tasks": "Opgaver",

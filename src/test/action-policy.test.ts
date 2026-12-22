@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parsePolicyDecision } from "../../supabase/functions/_shared/actionPolicy";
@@ -42,7 +42,11 @@ describe("parsePolicyDecision", () => {
 describe("action catalog stays in sync with the action registry", () => {
   const root = resolve(__dirname, "../..");
   const manager = readFileSync(resolve(root, "supabase/functions/ai-operating-manager/index.ts"), "utf8");
-  const migration = readFileSync(resolve(root, "supabase/migrations/20261222120000_ai_action_policies.sql"), "utf8");
+  // Every migration that seeds ai_action_catalog counts, in order.
+  const migrationDir = resolve(root, "supabase/migrations");
+  const migration = readdirSync(migrationDir).filter((f) => f.endsWith(".sql")).sort()
+    .map((f) => readFileSync(resolve(migrationDir, f), "utf8"))
+    .filter((sql) => sql.includes("insert into public.ai_action_catalog")).join("\n");
 
   const registryBlock = manager.slice(manager.indexOf("const ACTIONS"), manager.indexOf("const ACTION_ALIASES"));
   const registry = new Map<string, string>();

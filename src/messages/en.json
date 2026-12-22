@@ -4673,7 +4673,8 @@
       "emailSend": "Send emails from your connected account",
       "hrEmployeeCreate": "Create employee profiles",
       "hrLeaveReview": "Approve or reject leave",
-      "integrationToolExecute": "Run actions in connected apps"
+      "integrationToolExecute": "Run actions in connected apps",
+      "quoteCreate": "Draft quotes from approved offers"
     },
     "categories": {
       "tasks": "Tasks",
