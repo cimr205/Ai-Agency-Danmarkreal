@@ -51,6 +51,9 @@ verify_jwt = false
 [functions.create-invoice-checkout]
 verify_jwt = true
 
+[functions.stripe-connect-onboarding]
+verify_jwt = true
+
 [functions.workflow-runner]
 # false because this function handles two distinct callers internally:
 # a real user JWT for on-demand "run this workflow" calls, and a shared

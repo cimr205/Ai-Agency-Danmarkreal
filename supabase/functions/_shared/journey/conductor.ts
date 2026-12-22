@@ -31,7 +31,8 @@ export interface EmailProvider {
 export interface PaymentProvider {
   readonly name: string;
   createLink(i: { companyId: string; invoiceId: string; amount: number; currency: string; idempotencyKey: string }): Promise<{ ref: string; url: string }>;
-  status(ref: string): Promise<"paid" | "pending" | "failed">;
+  /** "mismatch": paid, but not the amount or currency of the invoice. */
+  status(ref: string, expected?: { amount: number; currency: string }): Promise<"paid" | "pending" | "failed" | "mismatch">;
 }
 export interface ConductorPorts {
   db: Db;
@@ -495,9 +496,14 @@ const paymentRequest: Handler = async (p, ctx) => {
 const paymentReconcile: Handler = async (p, ctx) => {
   const ref = needValue<string>(ctx.j, "payment_ref");
   if (!ref || !ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
-  const status = await p.payments.status(ref);
+  const inv = await one(p.db.from("invoices").select("id,amount").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
+  if (!inv) return { outcome: "waiting", nextAction: null };
+  const status = await p.payments.status(ref, { amount: Number(inv.amount), currency: "DKK" });
   if (status === "pending") return { outcome: "waiting", nextAction: "payment.reconcile", nextAt: new Date(p.now().getTime() + 86400_000).toISOString() };
-  const inv = await one(p.db.from("invoices").select("id,amount").eq("id", ctx.j.invoice_id).maybeSingle());
+  if (status === "mismatch") {
+    return escalate(p, ctx, { kind: "escalation", title: "Betalingen passer ikke til fakturaen", why: "Stripe melder betaling, men beløb eller valuta afviger fra fakturaen. Den er ikke registreret.",
+      data_basis: { invoice_id: inv.id, payment_ref: ref }, dedupe_key: `payment-mismatch:${inv.id}` });
+  }
   if (status === "paid") {
     await call(p.db, "register_invoice_payment_service", { p_company_id: ctx.j.company_id, p_invoice_id: inv.id, p_amount: Number(inv.amount), p_payment_method: p.payments.name, p_paid_at: p.now().toISOString(), p_idempotency_key: ref, p_external_reference: ref });
   } else {

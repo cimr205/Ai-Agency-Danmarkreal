@@ -2,6 +2,7 @@
 // been verified in index.ts. Kept free of URL imports so it can be tested.
 
 import { claimWebhookReceipt, settleWebhookReceipt } from "../_shared/webhookReceipt.ts";
+import { type AccountUpdatedEvent, amountProblem, applyAccountUpdated, paymentAccountProblem } from "../_shared/stripeConnect.ts";
 
 export interface WebhookResult { status: number; body: Record<string, unknown> }
 
@@ -9,12 +10,17 @@ export interface CheckoutEvent {
   id: string;
   type: string;
   created: number;
+  /** Set by Stripe when the event happened on a connected account. */
+  account?: string | null;
   data: { object: {
     id: string;
     metadata?: Record<string, string> | null;
     payment_status?: string | null;
     amount_total?: number | null;
+    currency?: string | null;
     payment_intent?: string | { id: string } | null;
+    charges_enabled?: boolean;
+    details_submitted?: boolean;
   } };
 }
 
@@ -29,6 +35,7 @@ export const hashPaymentReference = async (value: string) =>
   hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 
 export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: PaymentDeps): Promise<WebhookResult> {
+  if (event.type === "account.updated") return await applyAccountUpdated(db, event as unknown as AccountUpdatedEvent);
   if (event.type !== "checkout.session.completed") return { status: 200, body: { received: true, ignored: true } };
 
   const claim = await claimWebhookReceipt(db, { provider: "stripe", externalEventId: event.id, payload: event });
@@ -50,10 +57,34 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     return { status: 202, body: { received: true, status: "unresolved" } };
   };
 
+  const registerJourneyPayment = async (): Promise<WebhookResult> => {
+    const meta = session.metadata!;
+    companyId = meta.company_id;
+    // Metadata on a connected account is written by its owner: only trust it for that owner's company.
+    const problem = await paymentAccountProblem(db, meta.company_id, event.account);
+    if (problem) return await unresolved(problem);
+    const { data: inv, error: invError } = await db.from("invoices").select("id,company_id,amount,status").eq("id", meta.invoice_id).eq("company_id", meta.company_id).maybeSingle();
+    if (invError) throw new Error(`Invoice lookup failed: ${invError.message}`);
+    if (!inv) return await unresolved("Invoice not found for the company");
+    const mismatch = amountProblem(session, { amount: Number(inv.amount) });
+    if (mismatch) return await unresolved(mismatch);
+    // Same key the conductor's reconciliation uses, so a payment is registered once whichever arrives first.
+    const { data, error } = await db.rpc("register_invoice_payment_service", {
+      p_company_id: meta.company_id, p_invoice_id: inv.id, p_amount: Number(inv.amount), p_payment_method: "stripe",
+      p_paid_at: new Date(event.created * 1000).toISOString(), p_idempotency_key: `${event.account}:${session.id}`,
+      p_external_reference: `${event.account}:${session.id}`, p_metadata: { provider: "stripe", event_id: event.id, checkout_session_id: session.id, connected_account: event.account },
+    });
+    if (error) throw new Error(`Payment registration failed: ${error.message}`);
+    await settleWebhookReceipt(db, claim, "processed", { companyId });
+    return { status: 200, body: { received: true, status: "processed", result: data } };
+  };
+
   try {
     const reference = session.metadata?.invoice_payment_reference;
-    if (!reference) return await unresolved("Missing invoice payment reference");
     if (session.payment_status !== "paid") return await unresolved("Checkout session is not paid");
+    // Links the sales journey sends carry the invoice instead of a reference token.
+    if (!reference && session.metadata?.invoice_id && session.metadata?.company_id) return await registerJourneyPayment();
+    if (!reference) return await unresolved("Missing invoice payment reference");
 
     const { data: resolved, error: resolveError } = await db.rpc("resolve_invoice_payment_reference", { p_token_hash: await hashPaymentReference(reference), p_session_id: session.id });
     if (resolveError) throw new Error(`Payment reference lookup failed: ${resolveError.message}`);
@@ -72,8 +103,11 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     }
     const invoice = resolved[0] as { reference_id: string; company_id: string; invoice_id: string; amount: number };
     companyId = invoice.company_id;
+    const accountProblem = await paymentAccountProblem(db, invoice.company_id, event.account);
+    if (accountProblem) return await unresolved(accountProblem);
     const amount = Number(session.amount_total ?? 0) / 100;
-    if (amount !== Number(invoice.amount)) return await unresolved("Checkout amount does not match invoice");
+    const mismatch = amountProblem(session, { amount: Number(invoice.amount) });
+    if (mismatch) return await unresolved(mismatch);
 
     const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
     const { data, error } = await db.rpc("register_invoice_payment_service", {
@@ -86,6 +120,7 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     if (consumeError) console.error("Payment reference consumption failed", consumeError);
     await settleWebhookReceipt(db, claim, "processed", { companyId });
     return { status: 200, body: { received: true, status: "processed", result: data } };
+
   } catch (cause) {
     // Any failure leaves the receipt "failed" and answers 500, so Stripe's
     // retry re-claims it. Every step above is safe to run again.

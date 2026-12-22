@@ -162,12 +162,15 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
     return { ref: `${account}:${body.id}`, url: body.url as string };
   }
 
-  async status(ref: string) {
+  async status(ref: string, expected?: { amount: number; currency: string }) {
     const [account, session] = ref.split(":");
     const res = await this.fetchFn(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(session)}`, { headers: this.headers(account) });
     const body = await res.json();
     if (!res.ok) throw new Error(`Stripe status failed: ${res.status}`);
-    if (body.payment_status === "paid") return "paid";
+    if (body.payment_status === "paid") {
+      if (expected && (Number(body.amount_total) !== Math.round(expected.amount * 100) || String(body.currency ?? "").toLowerCase() !== expected.currency.toLowerCase())) return "mismatch";
+      return "paid";
+    }
     if (body.status === "expired") return "failed";
     return "pending";
   }

@@ -3,7 +3,7 @@
 -- policy → acceptance → invoice → payment. Plus the Control Room loop, fair
 -- claiming across tenants and tenant isolation.
 begin;
-select plan(36);
+select plan(40);
 
 insert into public.companies(id, name) values
   ('8e000000-0000-0000-0000-0000000000a1', 'Journey tenant A'),
@@ -155,6 +155,25 @@ select public.journey_finish_action((select (r ->> 'action_id')::uuid from g2), 
 select is(public.journey_gate_action((select id from j), 'email.send',
   '{"to":"mette@kunde.test","subject":"Tak","body":"Tak for handlen"}', 'Tak efter betaling') ->> 'replay', 'true',
   'the same action is not executed or asked again');
+
+-- 7b. Owner correction: a missing fact becomes confirmed knowledge, and the journey resumes.
+create temporary table cr as select public.open_control_room_request('8e000000-0000-0000-0000-0000000000a1', jsonb_build_object(
+  'journey_id', (select id from j), 'kind', 'missing_fact', 'title', 'Giver I garanti?', 'why', 'Ingen bekræftet viden', 'fact_key', 'warranty.bathroom',
+  'dedupe_key', 'chain-correction')) as id;
+grant select on cr to service_role, authenticated;
+select is((select blocked_reason from public.sales_journeys where id = (select id from j)), 'awaiting_owner', 'a missing fact blocks the journey');
+reset role;
+select pg_temp.act_as('8e000000-0000-0000-0000-0000000000a2');
+set local role authenticated;
+select is((public.decide_control_room_request((select id from cr), 'corrected', '{"value":"5 års garanti på badeværelser"}')).status, 'corrected',
+  'the owner answers the question with a correction');
+reset role;
+select pg_temp.act_as_service();
+set local role service_role;
+select ok(exists(select 1 from public.ai_company_memory where company_id = '8e000000-0000-0000-0000-0000000000a1' and memory_key = 'warranty.bathroom'
+  and approval_status = 'confirmed' and source_type = 'owner' and source_ref = 'control_room:' || (select id from cr)),
+  'the correction is confirmed knowledge with its source');
+select is((select blocked_reason from public.sales_journeys where id = (select id from j)), null, 'the journey resumes after the correction');
 
 -- 8. Fair claiming: one per tenant per call even when tenant A has more due.
 insert into public.customers(id, company_id, name, email, record_type, status, acquisition_source)

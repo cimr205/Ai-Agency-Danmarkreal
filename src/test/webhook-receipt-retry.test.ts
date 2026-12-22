@@ -7,7 +7,7 @@ const INVOICE = { reference_id: 'ref-1', company_id: 'co-1', invoice_id: 'inv-1'
 
 function paidCheckout(id = 'evt_1'): CheckoutEvent {
   return {
-    id, type: 'checkout.session.completed', created: 1_765_000_000,
+    id, type: 'checkout.session.completed', created: 1_765_000_000, account: 'acct_co1',
     data: { object: { id: 'cs_1', metadata: { invoice_payment_reference: 'tok' }, payment_status: 'paid', amount_total: 100_000, payment_intent: 'pi_1' } },
   };
 }
@@ -34,6 +34,7 @@ function paymentBackend(opts: { failRegister?: number; throwRegister?: number } 
     consume_invoice_payment_reference: () => { consumed = true; return { data: null }; },
   });
   db.tables.payments = [];
+  db.tables.payment_merchant_accounts = [{ company_id: 'co-1', stripe_account_id: 'acct_co1', status: 'active', charges_enabled: true }];
   const syncPayments = () => {
     db.tables.payments = [...payments.entries()].map(([idempotency_key, p]) => ({ id: 'pay-1', idempotency_key, ...p }));
   };

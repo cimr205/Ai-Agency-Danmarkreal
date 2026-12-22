@@ -741,7 +741,7 @@ begin
       raise exception 'A correction needs a key and a value' using errcode = '22023';
     end if;
     v_fact := public.propose_business_fact(coalesce(_correction ->> 'key', v_req.fact_key), _correction -> 'value', 'business_fact',
-      'owner_correction', 'control_room:' || v_req.id, 1, nullif(_correction ->> 'valid_until', '')::timestamptz, v_company);
+      'owner', 'control_room:' || v_req.id, 1, nullif(_correction ->> 'valid_until', '')::timestamptz, v_company);
     perform public.confirm_business_facts(array[v_fact.id]);
     if v_req.autopilot_action_id is not null then
       -- The action was based on missing or wrong facts: it is replanned, not executed as proposed.
