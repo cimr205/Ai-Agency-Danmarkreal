@@ -513,7 +513,7 @@ create or replace function public.complete_journey_run(
   _next_at timestamptz default null, _blocked_reason text default null
 ) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_run public.sales_journey_runs; v_j public.sales_journeys; v_dead boolean := false;
+declare v_run public.sales_journey_runs; v_j public.sales_journeys; v_dead boolean := false; v_newer boolean;
 begin
   if auth.role() <> 'service_role' then raise exception 'Service role required' using errcode = '42501'; end if;
   select * into v_run from public.sales_journey_runs where id = _run_id for update;
@@ -521,6 +521,17 @@ begin
   if v_run.worker <> _worker then raise exception 'Run belongs to another worker' using errcode = '42501'; end if;
   if v_run.finished_at is not null then return jsonb_build_object('replay', true, 'outcome', v_run.outcome); end if;
   select * into v_j from public.sales_journeys where id = v_run.journey_id for update;
+  -- Something newer (a customer message, an owner decision, a new contact basis)
+  -- replanned the journey while this run worked: its failure or block is stale
+  -- and must not overwrite the newer plan.
+  v_newer := v_j.next_action_at > v_run.claimed_at;
+  if v_newer and _outcome in ('retry', 'blocked') then
+    update public.sales_journey_runs set finished_at = now(), outcome = 'skipped', error_class = _error_class,
+           detail = coalesce(_detail, '{}'::jsonb) || jsonb_build_object('superseded', true, 'reported', _outcome, 'blocked_reason', _blocked_reason)
+     where id = _run_id;
+    update public.sales_journeys set lease_owner = null, lease_until = null, updated_at = now() where id = v_j.id;
+    return jsonb_build_object('outcome', 'skipped', 'superseded', true);
+  end if;
   if _outcome = 'retry' and v_j.attempts >= 5 then v_dead := true; end if;
 
   update public.sales_journey_runs set finished_at = now(), outcome = case when v_dead then 'dead_letter' else _outcome end,
@@ -613,6 +624,11 @@ begin
   elsif v_action.status = 'executing' then
     -- An earlier attempt did not finish: the caller must reconcile before retrying.
     return jsonb_build_object('go', true, 'by', 'resume', 'action_id', v_action.id, 'reconcile', true);
+  elsif v_action.status = 'failed' and v_action.approved_by is not null and not coalesce(v_action.executed_by_policy, false) then
+    -- The owner already approved exactly this action; a provider failure does not make us ask again.
+    update public.autopilot_actions set status = 'executing', attempt_count = attempt_count + 1, last_attempt_at = now(), updated_at = now()
+     where id = v_action.id;
+    return jsonb_build_object('go', true, 'by', 'owner', 'action_id', v_action.id);
   elsif v_action.status = 'failed' then
     update public.autopilot_actions set status = 'awaiting_approval', updated_at = now() where id = v_action.id;
   end if;

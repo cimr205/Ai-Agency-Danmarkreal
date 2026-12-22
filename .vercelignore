@@ -11,3 +11,6 @@
 !/supabase/functions/_shared/growth-os
 # Shared with the frontend by src/lib/contactEmail.ts. src/test/vercelignore.test.ts checks this list.
 !/supabase/functions/_shared/emailRecipients.ts
+# The journey conductor is shared with the Mastra workflow under src/mastra.
+!/supabase/functions/_shared/journey
+!/supabase/functions/_shared/outreach.ts

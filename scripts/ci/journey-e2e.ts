@@ -219,6 +219,47 @@ async function main() {
   const sentB = email.sent.filter((m) => m.to === bMail).length;
   check("approved action ran exactly once", sentB === 1, sentB);
 
+  // Same decision made on the approval page (Operating Manager writes the status with the service role).
+  const b2Mail = `ida-${randomBytes(3).toString("hex")}@kunde.test`;
+  const b2 = await must(svc.from("customers").insert({ company_id: B.id, name: "Ida Lund", email: b2Mail, record_type: "lead", acquisition_source: "website_form" }).select("id").single(), "lead B2");
+  await customerSays(B, b2.id, b2Mail, "Hej, hvad koster et nyt badeværelse?");
+  let jb2 = await drive("w-b", b2.id);
+  const pending = await must(svc.from("autopilot_actions").select("id,status").eq("entity_type", "sales_journey").eq("entity_id", jb2.id).eq("status", "awaiting_approval"), "pending B2");
+  check("second request waits for the owner", jb2.blocked_reason === "awaiting_owner" && (pending as unknown[]).length === 1, { blocked: jb2.blocked_reason, pending });
+  await must(svc.from("autopilot_actions").update({ status: "approved", approved_by: B.ownerId, approved_at: new Date().toISOString(), reviewed_by: B.ownerId })
+    .eq("id", (pending as Array<{ id: string }>)[0].id), "approve on approval page");
+  const closed = await must(svc.from("control_room_requests").select("status").eq("autopilot_action_id", (pending as Array<{ id: string }>)[0].id).single(), "closed");
+  jb2 = await drive("w-b", b2.id);
+  check("approval page decision closes the request and resumes the journey once", closed.status === "approved_once" && email.sent.filter((m) => m.to === b2Mail).length === 1 && !jb2.blocked_reason,
+    { closed: closed.status, sent: email.sent.filter((m) => m.to === b2Mail).length, blocked: jb2.blocked_reason });
+
+  // ── 2b. Provider failure: retry with backoff, exactly one send, then dead-letter to the Control Room ──
+  const fMail = `per-${randomBytes(3).toString("hex")}@kunde.test`;
+  const f = await must(svc.from("customers").insert({ company_id: A.id, name: "Per Holm", email: fMail, record_type: "lead", acquisition_source: "website_form" }).select("id").single(), "lead F");
+  email.failTimes(1);
+  await customerSays(A, f.id, fMail, "Hej, kan I lave et badeværelse?");
+  let jf = await drive("w-f", f.id, 2);
+  const runs1 = await must(svc.from("sales_journey_runs").select("outcome,error_class").eq("journey_id", jf.id).order("claimed_at"), "runs F");
+  check("provider timeout becomes a retry with backoff, nothing recorded as sent",
+    (runs1 as Array<{ outcome: string }>).some((r) => r.outcome === "retry") && new Date(jf.next_action_at).getTime() > Date.now() && !lastMailTo(fMail), { runs1, next: jf.next_action_at });
+  await svc.from("sales_journeys").update({ next_action_at: new Date().toISOString() }).eq("id", jf.id);
+  jf = await drive("w-f", f.id);
+  check("after the retry the mail is sent exactly once", email.sent.filter((m) => m.to === fMail).length === 1, email.sent.filter((m) => m.to === fMail).length);
+
+  const dMail = `dl-${randomBytes(3).toString("hex")}@kunde.test`;
+  const dl = await must(svc.from("customers").insert({ company_id: A.id, name: "Dorte Lind", email: dMail, record_type: "lead", acquisition_source: "website_form" }).select("id").single(), "lead DL");
+  email.failTimes(100);
+  await customerSays(A, dl.id, dMail, "Hej, hvad koster det?");
+  for (let i = 0; i < 6; i++) {
+    await svc.from("sales_journeys").update({ next_action_at: new Date().toISOString() }).eq("customer_id", dl.id).is("blocked_reason", null);
+    await drive("w-dl", dl.id, 1);
+  }
+  email.failTimes(0);
+  const jdl = await journeyOf(dl.id);
+  const dlReq = await must(svc.from("control_room_requests").select("kind,status").eq("journey_id", jdl.id).eq("kind", "dead_letter"), "dl req");
+  check("repeated provider failure stops at dead-letter and asks the owner", jdl.blocked_reason === "dead_letter" && (dlReq as unknown[]).length === 1 && !lastMailTo(dMail),
+    { blocked: jdl.blocked_reason, dlReq });
+
   // ── 3. Outbound + compliance + parallel workers: no duplicates, no leaks ──
   const N = 30;
   const leads: Array<{ id: string; email: string; t: Tenant; consent: boolean }> = [];

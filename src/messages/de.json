@@ -516,7 +516,8 @@
     "aiPermissions": "KI-Berechtigungen",
     "businessMemory": "Unternehmensgedächtnis",
     "growthPlan": "Wachstumsplan",
-    "inboundForms": "Website-Formulare"
+    "inboundForms": "Website-Formulare",
+    "salesEngine": "Vertriebsmotor"
   },
   "workforce": {
     "dashboardTitle": "Personalübersicht",
@@ -4674,7 +4675,9 @@
       "hrEmployeeCreate": "Mitarbeiterprofile anlegen",
       "hrLeaveReview": "Urlaub genehmigen oder ablehnen",
       "integrationToolExecute": "Aktionen in verbundenen Apps ausführen",
-      "quoteCreate": "Angebote aus freigegebenen Leistungen erstellen"
+      "quoteCreate": "Angebote aus freigegebenen Leistungen erstellen",
+      "adsCampaignPause": "Werbekampagnen pausieren, die Budget verschwenden",
+      "adsBudgetChange": "Werbebudgets im Rahmen ändern"
     },
     "categories": {
       "tasks": "Aufgaben",
@@ -4988,6 +4991,200 @@
       "replaced": "Ein neuerer Link hat diesen ersetzt.",
       "unavailable": "Das Angebot kann nicht mehr angenommen werden.",
       "name_required": "Bitte vollständigen Namen eingeben."
+    }
+  },
+  "salesEngine": {
+    "title": "Vertriebsmotor",
+    "intro": "Alle Kunden, an denen die KI arbeitet, was sie als Nächstes tut und welche Entscheidungen sie von Ihnen braucht. Nichts wird außerhalb Ihrer Berechtigungen gesendet.",
+    "tabs": {
+      "requests": "Braucht Sie",
+      "journeys": "Kunden",
+      "meetings": "Termine",
+      "strategy": "Playbook",
+      "settings": "Einstellungen"
+    },
+    "kind": {
+      "permission": "Berechtigung",
+      "missing_fact": "Fehlende Information",
+      "escalation": "Eskalation",
+      "dead_letter": "Wiederholt fehlgeschlagen"
+    },
+    "request": {
+      "recipient": "Empfänger",
+      "amount": "Betrag",
+      "ifYes": "Wenn Sie zustimmen",
+      "ifNo": "Wenn Sie ablehnen",
+      "uncertainty": "Unsicherheit",
+      "basis": "Worauf die KI sich stützt",
+      "approveOnce": "Einmal genehmigen",
+      "alwaysAllow": "Immer im Rahmen erlauben",
+      "correct": "KI korrigieren",
+      "reject": "Ablehnen"
+    },
+    "rule": {
+      "perDay": "Max. pro Tag",
+      "maxAmount": "Max. Betrag",
+      "save": "Regel speichern und fortfahren",
+      "hint": "Die KI darf dies danach selbst im Rahmen tun. Sie können die Regel unter KI-Berechtigungen zurückziehen."
+    },
+    "correct": {
+      "label": "Was ist richtig?",
+      "placeholder": "Richtige Information oder Antwort eingeben",
+      "hint": "Wird als bestätigte Information im Firmengedächtnis gespeichert und künftig genutzt.",
+      "save": "Korrektur speichern"
+    },
+    "requests": {
+      "empty": "Gerade braucht nichts Ihre Entscheidung.",
+      "history": "Entschieden"
+    },
+    "status": {
+      "open": "Offen",
+      "approved_once": "Einmal genehmigt",
+      "rule_granted": "Regel erteilt",
+      "corrected": "Korrigiert",
+      "rejected": "Abgelehnt",
+      "expired": "Anderweitig beantwortet"
+    },
+    "journeys": {
+      "empty": "Keine Kunden in dieser Ansicht.",
+      "unknown": "Unbekannter Kunde",
+      "filter": {
+        "all": "Alle",
+        "active": "In Arbeit",
+        "blocked": "Wartend",
+        "won": "Bezahlt"
+      }
+    },
+    "blocked": {
+      "awaiting_owner": "Wartet auf Sie",
+      "no_email": "Keine E-Mail-Adresse",
+      "contact_not_allowed": "Keine Rechtsgrundlage für Kontakt",
+      "no_contact_basis": "Keine Rechtsgrundlage für Kontakt",
+      "needs_qualification": "Muss qualifiziert werden",
+      "dead_letter": "Wiederholt fehlgeschlagen",
+      "owner_rejected": "Von Ihnen abgelehnt",
+      "error": "Technischer Fehler",
+      "unknown_action": "Unbekannter Schritt"
+    },
+    "actor": {
+      "ai": "KI",
+      "owner": "Sie",
+      "customer": "Kunde",
+      "system": "System",
+      "provider": "Anbieter"
+    },
+    "meetings": {
+      "empty": "Keine Termine in der letzten Woche oder geplant.",
+      "held": "Stattgefunden",
+      "noShow": "Nicht erschienen",
+      "cancel": "Absagen",
+      "cancelReason": "Vom Unternehmen abgesagt",
+      "status": {
+        "booked": "Gebucht",
+        "cancelled": "Abgesagt",
+        "completed": "Stattgefunden",
+        "no_show": "Nicht erschienen"
+      }
+    },
+    "settings": {
+      "autopilot": "Vertriebs-Autopilot",
+      "autopilotHint": "Pause stoppt sofort alle neuen Kontakte, Antworten und Nachfassaktionen.",
+      "paused": "Pausiert",
+      "running": "Läuft",
+      "followUpDays": "Tage bis Nachfassen",
+      "maxFollowUps": "Max. Nachfassaktionen",
+      "booking": "Terminbuchung",
+      "bookingHint": "Es werden nur Zeiten innerhalb Ihrer Arbeitszeiten und Ihres Kalenders angeboten.",
+      "slotMinutes": "Termindauer (Min.)",
+      "noticeHours": "Mindestvorlauf (Std.)",
+      "bufferMinutes": "Puffer (Min.)",
+      "save": "Speichern"
+    },
+    "strategy": {
+      "active": "Aktives Playbook",
+      "hint": "Änderungen werden zuerst an der Hälfte neuer Kunden getestet und nur behalten, wenn sie gewinnen. Ein Verlust wird automatisch zurückgerollt.",
+      "rollback": "Auf vorherige Version zurücksetzen",
+      "none": "Noch kein Playbook: es entsteht mit dem ersten Kunden.",
+      "experiments": "Tests",
+      "noExperiments": "Noch keine Tests.",
+      "param": {
+        "opener": "Einstieg",
+        "cta": "Handlungsaufforderung",
+        "follow_up_days": "Nachfasstage",
+        "tone": "Ton",
+        "max_follow_ups": "Max. Nachfassaktionen"
+      },
+      "metric": {
+        "reply_rate": "Antwortrate",
+        "booking_rate": "Buchungsrate",
+        "win_rate": "Abschlussrate",
+        "paid_rate": "Zahlungsrate"
+      },
+      "status": {
+        "running": "Läuft",
+        "promoted": "Gewonnen",
+        "rolled_back": "Zurückgerollt",
+        "inconclusive": "Unklar",
+        "stopped": "Gestoppt",
+        "rolled_back_after_promotion": "Nach Gewinn zurückgerollt",
+        "confirmed": "Bestätigt"
+      }
+    },
+    "toast": {
+      "approved": "Genehmigt: die KI macht weiter.",
+      "rejected": "Abgelehnt.",
+      "ruleGranted": "Regel gespeichert: die KI macht weiter.",
+      "corrected": "Korrektur gespeichert.",
+      "meetingHeld": "Als stattgefunden markiert.",
+      "meetingNoShow": "Als nicht erschienen markiert.",
+      "meetingCancelled": "Termin abgesagt.",
+      "saved": "Gespeichert.",
+      "rolledBack": "Zurückgerollt."
+    },
+    "errors": {
+      "generic": "Etwas ist schiefgelaufen. Bitte erneut versuchen."
+    },
+    "stage": {
+      "discovered": "Gefunden",
+      "researched": "Recherchiert",
+      "qualified": "Qualifiziert",
+      "contact_eligible": "Darf kontaktiert werden",
+      "outreach_planned": "Kontakt geplant",
+      "attempted": "Kontaktiert",
+      "responded": "Hat geantwortet",
+      "needs_known": "Bedarf bekannt",
+      "meeting_booked": "Termin gebucht",
+      "opportunity": "Chance",
+      "quote_draft": "Angebotsentwurf",
+      "quote_sent": "Angebot gesendet",
+      "negotiating": "Verhandlung",
+      "accepted": "Angenommen",
+      "invoiced": "Fakturiert",
+      "payment_pending": "Zahlung ausstehend",
+      "paid": "Bezahlt",
+      "disqualified": "Disqualifiziert",
+      "opted_out": "Kontakt abgelehnt",
+      "rejected": "Angebot abgelehnt",
+      "expired": "Angebot abgelaufen",
+      "payment_failed": "Zahlung fehlgeschlagen",
+      "refunded": "Erstattet",
+      "lost": "Verloren"
+    },
+    "action": {
+      "research.qualify": "Qualifizieren",
+      "outreach.plan": "Kontaktgrundlage prüfen",
+      "outreach.send": "Erste Mail senden",
+      "outreach.follow_up": "Nachfassen",
+      "closer.reply": "Kunden antworten",
+      "booking.propose": "Zeiten vorschlagen",
+      "booking.follow_up": "Fragen ob Termin stattfand",
+      "quote.create": "Angebot erstellen",
+      "quote.send": "Angebot senden",
+      "closer.quote_follow_up": "An Angebot erinnern",
+      "invoice.create": "Rechnung erstellen",
+      "payment.request": "Zahlungslink senden",
+      "payment.reconcile": "Zahlung prüfen",
+      "learning.record": "Ergebnis erfassen"
     }
   }
 }

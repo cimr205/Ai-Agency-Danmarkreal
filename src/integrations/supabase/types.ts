@@ -1100,6 +1100,59 @@ export type Database = {
           },
         ]
       }
+      booking_settings: {
+        Row: {
+          buffer_minutes: number
+          calendar_id: string | null
+          company_id: string
+          default_location: string | null
+          max_days_ahead: number
+          min_notice_hours: number
+          provider: string
+          slot_minutes: number
+          timezone: string
+          updated_at: string
+          updated_by: string | null
+          working_hours: Json
+        }
+        Insert: {
+          buffer_minutes?: number
+          calendar_id?: string | null
+          company_id: string
+          default_location?: string | null
+          max_days_ahead?: number
+          min_notice_hours?: number
+          provider?: string
+          slot_minutes?: number
+          timezone?: string
+          updated_at?: string
+          updated_by?: string | null
+          working_hours?: Json
+        }
+        Update: {
+          buffer_minutes?: number
+          calendar_id?: string | null
+          company_id?: string
+          default_location?: string | null
+          max_days_ahead?: number
+          min_notice_hours?: number
+          provider?: string
+          slot_minutes?: number
+          timezone?: string
+          updated_at?: string
+          updated_by?: string | null
+          working_hours?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_settings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bulk_email_campaigns: {
         Row: {
           body_preview: string | null
@@ -1295,6 +1348,41 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "business_analyses_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      calendar_busy_blocks: {
+        Row: {
+          company_id: string
+          ends_at: string
+          fetched_at: string
+          id: string
+          source: string
+          starts_at: string
+        }
+        Insert: {
+          company_id: string
+          ends_at: string
+          fetched_at?: string
+          id?: string
+          source?: string
+          starts_at: string
+        }
+        Update: {
+          company_id?: string
+          ends_at?: string
+          fetched_at?: string
+          id?: string
+          source?: string
+          starts_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_busy_blocks_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
@@ -1982,6 +2070,116 @@ export type Database = {
           read?: boolean | null
         }
         Relationships: []
+      }
+      control_room_requests: {
+        Row: {
+          action_name: string | null
+          amount: number | null
+          autopilot_action_id: string | null
+          company_id: string
+          consequence_accept: string | null
+          consequence_reject: string | null
+          created_at: string
+          currency: string | null
+          data_basis: Json
+          decided_at: string | null
+          decided_by: string | null
+          decision: Json | null
+          dedupe_key: string
+          fact_key: string | null
+          id: string
+          journey_id: string | null
+          kind: string
+          mission_id: string | null
+          recipient: string | null
+          safe_alternative: string | null
+          status: string
+          title: string
+          uncertainty: string | null
+          why: string
+        }
+        Insert: {
+          action_name?: string | null
+          amount?: number | null
+          autopilot_action_id?: string | null
+          company_id: string
+          consequence_accept?: string | null
+          consequence_reject?: string | null
+          created_at?: string
+          currency?: string | null
+          data_basis?: Json
+          decided_at?: string | null
+          decided_by?: string | null
+          decision?: Json | null
+          dedupe_key: string
+          fact_key?: string | null
+          id?: string
+          journey_id?: string | null
+          kind: string
+          mission_id?: string | null
+          recipient?: string | null
+          safe_alternative?: string | null
+          status?: string
+          title: string
+          uncertainty?: string | null
+          why: string
+        }
+        Update: {
+          action_name?: string | null
+          amount?: number | null
+          autopilot_action_id?: string | null
+          company_id?: string
+          consequence_accept?: string | null
+          consequence_reject?: string | null
+          created_at?: string
+          currency?: string | null
+          data_basis?: Json
+          decided_at?: string | null
+          decided_by?: string | null
+          decision?: Json | null
+          dedupe_key?: string
+          fact_key?: string | null
+          id?: string
+          journey_id?: string | null
+          kind?: string
+          mission_id?: string | null
+          recipient?: string | null
+          safe_alternative?: string | null
+          status?: string
+          title?: string
+          uncertainty?: string | null
+          why?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "control_room_requests_autopilot_action_id_fkey"
+            columns: ["autopilot_action_id"]
+            isOneToOne: false
+            referencedRelation: "autopilot_actions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "control_room_requests_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "control_room_requests_journey_id_fkey"
+            columns: ["journey_id"]
+            isOneToOne: false
+            referencedRelation: "sales_journeys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "control_room_requests_mission_id_fkey"
+            columns: ["mission_id"]
+            isOneToOne: false
+            referencedRelation: "growth_missions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       crm_activities: {
         Row: {
@@ -4915,6 +5113,57 @@ export type Database = {
           },
         ]
       }
+      growth_strategies: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          key: string
+          params: Json
+          reason: string | null
+          source_learning_id: string | null
+          status: string
+          version: number
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          key: string
+          params: Json
+          reason?: string | null
+          source_learning_id?: string | null
+          status: string
+          version: number
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          key?: string
+          params?: Json
+          reason?: string | null
+          source_learning_id?: string | null
+          status?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "growth_strategies_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "growth_strategies_source_learning_id_fkey"
+            columns: ["source_learning_id"]
+            isOneToOne: false
+            referencedRelation: "growth_learning_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       growth_tasks: {
         Row: {
           agent_id: string
@@ -6450,6 +6699,110 @@ export type Database = {
           },
         ]
       }
+      meetings: {
+        Row: {
+          attendee_email: string | null
+          attendee_name: string | null
+          booked_by: string
+          cancel_reason: string | null
+          company_id: string
+          created_at: string
+          customer_id: string
+          ends_at: string
+          external_event_id: string | null
+          id: string
+          idempotency_key: string
+          journey_id: string | null
+          location: string | null
+          outcome_notes: string | null
+          provider: string
+          purpose: string
+          rescheduled_from: string | null
+          starts_at: string
+          status: string
+          sync_status: string
+          timezone: string
+          updated_at: string
+        }
+        Insert: {
+          attendee_email?: string | null
+          attendee_name?: string | null
+          booked_by: string
+          cancel_reason?: string | null
+          company_id: string
+          created_at?: string
+          customer_id: string
+          ends_at: string
+          external_event_id?: string | null
+          id?: string
+          idempotency_key: string
+          journey_id?: string | null
+          location?: string | null
+          outcome_notes?: string | null
+          provider?: string
+          purpose: string
+          rescheduled_from?: string | null
+          starts_at: string
+          status?: string
+          sync_status?: string
+          timezone: string
+          updated_at?: string
+        }
+        Update: {
+          attendee_email?: string | null
+          attendee_name?: string | null
+          booked_by?: string
+          cancel_reason?: string | null
+          company_id?: string
+          created_at?: string
+          customer_id?: string
+          ends_at?: string
+          external_event_id?: string | null
+          id?: string
+          idempotency_key?: string
+          journey_id?: string | null
+          location?: string | null
+          outcome_notes?: string | null
+          provider?: string
+          purpose?: string
+          rescheduled_from?: string | null
+          starts_at?: string
+          status?: string
+          sync_status?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meetings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meetings_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meetings_journey_id_fkey"
+            columns: ["journey_id"]
+            isOneToOne: false
+            referencedRelation: "sales_journeys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meetings_rescheduled_from_fkey"
+            columns: ["rescheduled_from"]
+            isOneToOne: false
+            referencedRelation: "meetings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messages: {
         Row: {
           company_id: string
@@ -7566,6 +7919,47 @@ export type Database = {
           },
         ]
       }
+      payment_merchant_accounts: {
+        Row: {
+          charges_enabled: boolean
+          company_id: string
+          connected_at: string
+          connected_by: string | null
+          provider: string
+          status: string
+          stripe_account_id: string
+          updated_at: string
+        }
+        Insert: {
+          charges_enabled?: boolean
+          company_id: string
+          connected_at?: string
+          connected_by?: string | null
+          provider?: string
+          status?: string
+          stripe_account_id: string
+          updated_at?: string
+        }
+        Update: {
+          charges_enabled?: boolean
+          company_id?: string
+          connected_at?: string
+          connected_by?: string | null
+          provider?: string
+          status?: string
+          stripe_account_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_merchant_accounts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       payments: {
         Row: {
           amount: number
@@ -8621,6 +9015,285 @@ export type Database = {
           },
         ]
       }
+      sales_autopilot_settings: {
+        Row: {
+          company_id: string
+          disabled_channels: string[]
+          follow_up_days: number
+          max_follow_ups: number
+          paused: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          company_id: string
+          disabled_channels?: string[]
+          follow_up_days?: number
+          max_follow_ups?: number
+          paused?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          company_id?: string
+          disabled_channels?: string[]
+          follow_up_days?: number
+          max_follow_ups?: number
+          paused?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_autopilot_settings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales_journey_runs: {
+        Row: {
+          action: string
+          attempt: number
+          claimed_at: string
+          company_id: string
+          detail: Json
+          due_at: string
+          error_class: string | null
+          finished_at: string | null
+          id: string
+          journey_id: string
+          outcome: string | null
+          worker: string
+        }
+        Insert: {
+          action: string
+          attempt: number
+          claimed_at?: string
+          company_id: string
+          detail?: Json
+          due_at: string
+          error_class?: string | null
+          finished_at?: string | null
+          id?: string
+          journey_id: string
+          outcome?: string | null
+          worker: string
+        }
+        Update: {
+          action?: string
+          attempt?: number
+          claimed_at?: string
+          company_id?: string
+          detail?: Json
+          due_at?: string
+          error_class?: string | null
+          finished_at?: string | null
+          id?: string
+          journey_id?: string
+          outcome?: string | null
+          worker?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_journey_runs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_journey_runs_journey_id_fkey"
+            columns: ["journey_id"]
+            isOneToOne: false
+            referencedRelation: "sales_journeys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales_journey_steps: {
+        Row: {
+          action: string
+          actor: string
+          company_id: string
+          created_at: string
+          evidence: Json
+          from_stage: string | null
+          id: number
+          journey_id: string
+          to_stage: string
+        }
+        Insert: {
+          action: string
+          actor: string
+          company_id: string
+          created_at?: string
+          evidence?: Json
+          from_stage?: string | null
+          id?: never
+          journey_id: string
+          to_stage: string
+        }
+        Update: {
+          action?: string
+          actor?: string
+          company_id?: string
+          created_at?: string
+          evidence?: Json
+          from_stage?: string | null
+          id?: never
+          journey_id?: string
+          to_stage?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_journey_steps_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_journey_steps_journey_id_fkey"
+            columns: ["journey_id"]
+            isOneToOne: false
+            referencedRelation: "sales_journeys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales_journeys: {
+        Row: {
+          attempts: number
+          blocked_reason: string | null
+          channel: string
+          company_id: string
+          created_at: string
+          customer_id: string
+          follow_ups_sent: number
+          id: string
+          invoice_id: string | null
+          last_inbound_at: string | null
+          last_outbound_at: string | null
+          lease_owner: string | null
+          lease_until: string | null
+          meeting_id: string | null
+          mission_id: string | null
+          needs: Json
+          next_action: string | null
+          next_action_at: string | null
+          offer_id: string | null
+          quote_id: string | null
+          stage: string
+          stage_changed_at: string
+          strategy_arm: string | null
+          strategy_key: string | null
+          strategy_version: number | null
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          blocked_reason?: string | null
+          channel: string
+          company_id: string
+          created_at?: string
+          customer_id: string
+          follow_ups_sent?: number
+          id?: string
+          invoice_id?: string | null
+          last_inbound_at?: string | null
+          last_outbound_at?: string | null
+          lease_owner?: string | null
+          lease_until?: string | null
+          meeting_id?: string | null
+          mission_id?: string | null
+          needs?: Json
+          next_action?: string | null
+          next_action_at?: string | null
+          offer_id?: string | null
+          quote_id?: string | null
+          stage: string
+          stage_changed_at?: string
+          strategy_arm?: string | null
+          strategy_key?: string | null
+          strategy_version?: number | null
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          blocked_reason?: string | null
+          channel?: string
+          company_id?: string
+          created_at?: string
+          customer_id?: string
+          follow_ups_sent?: number
+          id?: string
+          invoice_id?: string | null
+          last_inbound_at?: string | null
+          last_outbound_at?: string | null
+          lease_owner?: string | null
+          lease_until?: string | null
+          meeting_id?: string | null
+          mission_id?: string | null
+          needs?: Json
+          next_action?: string | null
+          next_action_at?: string | null
+          offer_id?: string | null
+          quote_id?: string | null
+          stage?: string
+          stage_changed_at?: string
+          strategy_arm?: string | null
+          strategy_key?: string | null
+          strategy_version?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_journeys_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_journeys_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_journeys_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_journeys_mission_id_fkey"
+            columns: ["mission_id"]
+            isOneToOne: false
+            referencedRelation: "growth_missions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_journeys_offer_id_fkey"
+            columns: ["offer_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_offers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_journeys_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       saved_lead_filters: {
         Row: {
           company_id: string
@@ -9403,6 +10076,71 @@ export type Database = {
           },
         ]
       }
+      strategy_experiments: {
+        Row: {
+          baseline_rate: number | null
+          candidate_version: number
+          company_id: string
+          control_version: number
+          created_at: string
+          decided_at: string | null
+          holdout_pct: number
+          id: string
+          key: string
+          max_days: number
+          metric: string
+          min_lift: number
+          min_sample: number
+          result: Json | null
+          started_at: string
+          status: string
+        }
+        Insert: {
+          baseline_rate?: number | null
+          candidate_version: number
+          company_id: string
+          control_version: number
+          created_at?: string
+          decided_at?: string | null
+          holdout_pct?: number
+          id?: string
+          key: string
+          max_days?: number
+          metric: string
+          min_lift?: number
+          min_sample?: number
+          result?: Json | null
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          baseline_rate?: number | null
+          candidate_version?: number
+          company_id?: string
+          control_version?: number
+          created_at?: string
+          decided_at?: string | null
+          holdout_pct?: number
+          id?: string
+          key?: string
+          max_days?: number
+          metric?: string
+          min_lift?: number
+          min_sample?: number
+          result?: Json | null
+          started_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "strategy_experiments_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           active_user_count: number | null
@@ -9774,8 +10512,11 @@ export type Database = {
           min_unit_price: number | null
           name: string
           not_included: string
+          objection_answers: Json
           price_note: string | null
           price_unit: string | null
+          required_needs: string[]
+          requires_meeting: boolean
           status: string
           target_customers: string
           unit_price: number | null
@@ -9794,8 +10535,11 @@ export type Database = {
           min_unit_price?: number | null
           name: string
           not_included?: string
+          objection_answers?: Json
           price_note?: string | null
           price_unit?: string | null
+          required_needs?: string[]
+          requires_meeting?: boolean
           status?: string
           target_customers?: string
           unit_price?: number | null
@@ -9814,8 +10558,11 @@ export type Database = {
           min_unit_price?: number | null
           name?: string
           not_included?: string
+          objection_answers?: Json
           price_note?: string | null
           price_unit?: string | null
+          required_needs?: string[]
+          requires_meeting?: boolean
           status?: string
           target_customers?: string
           unit_price?: number | null
@@ -11009,6 +11756,26 @@ export type Database = {
         Returns: Json
       }
       activate_company: { Args: { _company_id: string }; Returns: boolean }
+      active_strategy: {
+        Args: { _company_id: string; _key?: string }
+        Returns: {
+          company_id: string
+          created_at: string
+          id: string
+          key: string
+          params: Json
+          reason: string | null
+          source_learning_id: string | null
+          status: string
+          version: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "growth_strategies"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       admin_update_employee: {
         Args: {
           _department: string
@@ -11033,6 +11800,15 @@ export type Database = {
         }
         Returns: Json
       }
+      ai_invoice_from_quote: {
+        Args: {
+          _actor: string
+          _company_id: string
+          _due_days?: number
+          _quote_id: string
+        }
+        Returns: Json
+      }
       ai_memory_caller_company: {
         Args: { _company_id: string; _require_admin: boolean }
         Returns: string
@@ -11040,6 +11816,26 @@ export type Database = {
       ai_policy_resource_allowed: {
         Args: { _allowed: string[]; _value: string }
         Returns: boolean
+      }
+      ai_reissue_quote_link: {
+        Args: {
+          _actor: string
+          _company_id: string
+          _quote_id: string
+          _token_hash: string
+          _valid_days?: number
+        }
+        Returns: Json
+      }
+      ai_send_quote: {
+        Args: {
+          _actor: string
+          _company_id: string
+          _quote_id: string
+          _token_hash: string
+          _valid_days?: number
+        }
+        Returns: Json
       }
       attach_invoice_checkout_session: {
         Args: {
@@ -11049,6 +11845,22 @@ export type Database = {
         }
         Returns: undefined
       }
+      book_meeting: {
+        Args: {
+          _attendee_email?: string
+          _attendee_name?: string
+          _booked_by?: string
+          _company_id: string
+          _customer_id: string
+          _idempotency_key: string
+          _location?: string
+          _purpose: string
+          _rescheduled_from?: string
+          _starts_at: string
+        }
+        Returns: Json
+      }
+      booking_caller_ok: { Args: { _company_id: string }; Returns: boolean }
       bootstrap_company: {
         Args: {
           _applicant_role?: string
@@ -11080,6 +11892,10 @@ export type Database = {
         Returns: boolean
       }
       can_manage_shifts: { Args: { _user_id: string }; Returns: boolean }
+      cancel_meeting: {
+        Args: { _by?: string; _meeting_id: string; _reason: string }
+        Returns: Json
+      }
       check_outreach: {
         Args: {
           _channel: string
@@ -11152,6 +11968,15 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      claim_due_journeys: {
+        Args: {
+          _lease_seconds?: number
+          _limit?: number
+          _per_tenant?: number
+          _worker: string
+        }
+        Returns: Json
       }
       claim_email_delivery_jobs: {
         Args: { p_limit?: number }
@@ -11240,6 +12065,24 @@ export type Database = {
           p_provider_message_id?: string
           p_status: string
         }
+        Returns: Json
+      }
+      complete_journey_run: {
+        Args: {
+          _blocked_reason?: string
+          _detail?: Json
+          _error_class?: string
+          _next_action?: string
+          _next_at?: string
+          _outcome: string
+          _retry_seconds?: number
+          _run_id: string
+          _worker: string
+        }
+        Returns: Json
+      }
+      complete_meeting: {
+        Args: { _meeting_id: string; _notes?: string; _outcome: string }
         Returns: Json
       }
       confirm_business_facts: { Args: { _ids: string[] }; Returns: number }
@@ -11412,7 +12255,51 @@ export type Database = {
         Args: { _company_id: string; _deal_id: string }
         Returns: Json
       }
+      decide_control_room_request: {
+        Args: {
+          _correction?: Json
+          _decision: string
+          _request_id: string
+          _rule?: Json
+        }
+        Returns: {
+          action_name: string | null
+          amount: number | null
+          autopilot_action_id: string | null
+          company_id: string
+          consequence_accept: string | null
+          consequence_reject: string | null
+          created_at: string
+          currency: string | null
+          data_basis: Json
+          decided_at: string | null
+          decided_by: string | null
+          decision: Json | null
+          dedupe_key: string
+          fact_key: string | null
+          id: string
+          journey_id: string | null
+          kind: string
+          mission_id: string | null
+          recipient: string | null
+          safe_alternative: string | null
+          status: string
+          title: string
+          uncertainty: string | null
+          why: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "control_room_requests"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       delete_draft_invoice: { Args: { p_invoice_id: string }; Returns: boolean }
+      derive_strategy_proposal: {
+        Args: { _company_id: string; _min_sample?: number }
+        Returns: Json
+      }
       emit_workspace_event:
         | {
             Args: {
@@ -11468,6 +12355,10 @@ export type Database = {
         Returns: Json
       }
       evaluate_growth_missions: { Args: { _now?: string }; Returns: number }
+      evaluate_strategy_experiment: {
+        Args: { _experiment_id: string }
+        Returns: Json
+      }
       find_contact_duplicates: {
         Args: { p_email: string; p_phone: string; p_workspace_id: string }
         Returns: {
@@ -11911,7 +12802,102 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      issue_quote_link_internal: {
+        Args: {
+          _actor: string
+          _quote: Database["public"]["Tables"]["quotes"]["Row"]
+          _token_hash: string
+          _valid_days: number
+        }
+        Returns: {
+          company_id: string
+          content_hash: string
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          quote_id: string
+          quote_version: number
+          revoked_at: string | null
+          token_hash: string
+          used_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "quote_acceptance_links"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       join_company_by_code: { Args: { _code: string }; Returns: string }
+      journey_apply: {
+        Args: {
+          _action: string
+          _actor: string
+          _evidence?: Json
+          _journey_id: string
+          _to: string
+        }
+        Returns: string
+      }
+      journey_event: {
+        Args: {
+          _action: string
+          _actor: string
+          _channel?: string
+          _company_id: string
+          _customer_id: string
+          _evidence?: Json
+          _to: string
+        }
+        Returns: string
+      }
+      journey_finish_action: {
+        Args: {
+          _action_id: string
+          _error?: string
+          _ok: boolean
+          _result: Json
+        }
+        Returns: undefined
+      }
+      journey_for_customer: {
+        Args: {
+          _channel: string
+          _company_id: string
+          _customer_id: string
+          _mission_id?: string
+          _stage: string
+        }
+        Returns: string
+      }
+      journey_gate_action: {
+        Args: {
+          _action_name: string
+          _input: Json
+          _journey_id: string
+          _reason: string
+          _request?: Json
+        }
+        Returns: Json
+      }
+      journey_mark_follow_up: {
+        Args: { _journey_id: string }
+        Returns: undefined
+      }
+      journey_plan: {
+        Args: { _j: Database["public"]["Tables"]["sales_journeys"]["Row"] }
+        Returns: {
+          action: string
+          due_at: string
+        }[]
+      }
+      journey_queue_health: { Args: never; Returns: Json }
+      journey_stage_rank: { Args: { _stage: string }; Returns: number }
+      journey_transition_allowed: {
+        Args: { _actor: string; _from: string; _to: string }
+        Returns: boolean
+      }
       link_business_entities: {
         Args: {
           p_company_id: string
@@ -11976,9 +12962,31 @@ export type Database = {
         Args: { _action: string; _company_id: string; _submission_id: string }
         Returns: string
       }
+      mark_invoice_payment_requested: {
+        Args: {
+          _company_id: string
+          _invoice_id: string
+          _provider: string
+          _provider_ref: string
+        }
+        Returns: Json
+      }
       mark_workflow_step_attention: {
         Args: { p_error: string; p_step_id: string; p_worker: string }
         Returns: undefined
+      }
+      meeting_slots: {
+        Args: {
+          _company_id: string
+          _from: string
+          _ignore_meeting?: string
+          _limit?: number
+          _to: string
+        }
+        Returns: {
+          ends_at: string
+          starts_at: string
+        }[]
       }
       mission_is_admin: { Args: { _user: string }; Returns: boolean }
       mission_scorecard: { Args: { _mission_id: string }; Returns: Json }
@@ -11986,7 +12994,24 @@ export type Database = {
         Args: { _mission_id: string }
         Returns: Json
       }
+      monitor_promoted_strategy: {
+        Args: { _experiment_id: string }
+        Returns: Json
+      }
+      negotiate_quote: {
+        Args: {
+          _actor: string
+          _company_id: string
+          _quote_id: string
+          _requested_discount_pct: number
+        }
+        Returns: Json
+      }
       normalize_phone_number: { Args: { p_phone: string }; Returns: string }
+      open_control_room_request: {
+        Args: { _company_id: string; _request: Json }
+        Returns: string
+      }
       propose_business_fact: {
         Args: {
           _company_id?: string
@@ -12029,6 +13054,19 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      propose_strategy_change: {
+        Args: {
+          _company_id: string
+          _key: string
+          _learning_id?: string
+          _max_days?: number
+          _metric?: string
+          _min_sample?: number
+          _params: Json
+          _reason: string
+        }
+        Returns: Json
+      }
       quote_content_hash: {
         Args: { _q: Database["public"]["Tables"]["quotes"]["Row"] }
         Returns: string
@@ -12067,6 +13105,23 @@ export type Database = {
       record_gmail_push: {
         Args: { _email: string; _history_id: string; _message_id: string }
         Returns: Json
+      }
+      record_invoice_payment_failure: {
+        Args: { _company_id: string; _invoice_id: string; _reason: string }
+        Returns: undefined
+      }
+      record_journey_needs: {
+        Args: {
+          _facts: Json
+          _journey_id: string
+          _offer_id?: string
+          _source_ref: string
+        }
+        Returns: Json
+      }
+      record_meeting_sync: {
+        Args: { _external_event_id?: string; _meeting_id: string; _ok: boolean }
+        Returns: undefined
       }
       record_mission_progress: {
         Args: {
@@ -12153,6 +13208,15 @@ export type Database = {
             Returns: Json
           }
       reject_business_fact: { Args: { _id: string }; Returns: undefined }
+      reschedule_meeting: {
+        Args: {
+          _by?: string
+          _idempotency_key: string
+          _meeting_id: string
+          _new_starts_at: string
+        }
+        Returns: Json
+      }
       reserve_mission_budget: {
         Args: {
           _amount: number
@@ -12251,9 +13315,37 @@ export type Database = {
       }
       revoke_invitation: { Args: { invitation_id: string }; Returns: boolean }
       revoke_phone_device: { Args: { p_device_id: string }; Returns: boolean }
+      rollback_strategy: { Args: { _key?: string }; Returns: Json }
       route_incoming_email: {
         Args: { p_company_id: string; p_email_id: string }
         Returns: Json
+      }
+      save_booking_settings: {
+        Args: { _settings: Json }
+        Returns: {
+          buffer_minutes: number
+          calendar_id: string | null
+          company_id: string
+          default_location: string | null
+          max_days_ahead: number
+          min_notice_hours: number
+          provider: string
+          slot_minutes: number
+          timezone: string
+          updated_at: string
+          updated_by: string | null
+          working_hours: Json
+        }
+        SetofOptions: {
+          from: "*"
+          to: "booking_settings"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_calendar_busy: {
+        Args: { _busy: Json; _company_id: string; _from: string; _to: string }
+        Returns: number
       }
       save_gmail_watch: {
         Args: {
@@ -12267,6 +13359,43 @@ export type Database = {
       save_mission_research_state: {
         Args: { _company_id: string; _mission_id: string; _state: Json }
         Returns: undefined
+      }
+      save_offer_sales_rules: {
+        Args: {
+          _objection_answers: Json
+          _offer_id: string
+          _required_needs: string[]
+          _requires_meeting: boolean
+        }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          company_id: string
+          created_at: string
+          created_by: string | null
+          currency: string
+          description: string
+          id: string
+          min_unit_price: number | null
+          name: string
+          not_included: string
+          objection_answers: Json
+          price_note: string | null
+          price_unit: string | null
+          required_needs: string[]
+          requires_meeting: boolean
+          status: string
+          target_customers: string
+          unit_price: number | null
+          updated_at: string
+          vat_rate: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "tenant_offers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       set_company_mode: {
         Args: { _company_id: string; _mode: string }
@@ -12332,6 +13461,29 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_sales_autopilot: {
+        Args: {
+          _disabled_channels?: string[]
+          _follow_up_days?: number
+          _max_follow_ups?: number
+          _paused: boolean
+        }
+        Returns: {
+          company_id: string
+          disabled_channels: string[]
+          follow_up_days: number
+          max_follow_ups: number
+          paused: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "sales_autopilot_settings"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       social_claim_post_for_publish: {
         Args: { p_company_id: string; p_post_id: string }
         Returns: Json
@@ -12346,6 +13498,25 @@ export type Database = {
           _score: number
         }
         Returns: Json
+      }
+      strategy_arm_stats: {
+        Args: {
+          _company_id: string
+          _key: string
+          _metric: string
+          _scope?: string
+          _since: string
+          _version: number
+        }
+        Returns: {
+          n: number
+          opted_out: number
+          successes: number
+        }[]
+      }
+      strategy_params_valid: {
+        Args: { _key: string; _params: Json }
+        Returns: boolean
       }
       transition_deal_stage: {
         Args: {
@@ -12371,6 +13542,10 @@ export type Database = {
           p_target_status: string
         }
         Returns: Json
+      }
+      two_proportion_z: {
+        Args: { _n1: number; _n2: number; _s1: number; _s2: number }
+        Returns: number
       }
       update_compliance_item: {
         Args: { _company_id: string; _item: string; _value: boolean }

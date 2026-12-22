@@ -18,6 +18,7 @@ import {
   UsersThree, Clock, CalendarCheck, CalendarDots, AirplaneTilt, Money, UserPlus, ChartBar, ChartPieSlice,
   TreeStructure, ChatCenteredDots, ShieldCheck, PlugsConnected, Brain, Lightning, Robot, LinkSimple, Lifebuoy, GearSix, Target,
   Plus, List, SidebarSimple, User, SignOut,
+  Handshake,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { useMyBlockedModules, type ModuleKey } from "@/hooks/api/useModuleAccess";
@@ -96,6 +97,7 @@ function useNavGroups(): NavGroup[] {
       items: [
         { label: t("nav.controlRoomDashboard"), path: "workspace/control-room", icon: SquaresFour },
         { label: t("nav.growthPlan"), path: "workspace/growth-plan", icon: Target },
+        { label: t("nav.salesEngine"), path: "workspace/sales-engine", icon: Handshake },
         { label: t("nav.workflowStudio"), path: "workspace/studio", icon: TreeStructure },
         { label: t("nav.workflowChat"), path: "workspace/workflow-chat", icon: ChatCenteredDots },
         { label: t("nav.operatingManager"), path: "workspace/operating-manager", icon: ShieldCheck },

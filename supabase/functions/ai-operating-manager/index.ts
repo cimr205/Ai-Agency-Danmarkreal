@@ -5,6 +5,8 @@ import { corsHeaders } from "../_shared/cors.ts";
 import { validateLeadUpdate } from "../_shared/leadUpdate.ts";
 import { parsePolicyDecision } from "../_shared/actionPolicy.ts";
 import { outreachRefusal, parseOutreachCheck, withOptOut } from "../_shared/outreach.ts";
+import { executeAdsAction } from "../_shared/adsExecutor.ts";
+import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { checkModelHealth, generateStructured, generateText, resolveModel } from "../_shared/operatingModelRouter.ts";
 
 type JsonObject = Record<string, unknown>;
@@ -128,6 +130,16 @@ const ACTIONS: Record<string, ActionDefinition> = {
     requiredFields: { to: "email", subject: "string", body: "string" },
     optionalFields: { purpose: "string" },
     risk: "high", connector: "email.send", rollback: null,
+  },
+  "ads.campaign.pause": {
+    name: "ads.campaign.pause", description: "Sæt en Meta-annoncekampagne på pause", requiredRoles: MANAGER_ROLES,
+    requiredFields: { campaign_id: "string" },
+    risk: "medium", connector: "meta.ads", rollback: "Genstart kampagnen i Meta Ads",
+  },
+  "ads.budget.change": {
+    name: "ads.budget.change", description: "Ændr dagsbudget for en Meta-annoncekampagne", requiredRoles: MANAGER_ROLES,
+    requiredFields: { campaign_id: "string", daily_budget: "number" },
+    risk: "high", connector: "meta.ads", rollback: "Sæt det tidligere dagsbudget igen",
   },
   "integration.tool.execute": {
     name: "integration.tool.execute", description: "Udfør en handling i en forbundet app", requiredRoles: MANAGER_ROLES,
@@ -665,6 +677,10 @@ async function executeRegisteredAction(db: any, authHeader: string, companyId: s
     }).select("id,position,department,status,applicants_count").single();
     if (error) throw new Error(error.message); return data;
   }
+  if (name === "ads.campaign.pause" || name === "ads.budget.change") {
+    return await executeAdsAction(db, companyId, name, input as { campaign_id: string; daily_budget?: number },
+      { decryptToken: decryptMetaToken, fetchFn: fetch, graphBase: `https://graph.facebook.com/${Deno.env.get("META_GRAPH_VERSION") || "v26.0"}` });
+  }
   if (name === "email.send") {
     const { data: account } = await db.from("email_accounts").select("id").eq("company_id", companyId).eq("user_id", userId).eq("status", "connected").maybeSingle();
     if (!account) throw new Error("Forbind en emailkonto før handlingen kan udføres");
@@ -838,6 +854,21 @@ Deno.serve(withSentry("ai-operating-manager", async (req) => {
     if (!actionId) return jsonError("actionId is required", 400);
     const { data: current } = await db.from("autopilot_actions").select("*").eq("id", actionId).eq("company_id", companyId).maybeSingle();
     if (!current) return jsonError("Action not found", 404);
+    // Sales journey actions are performed by the journey conductor behind its
+    // own gate. Here the owner only decides; a database trigger closes the
+    // Control Room request and resumes the journey, so nothing runs twice.
+    if (current.entity_type === "sales_journey" && (operation === "approve" || operation === "reject")) {
+      if (!roles.some((r) => r === "owner" || r === "company_admin")) return jsonError("Only an owner or admin can decide", 403);
+      if (current.status !== "awaiting_approval") return jsonError("Action can no longer be decided", 409);
+      const now = new Date().toISOString();
+      const patch = operation === "approve"
+        ? { status: "approved", approved_by: user.id, approved_at: now, reviewed_by: user.id, updated_at: now }
+        : { status: "rejected", rejected_at: now, reviewed_by: user.id, updated_at: now };
+      const { error } = await db.from("autopilot_actions").update(patch).eq("id", actionId).eq("company_id", companyId).eq("status", "awaiting_approval");
+      if (error) throw new Error(error.message);
+      await audit(db, companyId, actionId, user.id, operation === "approve" ? "approved" : "rejected", current.status, patch.status, { via: "sales_journey" });
+      return response({ ok: true, status: patch.status, handedTo: "journey-conductor" });
+    }
     const name = canonicalAction(current.execution_function || current.action_type);
     const definition = ACTIONS[name];
     if (!definition) return jsonError(`Action ${name} is no longer registered`, 409);

@@ -516,7 +516,8 @@
     "aiPermissions": "AI-tilladelser",
     "businessMemory": "Virksomhedens hukommelse",
     "growthPlan": "Vækstplan",
-    "inboundForms": "Hjemmesideformularer"
+    "inboundForms": "Hjemmesideformularer",
+    "salesEngine": "Salgsmotor"
   },
   "workforce": {
     "dashboardTitle": "Bemandingsoverblik",
@@ -4674,7 +4675,9 @@
       "hrEmployeeCreate": "Opret medarbejderprofiler",
       "hrLeaveReview": "Godkend eller afvis ferie",
       "integrationToolExecute": "Udfør handlinger i forbundne apps",
-      "quoteCreate": "Udarbejd tilbud ud fra godkendte ydelser"
+      "quoteCreate": "Udarbejd tilbud ud fra godkendte ydelser",
+      "adsCampaignPause": "Sæt annoncekampagner på pause, der spilder budget",
+      "adsBudgetChange": "Ændre annoncebudgetter inden for jeres rammer"
     },
     "categories": {
       "tasks": "Opgaver",
@@ -4988,6 +4991,200 @@
       "replaced": "Et nyere link har erstattet dette.",
       "unavailable": "Tilbuddet kan ikke længere accepteres.",
       "name_required": "Skriv dit fulde navn."
+    }
+  },
+  "salesEngine": {
+    "title": "Salgsmotor",
+    "intro": "Alle kunder AI'en arbejder med, hvad den gør som det næste, og de beslutninger den har brug for fra dig. Intet sendes uden for de tilladelser, du har givet.",
+    "tabs": {
+      "requests": "Kræver dig",
+      "journeys": "Kunder",
+      "meetings": "Møder",
+      "strategy": "Playbook",
+      "settings": "Indstillinger"
+    },
+    "kind": {
+      "permission": "Tilladelse",
+      "missing_fact": "Manglende fakta",
+      "escalation": "Eskalering",
+      "dead_letter": "Fejlede gentagne gange"
+    },
+    "request": {
+      "recipient": "Modtager",
+      "amount": "Beløb",
+      "ifYes": "Hvis du godkender",
+      "ifNo": "Hvis du afviser",
+      "uncertainty": "Usikkerhed",
+      "basis": "Hvad AI'en byggede på",
+      "approveOnce": "Godkend én gang",
+      "alwaysAllow": "Tillad altid inden for rammer",
+      "correct": "Ret AI'en",
+      "reject": "Afvis"
+    },
+    "rule": {
+      "perDay": "Maks. pr. dag",
+      "maxAmount": "Maks. beløb",
+      "save": "Gem regel og fortsæt",
+      "hint": "AI'en må derefter gøre dette selv inden for rammerne. Du kan trække reglen tilbage under AI-tilladelser."
+    },
+    "correct": {
+      "label": "Hvad er rigtigt?",
+      "placeholder": "Skriv det korrekte fakta eller svar",
+      "hint": "Gemmes som bekræftet fakta i virksomhedshukommelsen og bruges fremover.",
+      "save": "Gem rettelse"
+    },
+    "requests": {
+      "empty": "Intet kræver dig lige nu.",
+      "history": "Besluttet"
+    },
+    "status": {
+      "open": "Åben",
+      "approved_once": "Godkendt én gang",
+      "rule_granted": "Regel givet",
+      "corrected": "Rettet",
+      "rejected": "Afvist",
+      "expired": "Besvaret andetsteds"
+    },
+    "journeys": {
+      "empty": "Ingen kunder i denne visning.",
+      "unknown": "Ukendt kunde",
+      "filter": {
+        "all": "Alle",
+        "active": "I gang",
+        "blocked": "Venter",
+        "won": "Betalt"
+      }
+    },
+    "blocked": {
+      "awaiting_owner": "Venter på dig",
+      "no_email": "Ingen e-mailadresse",
+      "contact_not_allowed": "Intet lovligt grundlag for kontakt",
+      "no_contact_basis": "Intet lovligt grundlag for kontakt",
+      "needs_qualification": "Skal kvalificeres",
+      "dead_letter": "Fejlede gentagne gange",
+      "owner_rejected": "Afvist af dig",
+      "error": "Teknisk fejl",
+      "unknown_action": "Ukendt trin"
+    },
+    "actor": {
+      "ai": "AI",
+      "owner": "Dig",
+      "customer": "Kunde",
+      "system": "System",
+      "provider": "Udbyder"
+    },
+    "meetings": {
+      "empty": "Ingen møder den seneste uge eller fremover.",
+      "held": "Afholdt",
+      "noShow": "Udeblev",
+      "cancel": "Aflys",
+      "cancelReason": "Aflyst af virksomheden",
+      "status": {
+        "booked": "Booket",
+        "cancelled": "Aflyst",
+        "completed": "Afholdt",
+        "no_show": "Udeblev"
+      }
+    },
+    "settings": {
+      "autopilot": "Salgsautopilot",
+      "autopilotHint": "Pause stopper al ny kontakt, svar og opfølgning med det samme.",
+      "paused": "Sat på pause",
+      "running": "Kører",
+      "followUpDays": "Dage før opfølgning",
+      "maxFollowUps": "Maks. opfølgninger",
+      "booking": "Booking",
+      "bookingHint": "Bookeren tilbyder kun tider inden for jeres arbejdstid og kalender.",
+      "slotMinutes": "Mødelængde (min)",
+      "noticeHours": "Mindste varsel (timer)",
+      "bufferMinutes": "Buffer (min)",
+      "save": "Gem"
+    },
+    "strategy": {
+      "active": "Aktiv playbook",
+      "hint": "Ændringer testes først på halvdelen af nye kunder og beholdes kun, hvis de vinder. Et tab rulles automatisk tilbage.",
+      "rollback": "Rul tilbage til forrige version",
+      "none": "Ingen playbook endnu: den oprettes med den første kunde.",
+      "experiments": "Tests",
+      "noExperiments": "Ingen tests endnu.",
+      "param": {
+        "opener": "Åbning",
+        "cta": "Opfordring",
+        "follow_up_days": "Opfølgningsdage",
+        "tone": "Tone",
+        "max_follow_ups": "Maks. opfølgninger"
+      },
+      "metric": {
+        "reply_rate": "Svarrate",
+        "booking_rate": "Bookingrate",
+        "win_rate": "Vinderrate",
+        "paid_rate": "Betalingsrate"
+      },
+      "status": {
+        "running": "Kører",
+        "promoted": "Vandt",
+        "rolled_back": "Rullet tilbage",
+        "inconclusive": "Uafklaret",
+        "stopped": "Stoppet",
+        "rolled_back_after_promotion": "Rullet tilbage efter sejr",
+        "confirmed": "Bekræftet"
+      }
+    },
+    "toast": {
+      "approved": "Godkendt: AI'en fortsætter.",
+      "rejected": "Afvist.",
+      "ruleGranted": "Regel gemt: AI'en fortsætter.",
+      "corrected": "Rettelse gemt.",
+      "meetingHeld": "Markeret som afholdt.",
+      "meetingNoShow": "Markeret som udeblevet.",
+      "meetingCancelled": "Mødet er aflyst.",
+      "saved": "Gemt.",
+      "rolledBack": "Rullet tilbage."
+    },
+    "errors": {
+      "generic": "Noget gik galt. Prøv igen."
+    },
+    "stage": {
+      "discovered": "Fundet",
+      "researched": "Undersøgt",
+      "qualified": "Kvalificeret",
+      "contact_eligible": "Må kontaktes",
+      "outreach_planned": "Kontakt planlagt",
+      "attempted": "Kontaktet",
+      "responded": "Har svaret",
+      "needs_known": "Behov kendt",
+      "meeting_booked": "Møde booket",
+      "opportunity": "Mulighed",
+      "quote_draft": "Tilbud udkast",
+      "quote_sent": "Tilbud sendt",
+      "negotiating": "Forhandler",
+      "accepted": "Accepteret",
+      "invoiced": "Faktureret",
+      "payment_pending": "Afventer betaling",
+      "paid": "Betalt",
+      "disqualified": "Diskvalificeret",
+      "opted_out": "Frabedt sig kontakt",
+      "rejected": "Afviste tilbud",
+      "expired": "Tilbud udløbet",
+      "payment_failed": "Betaling fejlede",
+      "refunded": "Refunderet",
+      "lost": "Tabt"
+    },
+    "action": {
+      "research.qualify": "Kvalificér",
+      "outreach.plan": "Tjek kontaktgrundlag",
+      "outreach.send": "Send første mail",
+      "outreach.follow_up": "Følg op",
+      "closer.reply": "Svar kunden",
+      "booking.propose": "Foreslå tider",
+      "booking.follow_up": "Spørg om mødet blev holdt",
+      "quote.create": "Opret tilbud",
+      "quote.send": "Send tilbud",
+      "closer.quote_follow_up": "Påmind om tilbud",
+      "invoice.create": "Opret faktura",
+      "payment.request": "Send betalingslink",
+      "payment.reconcile": "Tjek betaling",
+      "learning.record": "Registrér resultat"
     }
   }
 }

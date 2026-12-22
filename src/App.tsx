@@ -38,6 +38,7 @@ const ControlRoomDashboardPage = lazy(() => import("@/pages/app/workspace/Contro
 const ActionPermissionsPage = lazy(() => import("@/pages/app/workspace/ActionPermissionsPage"));
 const BusinessMemoryPage = lazy(() => import("@/pages/app/workspace/BusinessMemoryPage"));
 const GrowthPlanPage = lazy(() => import("@/pages/app/workspace/GrowthPlanPage"));
+const SalesEnginePage = lazy(() => import("@/pages/app/workspace/SalesEnginePage"));
 const InboundFormsPage = lazy(() => import("@/pages/app/workspace/InboundFormsPage"));
 const LeadsPage = lazy(() => import("@/pages/app/crm/LeadsPage"));
 const DealsPage = lazy(() => import("@/pages/app/crm/DealsPage"));
@@ -331,6 +332,7 @@ const App = () => (
                   <Route path="workspace/permissions" element={<ErrorBoundary><ActionPermissionsPage /></ErrorBoundary>} />
                   <Route path="workspace/memory" element={<ErrorBoundary><BusinessMemoryPage /></ErrorBoundary>} />
                   <Route path="workspace/growth-plan" element={<ErrorBoundary><GrowthPlanPage /></ErrorBoundary>} />
+                  <Route path="workspace/sales-engine" element={<ErrorBoundary><SalesEnginePage /></ErrorBoundary>} />
                   <Route path="workspace/inbound-forms" element={<ErrorBoundary><InboundFormsPage /></ErrorBoundary>} />
                   <Route path="crm/leads" element={<ErrorBoundary><LeadsPage /></ErrorBoundary>} />
                   <Route path="crm/pipeline" element={<Navigate to="../crm/deals?view=board" replace />} />

@@ -496,7 +496,8 @@
     "aiPermissions": "AI permissions",
     "businessMemory": "Business memory",
     "growthPlan": "Growth plan",
-    "inboundForms": "Website forms"
+    "inboundForms": "Website forms",
+    "salesEngine": "Sales engine"
   },
   "workforce": {
     "dashboardTitle": "Workforce Dashboard",
@@ -4674,7 +4675,9 @@
       "hrEmployeeCreate": "Create employee profiles",
       "hrLeaveReview": "Approve or reject leave",
       "integrationToolExecute": "Run actions in connected apps",
-      "quoteCreate": "Draft quotes from approved offers"
+      "quoteCreate": "Draft quotes from approved offers",
+      "adsCampaignPause": "Pause ad campaigns that waste budget",
+      "adsBudgetChange": "Change ad budgets within your limits"
     },
     "categories": {
       "tasks": "Tasks",
@@ -4988,6 +4991,200 @@
       "replaced": "A newer link has replaced this one.",
       "unavailable": "The quote can no longer be accepted.",
       "name_required": "Write your full name."
+    }
+  },
+  "salesEngine": {
+    "title": "Sales engine",
+    "intro": "Every customer the AI is working on, what it does next, and the decisions it needs from you. Nothing is sent outside the permissions you have given.",
+    "tabs": {
+      "requests": "Needs you",
+      "journeys": "Customers",
+      "meetings": "Meetings",
+      "strategy": "Playbook",
+      "settings": "Settings"
+    },
+    "kind": {
+      "permission": "Permission",
+      "missing_fact": "Missing fact",
+      "escalation": "Escalation",
+      "dead_letter": "Failed repeatedly"
+    },
+    "request": {
+      "recipient": "Recipient",
+      "amount": "Amount",
+      "ifYes": "If you approve",
+      "ifNo": "If you reject",
+      "uncertainty": "Uncertainty",
+      "basis": "What the AI based this on",
+      "approveOnce": "Approve once",
+      "alwaysAllow": "Always allow within limits",
+      "correct": "Correct the AI",
+      "reject": "Reject"
+    },
+    "rule": {
+      "perDay": "Max per day",
+      "maxAmount": "Max amount",
+      "save": "Save rule and continue",
+      "hint": "The AI may then do this on its own within these limits. You can withdraw the rule under AI permissions."
+    },
+    "correct": {
+      "label": "What is right?",
+      "placeholder": "Write the correct fact or answer",
+      "hint": "Saved as a confirmed fact in the business memory and used from now on.",
+      "save": "Save correction"
+    },
+    "requests": {
+      "empty": "Nothing needs you right now.",
+      "history": "Decided"
+    },
+    "status": {
+      "open": "Open",
+      "approved_once": "Approved once",
+      "rule_granted": "Rule granted",
+      "corrected": "Corrected",
+      "rejected": "Rejected",
+      "expired": "Answered elsewhere"
+    },
+    "journeys": {
+      "empty": "No customers in this view.",
+      "unknown": "Unknown customer",
+      "filter": {
+        "all": "All",
+        "active": "In progress",
+        "blocked": "Waiting",
+        "won": "Paid"
+      }
+    },
+    "blocked": {
+      "awaiting_owner": "Waiting for you",
+      "no_email": "No email address",
+      "contact_not_allowed": "No legal basis for contact",
+      "no_contact_basis": "No legal basis for contact",
+      "needs_qualification": "Needs qualification",
+      "dead_letter": "Failed repeatedly",
+      "owner_rejected": "Rejected by you",
+      "error": "Technical error",
+      "unknown_action": "Unknown step"
+    },
+    "actor": {
+      "ai": "AI",
+      "owner": "You",
+      "customer": "Customer",
+      "system": "System",
+      "provider": "Provider"
+    },
+    "meetings": {
+      "empty": "No meetings in the last week or ahead.",
+      "held": "Held",
+      "noShow": "No-show",
+      "cancel": "Cancel",
+      "cancelReason": "Cancelled by the company",
+      "status": {
+        "booked": "Booked",
+        "cancelled": "Cancelled",
+        "completed": "Held",
+        "no_show": "No-show"
+      }
+    },
+    "settings": {
+      "autopilot": "Sales autopilot",
+      "autopilotHint": "Pause stops all new outreach, replies and follow-ups at once.",
+      "paused": "Paused",
+      "running": "Running",
+      "followUpDays": "Days before follow-up",
+      "maxFollowUps": "Max follow-ups",
+      "booking": "Booking",
+      "bookingHint": "The booker only offers times inside your working hours and calendar.",
+      "slotMinutes": "Meeting length (min)",
+      "noticeHours": "Minimum notice (hours)",
+      "bufferMinutes": "Buffer (min)",
+      "save": "Save"
+    },
+    "strategy": {
+      "active": "Active playbook",
+      "hint": "Changes are tested on half of new customers first and only kept if they win. A loss is rolled back automatically.",
+      "rollback": "Roll back to previous version",
+      "none": "No playbook yet: it is created with the first customer.",
+      "experiments": "Tests",
+      "noExperiments": "No tests yet.",
+      "param": {
+        "opener": "Opener",
+        "cta": "Call to action",
+        "follow_up_days": "Follow-up days",
+        "tone": "Tone",
+        "max_follow_ups": "Max follow-ups"
+      },
+      "metric": {
+        "reply_rate": "Reply rate",
+        "booking_rate": "Booking rate",
+        "win_rate": "Win rate",
+        "paid_rate": "Paid rate"
+      },
+      "status": {
+        "running": "Running",
+        "promoted": "Won",
+        "rolled_back": "Rolled back",
+        "inconclusive": "Inconclusive",
+        "stopped": "Stopped",
+        "rolled_back_after_promotion": "Rolled back after win",
+        "confirmed": "Confirmed"
+      }
+    },
+    "toast": {
+      "approved": "Approved: the AI continues.",
+      "rejected": "Rejected.",
+      "ruleGranted": "Rule saved: the AI continues.",
+      "corrected": "Correction saved.",
+      "meetingHeld": "Marked as held.",
+      "meetingNoShow": "Marked as no-show.",
+      "meetingCancelled": "Meeting cancelled.",
+      "saved": "Saved.",
+      "rolledBack": "Rolled back."
+    },
+    "errors": {
+      "generic": "Something went wrong. Try again."
+    },
+    "stage": {
+      "discovered": "Found",
+      "researched": "Researched",
+      "qualified": "Qualified",
+      "contact_eligible": "May be contacted",
+      "outreach_planned": "Outreach planned",
+      "attempted": "Contacted",
+      "responded": "Replied",
+      "needs_known": "Needs known",
+      "meeting_booked": "Meeting booked",
+      "opportunity": "Opportunity",
+      "quote_draft": "Quote drafted",
+      "quote_sent": "Quote sent",
+      "negotiating": "Negotiating",
+      "accepted": "Accepted",
+      "invoiced": "Invoiced",
+      "payment_pending": "Awaiting payment",
+      "paid": "Paid",
+      "disqualified": "Disqualified",
+      "opted_out": "Opted out",
+      "rejected": "Rejected quote",
+      "expired": "Quote expired",
+      "payment_failed": "Payment failed",
+      "refunded": "Refunded",
+      "lost": "Lost"
+    },
+    "action": {
+      "research.qualify": "Qualify",
+      "outreach.plan": "Check contact basis",
+      "outreach.send": "Send first mail",
+      "outreach.follow_up": "Follow up",
+      "closer.reply": "Reply to customer",
+      "booking.propose": "Propose times",
+      "booking.follow_up": "Ask if meeting was held",
+      "quote.create": "Create quote",
+      "quote.send": "Send quote",
+      "closer.quote_follow_up": "Remind about quote",
+      "invoice.create": "Create invoice",
+      "payment.request": "Send payment link",
+      "payment.reconcile": "Check payment",
+      "learning.record": "Record result"
     }
   }
 }
