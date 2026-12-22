@@ -58,9 +58,17 @@ describe("action catalog stays in sync with the action registry", () => {
     catalog.set(m[1], { risk: m[2], autonomy: m[3] });
   }
 
+  // Granted like any action, but executed only by the sales journey, which
+  // checks Meta's reply window first; the Operating Manager cannot send them.
+  const JOURNEY_ONLY = ["social.message"];
+
   it("lists every registered action with the same risk", () => {
     expect(registry.size).toBeGreaterThan(10);
-    expect([...catalog.keys()].sort()).toEqual([...registry.keys()].sort());
+    expect([...catalog.keys()].filter((k) => !JOURNEY_ONLY.includes(k)).sort()).toEqual([...registry.keys()].sort());
+    for (const name of JOURNEY_ONLY) {
+      expect(catalog.has(name), name).toBe(true);
+      expect(registry.has(name), `${name} must not be executable from the Operating Manager`).toBe(false);
+    }
     for (const [name, risk] of registry) expect(catalog.get(name)?.risk, name).toBe(risk);
   });
 

@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI } from "../_shared/aiConnection.ts";
 import { requireActiveSubscription } from "../_shared/subscriptionGate.ts";
+import { currentHistoryId, listAddedSince } from "../_shared/gmailHistory.ts";
 
 interface EmailAccount {
   id: string;
@@ -199,11 +200,26 @@ async function refreshAccessToken(refreshToken: string, supabaseAdmin: SupabaseC
 }
 
 async function fetchGmailMessages(accessToken: string, account: EmailAccount, userId: string, supabaseAdmin: SupabaseClient, maxResults: number): Promise<SyncedEmail[] | null> {
-  // Fetch all message IDs with pagination (Gmail API max 100 per page)
   let allMessageIds: GmailMessageId[] = [];
   let pageToken: string | null = null;
+  // Incremental first: only what changed since the last history id.
+  const start = (account as { gmail_history_id?: string | null }).gmail_history_id;
+  let nextHistoryId: string | null = null;
+  let incremental = false;
+  if (start) {
+    const h = await listAddedSince(accessToken, start);
+    if (h.kind === "unauthorized") return null;
+    if (h.kind === "changes") {
+      incremental = true;
+      allMessageIds = h.messageIds.map((id) => ({ id, threadId: "" }));
+      nextHistoryId = h.historyId;
+    } else if (h.kind === "error") {
+      console.warn("Gmail history error, falling back to a full sync:", h.status);
+    }
+  }
+  if (!incremental) nextHistoryId = await currentHistoryId(accessToken);
 
-  do {
+  if (!incremental) do {
     let url = `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100`;
     if (pageToken) url += `&pageToken=${pageToken}`;
 
@@ -223,8 +239,9 @@ async function fetchGmailMessages(accessToken: string, account: EmailAccount, us
     }
   } while (pageToken);
 
-  console.log(`Fetching details for ${allMessageIds.length} messages...`);
+  console.log(`Fetching details for ${allMessageIds.length} messages (${incremental ? "incremental" : "full"})...`);
   const emails: SyncedEmail[] = [];
+  let missed = 0;
 
   // Fetch details in parallel batches of 10
   for (let i = 0; i < allMessageIds.length; i += 10) {
@@ -239,7 +256,7 @@ async function fetchGmailMessages(accessToken: string, account: EmailAccount, us
     );
 
     for (const result of results) {
-      if (result.status !== "fulfilled" || !result.value) continue;
+      if (result.status !== "fulfilled" || !result.value) { missed++; continue; }
       const detail = result.value;
 
       try {
@@ -343,6 +360,14 @@ async function fetchGmailMessages(accessToken: string, account: EmailAccount, us
       }
     }
     console.log(`Upserted ${emails.length} emails`);
+  }
+
+  // Advance the checkpoint only when every changed message was stored, so a
+  // failed fetch is picked up again by the next sync instead of being lost.
+  if (nextHistoryId && missed === 0) {
+    await supabaseAdmin.from("email_accounts").update({ gmail_history_id: nextHistoryId, gmail_sync_requested_at: null }).eq("id", account.id);
+  } else if (missed) {
+    console.warn(`Gmail sync: ${missed} message(s) not fetched; history checkpoint kept`);
   }
 
   return emails;

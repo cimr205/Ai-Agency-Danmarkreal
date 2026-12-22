@@ -28,6 +28,16 @@ export interface EmailProvider {
   /** Sends and records the outbound email row; returns the provider id. */
   send(m: OutgoingEmail): Promise<{ providerMessageId: string }>;
 }
+/** A reply on Facebook or Instagram inside Meta's messaging window. */
+export interface OutgoingSocial {
+  companyId: string; customerId: string; platform: "facebook" | "instagram"; accountId: string; recipientId: string;
+  mode: "standard" | "private_reply"; commentId: string | null; commentEventId: string | null; text: string; actionId: string;
+}
+export interface SocialProvider {
+  readonly name: string;
+  /** Sends and records the outbound social message; returns the provider id. */
+  send(m: OutgoingSocial): Promise<{ providerMessageId: string }>;
+}
 export interface PaymentProvider {
   readonly name: string;
   createLink(i: { companyId: string; invoiceId: string; amount: number; currency: string; idempotencyKey: string }): Promise<{ ref: string; url: string }>;
@@ -45,6 +55,8 @@ export interface ConductorPorts {
   sha256Hex(s: string): Promise<string>;
   /** The language model that leads the dialogue. Without it the deterministic closer answers. */
   brain?: CloserBrain | null;
+  /** Facebook/Instagram replies. Without it a customer reachable only there waits for the owner. */
+  social?: SocialProvider | null;
 }
 
 export interface JourneyRow {
@@ -150,10 +162,15 @@ function factText(v: unknown): string {
 
 async function brainInput(p: ConductorPorts, ctx: JourneyContext, msg: { ref: string; text: string }): Promise<BrainInput> {
   const j = ctx.j;
-  const rows = (await one<Array<Any>>(p.db.from("emails").select("direction,body_text,snippet,created_at").eq("company_id", j.company_id)
+  const mails = (await one<Array<Any>>(p.db.from("emails").select("direction,body_text,snippet,created_at").eq("company_id", j.company_id)
     .eq("customer_id", ctx.customer.id).order("created_at", { ascending: false }).limit(11))) ?? [];
-  const history = rows.slice(1).reverse().map((r) => ({ direction: (r.direction === "inbound" ? "in" : "out") as "in" | "out", at: String(r.created_at ?? ""),
-    text: String(r.body_text ?? r.snippet ?? "") }));
+  const dms = (await one<Array<Any>>(p.db.from("social_messages").select("direction,body,sent_at").eq("company_id", j.company_id)
+    .eq("customer_id", ctx.customer.id).order("sent_at", { ascending: false }).limit(11))) ?? [];
+  // One conversation across channels, newest first; the newest is the message being answered.
+  const rows = [...mails.map((r) => ({ direction: r.direction, at: String(r.created_at ?? ""), text: String(r.body_text ?? r.snippet ?? "") })),
+    ...dms.map((r) => ({ direction: r.direction, at: String(r.sent_at ?? ""), text: String(r.body ?? "") }))]
+    .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 11);
+  const history = rows.slice(1).reverse().map((r) => ({ direction: (r.direction === "inbound" ? "in" : "out") as "in" | "out", at: r.at, text: r.text }));
   const quote = j.quote_id ? await one(p.db.from("quotes").select("total,currency,version").eq("id", j.quote_id).maybeSingle()) : null;
   const needs: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(j.needs ?? {})) if (k !== "proposed_slots") needs[k] = (v as { value: unknown })?.value;
@@ -197,7 +214,7 @@ interface EmailIntent {
 
 async function sendEmail(p: ConductorPorts, ctx: JourneyContext, msg: EmailIntent): Promise<SendResult> {
   const to = ctx.customer.email?.trim();
-  if (!to) return { sent: false, outcome: { outcome: "blocked", blockedReason: "no_email", detail: { what: msg.gateKey } } };
+  if (!to) return await sendSocial(p, ctx, msg);
   const check = parseOutreachCheck(await call(p.db, "check_outreach", { _company_id: ctx.j.company_id, _channel: "email", _email: to, _purpose: msg.purpose, _customer_id: ctx.customer.id }));
   if (!check.allowed) {
     return { sent: false, outcome: { outcome: "blocked", blockedReason: `contact_not_allowed:${check.reason}`, detail: { alternatives: check.alternatives } } };
@@ -231,9 +248,54 @@ async function sendEmail(p: ConductorPorts, ctx: JourneyContext, msg: EmailInten
   }
 }
 
+/**
+ * A customer without e-mail who wrote on Facebook or Instagram is answered
+ * there, through the same gate and policy, and only inside Meta's window
+ * (24 hours after their last message, or one private reply to a comment
+ * within 7 days). Outside it nothing is sent and the owner decides.
+ */
+async function sendSocial(p: ConductorPorts, ctx: JourneyContext, msg: EmailIntent): Promise<SendResult> {
+  const w = await call<Any>(p.db, "social_reply_window", { _company_id: ctx.j.company_id, _customer_id: ctx.customer.id });
+  if (!w?.open) {
+    const reason = w?.reason === "no_social_contact" ? "no_email" : `social_window:${w?.reason ?? "closed"}`;
+    return { sent: false, outcome: { outcome: "blocked", blockedReason: reason, detail: { what: msg.gateKey, window: w } } };
+  }
+  if (!p.social) return { sent: false, outcome: { outcome: "blocked", blockedReason: "social_not_connected", detail: { what: msg.gateKey, platform: w.platform } } };
+  const preview = msg.body;
+  const input = { recipient: `${w.platform}:${w.recipient_id}`, platform: w.platform, mode: w.mode, purpose: msg.purpose, key: msg.gateKey, ...(msg.extraInput ?? {}) };
+  const g = await gate(p, ctx.j, "social.message", input, msg.why, {
+    title: msg.title, why: msg.why, recipient: `${w.platform}:${w.recipient_id}`,
+    preview: { body: preview, platform: w.platform, mode: w.mode, until: w.until },
+    consequence_accept: "Beskeden sendes til kunden på samme kanal, som kunden skrev på.",
+    consequence_reject: "Beskeden sendes ikke; sagen venter på jer.",
+  });
+  if (!g.go) return { sent: false, outcome: gateOutcome(g, msg.gateKey) };
+  if (g.reconcile) {
+    const already = await one(p.db.from("social_messages").select("external_id").eq("company_id", ctx.j.company_id).eq("autopilot_action_id", g.action_id).maybeSingle());
+    if (already) {
+      await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: already.external_id, reconciled: true } });
+      return SENT;
+    }
+  }
+  try {
+    // Social messages are plain text: no e-mail opt-out footer, and secrets stay out of the preview the owner saw.
+    const text = msg.prepare ? await msg.prepare() : preview;
+    const res = await p.social.send({ companyId: ctx.j.company_id, customerId: ctx.customer.id, platform: w.platform, accountId: w.account_id,
+      recipientId: w.recipient_id, mode: w.mode, commentId: w.comment_id ?? null, commentEventId: w.comment_event_id ?? null, text, actionId: g.action_id! });
+    await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider: p.social.name, provider_message_id: res.providerMessageId, platform: w.platform, mode: w.mode } });
+    return SENT;
+  } catch (e) {
+    await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: false, _result: null, _error: (e as Error).message });
+    throw new StepError(`social provider: ${(e as Error).message}`, "provider");
+  }
+}
+
 async function latestInbound(p: ConductorPorts, ctx: JourneyContext): Promise<{ ref: string; text: string }> {
   const email = await one(p.db.from("emails").select("id,body_text,snippet,received_at").eq("company_id", ctx.j.company_id)
     .eq("customer_id", ctx.customer.id).eq("direction", "inbound").order("received_at", { ascending: false }).limit(1).maybeSingle());
+  const dm = await one(p.db.from("social_messages").select("id,body,sent_at").eq("company_id", ctx.j.company_id)
+    .eq("customer_id", ctx.customer.id).eq("direction", "inbound").order("sent_at", { ascending: false }).limit(1).maybeSingle());
+  if (dm && (!email || String(dm.sent_at) > String(email.received_at ?? ""))) return { ref: `social:${dm.id}`, text: String(dm.body ?? "") };
   if (email) return { ref: `email:${email.id}`, text: String(email.body_text ?? email.snippet ?? "") };
   return { ref: `customer:${ctx.customer.id}`, text: String(ctx.customer.notes ?? "") };
 }

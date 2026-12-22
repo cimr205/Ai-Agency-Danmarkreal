@@ -12,9 +12,11 @@
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import type { ConductorPorts, EmailProvider, PaymentProvider } from "../../supabase/functions/_shared/journey/conductor.ts";
+import type { ConductorPorts, EmailProvider, PaymentProvider, SocialProvider } from "../../supabase/functions/_shared/journey/conductor.ts";
+import { decryptMetaToken } from "../../supabase/functions/_shared/metaToken.ts";
 import {
-  assertSimulationAllowed, GmailEmailProvider, SimulatedEmailProvider, SimulatedPaymentProvider, StripeConnectPaymentProvider,
+  assertSimulationAllowed, GmailEmailProvider, MetaSocialProvider, SimulatedEmailProvider, SimulatedPaymentProvider, SimulatedSocialProvider,
+  StripeConnectPaymentProvider,
 } from "../../supabase/functions/_shared/journey/providers.ts";
 import { healthOf, newStatus, runLoop } from "./loop.ts";
 import { runLearningCycle } from "./learning.ts";
@@ -33,11 +35,12 @@ if (missing.length) {
   console.error(`[conductor] ${status.last_error}`);
 } else {
   const db = createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
-  let email: EmailProvider; let payments: PaymentProvider;
+  let email: EmailProvider; let payments: PaymentProvider; let social: SocialProvider | null = null;
   if (env("GROWTH_SIMULATED_PROVIDERS") === "1") {
     assertSimulationAllowed(env);
     email = new SimulatedEmailProvider(db);
     payments = new SimulatedPaymentProvider(env("APP_URL")!);
+    social = new SimulatedSocialProvider(db);
     console.warn("[conductor] SIMULATED providers: QA only, nothing reaches real customers");
   } else {
     email = new GmailEmailProvider(db, { clientId: env("GOOGLE_CLIENT_ID") ?? "", clientSecret: env("GOOGLE_CLIENT_SECRET") ?? "" });
@@ -45,7 +48,17 @@ if (missing.length) {
       const { data } = await db.from("payment_merchant_accounts").select("stripe_account_id").eq("company_id", companyId).eq("status", "active").maybeSingle();
       return data?.stripe_account_id ?? null;
     }, { success: `${env("APP_URL")}/da/betalt`, cancel: `${env("APP_URL")}/da/betaling-afbrudt` });
+    const metaKey = env("META_TOKEN_ENCRYPTION_KEY");
+    // Facebook/Instagram replies need the Page token, stored encrypted per Page.
+    if (metaKey) social = new MetaSocialProvider(db, async (companyId, platform, accountId) => {
+      const q = db.from("meta_pages").select("page_id,page_access_token_ciphertext,page_token_iv").eq("company_id", companyId);
+      const { data } = platform === "facebook" ? await q.eq("page_id", accountId) : await q;
+      // Instagram goes through the Page it is linked to; with several Pages we cannot tell which.
+      if (!data || data.length !== 1 || !data[0].page_access_token_ciphertext || !data[0].page_token_iv) throw new Error(`no single connected Page for ${platform}`);
+      return { pageId: data[0].page_id, token: await decryptMetaToken(data[0].page_access_token_ciphertext, data[0].page_token_iv, metaKey) };
+    }, env("META_GRAPH_VERSION") ?? "v26.0");
   }
+  console.log(`[conductor] social replies: ${social ? social.name : "not connected"}`);
   // The closer is led by a language model when one is configured; otherwise
   // the deterministic closer answers and every run records that it did.
   const closer = closerBrainFromEnv(process.env);
@@ -56,6 +69,7 @@ if (missing.length) {
     randomToken: () => randomBytes(32).toString("base64url"),
     sha256Hex: async (s) => createHash("sha256").update(s).digest("hex"),
     brain: closer.brain,
+    social,
   };
   loop = runLoop(ports, status, { pollMs: Math.max(100, Number(env("CONDUCTOR_POLL_MS") ?? 250)), signal: abort.signal, concurrency: Number(env("CONDUCTOR_CONCURRENCY") ?? 5) })
     .catch((e) => { status.state = "error"; status.last_error = (e as Error).message; });

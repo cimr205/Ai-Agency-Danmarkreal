@@ -4677,7 +4677,8 @@
       "integrationToolExecute": "Aktionen in verbundenen Apps ausführen",
       "quoteCreate": "Angebote aus freigegebenen Leistungen erstellen",
       "adsCampaignPause": "Werbekampagnen pausieren, die Budget verschwenden",
-      "adsBudgetChange": "Werbebudgets im Rahmen ändern"
+      "adsBudgetChange": "Werbebudgets im Rahmen ändern",
+      "socialMessage": "Kunden auf Facebook und Instagram antworten"
     },
     "categories": {
       "tasks": "Aufgaben",
@@ -5064,7 +5065,9 @@
       "dead_letter": "Wiederholt fehlgeschlagen",
       "owner_rejected": "Von Ihnen abgelehnt",
       "error": "Technischer Fehler",
-      "unknown_action": "Unbekannter Schritt"
+      "unknown_action": "Unbekannter Schritt",
+      "social_window": "Außerhalb von Metas Antwortfenster",
+      "social_not_connected": "Facebook/Instagram nicht verbunden"
     },
     "actor": {
       "ai": "KI",

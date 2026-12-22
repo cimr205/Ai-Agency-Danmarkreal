@@ -5,7 +5,7 @@
 // records a real send would, so the rest of the chain is exercised. A
 // simulated provider refuses to run unless explicitly allowed and pointed at
 // a local or QA database. No URL imports (Deno and Node).
-import type { Db, EmailProvider, OutgoingEmail, PaymentProvider } from "./conductor.ts";
+import type { Db, EmailProvider, OutgoingEmail, OutgoingSocial, PaymentProvider, SocialProvider } from "./conductor.ts";
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -105,6 +105,60 @@ export class GmailEmailProvider implements EmailProvider {
     if (!res.ok || !body.id) throw new Error(`Gmail send failed: ${res.status} ${body?.error?.message ?? ""}`.trim());
     await recordOutbound(this.db, acc, m, body.id, body.threadId ?? null);
     return { providerMessageId: body.id as string };
+  }
+}
+
+async function recordSocialOutbound(db: Db, m: OutgoingSocial, providerId: string) {
+  const { error } = await db.rpc("record_social_message", { _message: {
+    platform: m.platform, accountId: m.accountId, contactId: m.recipientId, direction: "outbound", customerId: m.customerId,
+    kind: m.mode === "private_reply" ? "private_reply" : "message", commentEventId: m.commentEventId, externalId: providerId,
+    text: m.text, actionId: m.actionId,
+  } });
+  if (error) throw new Error(`record social outbound: ${error.message}`);
+}
+
+/** QA only: behaves like a Facebook/Instagram send that Meta accepted. */
+export class SimulatedSocialProvider implements SocialProvider {
+  readonly name = "simulated";
+  readonly sent: OutgoingSocial[] = [];
+  private db: Db;
+  constructor(db: Db) { this.db = db; }
+  async send(m: OutgoingSocial) {
+    const id = `sim-social-${crypto.randomUUID()}`;
+    await recordSocialOutbound(this.db, m, id);
+    this.sent.push(m);
+    return { providerMessageId: id };
+  }
+}
+
+/**
+ * Meta Send API on the Page (Messenger, and Instagram through the Page):
+ * POST /{page-id}/messages with messaging_type RESPONSE inside the 24-hour
+ * window, or recipient.comment_id for the single private reply to a comment.
+ * The page token is looked up by the caller's resolver so this file stays
+ * free of Deno-only crypto.
+ */
+export class MetaSocialProvider implements SocialProvider {
+  readonly name = "meta";
+  private db: Db;
+  private pageFor: (companyId: string, platform: string, accountId: string) => Promise<{ pageId: string; token: string }>;
+  private version: string;
+  private fetchFn: typeof fetch;
+  constructor(db: Db, pageFor: MetaSocialProvider["pageFor"], version = "v26.0", fetchFn: typeof fetch = fetch) {
+    this.db = db; this.pageFor = pageFor; this.version = version; this.fetchFn = fetchFn;
+  }
+  async send(m: OutgoingSocial) {
+    const { pageId, token } = await this.pageFor(m.companyId, m.platform, m.accountId);
+    const recipient = m.mode === "private_reply" ? { comment_id: m.commentId } : { id: m.recipientId };
+    if (m.mode === "private_reply" && !m.commentId) throw new Error("private reply without comment id");
+    const res = await this.fetchFn(`https://graph.facebook.com/${this.version}/${encodeURIComponent(pageId)}/messages`, {
+      method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ recipient, messaging_type: "RESPONSE", message: { text: m.text.slice(0, 2000) } }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.message_id) throw new Error(`Meta send failed: ${res.status} ${body?.error?.code ?? ""} ${body?.error?.message ?? ""}`.trim());
+    await recordSocialOutbound(this.db, m, body.message_id as string);
+    return { providerMessageId: body.message_id as string };
   }
 }
 

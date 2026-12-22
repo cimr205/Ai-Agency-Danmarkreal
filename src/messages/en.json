@@ -4677,7 +4677,8 @@
       "integrationToolExecute": "Run actions in connected apps",
       "quoteCreate": "Draft quotes from approved offers",
       "adsCampaignPause": "Pause ad campaigns that waste budget",
-      "adsBudgetChange": "Change ad budgets within your limits"
+      "adsBudgetChange": "Change ad budgets within your limits",
+      "socialMessage": "Answer customers on Facebook and Instagram"
     },
     "categories": {
       "tasks": "Tasks",
@@ -5064,7 +5065,9 @@
       "dead_letter": "Failed repeatedly",
       "owner_rejected": "Rejected by you",
       "error": "Technical error",
-      "unknown_action": "Unknown step"
+      "unknown_action": "Unknown step",
+      "social_window": "Outside Meta's reply window",
+      "social_not_connected": "Facebook/Instagram not connected"
     },
     "actor": {
       "ai": "AI",

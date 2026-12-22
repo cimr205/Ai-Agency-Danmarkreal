@@ -16,7 +16,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { ConductorPorts } from "../../supabase/functions/_shared/journey/conductor.ts";
-import { assertSimulationAllowed, SimulatedEmailProvider, SimulatedPaymentProvider } from "../../supabase/functions/_shared/journey/providers.ts";
+import { assertSimulationAllowed, SimulatedEmailProvider, SimulatedPaymentProvider, SimulatedSocialProvider } from "../../supabase/functions/_shared/journey/providers.ts";
 import { newStatus, pollOnce, runLoop } from "../../growth-os/conductor/loop.ts";
 import { runLearningCycle } from "../../growth-os/conductor/learning.ts";
 import type { CloserBrain } from "../../supabase/functions/_shared/journey/brain.ts";
@@ -50,11 +50,12 @@ async function must<T>(p: PromiseLike<{ data: T; error: unknown }>, what: string
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const email = new SimulatedEmailProvider(svc);
+const social = new SimulatedSocialProvider(svc);
 const payments = new SimulatedPaymentProvider("http://localhost:8080");
 function ports(worker: string, brain: CloserBrain | null = null): ConductorPorts {
   return {
     db: svc, email, payments, appUrl: "http://localhost:8080", worker, now: () => new Date(),
-    randomToken: () => randomBytes(32).toString("base64url"), sha256Hex: async (s) => sha(s), brain,
+    randomToken: () => randomBytes(32).toString("base64url"), sha256Hex: async (s) => sha(s), brain, social,
   };
 }
 
@@ -337,6 +338,35 @@ async function main() {
       && JSON.stringify(run.detail.brain?.violations ?? []).includes("reply_contains_link") && !email.sent.slice(before).some((m) => /evil\.test/.test(m.body)),
       { brain: run.detail.brain, sent: email.sent.slice(before).map((m) => m.body.slice(0, 80)) });
     report.closer_wiring = { model: "scripted (not a live model)", runs: 4 };
+  }
+
+  // ── 2d. Instagram DM: same journey engine, Meta's window, stop ──
+  {
+    const igAccount = `7${Date.now().toString().slice(-9)}`;
+    await must(svc.from("social_comment_campaigns").insert({ company_id: A.id, platform: "instagram", account_id: igAccount, post_id: `19${igAccount}`, keywords: ["pris"] }), "ig account");
+    await must(A.owner.rpc("grant_ai_action_policy", { _action_name: "social.message", _purpose: "Svar til kunder der skriver til os", _max_per_day: 200, _channel: "dm" }), "grant social");
+    const dm = (from: string, text: string, at = new Date()) => must(svc.rpc("record_social_message", { _message: {
+      platform: "instagram", accountId: igAccount, contactId: from, externalId: `mid.${randomBytes(5).toString("hex")}`, text, at: at.toISOString() } }), "dm") as Promise<{ customer_id: string }>;
+    const before = social.sent.length;
+    const mailsBefore = email.sent.length;
+    const d1 = await dm("80001", "Hej, vi vil gerne have renoveret vores badeværelse. Hvad koster det?");
+    let jd = await drive("w-dm", d1.customer_id);
+    const out = social.sent.slice(before);
+    check("a DM is answered in the same conversation, through the gate", out.length === 1 && out[0].recipientId === "80001" && out[0].mode === "standard"
+      && email.sent.length === mailsBefore, { out, stage: jd.stage, blocked: jd.blocked_reason });
+    const rows = await must(svc.from("social_messages").select("direction,body").eq("customer_id", d1.customer_id).order("sent_at"), "dm rows") as Array<{ direction: string; body: string }>;
+    check("both sides of the DM are in the CRM history", rows.map((r) => r.direction).join(",") === "inbound,outbound", rows);
+
+    const old = await dm("80002", "Hej, er I ledige?", new Date(Date.now() - 25 * 3600_000));
+    const beforeOld = social.sent.length;
+    jd = await drive("w-dm", old.customer_id);
+    check("outside Meta's 24-hour window nothing is sent; the owner decides", social.sent.length === beforeOld && jd.blocked_reason === "social_window:window_closed", { blocked: jd.blocked_reason });
+
+    await dm("80001", "Stop");
+    const beforeStop = social.sent.length;
+    jd = await drive("w-dm", d1.customer_id);
+    check("stop in a DM ends the journey and nothing more is sent", jd.stage === "opted_out" && social.sent.length === beforeStop, { stage: jd.stage });
+    report.social_dm = { platform: "instagram", provider: "simulated (not Meta)", answered: out.length };
   }
 
   // ── 3. Outbound + compliance + parallel workers: no duplicates, no leaks ──

@@ -2,7 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { verifyMetaSignature } from "../_shared/providerSignatures.ts";
-import { commentIntent, parseCommentWebhook } from "../_shared/socialComments.ts";
+import { commentIntent, parseCommentWebhook, parseMessagingWebhook } from "../_shared/socialComments.ts";
 import { deliveryStatus, processMetaLeadPayload, type MetaLead, type MetaLeadPayload } from "./process.ts";
 
 const json = (body:unknown,status=200) => new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
@@ -39,7 +39,13 @@ Deno.serve(withSentry("meta-lead-webhook", async (req) => {
     const {error}=await db.rpc("ingest_social_comment",{_event:c,_intent:commentIntent(c.text,keywords)});
     if(error){commentFailed=true;console.error("comment ingest failed",error.message);}
   }
+  // Direct messages join the customer's journey; each message id is stored once.
+  const messages=parseMessagingWebhook(payload);
+  for(const m of messages){
+    const {error}=await db.rpc("record_social_message",{_message:{...m,direction:"inbound"}});
+    if(error){commentFailed=true;console.error("message ingest failed",error.message);}
+  }
   // Failed or still-running leads answer non-2xx so Meta redelivers; leads
   // already processed in this delivery come back as duplicates next time.
-  return json({received:true,outcomes,comments:comments.length},commentFailed?500:deliveryStatus(outcomes));
+  return json({received:true,outcomes,comments:comments.length,messages:messages.length},commentFailed?500:deliveryStatus(outcomes));
 }));

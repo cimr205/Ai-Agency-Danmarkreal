@@ -4677,7 +4677,8 @@
       "integrationToolExecute": "Udfør handlinger i forbundne apps",
       "quoteCreate": "Udarbejd tilbud ud fra godkendte ydelser",
       "adsCampaignPause": "Sæt annoncekampagner på pause, der spilder budget",
-      "adsBudgetChange": "Ændre annoncebudgetter inden for jeres rammer"
+      "adsBudgetChange": "Ændre annoncebudgetter inden for jeres rammer",
+      "socialMessage": "Svare kunder på Facebook og Instagram"
     },
     "categories": {
       "tasks": "Opgaver",
@@ -5064,7 +5065,9 @@
       "dead_letter": "Fejlede gentagne gange",
       "owner_rejected": "Afvist af dig",
       "error": "Teknisk fejl",
-      "unknown_action": "Ukendt trin"
+      "unknown_action": "Ukendt trin",
+      "social_window": "Uden for Metas svarvindue",
+      "social_not_connected": "Facebook/Instagram ikke forbundet"
     },
     "actor": {
       "ai": "AI",

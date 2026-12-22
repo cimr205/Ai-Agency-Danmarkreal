@@ -87,3 +87,40 @@ export function privateReplyAllowed(createdAt: string | null, alreadySent: boole
   const age = now.getTime() - new Date(createdAt).getTime();
   return age >= 0 && age <= PRIVATE_REPLY_WINDOW_MS;
 }
+
+/** A direct message to the Page or Instagram account (Messenger Platform webhook, field "messages"). */
+export interface DirectMessageEvent {
+  platform: "facebook" | "instagram";
+  accountId: string;
+  contactId: string;
+  externalId: string;
+  text: string;
+  at: string | null;
+}
+
+/**
+ * entry[].messaging[] with sender, recipient, timestamp and message.mid.
+ * Echoes of our own sends, reactions, reads and messages without text are
+ * skipped: only what the person wrote reaches the journey.
+ */
+export function parseMessagingWebhook(payload: unknown): DirectMessageEvent[] {
+  const p = payload as { object?: string; entry?: Array<Record<string, unknown>> };
+  if (!p || !Array.isArray(p.entry) || (p.object !== "page" && p.object !== "instagram")) return [];
+  const platform = p.object === "page" ? "facebook" : "instagram";
+  const out: DirectMessageEvent[] = [];
+  for (const entry of p.entry) {
+    const accountId = String(entry.id ?? "");
+    if (!/^[0-9]{1,64}$/.test(accountId) || !Array.isArray(entry.messaging)) continue;
+    for (const ev of entry.messaging as Array<Record<string, unknown>>) {
+      const sender = String((ev.sender as { id?: unknown })?.id ?? "");
+      const msg = (ev.message ?? {}) as { mid?: unknown; text?: unknown; is_echo?: unknown };
+      if (!/^[0-9]{1,64}$/.test(sender) || sender === accountId || msg.is_echo === true) continue;
+      if (typeof msg.mid !== "string" || !msg.mid || typeof msg.text !== "string" || !msg.text.trim()) continue;
+      out.push({
+        platform, accountId, contactId: sender, externalId: msg.mid.slice(0, 200), text: msg.text.slice(0, 4000),
+        at: typeof ev.timestamp === "number" ? new Date(ev.timestamp).toISOString() : null,
+      });
+    }
+  }
+  return out;
+}
