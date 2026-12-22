@@ -33,6 +33,9 @@ verify_jwt = false
 [functions.inbound-form]
 verify_jwt = false
 
+[functions.mission-research]
+verify_jwt = false
+
 [functions.stripe-payment-webhook]
 verify_jwt = false
 
