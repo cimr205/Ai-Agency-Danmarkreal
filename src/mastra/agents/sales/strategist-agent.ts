@@ -29,7 +29,8 @@ export function mastraStrategyBrain(model: LanguageModel, modelId: string): Stra
         structuredOutput: { schema: strategySchema, jsonPromptInjection: "auto" },
         modelSettings: { temperature: 0.2, maxOutputTokens: 1500 },
       });
-      return res.object;
+      const u = (res as { usage?: { inputTokens?: number; outputTokens?: number } }).usage;
+      return { ...res.object, usage: u ? { inputTokens: u.inputTokens, outputTokens: u.outputTokens } : undefined };
     },
   };
 }

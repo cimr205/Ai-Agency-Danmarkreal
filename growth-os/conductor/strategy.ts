@@ -33,7 +33,22 @@ async function exists(db: Db, table: string, companyId: string, filters: Record<
   return (count ?? 0) > 0;
 }
 
-export async function runStrategyCycle(db: Db, brain: StrategyBrain | null, now = new Date()) {
+type Usage = (e: { companyId: string; agent: string; model: string | null; missionId?: string | null; channel?: string; inputTokens?: number; outputTokens?: number; outcome: string }) => Promise<void>;
+
+/** What the company's earlier lead missions produced, for the strategist to learn from. */
+async function performanceFor(db: Db, companyId: string, currentId: string): Promise<string[]> {
+  const { data } = await db.from("growth_missions").select("id,title,status,progress_value,target_value,research_state")
+    .eq("company_id", companyId).eq("goal_type", "qualified_leads").neq("id", currentId).in("status", ["completed", "failed", "stopped", "active"])
+    .order("updated_at", { ascending: false }).limit(3);
+  return ((data ?? []) as Array<{ title: string; status: string; progress_value: number; target_value: number; research_state: Record<string, unknown> | null }>).map((m) => {
+    const st = (m.research_state?.stats ?? {}) as Record<string, number>;
+    const strat = (m.research_state?.strategy ?? {}) as { source?: string; queries?: string[]; channels?: Array<{ channel: string }> };
+    return `Mission "${m.title}" (${m.status}): ${Number(m.progress_value)} af ${Number(m.target_value)} kvalificerede leads; ${st.seen ?? 0} emner set, ${st.notQualified ?? 0} afvist`
+      + `${strat.queries?.length ? `; søgninger: ${strat.queries.slice(0, 4).join(", ")}` : ""}${strat.channels?.length ? `; kanaler: ${strat.channels.map((c) => c.channel).join(", ")}` : ""}`;
+  }).map((x) => x.slice(0, 400));
+}
+
+export async function runStrategyCycle(db: Db, brain: StrategyBrain | null, now = new Date(), usage?: Usage) {
   const out = { missions: 0, model: 0, fallback: 0, unchanged: 0, questions: 0 };
   const { data: missions } = await db.from("growth_missions").select("id,company_id,goal_type,target_value,research_state")
     .eq("status", "active").eq("goal_type", "qualified_leads").limit(200);
@@ -57,10 +72,13 @@ export async function runStrategyCycle(db: Db, brain: StrategyBrain | null, now 
       goal: { type: m.goal_type, target: Number(m.target_value) }, available,
       corrections: ((corr ?? []) as Array<{ title: string; decision: { correction?: { value?: unknown } } | null }>)
         .map((c) => `${c.title}: ${JSON.stringify(c.decision?.correction?.value ?? "")}`.slice(0, 300)),
+      performance: await performanceFor(db, m.company_id, m.id),
     };
     // Same knowledge as last time: the strategy stands.
     if (previous?.factsHash && previous.factsHash === await factsHash(input)) { out.unchanged++; continue; }
     const strategy = await decideStrategy(brain, input, planQueries({ ...f }), now);
+    if (brain) await usage?.({ companyId: m.company_id, agent: "growth-strategist", model: strategy.model ?? brain.id, missionId: m.id, channel: "strategy",
+      inputTokens: strategy.usage?.inputTokens, outputTokens: strategy.usage?.outputTokens, outcome: strategy.source === "model" ? "used" : `fallback:${strategy.reason}` });
     const { error } = await db.rpc("save_mission_strategy", { _mission_id: m.id, _company_id: m.company_id, _strategy: strategy });
     if (error) throw new Error(`save_mission_strategy: ${error.message}`);
     out[strategy.source]++;

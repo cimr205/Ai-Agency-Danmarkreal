@@ -5,6 +5,7 @@
 // when the resulting records exist (email row, meeting, quote, payment).
 // Pure TypeScript with injected ports, so it runs in Deno and in Node/Mastra.
 import { parseOutreachCheck } from "../outreach.ts";
+import { evidenceFromAttribution, type OutreachBrain, writeOutreach } from "./outreachWriter.ts";
 import { type BrainAudit, type BrainInput, type BrainOffer, type CloserBrain, decideWithBrain, type KnowledgeItem } from "./brain.ts";
 import {
   bookingConfirmation, classifyCustomerMessage, type CloserMove, decideCloserMove, extractNeeds, firstOutreachMessage, followUpMessage, formatSlot,
@@ -27,6 +28,12 @@ export interface EmailProvider {
   readonly name: string;
   /** Sends and records the outbound email row; returns the provider id. */
   send(m: OutgoingEmail): Promise<{ providerMessageId: string }>;
+  /**
+   * Looks the mail up at the provider by our own Message-ID, and records it if
+   * it was sent. Used when a send timed out or a worker died before it could
+   * write the result: the provider, not our database, is then the truth.
+   */
+  findSent?(m: OutgoingEmail): Promise<{ providerMessageId: string } | null>;
 }
 /** A reply on Facebook or Instagram inside Meta's messaging window. */
 export interface OutgoingSocial {
@@ -57,6 +64,12 @@ export interface ConductorPorts {
   brain?: CloserBrain | null;
   /** Facebook/Instagram replies. Without it a customer reachable only there waits for the owner. */
   social?: SocialProvider | null;
+  /** Writes the first personal mail from documented lead evidence. Without it the template writes it. */
+  outreach?: OutreachBrain | null;
+  /** False when the company's monthly AI budget is used up: agents then take their deterministic path. */
+  aiAllowed?: (companyId: string) => Promise<boolean>;
+  /** Records model token use per company, agent, journey and channel (the AI usage ledger). */
+  usage?: (e: { companyId: string; agent: string; model: string | null; journeyId?: string; missionId?: string | null; channel?: string; inputTokens?: number; outputTokens?: number; outcome: string }) => Promise<void>;
 }
 
 export interface JourneyRow {
@@ -106,7 +119,7 @@ async function one<T = Any>(q: PromiseLike<{ data: Any; error: Any }>): Promise<
 
 export interface JourneyContext {
   j: JourneyRow;
-  customer: { id: string; name: string; email: string | null; notes: string | null; attribution: Record<string, unknown> | null };
+  customer: { id: string; name: string; company_name?: string | null; email: string | null; notes: string | null; attribution: Record<string, unknown> | null };
   companyName: string;
   actor: string;
   playbook: Record<string, unknown>;
@@ -122,7 +135,7 @@ export async function loadContext(p: ConductorPorts, j: JourneyRow): Promise<Jou
   const db = p.db;
   // Independent reads, one round trip: this runs before every journey step.
   const [customer, company, owner, strategy, offerRows, settings, factRows] = await Promise.all([
-    one(db.from("customers").select("id,name,email,notes,attribution").eq("id", j.customer_id).eq("company_id", j.company_id).maybeSingle()),
+    one(db.from("customers").select("id,name,company_name,email,notes,attribution").eq("id", j.customer_id).eq("company_id", j.company_id).maybeSingle()),
     one(db.from("companies").select("name,industry,phone,email,website").eq("id", j.company_id).maybeSingle()),
     one(db.from("user_roles").select("user_id,role").eq("company_id", j.company_id).in("role", ["owner", "company_admin"]).order("role", { ascending: false }).limit(1).maybeSingle()),
     j.strategy_version
@@ -240,24 +253,32 @@ async function sendEmail(p: ConductorPorts, ctx: JourneyContext, msg: EmailInten
   });
   if (!g.go) return { sent: false, outcome: gateOutcome(g, msg.gateKey) };
   const messageId = `<journey-${g.action_id}@ai-agency.dk>`;
+  const outgoing = (body: string): OutgoingEmail => ({ companyId: ctx.j.company_id, customerId: ctx.customer.id, to, subject: msg.subject, body, messageId, actionId: g.action_id! });
+  // Was this exact mail already sent? Our records first, then the provider itself.
+  const alreadySent = async (): Promise<{ id: string; via: string } | null> => {
+    const row = await one(p.db.from("emails").select("provider_message_id").eq("company_id", ctx.j.company_id).eq("message_id_header", messageId).maybeSingle());
+    if (row) return { id: row.provider_message_id, via: "records" };
+    const found = p.email.findSent ? await p.email.findSent(outgoing(previewBody)).catch(() => null) : null;
+    return found ? { id: found.providerMessageId, via: `${p.email.name}_lookup` } : null;
+  };
   if (g.reconcile) {
-    const already = await one(p.db.from("emails").select("id,provider_message_id").eq("company_id", ctx.j.company_id).eq("message_id_header", messageId).maybeSingle());
+    const already = await alreadySent();
     if (already) {
-      await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: already.provider_message_id, reconciled: true } });
+      await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: already.id, reconciled: true, via: already.via } });
       return SENT;
     }
   }
   try {
     const body = msg.prepare ? withOptOutIf(await msg.prepare(), check.requiresOptOut) : previewBody;
-    const res = await p.email.send({ companyId: ctx.j.company_id, customerId: ctx.customer.id, to, subject: msg.subject, body, messageId, actionId: g.action_id! });
+    const res = await p.email.send(outgoing(body));
     await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider: p.email.name, provider_message_id: res.providerMessageId, status: "sent_to_provider" } });
     return SENT;
   } catch (e) {
-    // A timeout can come after the provider accepted the mail. If the send was
-    // recorded under our Message-ID it happened: finish it, never send twice.
-    const recorded = await one(p.db.from("emails").select("provider_message_id").eq("company_id", ctx.j.company_id).eq("message_id_header", messageId).maybeSingle());
+    // A timeout can come after the provider accepted the mail. If it was sent
+    // under our Message-ID it happened: finish it, never send twice.
+    const recorded = await alreadySent();
     if (recorded) {
-      await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: recorded.provider_message_id, reconciled: true, after_error: (e as Error).message } });
+      await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: recorded.id, reconciled: true, via: recorded.via, after_error: (e as Error).message } });
       return SENT;
     }
     await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: false, _result: null, _error: (e as Error).message });
@@ -329,6 +350,21 @@ function needValue<T = unknown>(j: JourneyRow, key: string): T | undefined {
   return (v && typeof v === "object" && "value" in v ? (v as { value: T }).value : undefined);
 }
 
+/** The agent, or a stand-in that declines when the AI budget is used up (recorded as the fallback reason). */
+async function withinBudget<T extends { id: string }>(p: ConductorPorts, ctx: JourneyContext, agent: T | null | undefined): Promise<T | null> {
+  if (!agent) return null;
+  if (!p.aiAllowed || await p.aiAllowed(ctx.j.company_id).catch(() => true)) return agent;
+  const refuse = () => Promise.reject(new Error("ai_budget_exhausted"));
+  return { id: agent.id, decide: refuse, write: refuse } as unknown as T;
+}
+
+async function recordUsage(p: ConductorPorts, ctx: JourneyContext, agent: string, model: string | null, u: { inputTokens?: number; outputTokens?: number } | undefined, outcome: string) {
+  if (!p.usage || !model) return;
+  // Accounting must never stop a sale; a lost usage row is logged by the sink.
+  await p.usage({ companyId: ctx.j.company_id, agent, model, journeyId: ctx.j.id, missionId: ctx.j.mission_id, channel: ctx.customer.email ? "email" : "social",
+    inputTokens: u?.inputTokens, outputTokens: u?.outputTokens, outcome }).catch(() => undefined);
+}
+
 async function reload(p: ConductorPorts, id: string): Promise<JourneyRow> {
   const j = await one<JourneyRow>(p.db.from("sales_journeys").select("*").eq("id", id).single());
   if (!j) throw new StepError("Journey vanished", "data", false);
@@ -364,9 +400,25 @@ const outreachPlan: Handler = async (p, ctx) => {
 const outreachSend: Handler = async (p, ctx) => {
   const offerName = ctx.offer?.name ?? ctx.approvedOffers[0]?.name ?? null;
   const signal = typeof ctx.customer.attribution?.signal === "string" ? ctx.customer.attribution.signal as string : null;
-  const m = firstOutreachMessage(ctx.playbook, { contactName: ctx.customer.name, companyName: ctx.companyName, offerName, signal });
+  let m = firstOutreachMessage(ctx.playbook, { contactName: ctx.customer.name, companyName: ctx.companyName, offerName, signal });
+  let audit: unknown = null;
+  const writer = await withinBudget(p, ctx, p.outreach);
+  if (writer) {
+    const offerRow = ctx.brainOffers.find((o) => o.id === (ctx.offer?.id ?? ctx.approvedOffers[0]?.id)) ?? null;
+    const w = await writeOutreach(writer, {
+      company: { name: ctx.companyName, industry: ctx.industry }, knowledge: ctx.knowledge,
+      offer: offerRow ? { id: offerRow.id, name: offerRow.name, description: offerRow.description, targetCustomers: offerRow.targetCustomers } : null,
+      lead: { company: String(ctx.customer.company_name ?? ctx.customer.name), contactName: ctx.customer.name, evidence: evidenceFromAttribution(ctx.customer.attribution) },
+      playbook: ctx.playbook as { tone?: string; cta?: string }, now: p.now().toISOString(),
+    });
+    audit = w.audit;
+    await recordUsage(p, ctx, "outreach-writer", w.audit.model, w.audit.usage, w.kind === "model" ? "used" : `fallback:${w.audit.fallback_reason}`);
+    if (w.kind === "model") m = { subject: w.subject, body: w.body };
+  }
   const r = await sendEmail(p, ctx, { ...m, purpose: "marketing", gateKey: "outreach.first", title: `Første mail til ${ctx.customer.name}`, why: "Kontaktet efter dokumenteret grundlag", extraInput: { strategy_version: ctx.j.strategy_version } });
-  return r.sent ? { outcome: "done" } : r.outcome;
+  const res: StepOutcome = r.sent ? { outcome: "done" } : r.outcome;
+  if (audit) res.detail = { ...(res.detail ?? {}), outreach: audit };
+  return res;
 };
 
 const outreachFollowUp: Handler = async (p, ctx) => {
@@ -381,7 +433,7 @@ const closerReply: Handler = async (p, ctx) => {
   const msg = await latestInbound(p, ctx);
   const classified = classifyCustomerMessage(msg.text, p.now());
   let j = ctx.j;
-  const brain = await decideWithBrain(p.brain, await brainInputIfNeeded(p, ctx, msg), stateOf(ctx, j), classified);
+  const brain = await decideWithBrain(await withinBudget(p, ctx, p.brain), await brainInputIfNeeded(p, ctx, msg), stateOf(ctx, j), classified);
   let move: CloserMove;
   if (brain.kind === "model") {
     const { facts, offerId } = brain.value;
@@ -401,6 +453,7 @@ const closerReply: Handler = async (p, ctx) => {
       move = decideCloserMove(stateOf(ctx, j), msg.text, classified);
     }
   }
+  if (p.brain) await recordUsage(p, ctx, "ai-closer", brain.audit.model, brain.audit.usage, brain.kind === "model" ? "used" : `fallback:${brain.audit.fallback_reason}`);
   const result = await actOnMove(p, ctx, j, msg, move);
   result.detail = { ...(result.detail ?? {}), brain: brain.audit satisfies BrainAudit };
   return result;

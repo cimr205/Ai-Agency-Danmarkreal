@@ -15,4 +15,7 @@
 !/supabase/functions/_shared/journey
 # The growth strategist is shared with the Mastra agent under src/mastra.
 !/supabase/functions/_shared/strategist.ts
+# The lead qualifier agent (src/mastra) shares its validation and the research types.
+!/supabase/functions/_shared/leadQualifier.ts
+!/supabase/functions/_shared/researchSources.ts
 !/supabase/functions/_shared/outreach.ts

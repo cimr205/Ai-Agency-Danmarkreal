@@ -21,6 +21,8 @@ export interface StrategyInput {
   available: Partial<Record<StrategyChannel, boolean>>;
   /** Owner corrections since the last strategy, so the model sees what was wrong. */
   corrections: string[];
+  /** What earlier missions produced, by channel and search, from the scorecards. */
+  performance?: string[];
 }
 
 export interface RawStrategy {
@@ -29,6 +31,8 @@ export interface RawStrategy {
   channels: Array<{ channel: string; why: string; fact_ids: string[] }>;
   missing: Array<{ fact_key: string; question: string }>;
   uncertainty: "low" | "medium" | "high";
+  /** Set by the agent wrapper (not the model): tokens used, for the AI usage ledger. */
+  usage?: { inputTokens?: number; outputTokens?: number };
 }
 
 export interface ValidatedStrategy {
@@ -41,6 +45,7 @@ export interface ValidatedStrategy {
   missing: RawStrategy["missing"];
   uncertainty: RawStrategy["uncertainty"];
   violations: string[];
+  usage?: RawStrategy["usage"];
   factsHash: string;
   decidedAt: string;
 }
@@ -69,6 +74,7 @@ export function renderStrategistPrompt(i: StrategyInput): string {
     `UDELUKKET: ${i.exclusions.join(", ") || "(intet)"}`,
     `KANALER TIL RÅDIGHED: ${STRATEGY_CHANNELS.filter((c) => i.available[c]).join(", ") || "(ingen forbundet)"}`,
   ];
+  if (i.performance?.length) lines.push("RESULTATER FRA TIDLIGERE MISSIONER (målt; flyt indsatsen mod det, der virkede):", ...i.performance.map((c) => `- ${c}`));
   if (i.corrections.length) lines.push("EJERENS RETTELSER SIDEN SIDST (vægt dem højest):", ...i.corrections.map((c) => `- ${c}`));
   return lines.join("\n");
 }
@@ -161,7 +167,7 @@ export async function decideStrategy(brain: StrategyBrain | null, input: Strateg
   if (!usable) {
     // Keep what the model asked the owner; search on with the safe plan meanwhile.
     return fallback(strategy.uncertainty === "high" ? "model_uncertain" : "rejected_by_server",
-      { missing: strategy.missing, violations: strategy.violations, channels: strategy.channels, model: brain.id });
+      { missing: strategy.missing, violations: strategy.violations, channels: strategy.channels, model: brain.id, usage: raw.usage });
   }
-  return { source: "model", model: brain.id, ...strategy, factsHash: hash, decidedAt: now.toISOString() };
+  return { source: "model", model: brain.id, ...strategy, usage: raw.usage, factsHash: hash, decidedAt: now.toISOString() };
 }

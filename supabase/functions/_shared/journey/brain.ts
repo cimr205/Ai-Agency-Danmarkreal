@@ -172,6 +172,29 @@ function unsupportedNumbers(reply: string, allowedText: string, quoteTotal: numb
   return bad;
 }
 
+/**
+ * What a message to a customer may not contain unless the sources support it:
+ * links, e-mail addresses and phone numbers (only from cited knowledge),
+ * amounts and other numbers (from cited knowledge, the offer, the customer's
+ * own words or the sent quote) and promise words such as "garanti". Shared
+ * by the closer, the outreach writer and any agent that writes to customers.
+ */
+export function claimViolations(text: string, src: { cited: string; support?: string; customer?: string; quoteTotal?: number | null }, prefix = "reply"): string[] {
+  const v: string[] = [];
+  const cited = src.cited ?? "";
+  const links = text.match(/(?:https?:\/\/|www\.)[^\s)>\]]+|\[link\]/gi) ?? [];
+  if (links.some((l) => !cited.includes(l.replace(/[.,;:!?]+$/, "")))) v.push(`${prefix}_contains_link`);
+  const emails = text.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? [];
+  if (emails.some((e) => !cited.includes(e))) v.push(`${prefix}_contains_unknown_email`);
+  const phones = text.match(/(?:\+45\s?)?(?:\d{2}\s?){4}/g) ?? [];
+  if (phones.some((ph) => !digitsOf(cited).includes(digitsOf(ph)))) v.push(`${prefix}_contains_unknown_phone`);
+  const bad = unsupportedNumbers(text, `${cited}\n${src.support ?? ""}\n${src.customer ?? ""}`, src.quoteTotal ?? null);
+  if (bad.length) v.push(`${prefix}_unsupported_number:${bad.slice(0, 3).join("|")}`);
+  const support = norm(`${cited}\n${src.support ?? ""}`);
+  for (const word of CLAIM_WORDS) if (norm(text).includes(word) && !support.includes(word)) v.push(`${prefix}_unsupported_claim:${word}`);
+  return v;
+}
+
 export function validateBrainDecision(raw: unknown, input: BrainInput, state: CloserState, classified: ClassifiedMessage): Validation {
   const v: string[] = [];
   const w: string[] = [];
@@ -221,17 +244,8 @@ export function validateBrainDecision(raw: unknown, input: BrainInput, state: Cl
   if (REPLY_MOVES.has(move)) {
     if (reply.length < 15) v.push("reply_missing");
     if (reply.length > 1500) v.push("reply_too_long");
-    const links = reply.match(/(?:https?:\/\/|www\.)[^\s)>\]]+|\[link\]/gi) ?? [];
-    if (links.some((l) => !citedText.includes(l.replace(/[.,;:!?]+$/, "")))) v.push("reply_contains_link");
-    const emails = reply.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? [];
-    if (emails.some((e) => !citedText.includes(e))) v.push("reply_contains_unknown_email");
-    const phones = reply.match(/(?:\+45\s?)?(?:\d{2}\s?){4}/g) ?? [];
-    if (phones.some((ph) => !digitsOf(citedText).includes(digitsOf(ph)))) v.push("reply_contains_unknown_phone");
     const offerText = offer ? [offer.name, offer.description, offer.priceNote ?? "", ...Object.values(offer.approvedObjections)].join("\n") : "";
-    const bad = unsupportedNumbers(reply, `${citedText}\n${offerText}\n${newestPart(input.message.text)}`, input.quote?.total ?? null);
-    if (bad.length) v.push(`reply_unsupported_number:${bad.slice(0, 3).join("|")}`);
-    const support = norm(`${citedText}\n${offerText}`);
-    for (const word of CLAIM_WORDS) if (norm(reply).includes(word) && !support.includes(word)) v.push(`reply_unsupported_claim:${word}`);
+    v.push(...claimViolations(reply, { cited: citedText, support: offerText, customer: newestPart(input.message.text), quoteTotal: input.quote?.total ?? null }));
   }
 
   // The move must fit the journey.

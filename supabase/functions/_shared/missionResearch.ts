@@ -3,7 +3,7 @@
 // restart continues where it stopped. Each paid request reserves budget
 // first; when the budget says no, the step stops and says why.
 import {
-  type ConnectorIssue, dedupeCandidates, type Icp, type NewsItem, qualify, type ResearchCandidate, searchBrave, searchTed, type SiteFacts,
+  type ConnectorIssue, dedupeCandidates, type Icp, type NewsItem, qualify, type Qualified, type ResearchCandidate, searchBrave, searchTed, type SiteFacts,
 } from "./researchSources.ts";
 
 export interface MissionRow {
@@ -52,6 +52,8 @@ export interface StepDeps {
   newsFor?: (name: string) => Promise<NewsItem[] | null>;
   fetcher?: (input: string, init?: RequestInit) => Promise<Response>;
   reserveBudget: (amount: number, key: string) => Promise<boolean>;
+  /** Model judgement of fit for candidates the rules found promising. Null keeps the rule result. */
+  qualifier?: (c: ResearchCandidate, rule: Qualified) => Promise<Qualified | null>;
   store: (c: ResearchCandidate, score: number, reasons: string[], qualified: boolean) => Promise<{ outcome: string; progress?: number; status?: string }>;
   saveState: (s: ResearchState) => Promise<void>;
   now?: () => Date;
@@ -216,6 +218,8 @@ export async function runResearchStep(mission: MissionRow, facts: ConfirmedFacts
           const extra = e.note;
           q = qualify(c, icp);
           if (extra) q.reasons.push(extra);
+          // A model judges fit against the confirmed knowledge; the rules stay binding.
+          if (deps.qualifier) q = (await deps.qualifier(c, q).catch(() => null)) ?? q;
         }
       }
       const r = await deps.store(c, q.score, q.reasons, q.qualified);

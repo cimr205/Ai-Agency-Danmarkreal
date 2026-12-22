@@ -110,6 +110,19 @@ export class GmailEmailProvider implements EmailProvider {
     await recordOutbound(this.db, acc, m, body.id, body.threadId ?? null);
     return { providerMessageId: body.id as string };
   }
+  /** Gmail search `rfc822msgid:` finds a sent mail by our own Message-ID header. */
+  async findSent(m: OutgoingEmail) {
+    const acc = await ownerAndAccount(this.db, m.companyId);
+    const token = await this.token(acc);
+    const q = encodeURIComponent(`rfc822msgid:${m.messageId.replace(/^<|>$/g, "")}`);
+    const res = await this.fetchFn(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=1&includeSpamTrash=true`, { headers: { authorization: `Bearer ${token}` } });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`Gmail lookup failed: ${res.status}`);
+    const hit = (body.messages ?? [])[0];
+    if (!hit?.id) return null;
+    await recordOutbound(this.db, acc, m, hit.id, hit.threadId ?? null);
+    return { providerMessageId: hit.id as string };
+  }
 }
 
 async function recordSocialOutbound(db: Db, m: OutgoingSocial, providerId: string) {

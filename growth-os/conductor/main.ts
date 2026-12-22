@@ -7,6 +7,9 @@
  * Email:        GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (Gmail send from each company's connected account)
  * Payments:     STRIPE_SECRET_KEY (Stripe Connect; tenant account id in payment_merchant_accounts)
  * QA only:      GROWTH_SIMULATED_PROVIDERS=1 against a local/QA database
+ * Models:       MASTRA_STANDARD_LLM_* / MASTRA_ADVANCED_LLM_*, or OPENROUTER_API_KEY + OPENROUTER_MODEL
+ * AI cost:      AI_PRICE_IN_USD_PER_MTOK, AI_PRICE_OUT_USD_PER_MTOK, AI_USD_DKK (without them cost is recorded as unknown)
+ * Research:     GROWTH_RESEARCH_IN_WORKER=1 (then disable the edge drain), BRAVE_SEARCH_API_KEY, FIRECRAWL_API_KEY, CVR register keys
  * Optional:     PORT (8080), CONDUCTOR_POLL_MS (250), CONDUCTOR_CONCURRENCY (5)
  */
 import { createServer } from "node:http";
@@ -23,6 +26,10 @@ import { runLearningCycle } from "./learning.ts";
 import { runStrategyCycle } from "./strategy.ts";
 import { strategyBrainFromEnv } from "../../src/mastra/agents/sales/strategist-agent.ts";
 import { closerBrainFromEnv } from "../../src/mastra/agents/sales/closer-agent.ts";
+import { outreachBrainFromEnv } from "../../src/mastra/agents/sales/outreach-agent.ts";
+import { qualifierBrainFromEnv } from "../../src/mastra/agents/sales/qualifier-agent.ts";
+import { runResearchCycle } from "./research.ts";
+import { budgetGate, usageRecorder } from "./usage.ts";
 
 const env = (k: string) => process.env[k] || undefined;
 const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "APP_URL"].filter((k) => !env(k));
@@ -66,23 +73,40 @@ if (missing.length) {
   const closer = closerBrainFromEnv(process.env);
   if (closer.brain) console.log(`[conductor] AI closer: ${closer.reason}`);
   else console.warn(`[conductor] AI closer not configured, deterministic fallback only: ${closer.reason}`);
+  const outreach = outreachBrainFromEnv(process.env);
+  const usage = usageRecorder(db, env);
   const ports: ConductorPorts = {
     db, email, payments, appUrl: env("APP_URL")!, worker, now: () => new Date(),
     randomToken: () => randomBytes(32).toString("base64url"),
     sha256Hex: async (s) => createHash("sha256").update(s).digest("hex"),
     brain: closer.brain,
     social,
+    outreach: outreach.brain,
+    usage,
+    aiAllowed: budgetGate(db),
   };
   loop = runLoop(ports, status, { pollMs: Math.max(100, Number(env("CONDUCTOR_POLL_MS") ?? 250)), signal: abort.signal, concurrency: Number(env("CONDUCTOR_CONCURRENCY") ?? 5) })
     .catch((e) => { status.state = "error"; status.last_error = (e as Error).message; });
   // Learning once an hour: propose, evaluate and watch playbook experiments.
   const strategist = strategyBrainFromEnv(process.env);
   console.log(`[conductor] strategist: ${strategist.brain ? strategist.reason : `deterministic plan only (${strategist.reason})`}`);
-  const strategize = () => runStrategyCycle(db, strategist.brain).catch((e) => { status.last_error = `strategy: ${(e as Error).message}`; });
+  const strategize = () => runStrategyCycle(db, strategist.brain, new Date(), usage).catch((e) => { status.last_error = `strategy: ${(e as Error).message}`; });
   void strategize();
   const learn = () => { void strategize(); return runLearningCycle(db).catch((e) => { status.last_error = `learning: ${(e as Error).message}`; }); };
   const timer = setInterval(learn, 3_600_000);
   abort.signal.addEventListener("abort", () => clearInterval(timer));
+  if (env("GROWTH_RESEARCH_IN_WORKER") === "1") {
+    const qualifier = qualifierBrainFromEnv(process.env);
+    console.log(`[conductor] research in worker; qualifier: ${qualifier.brain ? qualifier.reason : `rules only (${qualifier.reason})`}`);
+    let researching = false;
+    const research = setInterval(() => {
+      if (researching) return;
+      researching = true;
+      void runResearchCycle(db, qualifier.brain, async (e) => usage({ ...e, agent: "lead-qualifier", channel: "research" }), env)
+        .catch((e) => { status.last_error = `research: ${(e as Error).message}`; }).finally(() => { researching = false; });
+    }, Math.max(60_000, Number(env("RESEARCH_INTERVAL_MS") ?? 300_000)));
+    abort.signal.addEventListener("abort", () => clearInterval(research));
+  }
 
   createServer(async (req, res) => {
     if (req.url !== "/health") { res.writeHead(404).end(); return; }
