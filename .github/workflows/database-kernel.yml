@@ -48,12 +48,19 @@ jobs:
           eval "$(supabase status -o env)"
           export API_URL ANON_KEY SERVICE_ROLE_KEY
           JOURNEY_E2E_REPORT=/tmp/journey-e2e.json node --experimental-strip-types scripts/ci/journey-e2e.ts
+      - name: Four-company simulation, harness mode (no models; proves the plumbing)
+        run: |
+          eval "$(supabase status -o env)"
+          export API_URL ANON_KEY SERVICE_ROLE_KEY
+          SIM_HARNESS=1 SIM_REPORT_DIR=/tmp/company-sim node --experimental-strip-types scripts/eval/company-sim.ts
       - name: Upload journey evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: journey-e2e-report
-          path: /tmp/journey-e2e.json
+          path: |
+            /tmp/journey-e2e.json
+            /tmp/company-sim/company-sim.json
           if-no-files-found: ignore
       - name: Generated types are current
         run: diff -u src/integrations/supabase/types.ts /tmp/database.types.ts
