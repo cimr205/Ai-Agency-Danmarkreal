@@ -60,22 +60,17 @@ recorded as "VERIFIED CI (pgTAP)", one step below VERIFIED QA.
 | Learning | Mission scorecard from records; one learning record per ended mission | VERIFIED CI (pgTAP) | `mission_scorecard.test.sql` |
 | Learning | Playbook experiments: holdout, min sample, z-test promote, rollback, post-promotion monitor | VERIFIED CI (pgTAP + E2E) | `strategy_learning.test.sql`, `journey-e2e.ts` part 4 |
 
-Latest full green run: database-kernel 51099223906 (pgTAP 30 files / 319 tests, E2E 54/54), CI 51099223937, commit 399f488.
+Latest full green run: commit 31d3336. database-kernel 51123718058 (pgTAP 32 files / 352 tests; journey E2E 68/68; p95 first action 245 ms @1/s, 265 ms @10/s, 891 ms @~40/s achieved of 50/s requested, 0 unanswered), CI 51123717943, QA release 51123419417 (Playwright 18/18 on desktop, tablet, mobile; pgTAP pass). The 50/s benchmark failed once at p95 2.29 s before the step context reads were parallelised (run 51122416370).
 
 Full requirement-by-requirement trace: `docs/ai/REQUIREMENTS_TRACE.md`.
 
 ## Next steps (in order)
 
-1. Isolated Supabase QA project: apply migrations there, run the E2E script
-   against it (owner action: create the project).
-2. Deploy the conductor worker to Railway against QA only, verify /health
-   and the latency benchmark on a warm worker.
-3. Live adapters once access exists: Gmail send (OAuth), Google Calendar
-   free/busy, Stripe Connect test mode, Meta replies and ads.
-4. Wire CVR verification and Firecrawl enrichment into the mission research
-   step; Brave News signals.
-5. Incremental Gmail sync from history id; delivery receipts as a state.
-6. Playwright run of the Sales engine page in `qa-release.yml`.
+1. Run `closer-eval.yml` once an LLM key is set: live closer quality on the 56 scenarios (bar: right move ≥ 85 %, accepted ≥ 90 %). Same key enables the strategist.
+2. Isolated Supabase QA project and a Railway QA worker against it; verify /health and the latency benchmark on a warm worker.
+3. Live adapters as access arrives: Gmail send and incremental sync, Stripe Connect test mode (two test companies), Meta DMs and private replies, Brave, Firecrawl, Datafordeler.
+4. Google Calendar adapter; Gmail `rfc822msgid` reconcile; a test that kills the worker mid-send.
+5. Token and media cost per tenant, mission and channel in the scorecard.
 
 ## Owner actions
 
