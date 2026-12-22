@@ -13,4 +13,6 @@
 !/supabase/functions/_shared/emailRecipients.ts
 # The journey conductor is shared with the Mastra workflow under src/mastra.
 !/supabase/functions/_shared/journey
+# The growth strategist is shared with the Mastra agent under src/mastra.
+!/supabase/functions/_shared/strategist.ts
 !/supabase/functions/_shared/outreach.ts

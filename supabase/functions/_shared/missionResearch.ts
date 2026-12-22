@@ -28,6 +28,8 @@ export interface ResearchState {
   plan?: ResearchPlan;
   enrichment?: { cvrVerified: number; cvrRejected: number; cvrUnconfirmed: number; siteChecked: number; news: number; skipped: Record<string, number> };
   stats?: { seen: number; created: number; alreadyInCrm: number; notQualified: number; duplicates: number; requests: number };
+  /** The strategist's validated strategy (shared/strategist.ts); its queries lead when it came from the model. */
+  strategy?: { source: "model" | "fallback"; queries: string[]; reason?: string; model?: string; factsHash: string; decidedAt: string };
 }
 
 export interface ConfirmedFacts {
@@ -144,7 +146,7 @@ export async function runResearchStep(mission: MissionRow, facts: ConfirmedFacts
   const state: ResearchState = { ...(mission.research_state ?? {}) };
   state.stats ??= { seen: 0, created: 0, alreadyInCrm: 0, notQualified: 0, duplicates: 0, requests: 0 };
   if (!state.queries) {
-    const queries = planQueries(facts);
+    const queries = state.strategy?.source === "model" && state.strategy.queries.length ? state.strategy.queries : planQueries(facts);
     if (!queries.length && !facts.cpvCodes.length) return { kind: "needs_facts", missing: ["profile.target_industries", "profile.services"] };
     Object.assign(state, { queries, queryIndex: 0, offset: 0, tedPage: 1 });
   }

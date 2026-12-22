@@ -20,6 +20,8 @@ import {
 } from "../../supabase/functions/_shared/journey/providers.ts";
 import { healthOf, newStatus, runLoop } from "./loop.ts";
 import { runLearningCycle } from "./learning.ts";
+import { runStrategyCycle } from "./strategy.ts";
+import { strategyBrainFromEnv } from "../../src/mastra/agents/sales/strategist-agent.ts";
 import { closerBrainFromEnv } from "../../src/mastra/agents/sales/closer-agent.ts";
 
 const env = (k: string) => process.env[k] || undefined;
@@ -74,7 +76,11 @@ if (missing.length) {
   loop = runLoop(ports, status, { pollMs: Math.max(100, Number(env("CONDUCTOR_POLL_MS") ?? 250)), signal: abort.signal, concurrency: Number(env("CONDUCTOR_CONCURRENCY") ?? 5) })
     .catch((e) => { status.state = "error"; status.last_error = (e as Error).message; });
   // Learning once an hour: propose, evaluate and watch playbook experiments.
-  const learn = () => runLearningCycle(db).catch((e) => { status.last_error = `learning: ${(e as Error).message}`; });
+  const strategist = strategyBrainFromEnv(process.env);
+  console.log(`[conductor] strategist: ${strategist.brain ? strategist.reason : `deterministic plan only (${strategist.reason})`}`);
+  const strategize = () => runStrategyCycle(db, strategist.brain).catch((e) => { status.last_error = `strategy: ${(e as Error).message}`; });
+  void strategize();
+  const learn = () => { void strategize(); return runLearningCycle(db).catch((e) => { status.last_error = `learning: ${(e as Error).message}`; }); };
   const timer = setInterval(learn, 3_600_000);
   abort.signal.addEventListener("abort", () => clearInterval(timer));
 

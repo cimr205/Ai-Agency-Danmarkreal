@@ -158,8 +158,8 @@ begin
 
   select * into v_comment from public.social_comment_events
    where company_id = _company_id and customer_id = _customer_id and private_reply_sent_at is null
-     and coalesce(commented_at, created_at) > now() - interval '7 days'
-   order by coalesce(commented_at, created_at) desc limit 1;
+     and coalesce(commented_at, received_at) > now() - interval '7 days'
+   order by coalesce(commented_at, received_at) desc limit 1;
   if found then
     if v_comment.platform = 'instagram' then
       select count(*) into v_sent from public.social_messages
@@ -168,7 +168,7 @@ begin
     end if;
     return jsonb_build_object('open', true, 'mode', 'private_reply', 'platform', v_comment.platform, 'account_id', v_comment.account_id,
                               'recipient_id', v_comment.from_id, 'comment_id', v_comment.comment_id, 'comment_event_id', v_comment.id,
-                              'until', coalesce(v_comment.commented_at, v_comment.created_at) + interval '7 days');
+                              'until', coalesce(v_comment.commented_at, v_comment.received_at) + interval '7 days');
   end if;
   return jsonb_build_object('open', false,
     'reason', case when v_last.id is not null or exists (select 1 from public.social_comment_events where company_id = _company_id and customer_id = _customer_id)

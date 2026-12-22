@@ -19,10 +19,15 @@ import type { ConductorPorts } from "../../supabase/functions/_shared/journey/co
 import { assertSimulationAllowed, SimulatedEmailProvider, SimulatedPaymentProvider, SimulatedSocialProvider } from "../../supabase/functions/_shared/journey/providers.ts";
 import { newStatus, pollOnce, runLoop } from "../../growth-os/conductor/loop.ts";
 import { runLearningCycle } from "../../growth-os/conductor/learning.ts";
+import { runStrategyCycle } from "../../growth-os/conductor/strategy.ts";
+import { mastraStrategyBrain } from "../../src/mastra/agents/sales/strategist-agent.ts";
 import type { CloserBrain } from "../../supabase/functions/_shared/journey/brain.ts";
 import { mastraCloserBrain } from "../../src/mastra/agents/sales/closer-agent.ts";
 import { MockLanguageModelV3 } from "ai/test";
 import type { LanguageModel } from "ai";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
 
 const URL = process.env.API_URL ?? process.env.SUPABASE_URL ?? "";
 const ANON = process.env.ANON_KEY ?? "";
@@ -367,6 +372,48 @@ async function main() {
     jd = await drive("w-dm", d1.customer_id);
     check("stop in a DM ends the journey and nothing more is sent", jd.stage === "opted_out" && social.sent.length === beforeStop, { stage: jd.stage });
     report.social_dm = { platform: "instagram", provider: "simulated (not Meta)", answered: out.length };
+  }
+
+  // ── 2e. Strategist: grounded strategy from confirmed knowledge, owner questions, re-plan after a correction ──
+  {
+    const fact = async (key: string, value: unknown) => {
+      const f = await must(A.owner.rpc("propose_business_fact", { _key: key, _value: value, _source_type: "interview" }), `fact ${key}`) as { id: string };
+      await must(A.owner.rpc("confirm_business_facts", { _ids: [f.id] }), `confirm ${key}`);
+    };
+    await fact("profile.target_industries", "boligforeninger, ejendomsadministratorer");
+    await fact("profile.target_regions", "Aarhus");
+    const sm = await must(A.owner.rpc("create_growth_mission", { _title: "Nye boligforeninger", _goal_type: "qualified_leads", _target_value: 20,
+      _deadline: new Date(Date.now() + 60 * 86400_000).toISOString(), _target_unit: "count" }), "lead mission") as { id: string };
+    let calls = 0;
+    const answer = () => ({
+      segments: [{ name: "Boligforeninger", why: "Kernekunder", fact_ids: ["fact:profile.target_industries"] }],
+      queries: [{ text: "boligforening Aarhus", segment: "Boligforeninger", fact_ids: ["fact:profile.target_industries"] },
+        { text: "hospital Aarhus", segment: "Opfundet", fact_ids: ["fact:profile.target_industries"] }],
+      channels: [{ channel: "email_reply", why: "Svar på henvendelser", fact_ids: ["fact:profile.target_industries"] },
+        { channel: "tiktok", why: "x", fact_ids: ["fact:profile.target_industries"] }],
+      missing: [{ fact_key: "profile.services", question: "Hvilke ydelser skal vi sælge til boligforeningerne?" }], uncertainty: "low",
+    });
+    const model = new MockLanguageModelV3({ doGenerate: async () => { calls++; return {
+      content: [{ type: "text" as const, text: JSON.stringify(answer()) }], finishReason: { unified: "stop" as const, raw: undefined },
+      usage: { inputTokens: { total: 400, noCache: 400, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 80, text: 80, reasoning: 0 } }, warnings: [] }; } }) as unknown as LanguageModel;
+    const brain = mastraStrategyBrain(model, "scripted:strategist");
+    await runStrategyCycle(svc, brain);
+    const read = async () => ((await must(svc.from("growth_missions").select("research_state").eq("id", sm.id).single(), "mission state")) as { research_state: Record<string, Any> }).research_state;
+    let st = (await read()).strategy;
+    check("the strategist's grounded queries lead the mission search; the invented one is rejected", st?.source === "model"
+      && JSON.stringify(st.queries) === JSON.stringify(["boligforening Aarhus"]) && st.violations.some((v: string) => v.startsWith("query1:unsupported_words")),
+      st);
+    check("a channel the company has not connected is a gap, not a plan", st?.channels?.find((c: Any) => c.channel === "tiktok")?.available === false, st?.channels);
+    const q = await must(svc.from("control_room_requests").select("id,status").eq("mission_id", sm.id).eq("fact_key", "profile.services"), "strategy question") as Array<{ id: string; status: string }>;
+    check("what the strategist does not know becomes one question to the owner", q.length === 1 && q[0].status === "open", q);
+    const callsBefore = calls;
+    await runStrategyCycle(svc, brain);
+    check("unchanged knowledge: no new model call", calls === callsBefore, { calls });
+    await must(A.owner.rpc("decide_control_room_request", { _request_id: q[0].id, _decision: "corrected", _correction: { value: "Udvendig maling af etageejendomme" } }), "answer strategist");
+    await runStrategyCycle(svc, brain);
+    st = (await read()).strategy;
+    check("the owner's answer changes the knowledge, and the strategy is made again", calls === callsBefore + 1 && st?.source === "model", { calls, decidedAt: st?.decidedAt });
+    report.strategist = { model: "scripted (not a live model)", queries: st?.queries ?? [] };
   }
 
   // ── 3. Outbound + compliance + parallel workers: no duplicates, no leaks ──
