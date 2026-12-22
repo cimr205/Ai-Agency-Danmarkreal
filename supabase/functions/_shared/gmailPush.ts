@@ -76,8 +76,8 @@ export async function verifyPubSubToken(token: string, keys: Jwk[], expect: Oidc
   if (!jwk) return { ok: false, error: "unknown_key" };
   const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlBytes(parts[2]),
-    new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlBytes(parts[2]) as BufferSource,
+    new TextEncoder().encode(`${parts[0]}.${parts[1]}`) as BufferSource);
   if (!valid) return { ok: false, error: "bad_signature" };
   const now = expect.nowSeconds ?? Math.floor(Date.now() / 1000);
   if (!["https://accounts.google.com", "accounts.google.com"].includes(String(claims.iss))) return { ok: false, error: "bad_issuer" };

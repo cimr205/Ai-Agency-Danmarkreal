@@ -8,7 +8,10 @@ import { watchNeedsRenewal, watchRequest } from "../_shared/gmailPush.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-async function accessToken(db: ReturnType<typeof createClient>, acc: { id: string; access_token: string; refresh_token: string | null; token_expires_at: string | null }) {
+// deno-lint-ignore no-explicit-any
+type Db = any;
+
+async function accessToken(db: Db, acc: { id: string; access_token: string; refresh_token: string | null; token_expires_at: string | null }) {
   if (acc.token_expires_at && new Date(acc.token_expires_at).getTime() > Date.now() + 60_000) return acc.access_token;
   if (!acc.refresh_token) return null;
   const res = await fetch("https://oauth2.googleapis.com/token", {
@@ -35,7 +38,7 @@ Deno.serve(withSentry("gmail-watch", async (req) => {
   if (!secret || token !== secret) return json({ error: "Internal scheduler secret required" }, 403);
   const topic = watchRequest(Deno.env.get("GMAIL_PUBSUB_TOPIC") ?? "");
   if (!topic) return json({ status: "not_configured" });
-  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  const db: Db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: accounts, error } = await db.from("email_accounts")

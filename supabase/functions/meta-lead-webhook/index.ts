@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { verifyMetaSignature } from "../_shared/providerSignatures.ts";
+import { commentIntent, parseCommentWebhook } from "../_shared/socialComments.ts";
 import { deliveryStatus, processMetaLeadPayload, type MetaLead, type MetaLeadPayload } from "./process.ts";
 
 const json = (body:unknown,status=200) => new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
@@ -27,7 +28,18 @@ Deno.serve(withSentry("meta-lead-webhook", async (req) => {
     const lead=await response.json(); if(!response.ok||lead.error) throw new Error(lead.error?.message??`Meta HTTP ${response.status}`);
     return lead as MetaLead;
   }});
+  // Comments on posts (Page feed, Instagram comments) become leads when they
+  // ask for an offer. Each comment is stored once, so a redelivery is safe.
+  const comments=parseCommentWebhook(payload);
+  let commentFailed=false;
+  for(const c of comments){
+    const keywords:string[]=[];
+    const {data:campaign}=await db.from("social_comment_campaigns").select("keywords").eq("platform",c.platform).eq("post_id",c.postId??"").eq("active",true).maybeSingle();
+    if(campaign?.keywords) keywords.push(...campaign.keywords);
+    const {error}=await db.rpc("ingest_social_comment",{_event:c,_intent:commentIntent(c.text,keywords)});
+    if(error){commentFailed=true;console.error("comment ingest failed",error.message);}
+  }
   // Failed or still-running leads answer non-2xx so Meta redelivers; leads
   // already processed in this delivery come back as duplicates next time.
-  return json({received:true,outcomes},deliveryStatus(outcomes));
+  return json({received:true,outcomes,comments:comments.length},commentFailed?500:deliveryStatus(outcomes));
 }));
