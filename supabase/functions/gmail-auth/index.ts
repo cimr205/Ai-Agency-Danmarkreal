@@ -1,4 +1,5 @@
 import { withSentry } from "../_shared/sentry.ts";
+import { CALENDAR_SCOPES } from "../_shared/googleCalendar.ts";
 import { sanitizeAppReturnUrl } from "../_shared/appReturnUrl.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 
@@ -43,12 +44,12 @@ Deno.serve(withSentry("gmail-auth", async (req) => {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const redirectUri = `${SUPABASE_URL}/functions/v1/gmail-oauth-callback`;
 
-    const scopes = [
+    const baseScopes = [
       "https://www.googleapis.com/auth/gmail.readonly",
       "https://www.googleapis.com/auth/gmail.send",
       "https://www.googleapis.com/auth/gmail.modify",
       "https://www.googleapis.com/auth/userinfo.email",
-    ].join(" ");
+    ];
 
     // Server-issued, single-use, expiring state row — same pattern as the
     // Dinero/e-conomic OAuth flows — rather than an unsigned client-decodable
@@ -57,6 +58,8 @@ Deno.serve(withSentry("gmail-auth", async (req) => {
     // host). Validated against an allow-list; the callback falls back to production.
     const body = await req.json().catch(() => ({}));
     const returnUrl = sanitizeAppReturnUrl(body?.return_url);
+    // Calendar is opt-in: only an owner who turns on Google Calendar booking is asked for it.
+    const scopes = [...baseScopes, ...(body?.calendar === true ? CALENDAR_SCOPES : [])].join(" ");
 
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     const { data: stateRow, error: stateErr } = await supabase
@@ -82,6 +85,7 @@ Deno.serve(withSentry("gmail-auth", async (req) => {
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set("scope", scopes);
     authUrl.searchParams.set("access_type", "offline");
+    authUrl.searchParams.set("include_granted_scopes", "true");
     authUrl.searchParams.set("prompt", "consent");
     authUrl.searchParams.set("state", state);
 

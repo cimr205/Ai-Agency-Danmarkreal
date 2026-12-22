@@ -392,6 +392,35 @@ export type Database = {
           },
         ]
       }
+      ai_budgets: {
+        Row: {
+          company_id: string
+          monthly_limit_dkk: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          company_id: string
+          monthly_limit_dkk: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          company_id?: string
+          monthly_limit_dkk?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_budgets_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_company_memory: {
         Row: {
           approval_status: string
@@ -894,6 +923,73 @@ export type Database = {
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ai_usage_events: {
+        Row: {
+          agent: string
+          channel: string | null
+          company_id: string
+          cost_dkk: number | null
+          created_at: string
+          id: string
+          input_tokens: number
+          journey_id: string | null
+          mission_id: string | null
+          model: string | null
+          outcome: string
+          output_tokens: number
+        }
+        Insert: {
+          agent: string
+          channel?: string | null
+          company_id: string
+          cost_dkk?: number | null
+          created_at?: string
+          id?: string
+          input_tokens?: number
+          journey_id?: string | null
+          mission_id?: string | null
+          model?: string | null
+          outcome?: string
+          output_tokens?: number
+        }
+        Update: {
+          agent?: string
+          channel?: string | null
+          company_id?: string
+          cost_dkk?: number | null
+          created_at?: string
+          id?: string
+          input_tokens?: number
+          journey_id?: string | null
+          mission_id?: string | null
+          model?: string | null
+          outcome?: string
+          output_tokens?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_usage_events_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_usage_events_journey_id_fkey"
+            columns: ["journey_id"]
+            isOneToOne: false
+            referencedRelation: "sales_journeys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_usage_events_mission_id_fkey"
+            columns: ["mission_id"]
+            isOneToOne: false
+            referencedRelation: "growth_missions"
             referencedColumns: ["id"]
           },
         ]
@@ -11899,6 +11995,7 @@ export type Database = {
           status: string
         }[]
       }
+      ai_budget_status: { Args: { _company_id: string }; Returns: Json }
       ai_create_quote: {
         Args: {
           _actor: string
@@ -11949,6 +12046,7 @@ export type Database = {
         }
         Returns: Json
       }
+      ai_usage_summary: { Args: { _since?: string }; Returns: Json }
       apply_merchant_account_update: {
         Args: {
           _charges_enabled: boolean
@@ -13259,6 +13357,7 @@ export type Database = {
         }
         Returns: Json
       }
+      record_ai_usage: { Args: { _event: Json }; Returns: string }
       record_contact_basis: {
         Args: {
           _basis: string
@@ -13608,6 +13707,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_ai_budget: { Args: { _monthly_limit_dkk: number }; Returns: Json }
       set_company_mode: {
         Args: { _company_id: string; _mode: string }
         Returns: boolean

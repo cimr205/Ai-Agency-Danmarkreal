@@ -13,7 +13,8 @@
  * Writes a JSON evidence report to JOURNEY_E2E_REPORT (default /tmp/journey-e2e.json).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { ConductorPorts } from "../../supabase/functions/_shared/journey/conductor.ts";
 import { assertSimulationAllowed, SimulatedEmailProvider, SimulatedPaymentProvider, SimulatedSocialProvider } from "../../supabase/functions/_shared/journey/providers.ts";
@@ -322,6 +323,40 @@ async function main() {
   const tRuns = await must(svc.from("sales_journey_runs").select("outcome").eq("journey_id", jt.id), "runs T") as Array<{ outcome: string }>;
   check("a timeout after the provider accepted is reconciled, and the customer gets the mail once", email.sent.filter((m) => m.to === tMail).length === 1
     && !tRuns.some((r) => r.outcome === "retry"), { sends: email.sent.filter((m) => m.to === tMail).length, runs: tRuns });
+
+  // ── 2f. A worker process killed mid-send: another worker finishes the step, the customer gets exactly one mail ──
+  for (const point of ["before_send", "after_send"] as const) {
+    const cMail = `crash-${point}-${randomBytes(3).toString("hex")}@kunde.test`;
+    const cc = await must(svc.from("customers").insert({ company_id: A.id, name: "Kim Krak", email: cMail, record_type: "lead", acquisition_source: "website_form" }).select("id").single(), `lead crash ${point}`);
+    await customerSays(A, cc.id, cMail, "Hej, kan I lave et badeværelse i 8000 Aarhus?");
+    // Only this journey is due (in any tenant), so the dying worker claims exactly it.
+    const due = await must(svc.from("sales_journeys").select("id").not("next_action", "is", null).is("blocked_reason", null).lte("next_action_at", new Date().toISOString()).neq("customer_id", cc.id), "due");
+    const parked = (due as Array<{ id: string }>).map((x) => x.id);
+    if (parked.length) await svc.from("sales_journeys").update({ next_action_at: new Date(Date.now() + 3600_000).toISOString() }).in("id", parked);
+    const marker = `/tmp/crash-${point}-${randomBytes(3).toString("hex")}`;
+    const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/ci/crash-worker.ts"], {
+      env: { ...process.env, SUPABASE_URL: URL, SERVICE_ROLE_KEY: SERVICE, CRASH_POINT: point, CRASH_MARKER: marker, GROWTH_SIMULATED_PROVIDERS: "1" }, stdio: "inherit" });
+    const reached = await new Promise<string>((resolve) => {
+      const t0 = Date.now();
+      const tick = setInterval(() => {
+        if (existsSync(marker)) { clearInterval(tick); resolve(readFileSync(marker, "utf8")); }
+        else if (Date.now() - t0 > 60_000) { clearInterval(tick); resolve("timeout"); }
+      }, 100);
+    });
+    child.kill("SIGKILL");
+    await new Promise((r) => child.once("exit", r));
+    const before = await journeyOf(cc.id);
+    // The killed worker's lease would run out after its 120 s; let it lapse now instead of waiting.
+    await svc.from("sales_journeys").update({ lease_until: new Date(Date.now() - 1000).toISOString(), next_action_at: new Date().toISOString() }).eq("id", before.id);
+    await drive("w-recover", cc.id, 4);
+    const rows = await must(svc.from("emails").select("id,message_id_header").eq("company_id", A.id).eq("direction", "outbound").contains("to_addresses", [cMail]), `mails ${point}`) as Array<{ id: string }>;
+    const actions = await must(svc.from("autopilot_actions").select("status,result").eq("entity_id", before.id).eq("action_type", "email.send"), `actions ${point}`) as Array<{ status: string; result: Record<string, unknown> | null }>;
+    check(`a worker killed ${point.replace("_", " ")} leaves exactly one mail to the customer and a finished action`,
+      reached.startsWith(point) && rows.length === 1 && actions.length === 1 && actions[0].status === "completed"
+        && (point === "before_send" || actions[0].result?.reconciled === true),
+      { reached, mails: rows.length, actions });
+    if (parked.length) await svc.from("sales_journeys").update({ next_action_at: new Date().toISOString() }).in("id", parked);
+  }
 
   // ── 2c. AI Closer through Mastra: knowledge, owner correction, server validation ──
   {

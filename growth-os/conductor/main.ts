@@ -29,6 +29,7 @@ import { closerBrainFromEnv } from "../../src/mastra/agents/sales/closer-agent.t
 import { outreachBrainFromEnv } from "../../src/mastra/agents/sales/outreach-agent.ts";
 import { qualifierBrainFromEnv } from "../../src/mastra/agents/sales/qualifier-agent.ts";
 import { runResearchCycle } from "./research.ts";
+import { runCalendarSync } from "../../supabase/functions/_shared/googleCalendar.ts";
 import { budgetGate, usageRecorder } from "./usage.ts";
 
 const env = (k: string) => process.env[k] || undefined;
@@ -95,6 +96,13 @@ if (missing.length) {
   const learn = () => { void strategize(); return runLearningCycle(db).catch((e) => { status.last_error = `learning: ${(e as Error).message}`; }); };
   const timer = setInterval(learn, 3_600_000);
   abort.signal.addEventListener("abort", () => clearInterval(timer));
+  // Google Calendar: busy times in, booked/cancelled meetings out, every 5 minutes.
+  if (env("GOOGLE_CLIENT_ID") && env("GROWTH_SIMULATED_PROVIDERS") !== "1") {
+    const google = { clientId: env("GOOGLE_CLIENT_ID")!, clientSecret: env("GOOGLE_CLIENT_SECRET") ?? "" };
+    const cal = setInterval(() => void runCalendarSync(db, google).then((r) => { if (r.errors.length) status.last_error = `calendar: ${r.errors[0]}`; })
+      .catch((e) => { status.last_error = `calendar: ${(e as Error).message}`; }), 300_000);
+    abort.signal.addEventListener("abort", () => clearInterval(cal));
+  }
   if (env("GROWTH_RESEARCH_IN_WORKER") === "1") {
     const qualifier = qualifierBrainFromEnv(process.env);
     console.log(`[conductor] research in worker; qualifier: ${qualifier.brain ? qualifier.reason : `rules only (${qualifier.reason})`}`);
