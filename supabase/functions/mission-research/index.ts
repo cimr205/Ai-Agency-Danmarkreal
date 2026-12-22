@@ -78,6 +78,8 @@ Deno.serve(withSentry("mission-research", async (req) => {
     const secret = Deno.env.get("WORKFLOW_DRAIN_SECRET");
     if (!secret || token !== secret) return json({ error: "Internal scheduler secret required" }, 403);
     const limit = typeof body.limit === "number" ? Math.min(10, Math.max(1, body.limit)) : 3;
+    // Missions past their deadline end first, with their honest partial result.
+    const { data: ended } = await db.rpc("evaluate_growth_missions", {});
     const { data: missions, error } = await db.from("growth_missions").select(MISSION_COLUMNS)
       .eq("status", "active").eq("goal_type", "qualified_leads")
       .or("research_state->>done.is.null,research_state->>done.eq.false")
@@ -88,7 +90,7 @@ Deno.serve(withSentry("mission-research", async (req) => {
       try { results.push(await step(db, m)); }
       catch (e) { results.push({ mission_id: m.id, kind: "error", error: (e as Error).message }); }
     }
-    return json({ processed: results.length, results });
+    return json({ ended: ended ?? 0, processed: results.length, results });
   }
 
   if (body.action === "run") {

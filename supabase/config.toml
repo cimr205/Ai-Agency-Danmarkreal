@@ -39,6 +39,12 @@ verify_jwt = false
 [functions.quote-accept]
 verify_jwt = false
 
+[functions.gmail-push]
+verify_jwt = false
+
+[functions.gmail-watch]
+verify_jwt = false
+
 [functions.stripe-payment-webhook]
 verify_jwt = false
 

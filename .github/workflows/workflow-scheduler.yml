@@ -34,6 +34,50 @@ jobs:
           done
           exit 1
 
+  mission-research:
+    # Advances active lead missions (deadline check + one research step each).
+    # Skips (green) until MISSION_RESEARCH_URL is configured.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Advance lead missions
+        env:
+          MISSION_RESEARCH_URL: ${{ secrets.MISSION_RESEARCH_URL }}
+          WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
+        run: |
+          if [ -z "$MISSION_RESEARCH_URL" ] || [ -z "$WORKFLOW_DRAIN_SECRET" ]; then
+            echo "Mission research not configured; skipping."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error \
+            --connect-timeout 10 --max-time 120 \
+            -H "Authorization: Bearer $WORKFLOW_DRAIN_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"action":"drain","limit":3}' \
+            "$MISSION_RESEARCH_URL"
+
+  gmail-watch:
+    # Renews Gmail push watches a day before they expire (they last 7 days).
+    # Skips (green) until GMAIL_WATCH_URL is configured.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Renew Gmail watches
+        env:
+          GMAIL_WATCH_URL: ${{ secrets.GMAIL_WATCH_URL }}
+          WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
+        run: |
+          if [ -z "$GMAIL_WATCH_URL" ] || [ -z "$WORKFLOW_DRAIN_SECRET" ]; then
+            echo "Gmail watch not configured; skipping."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error \
+            --connect-timeout 10 --max-time 120 \
+            -H "Authorization: Bearer $WORKFLOW_DRAIN_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"action":"renew"}' \
+            "$GMAIL_WATCH_URL"
+
   social-status-sync:
     # Polls OpenPost for scheduled social posts and retries due ones.
     # Skips (green) until SOCIAL_STATUS_SYNC_URL and SOCIAL_CRON_SECRET are configured.

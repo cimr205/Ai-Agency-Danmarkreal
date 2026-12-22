@@ -1893,6 +1893,66 @@ export type Database = {
         }
         Relationships: []
       }
+      contact_bases: {
+        Row: {
+          basis: string
+          channel: string
+          company_id: string
+          created_at: string
+          customer_id: string | null
+          evidence: Json
+          expires_at: string | null
+          granted_at: string
+          id: string
+          normalized_email: string | null
+          withdrawn_at: string | null
+          withdrawn_reason: string | null
+        }
+        Insert: {
+          basis: string
+          channel: string
+          company_id: string
+          created_at?: string
+          customer_id?: string | null
+          evidence?: Json
+          expires_at?: string | null
+          granted_at?: string
+          id?: string
+          normalized_email?: string | null
+          withdrawn_at?: string | null
+          withdrawn_reason?: string | null
+        }
+        Update: {
+          basis?: string
+          channel?: string
+          company_id?: string
+          created_at?: string
+          customer_id?: string | null
+          evidence?: Json
+          expires_at?: string | null
+          granted_at?: string
+          id?: string
+          normalized_email?: string | null
+          withdrawn_at?: string | null
+          withdrawn_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_bases_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_bases_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contact_submissions: {
         Row: {
           created_at: string
@@ -8258,6 +8318,127 @@ export type Database = {
           },
         ]
       }
+      quote_acceptance_links: {
+        Row: {
+          company_id: string
+          content_hash: string
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          quote_id: string
+          quote_version: number
+          revoked_at: string | null
+          token_hash: string
+          used_at: string | null
+        }
+        Insert: {
+          company_id: string
+          content_hash: string
+          created_at?: string
+          created_by?: string | null
+          expires_at: string
+          id?: string
+          quote_id: string
+          quote_version: number
+          revoked_at?: string | null
+          token_hash: string
+          used_at?: string | null
+        }
+        Update: {
+          company_id?: string
+          content_hash?: string
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          quote_id?: string
+          quote_version?: number
+          revoked_at?: string | null
+          token_hash?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_acceptance_links_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quote_acceptance_links_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quote_acceptances: {
+        Row: {
+          accepted_at: string
+          accepted_name: string
+          company_id: string
+          content_hash: string
+          id: string
+          ip_hash: string | null
+          link_id: string
+          quote_id: string
+          quote_version: number
+          total: number | null
+          user_agent: string | null
+        }
+        Insert: {
+          accepted_at?: string
+          accepted_name: string
+          company_id: string
+          content_hash: string
+          id?: string
+          ip_hash?: string | null
+          link_id: string
+          quote_id: string
+          quote_version: number
+          total?: number | null
+          user_agent?: string | null
+        }
+        Update: {
+          accepted_at?: string
+          accepted_name?: string
+          company_id?: string
+          content_hash?: string
+          id?: string
+          ip_hash?: string | null
+          link_id?: string
+          quote_id?: string
+          quote_version?: number
+          total?: number | null
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_acceptances_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quote_acceptances_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "quote_acceptance_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quote_acceptances_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: true
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quotes: {
         Row: {
           accepted_at: string | null
@@ -10646,6 +10827,15 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { invite_token: string }; Returns: string }
+      accept_quote_by_token: {
+        Args: {
+          _ip_hash: string
+          _name: string
+          _token_hash: string
+          _user_agent: string
+        }
+        Returns: Json
+      }
       activate_company: { Args: { _company_id: string }; Returns: boolean }
       admin_update_employee: {
         Args: {
@@ -10705,13 +10895,19 @@ export type Database = {
         Returns: boolean
       }
       can_manage_shifts: { Args: { _user_id: string }; Returns: boolean }
+      check_outreach: {
+        Args: {
+          _channel: string
+          _company_id: string
+          _customer_id?: string
+          _email: string
+          _purpose: string
+        }
+        Returns: Json
+      }
       check_usage_quota: {
         Args: { _company_id: string; _quota_type: string }
         Returns: boolean
-      }
-      issue_quote_acceptance_link: {
-        Args: { _quote_id: string; _token_hash: string; _valid_days?: number }
-        Returns: Json
       }
       claim_ai_action_by_policy: {
         Args: { _action_id: string; _company_id: string }
@@ -11027,6 +11223,10 @@ export type Database = {
         Returns: Json
       }
       create_phone_pairing_session: { Args: never; Returns: Json }
+      deal_close_evidence: {
+        Args: { _company_id: string; _deal_id: string }
+        Returns: Json
+      }
       delete_draft_invoice: { Args: { p_invoice_id: string }; Returns: boolean }
       emit_workspace_event:
         | {
@@ -11209,6 +11409,7 @@ export type Database = {
         }[]
       }
       get_meta_connection_status: { Args: never; Returns: Json }
+      get_quote_by_token: { Args: { _token_hash: string }; Returns: Json }
       get_seat_usage: {
         Args: never
         Returns: {
@@ -11499,6 +11700,28 @@ export type Database = {
           token: string
         }[]
       }
+      issue_quote_acceptance_link: {
+        Args: { _quote_id: string; _token_hash: string; _valid_days?: number }
+        Returns: {
+          company_id: string
+          content_hash: string
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          quote_id: string
+          quote_version: number
+          revoked_at: string | null
+          token_hash: string
+          used_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "quote_acceptance_links"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       join_company_by_code: { Args: { _code: string }; Returns: string }
       link_business_entities: {
         Args: {
@@ -11608,6 +11831,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      quote_content_hash: {
+        Args: { _q: Database["public"]["Tables"]["quotes"]["Row"] }
+        Returns: string
+      }
       quote_to_invoice: {
         Args: {
           p_due_date?: string
@@ -11615,6 +11842,18 @@ export type Database = {
           p_quote_id: string
         }
         Returns: Json
+      }
+      record_contact_basis: {
+        Args: {
+          _basis: string
+          _channel: string
+          _company_id: string
+          _customer_id?: string
+          _email: string
+          _evidence: Json
+          _expires_at?: string
+        }
+        Returns: string
       }
       record_email_delivery_event: {
         Args: {
@@ -11977,6 +12216,10 @@ export type Database = {
           p_reason: string
         }
         Returns: Json
+      }
+      withdraw_contact_basis: {
+        Args: { _company_id: string; _email: string; _reason: string }
+        Returns: number
       }
     }
     Enums: {
