@@ -512,7 +512,11 @@
     "controlRoomDashboard": "Kontrollraum-Dashboard",
     "linkedinOutreach": "LinkedIn-Outreach",
     "workflowStudio": "Workflow-Studio",
-    "growthOs": "Growth OS"
+    "growthOs": "Growth OS",
+    "aiPermissions": "KI-Berechtigungen",
+    "businessMemory": "Unternehmensgedächtnis",
+    "growthPlan": "Wachstumsplan",
+    "inboundForms": "Website-Formulare"
   },
   "workforce": {
     "dashboardTitle": "Personalübersicht",
@@ -2512,7 +2516,13 @@
     "deleteSearchDesc": "Die Suche \"{query}\" und alle Ergebnisse werden gelöscht. Das kann nicht rückgängig gemacht werden. Bereits importierte Leads sind nicht betroffen.",
     "searchDeleted": "Suche gelöscht",
     "deleteHasImports": "Die Suche kann nicht gelöscht werden, weil daraus Leads importiert wurden.",
-    "sessionStatus": {"done": "Fertig", "running": "Läuft", "pending": "Wartet", "failed": "Fehlgeschlagen", "cancelled": "Abgebrochen"},
+    "sessionStatus": {
+      "done": "Fertig",
+      "running": "Läuft",
+      "pending": "Wartet",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Abgebrochen"
+    },
     "colSources": "Quellen",
     "reviewCount": "{count} Bewertungen",
     "title": "Neue Leads mit KI finden",
@@ -3510,7 +3520,11 @@
   },
   "leadFollowup": {
     "whatCreateTask": "Interne Aufgabe erstellen",
-    "riskLevel": {"low": "geringes Risiko", "medium": "mittleres Risiko", "high": "hohes Risiko"},
+    "riskLevel": {
+      "low": "geringes Risiko",
+      "medium": "mittleres Risiko",
+      "high": "hohes Risiko"
+    },
     "defaultTitle": "Nachfassen bei",
     "prepareError": "Die Aktion konnte nicht vorbereitet werden",
     "taskCreated": "Aufgabe erstellt",
@@ -4590,6 +4604,356 @@
       "language": "Sprache",
       "competitors": "Wettbewerber",
       "reference_customers": "Referenzkunden"
+    }
+  },
+  "aiPermissions": {
+    "title": "KI-Berechtigungen",
+    "intro": "Wählen Sie, was die KI innerhalb Ihrer Grenzen selbst tun darf. Alles, was Sie nicht eingeschaltet haben, wartet weiterhin auf Ihre Freigabe. Der Server prüft die Berechtigung bei jeder Aktion und erneut direkt vor der Ausführung; Abschalten stoppt auch wartende Aktionen.",
+    "readOnly": "Nur Inhaber oder Administratoren können Berechtigungen ändern.",
+    "alwaysApproval": "Erfordert immer eine menschliche Freigabe. Das lässt sich nicht abschalten.",
+    "autoOn": "Läuft selbstständig innerhalb der Grenzen unten",
+    "autoOff": "Wartet auf Ihre Freigabe",
+    "edit": "Grenzen ändern",
+    "save": "Berechtigung speichern",
+    "granted": "Berechtigung gespeichert",
+    "revoked": "Berechtigung widerrufen. Wartende Aktionen brauchen jetzt eine Freigabe.",
+    "untilRevoked": "Bis zum Widerruf",
+    "version": "Version",
+    "resourcesHint": "Optional: erlaubte IDs oder E-Mail-Domains, durch Komma getrennt",
+    "historyTitle": "Änderungsverlauf",
+    "historyIntro": "Jede Erteilung, Änderung und jeder Widerruf wird gespeichert und kann nicht bearbeitet werden.",
+    "historyEmpty": "Noch keine Berechtigungen.",
+    "fields": {
+      "purpose": "Zweck",
+      "maxPerDay": "Max. pro 24 Stunden",
+      "maxAmount": "Max. Betrag",
+      "currency": "Währung",
+      "resources": "Erlaubte Empfänger / Datensätze",
+      "validUntil": "Gültig bis"
+    },
+    "risk": {
+      "low": "Geringes Risiko",
+      "medium": "Mittleres Risiko",
+      "high": "Hohes Risiko",
+      "critical": "Kritisch"
+    },
+    "scope": {
+      "hr": "HR-Daten",
+      "finance": "Finanzen"
+    },
+    "change": {
+      "granted": "erteilt",
+      "updated": "geändert",
+      "revoked": "widerrufen"
+    },
+    "errors": {
+      "invalidNumber": "Geben Sie eine gültige positive Zahl ein.",
+      "needsDailyCap": "Diese Aktion braucht ein Maximum pro 24 Stunden.",
+      "needsAmount": "Diese Aktion braucht einen Höchstbetrag.",
+      "generic": "Die Berechtigung konnte nicht gespeichert werden."
+    },
+    "actions": {
+      "tasksCreate": "Interne Aufgaben anlegen",
+      "tasksComplete": "Aufgaben abschließen",
+      "crmCustomerCreate": "Kunden anlegen",
+      "crmCustomerUpdate": "Kunden aktualisieren",
+      "crmLeadCreate": "Leads anlegen",
+      "crmLeadUpdate": "Leads aktualisieren",
+      "crmLeadMoveStage": "Leads in neuen Status verschieben",
+      "crmDealMoveStage": "Deals in neue Phase verschieben",
+      "crmDealCreate": "Deals anlegen",
+      "calendarEventCreate": "Kalendertermine buchen",
+      "calendarEventUpdate": "Kalendertermine verschieben",
+      "invoiceCreate": "Rechnungsentwürfe anlegen",
+      "marketingCampaignCreate": "E-Mail-Kampagnenentwürfe anlegen",
+      "recruitmentPositionCreate": "Offene Stellen anlegen",
+      "emailSend": "E-Mails über Ihr verbundenes Konto senden",
+      "hrEmployeeCreate": "Mitarbeiterprofile anlegen",
+      "hrLeaveReview": "Urlaub genehmigen oder ablehnen",
+      "integrationToolExecute": "Aktionen in verbundenen Apps ausführen"
+    },
+    "categories": {
+      "tasks": "Aufgaben",
+      "crm": "CRM",
+      "calendar": "Kalender",
+      "finance": "Finanzen",
+      "marketing": "Marketing",
+      "recruitment": "Recruiting",
+      "email": "E-Mail",
+      "hr": "HR",
+      "integration": "Verbundene Apps"
+    }
+  },
+  "businessMemory": {
+    "title": "Unternehmensgedächtnis",
+    "intro": "Was die KI über Ihr Unternehmen weiß, woher es stammt und ob Sie es bestätigt haben. Die KI hält nur bestätigte Fakten für wahr. Sie können jeden Fakt korrigieren, exportieren oder löschen.",
+    "confirmedShort": "bestätigt",
+    "importHint": "Fakten aus der Website-Analyse verwenden von",
+    "import": "Als Vorschläge importieren",
+    "imported": "Importiert. Bitte unten prüfen und bestätigen.",
+    "interviewTitle": "Ein paar Fragen",
+    "interviewIntro": "Wir fragen nur nach dem, was fehlt oder widersprüchlich ist. Sie können jederzeit aufhören und später weitermachen.",
+    "interviewDone": "Im Moment fehlt nichts.",
+    "saveAnswer": "Antwort speichern",
+    "summaryTitle": "Wartet auf Ihre Bestätigung",
+    "summaryIntro": "Lesen Sie die Zusammenfassung und bestätigen, korrigieren oder verwerfen Sie. Nichts davon gilt vor Ihrer Bestätigung als Fakt.",
+    "confirmAll": "Alle bestätigen",
+    "confirm": "Bestätigen",
+    "reject": "Verwerfen",
+    "confirmed": "Bestätigt",
+    "rejected": "Verworfen",
+    "nothingPending": "Nichts wartet.",
+    "conflict": "Neue Information weicht ab",
+    "current": "Aktuell",
+    "proposed": "Neu",
+    "confirmedTitle": "Bestätigte Fakten",
+    "confirmedIntro": "Mit diesen Fakten arbeitet die KI.",
+    "nothingConfirmed": "Noch keine bestätigten Fakten.",
+    "export": "Exportieren",
+    "correct": "Korrigieren",
+    "saveCorrection": "Korrektur speichern",
+    "corrected": "Korrigiert. Die alte Version bleibt im Verlauf.",
+    "forget": "Löschen",
+    "forgotten": "Gelöscht",
+    "source": {
+      "website": "Website",
+      "cvr": "CVR",
+      "interview": "Ihre Antwort",
+      "owner": "Ihre Korrektur",
+      "system": "System",
+      "integration": "Integration"
+    },
+    "class": {
+      "business_fact": "Fakt",
+      "hard_policy": "Regel",
+      "observation": "Beobachtung",
+      "strategy": "Strategie"
+    },
+    "errors": {
+      "generic": "Etwas ist schiefgelaufen. Nichts wurde geändert."
+    },
+    "topics": {
+      "goal": {
+        "label": "Hauptziel",
+        "question": "Was soll das System zuerst für Sie erreichen? Nennen Sie wenn möglich eine Zahl und eine Frist.",
+        "hint": "z. B. 15 gebuchte Termine pro Monat"
+      },
+      "services": {
+        "label": "Leistungen",
+        "question": "Welche Leistungen oder Produkte verkaufen Sie?",
+        "hint": "Nennen Sie die wichtigsten"
+      },
+      "targetCustomers": {
+        "label": "Zielkunden",
+        "question": "Wer sind Ihre idealen Kunden?",
+        "hint": "Branche, Größe, privat oder gewerblich"
+      },
+      "exclusions": {
+        "label": "Ausgeschlossene Kunden",
+        "question": "Welche Kunden oder Aufträge möchten Sie nicht?",
+        "hint": "z. B. Aufträge unter 10.000 kr"
+      },
+      "serviceArea": {
+        "label": "Einsatzgebiet",
+        "question": "Wo liefern Sie?",
+        "hint": "Städte, Regionen oder Länder"
+      },
+      "prices": {
+        "label": "Preise",
+        "question": "Wie sind Ihre Preise oder Preisspannen? Die KI erfindet nie einen Preis.",
+        "hint": "z. B. Stundensatz, Paketpreise"
+      },
+      "currencyVat": {
+        "label": "Währung und MwSt.",
+        "question": "In welcher Währung bieten Sie an, und sind die Preise mit oder ohne MwSt.?",
+        "hint": "z. B. DKK ohne MwSt."
+      },
+      "minMargin": {
+        "label": "Mindestmarge",
+        "question": "Welche Mindestmarge akzeptieren Sie?",
+        "hint": "z. B. 30 %"
+      },
+      "maxDiscount": {
+        "label": "Max. Rabatt",
+        "question": "Wie viel Rabatt darf höchstens gewährt werden, und wann?",
+        "hint": "z. B. max. 10 % ab 50.000 kr"
+      },
+      "capacity": {
+        "label": "Kapazität",
+        "question": "Wie viele neue Aufträge oder Kunden können Sie pro Monat annehmen?",
+        "hint": "z. B. 8 Aufträge im Monat"
+      },
+      "season": {
+        "label": "Saison",
+        "question": "Gibt es starke oder ruhige Zeiten?",
+        "hint": "z. B. ruhig im Januar"
+      },
+      "bestLeads": {
+        "label": "Beste Leads",
+        "question": "Was haben Ihre besten Kunden gemeinsam?",
+        "hint": "Woher sie kommen, was sie kaufen"
+      },
+      "objections": {
+        "label": "Einwände",
+        "question": "Welche Einwände hören Sie am häufigsten, und wie antworten Sie?",
+        "hint": "z. B. 'zu teuer' – wir antworten …"
+      },
+      "competitors": {
+        "label": "Wettbewerber",
+        "question": "Wer sind Ihre wichtigsten Wettbewerber?",
+        "hint": "Namen oder Websites"
+      },
+      "tone": {
+        "label": "Tonalität",
+        "question": "Wie soll die KI in Ihrem Namen schreiben?",
+        "hint": "z. B. freundlich, kurz, per Du"
+      },
+      "openingHours": {
+        "label": "Öffnungszeiten",
+        "question": "Wann haben Sie geöffnet, und wann können Termine gebucht werden?",
+        "hint": "z. B. Mo–Fr 8–16"
+      },
+      "sla": {
+        "label": "Antwortzeit",
+        "question": "Wie schnell muss eine neue Anfrage beantwortet werden?",
+        "hint": "z. B. innerhalb 1 Stunde an Werktagen"
+      },
+      "channels": {
+        "label": "Kanäle",
+        "question": "Welche Kanäle nutzen Sie mit Kunden (E-Mail, Telefon, Facebook, Instagram, TikTok, Website)?",
+        "hint": "Und welche Konten die KI nutzen darf"
+      },
+      "contactRules": {
+        "label": "Kontaktregeln",
+        "question": "Gibt es Regeln, wer wie und wann kontaktiert werden darf?",
+        "hint": "z. B. nur Firmen, die zuerst angefragt haben"
+      }
+    }
+  },
+  "growthPlan": {
+    "title": "Wachstumsplan",
+    "intro": "Ihr erster Plan, basierend auf bestätigten Fakten, verbundenen Kanälen und den Berechtigungen der KI. Wählen Sie ein Ziel; das System findet den Weg und berichtet Teilergebnisse ehrlich.",
+    "nextTitle": "Nächster Schritt",
+    "go": "Los",
+    "verifiedFacts": "Bestätigte Fakten",
+    "pendingFacts": "Warten auf Bestätigung",
+    "permissions": "KI-Berechtigungen",
+    "permissionsHint": "Aktionen, die die KI selbst ausführen darf",
+    "connectionsTitle": "Verbindungen",
+    "initiativesTitle": "Drei mögliche Initiativen",
+    "ready": "Bereit",
+    "notReady": "Es fehlt etwas",
+    "missingFacts": "Fehlende Fakten",
+    "missingConnections": "Fehlende Verbindungen",
+    "missingPermissions": "Schritte, die Ihre Freigabe brauchen",
+    "choose": "Als Ziel wählen",
+    "startHint": "Ziel, Zeitraum und Budget festlegen. Sie können jederzeit pausieren oder stoppen.",
+    "draftHint": "Ihr Vorschlag wird als Entwurf gespeichert, den Inhaber oder Admin starten können.",
+    "days": "Tage",
+    "budget": "Budget (DKK)",
+    "start": "Mission starten",
+    "propose": "Vorschlagen",
+    "missionStarted": "Mission gestartet",
+    "missionDrafted": "Als Entwurf gespeichert",
+    "missionsTitle": "Missionen",
+    "missionsIntro": "Fortschritt zählt nur aus verifizierten Ergebnissen.",
+    "noMissions": "Noch keine Missionen.",
+    "deadline": "Frist",
+    "spent": "Ausgegeben",
+    "resume": "Starten",
+    "pause": "Pausieren",
+    "stop": "Stoppen",
+    "next": {
+      "confirm_facts": "Bestätigen Sie {count} gefundene Fakten",
+      "answer_interview": "Beantworten Sie ein paar Fragen zu Ihrem Unternehmen",
+      "connect": "Verbinden",
+      "start_mission": "Starten:",
+      "grant_permission": "Entscheiden, was die KI selbst tun darf"
+    },
+    "connections": {
+      "gmail": "E-Mail",
+      "meta": "Facebook / Instagram Ads",
+      "social": "Social-Media-Konten",
+      "calendar": "Kalender",
+      "payments": "Zahlungen",
+      "website": "Website"
+    },
+    "goalUnit": {
+      "qualified_leads": "Qualifizierte Leads",
+      "meetings": "Termine",
+      "paid_revenue": "Bezahlter Umsatz (DKK)",
+      "replies": "Beantwortete Anfragen",
+      "custom": "Ziel"
+    },
+    "status": {
+      "draft": "Entwurf",
+      "active": "Aktiv",
+      "paused": "Pausiert",
+      "completed": "Erreicht",
+      "failed": "Nicht erreicht",
+      "stopped": "Gestoppt"
+    },
+    "issues": {
+      "deadline_too_close": "Die Frist muss mindestens eine Stunde entfernt sein.",
+      "deadline_too_far": "Wählen Sie eine Frist innerhalb eines Jahres.",
+      "target_invalid": "Das Ziel muss eine positive Zahl sein.",
+      "budget_negative": "Das Budget darf nicht negativ sein.",
+      "paid_goal_without_budget": "Ein Umsatzziel braucht ein Budget."
+    },
+    "errors": {
+      "generic": "Etwas ist schiefgelaufen. Nichts wurde geändert."
+    },
+    "initiatives": {
+      "inbound_response": {
+        "title": "Jede Anfrage schnell beantworten",
+        "why": "Neue Anfragen erhalten innerhalb Ihrer Antwortzeit eine passende erste Antwort."
+      },
+      "lead_research": {
+        "title": "Qualifizierte Leads finden",
+        "why": "Öffentliche Quellen nach passenden Firmen durchsuchen, mit Nachweis und CVR-Prüfung."
+      },
+      "meeting_booking": {
+        "title": "Termine buchen",
+        "why": "Interessierte Leads in gebuchte Termine im echten Kalender verwandeln."
+      },
+      "organic_content": {
+        "title": "Organische Inhalte",
+        "why": "Ein Inhaltsplan mit Beiträgen und klarem Call-to-Action auf Ihren Kanälen."
+      },
+      "search_visibility": {
+        "title": "Sichtbarkeit in der Suche",
+        "why": "Finden, wonach Kunden suchen und welche Seiten fehlen."
+      }
+    }
+  },
+  "inboundForms": {
+    "title": "Website-Formulare",
+    "intro": "Setzen Sie ein Kontaktformular auf Ihre Website. Jede Anfrage wird sofort mit der Einwilligung gespeichert, landet als Lead im CRM und startet eine Nachverfolgung im Rahmen Ihrer Berechtigungen.",
+    "newTitle": "Neues Formular",
+    "name": "Name",
+    "origin": "Website-Adresse (https)",
+    "consent": "Einwilligungstext für Besucher",
+    "defaultConsent": "Ja, Sie dürfen mich zu meiner Anfrage kontaktieren.",
+    "create": "Formular erstellen",
+    "created": "Formular erstellt",
+    "error": "Etwas ist schiefgelaufen.",
+    "active": "Aktiv",
+    "snippetHint": "Fügen Sie dies auf Ihrer Website ein. Es funktioniert nur von der obigen Adresse.",
+    "copy": "Code kopieren",
+    "copied": "Kopiert",
+    "submissionsTitle": "Neueste Anfragen",
+    "submissionsIntro": "Inklusive der Zeit vom Eingang bis zur ersten Aktion.",
+    "none": "Noch keine Anfragen.",
+    "firstAction": "Erste Aktion",
+    "status": {
+      "accepted": "Empfangen",
+      "rejected_spam": "Spam",
+      "rate_limited": "Zu viele",
+      "invalid": "Unvollständig"
+    },
+    "actions": {
+      "task_created_by_policy": "Aufgabe erstellt",
+      "approval_requested": "Wartet auf Freigabe"
     }
   }
 }

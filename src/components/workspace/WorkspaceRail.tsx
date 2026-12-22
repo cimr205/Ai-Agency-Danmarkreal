@@ -16,7 +16,7 @@ import {
   PhoneCall, PaperPlaneTilt, Megaphone, Microphone, FilmSlate,
   Receipt, FileText, CreditCard,
   UsersThree, Clock, CalendarCheck, CalendarDots, AirplaneTilt, Money, UserPlus, ChartBar, ChartPieSlice,
-  TreeStructure, ChatCenteredDots, ShieldCheck, PlugsConnected, Brain, Lightning, Robot, LinkSimple, Lifebuoy, GearSix,
+  TreeStructure, ChatCenteredDots, ShieldCheck, PlugsConnected, Brain, Lightning, Robot, LinkSimple, Lifebuoy, GearSix, Target,
   Plus, List, SidebarSimple, User, SignOut,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
@@ -95,10 +95,14 @@ function useNavGroups(): NavGroup[] {
       section: "control", label: t("nav.controlRoom"), module: "system", accent: "#22D3EE",
       items: [
         { label: t("nav.controlRoomDashboard"), path: "workspace/control-room", icon: SquaresFour },
+        { label: t("nav.growthPlan"), path: "workspace/growth-plan", icon: Target },
         { label: t("nav.workflowStudio"), path: "workspace/studio", icon: TreeStructure },
         { label: t("nav.workflowChat"), path: "workspace/workflow-chat", icon: ChatCenteredDots },
         { label: t("nav.operatingManager"), path: "workspace/operating-manager", icon: ShieldCheck },
+        { label: t("nav.aiPermissions"), path: "workspace/permissions", icon: ShieldCheck },
+        { label: t("nav.businessMemory"), path: "workspace/memory", icon: Brain },
         { label: t("nav.connectedApps"), path: "workspace/connected-apps", icon: PlugsConnected },
+        { label: t("nav.inboundForms"), path: "workspace/inbound-forms", icon: LinkSimple },
         { label: t("nav.insights"), path: "workspace/intelligence", icon: Brain },
         { label: t("nav.automation"), path: "autopilot", icon: Lightning },
         { label: t("nav.assistant"), path: "pa", icon: Robot, dataTour: "pa" },

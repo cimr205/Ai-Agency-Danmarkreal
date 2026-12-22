@@ -215,8 +215,60 @@ export type Database = {
           },
         ]
       }
+      ai_company_memory_versions: {
+        Row: {
+          actor_user_id: string | null
+          change: string
+          company_id: string
+          created_at: string
+          id: string
+          memory_key: string
+          memory_type: string
+          source_ref: string | null
+          source_type: string | null
+          value: Json | null
+          version: number
+        }
+        Insert: {
+          actor_user_id?: string | null
+          change: string
+          company_id: string
+          created_at?: string
+          id?: string
+          memory_key: string
+          memory_type: string
+          source_ref?: string | null
+          source_type?: string | null
+          value?: Json | null
+          version: number
+        }
+        Update: {
+          actor_user_id?: string | null
+          change?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          memory_key?: string
+          memory_type?: string
+          source_ref?: string | null
+          source_type?: string | null
+          value?: Json | null
+          version?: number
+        }
+        Relationships: []
+      }
       ai_company_memory: {
         Row: {
+          approval_status: string
+          approved_at: string | null
+          memory_class: string
+          pending_source_ref: string | null
+          pending_source_type: string | null
+          pending_value: Json | null
+          source_ref: string | null
+          source_type: string
+          valid_until: string | null
+          version: number
           company_id: string
           confidence: number
           confirmed_by: string | null
@@ -231,6 +283,16 @@ export type Database = {
           value: Json
         }
         Insert: {
+          approval_status?: string
+          approved_at?: string | null
+          memory_class?: string
+          pending_source_ref?: string | null
+          pending_source_type?: string | null
+          pending_value?: Json | null
+          source_ref?: string | null
+          source_type?: string
+          valid_until?: string | null
+          version?: number
           company_id: string
           confidence?: number
           confirmed_by?: string | null
@@ -245,6 +307,16 @@ export type Database = {
           value: Json
         }
         Update: {
+          approval_status?: string
+          approved_at?: string | null
+          memory_class?: string
+          pending_source_ref?: string | null
+          pending_source_type?: string | null
+          pending_value?: Json | null
+          source_ref?: string | null
+          source_type?: string
+          valid_until?: string | null
+          version?: number
           company_id?: string
           confidence?: number
           confirmed_by?: string | null
@@ -695,6 +767,153 @@ export type Database = {
           },
         ]
       }
+      ai_action_catalog: {
+        Row: {
+          action_name: string
+          amount_field: string | null
+          autonomy: string
+          category: string
+          description_key: string
+          discount_field: string | null
+          requires_frequency_cap: boolean
+          resource_field: string | null
+          risk: string
+          sensitive_scope: string | null
+          updated_at: string
+        }
+        Insert: {
+          action_name: string
+          amount_field?: string | null
+          autonomy: string
+          category: string
+          description_key: string
+          discount_field?: string | null
+          requires_frequency_cap?: boolean
+          resource_field?: string | null
+          risk: string
+          sensitive_scope?: string | null
+          updated_at?: string
+        }
+        Update: {
+          action_name?: string
+          amount_field?: string | null
+          autonomy?: string
+          category?: string
+          description_key?: string
+          discount_field?: string | null
+          requires_frequency_cap?: boolean
+          resource_field?: string | null
+          risk?: string
+          sensitive_scope?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ai_action_policies: {
+        Row: {
+          action_name: string
+          allowed_resources: string[]
+          channel: string | null
+          company_id: string
+          created_at: string
+          currency: string | null
+          granted_by: string
+          id: string
+          max_amount: number | null
+          max_discount_pct: number | null
+          max_per_day: number | null
+          purpose: string
+          revoke_reason: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          status: string
+          updated_at: string
+          valid_from: string
+          valid_until: string | null
+          version: number
+        }
+        Insert: {
+          action_name: string
+          allowed_resources?: string[]
+          channel?: string | null
+          company_id: string
+          created_at?: string
+          currency?: string | null
+          granted_by: string
+          id?: string
+          max_amount?: number | null
+          max_discount_pct?: number | null
+          max_per_day?: number | null
+          purpose: string
+          revoke_reason?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          status?: string
+          updated_at?: string
+          valid_from?: string
+          valid_until?: string | null
+          version?: number
+        }
+        Update: {
+          action_name?: string
+          allowed_resources?: string[]
+          channel?: string | null
+          company_id?: string
+          created_at?: string
+          currency?: string | null
+          granted_by?: string
+          id?: string
+          max_amount?: number | null
+          max_discount_pct?: number | null
+          max_per_day?: number | null
+          purpose?: string
+          revoke_reason?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          status?: string
+          updated_at?: string
+          valid_from?: string
+          valid_until?: string | null
+          version?: number
+        }
+        Relationships: []
+      }
+      ai_action_policy_revisions: {
+        Row: {
+          actor_user_id: string | null
+          change: string
+          company_id: string
+          created_at: string
+          id: string
+          policy_id: string
+          reason: string | null
+          snapshot: Json
+          version: number
+        }
+        Insert: {
+          actor_user_id?: string | null
+          change: string
+          company_id: string
+          created_at?: string
+          id?: string
+          policy_id: string
+          reason?: string | null
+          snapshot: Json
+          version: number
+        }
+        Update: {
+          actor_user_id?: string | null
+          change?: string
+          company_id?: string
+          created_at?: string
+          id?: string
+          policy_id?: string
+          reason?: string | null
+          snapshot?: Json
+          version?: number
+        }
+        Relationships: []
+      }
       autopilot_actions: {
         Row: {
           action_id: string
@@ -710,6 +929,7 @@ export type Database = {
           entity_id: string | null
           entity_type: string | null
           executed_at: string | null
+          executed_by_policy: boolean
           execution_function: string | null
           execution_payload: Json | null
           failure_reason: string | null
@@ -719,6 +939,9 @@ export type Database = {
           last_attempt_at: string | null
           metadata: Json
           payload: Json | null
+          policy_decision: Json | null
+          policy_id: string | null
+          policy_version: number | null
           preview: Json
           rationale: string | null
           rejected_at: string | null
@@ -747,6 +970,7 @@ export type Database = {
           entity_id?: string | null
           entity_type?: string | null
           executed_at?: string | null
+          executed_by_policy?: boolean
           execution_function?: string | null
           execution_payload?: Json | null
           failure_reason?: string | null
@@ -756,6 +980,9 @@ export type Database = {
           last_attempt_at?: string | null
           metadata?: Json
           payload?: Json | null
+          policy_decision?: Json | null
+          policy_id?: string | null
+          policy_version?: number | null
           preview?: Json
           rationale?: string | null
           rejected_at?: string | null
@@ -784,6 +1011,7 @@ export type Database = {
           entity_id?: string | null
           entity_type?: string | null
           executed_at?: string | null
+          executed_by_policy?: boolean
           execution_function?: string | null
           execution_payload?: Json | null
           failure_reason?: string | null
@@ -793,6 +1021,9 @@ export type Database = {
           last_attempt_at?: string | null
           metadata?: Json
           payload?: Json | null
+          policy_decision?: Json | null
+          policy_id?: string | null
+          policy_version?: number | null
           preview?: Json
           rationale?: string | null
           rejected_at?: string | null
@@ -3646,6 +3877,123 @@ export type Database = {
           },
         ]
       }
+      growth_missions: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          budget_amount: number
+          budget_currency: string
+          company_id: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          deadline: string
+          goal_type: string
+          id: string
+          last_evaluated_at: string | null
+          parent_id: string | null
+          progress_value: number
+          spent_amount: number
+          status: string
+          status_reason: string | null
+          stop_criteria: Json
+          strategy: string | null
+          success_criteria: Json
+          target_unit: string
+          target_value: number
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          budget_amount?: number
+          budget_currency?: string
+          company_id: string
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          deadline: string
+          goal_type: string
+          id?: string
+          last_evaluated_at?: string | null
+          parent_id?: string | null
+          progress_value?: number
+          spent_amount?: number
+          status?: string
+          status_reason?: string | null
+          stop_criteria?: Json
+          strategy?: string | null
+          success_criteria?: Json
+          target_unit?: string
+          target_value: number
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          budget_amount?: number
+          budget_currency?: string
+          company_id?: string
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          deadline?: string
+          goal_type?: string
+          id?: string
+          last_evaluated_at?: string | null
+          parent_id?: string | null
+          progress_value?: number
+          spent_amount?: number
+          status?: string
+          status_reason?: string | null
+          stop_criteria?: Json
+          strategy?: string | null
+          success_criteria?: Json
+          target_unit?: string
+          target_value?: number
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      growth_mission_updates: {
+        Row: {
+          actor_user_id: string | null
+          company_id: string
+          created_at: string
+          delta: number | null
+          detail: Json
+          id: string
+          idempotency_key: string | null
+          kind: string
+          mission_id: string
+        }
+        Insert: {
+          actor_user_id?: string | null
+          company_id: string
+          created_at?: string
+          delta?: number | null
+          detail?: Json
+          id?: string
+          idempotency_key?: string | null
+          kind: string
+          mission_id: string
+        }
+        Update: {
+          actor_user_id?: string | null
+          company_id?: string
+          created_at?: string
+          delta?: number | null
+          detail?: Json
+          id?: string
+          idempotency_key?: string | null
+          kind?: string
+          mission_id?: string
+        }
+        Relationships: []
+      }
       growth_model_usage: {
         Row: {
           actual_usd: number | null
@@ -4892,6 +5240,111 @@ export type Database = {
             referencedColumns: ["user_id"]
           },
         ]
+      }
+      inbound_forms: {
+        Row: {
+          active: boolean
+          allowed_origins: string[]
+          company_id: string
+          consent_text: string
+          consent_version: string
+          created_at: string
+          created_by: string | null
+          id: string
+          marketing_consent_text: string | null
+          max_per_hour: number
+          name: string
+          public_key: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          allowed_origins?: string[]
+          company_id: string
+          consent_text: string
+          consent_version: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          marketing_consent_text?: string | null
+          max_per_hour?: number
+          name: string
+          public_key: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          allowed_origins?: string[]
+          company_id?: string
+          consent_text?: string
+          consent_version?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          marketing_consent_text?: string | null
+          max_per_hour?: number
+          name?: string
+          public_key?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      inbound_submissions: {
+        Row: {
+          company_id: string
+          consent: Json
+          customer_id: string | null
+          event_id: string | null
+          fields: Json
+          first_action: string | null
+          first_action_at: string | null
+          form_id: string
+          id: string
+          ip_hash: string | null
+          origin: string | null
+          reason: string | null
+          received_at: string
+          status: string
+          stored_at: string
+          submission_key: string
+        }
+        Insert: {
+          company_id: string
+          consent?: Json
+          customer_id?: string | null
+          event_id?: string | null
+          fields?: Json
+          first_action?: string | null
+          first_action_at?: string | null
+          form_id: string
+          id?: string
+          ip_hash?: string | null
+          origin?: string | null
+          reason?: string | null
+          received_at?: string
+          status: string
+          stored_at?: string
+          submission_key: string
+        }
+        Update: {
+          company_id?: string
+          consent?: Json
+          customer_id?: string | null
+          event_id?: string | null
+          fields?: Json
+          first_action?: string | null
+          first_action_at?: string | null
+          form_id?: string
+          id?: string
+          ip_hash?: string | null
+          origin?: string | null
+          reason?: string | null
+          received_at?: string
+          status?: string
+          stored_at?: string
+          submission_key?: string
+        }
+        Relationships: []
       }
       integrations: {
         Row: {
@@ -10859,6 +11312,99 @@ export type Database = {
           p_target_stage: string
         }
         Returns: Json
+      }
+      confirm_business_facts: {
+        Args: { _ids: string[] }
+        Returns: number
+      }
+      correct_business_fact: {
+        Args: { _id: string; _valid_until?: string; _value: Json }
+        Returns: Database["public"]["Tables"]["ai_company_memory"]["Row"]
+      }
+      forget_business_fact: {
+        Args: { _id: string }
+        Returns: undefined
+      }
+      import_business_analysis_facts: {
+        Args: { _analysis_id: string }
+        Returns: number
+      }
+      propose_business_fact: {
+        Args: {
+          _company_id?: string
+          _confidence?: number
+          _key: string
+          _memory_class?: string
+          _source_ref?: string
+          _source_type?: string
+          _valid_until?: string
+          _value: Json
+        }
+        Returns: Database["public"]["Tables"]["ai_company_memory"]["Row"]
+      }
+      reject_business_fact: {
+        Args: { _id: string }
+        Returns: undefined
+      }
+      create_growth_mission: {
+        Args: {
+          _budget_amount?: number
+          _budget_currency?: string
+          _deadline: string
+          _goal_type: string
+          _parent_id?: string
+          _stop_criteria?: Json
+          _strategy?: string
+          _success_criteria?: Json
+          _target_unit?: string
+          _target_value: number
+          _title: string
+        }
+        Returns: Database["public"]["Tables"]["growth_missions"]["Row"]
+      }
+      set_growth_mission_status: {
+        Args: { _mission_id: string; _reason?: string; _status: string }
+        Returns: Database["public"]["Tables"]["growth_missions"]["Row"]
+      }
+      create_inbound_form: {
+        Args: {
+          _allowed_origins: string[]
+          _consent_text: string
+          _consent_version: string
+          _marketing_consent_text?: string
+          _name: string
+        }
+        Returns: Database["public"]["Tables"]["inbound_forms"]["Row"]
+      }
+      set_inbound_form_active: {
+        Args: { _active: boolean; _form_id: string }
+        Returns: Database["public"]["Tables"]["inbound_forms"]["Row"]
+      }
+      claim_ai_action_by_policy: {
+        Args: { _action_id: string; _company_id: string }
+        Returns: Json
+      }
+      evaluate_ai_action_policy: {
+        Args: { _action_name: string; _at?: string; _company_id: string; _input: Json }
+        Returns: Json
+      }
+      grant_ai_action_policy: {
+        Args: {
+          _action_name: string
+          _allowed_resources?: string[]
+          _channel?: string
+          _currency?: string
+          _max_amount?: number
+          _max_discount_pct?: number
+          _max_per_day?: number
+          _purpose: string
+          _valid_until?: string
+        }
+        Returns: Database["public"]["Tables"]["ai_action_policies"]["Row"]
+      }
+      revoke_ai_action_policy: {
+        Args: { _policy_id: string; _reason?: string }
+        Returns: Database["public"]["Tables"]["ai_action_policies"]["Row"]
       }
       transition_quote: {
         Args: {
