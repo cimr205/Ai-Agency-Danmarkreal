@@ -33,13 +33,18 @@ recorded as "VERIFIED CI (pgTAP)", one step below VERIFIED QA.
 | Gmail | Pub/Sub push verification, dedupe, watch renewal | MOCK TESTED; live BLOCKED (Google Cloud) | `gmail-push.test.ts` |
 | Gmail | Incremental sync from history id | NOT IMPLEMENTED | sync is still user-triggered |
 | Closer | Quote acceptance link bound to version + content hash | VERIFIED CI (pgTAP) | `quote_acceptance.test.sql` |
-| Closer | AI cannot mark a deal won without acceptance or payment | IMPLEMENTED BUT UNVERIFIED | guard in `ai-operating-manager` |
-| Closer | Negotiation within discount rules, quote drafting by AI | NOT IMPLEMENTED | |
+| Closer | AI cannot mark a deal won without acceptance or payment | IMPLEMENTED BUT UNVERIFIED | guard in `ai-operating-manager`; evidence fn in `quote_acceptance.test.sql` |
+| Closer | AI quotes from approved offers, floor price, discount within permission | VERIFIED CI (pgTAP) | `ai_quotes.test.sql` |
+| Closer | Negotiation dialogue | NOT IMPLEMENTED | |
 | Booking | Google Calendar availability and booking | BLOCKED | needs Google Calendar OAuth |
 | Payment | Stripe test-mode flow and tenant Connect | BLOCKED | needs Stripe test keys / Connect |
-| Social | Comment-to-lead (Meta), TikTok | NOT IMPLEMENTED | needs Meta app review |
+| Social | Comment parsing, intent, 7-day one-time private reply rule | MOCK TESTED | `social-comments.test.ts` |
+| Social | Comment storage, lead creation, dedupe, isolation | VERIFIED CI (pgTAP) | `social_comment_leads.test.sql` |
+| Social | Sending public/private replies | BLOCKED | needs Meta app review (pages_messaging, instagram_manage_messages) |
+| Social | TikTok | NOT IMPLEMENTED | TikTok has no equivalent comment-to-DM API in scope |
 | Ads/SEO/GEO | Budget guard, audits | NOT IMPLEMENTED | |
-| Learning | Outcome evaluation and lessons | NOT IMPLEMENTED | |
+| Learning | Mission scorecard from records; one learning record per ended mission | VERIFIED CI (pgTAP) | `mission_scorecard.test.sql` |
+| Learning | Strategy optimisation from learning records | NOT IMPLEMENTED | |
 
 ## Next steps (in order)
 

@@ -2625,6 +2625,11 @@ export type Database = {
           connected_at: string
           created_at: string
           email_address: string
+          gmail_history_id: string | null
+          gmail_push_last_at: string | null
+          gmail_sync_requested_at: string | null
+          gmail_watch_expires_at: string | null
+          gmail_watch_status: string | null
           id: string
           last_synced_at: string | null
           provider: string
@@ -2641,6 +2646,11 @@ export type Database = {
           connected_at?: string
           created_at?: string
           email_address: string
+          gmail_history_id?: string | null
+          gmail_push_last_at?: string | null
+          gmail_sync_requested_at?: string | null
+          gmail_watch_expires_at?: string | null
+          gmail_watch_status?: string | null
           id?: string
           last_synced_at?: string | null
           provider?: string
@@ -2657,6 +2667,11 @@ export type Database = {
           connected_at?: string
           created_at?: string
           email_address?: string
+          gmail_history_id?: string | null
+          gmail_push_last_at?: string | null
+          gmail_sync_requested_at?: string | null
+          gmail_watch_expires_at?: string | null
+          gmail_watch_status?: string | null
           id?: string
           last_synced_at?: string | null
           provider?: string
@@ -8903,6 +8918,148 @@ export type Database = {
           },
         ]
       }
+      social_comment_campaigns: {
+        Row: {
+          account_id: string
+          active: boolean
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          keywords: string[]
+          offer_id: string | null
+          platform: string
+          post_id: string
+          private_message: string | null
+          public_reply: string | null
+        }
+        Insert: {
+          account_id: string
+          active?: boolean
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keywords?: string[]
+          offer_id?: string | null
+          platform: string
+          post_id: string
+          private_message?: string | null
+          public_reply?: string | null
+        }
+        Update: {
+          account_id?: string
+          active?: boolean
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keywords?: string[]
+          offer_id?: string | null
+          platform?: string
+          post_id?: string
+          private_message?: string | null
+          public_reply?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_comment_campaigns_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_comment_campaigns_offer_id_fkey"
+            columns: ["offer_id"]
+            isOneToOne: false
+            referencedRelation: "tenant_offers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_comment_events: {
+        Row: {
+          account_id: string
+          campaign_id: string | null
+          comment_id: string
+          commented_at: string | null
+          company_id: string
+          customer_id: string | null
+          from_id: string
+          from_name: string | null
+          id: string
+          intent: string
+          parent_id: string | null
+          platform: string
+          post_id: string | null
+          private_reply_sent_at: string | null
+          public_reply_sent_at: string | null
+          received_at: string
+          text: string
+        }
+        Insert: {
+          account_id: string
+          campaign_id?: string | null
+          comment_id: string
+          commented_at?: string | null
+          company_id: string
+          customer_id?: string | null
+          from_id: string
+          from_name?: string | null
+          id?: string
+          intent: string
+          parent_id?: string | null
+          platform: string
+          post_id?: string | null
+          private_reply_sent_at?: string | null
+          public_reply_sent_at?: string | null
+          received_at?: string
+          text?: string
+        }
+        Update: {
+          account_id?: string
+          campaign_id?: string | null
+          comment_id?: string
+          commented_at?: string | null
+          company_id?: string
+          customer_id?: string | null
+          from_id?: string
+          from_name?: string | null
+          id?: string
+          intent?: string
+          parent_id?: string | null
+          platform?: string
+          post_id?: string | null
+          private_reply_sent_at?: string | null
+          public_reply_sent_at?: string | null
+          received_at?: string
+          text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_comment_events_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "social_comment_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_comment_events_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_comment_events_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       social_oauth_pending: {
         Row: {
           created_at: string
@@ -9611,14 +9768,19 @@ export type Database = {
           company_id: string
           created_at: string
           created_by: string | null
+          currency: string
           description: string
           id: string
+          min_unit_price: number | null
           name: string
           not_included: string
           price_note: string | null
+          price_unit: string | null
           status: string
           target_customers: string
+          unit_price: number | null
           updated_at: string
+          vat_rate: number
         }
         Insert: {
           approved_at?: string | null
@@ -9626,14 +9788,19 @@ export type Database = {
           company_id: string
           created_at?: string
           created_by?: string | null
+          currency?: string
           description?: string
           id?: string
+          min_unit_price?: number | null
           name: string
           not_included?: string
           price_note?: string | null
+          price_unit?: string | null
           status?: string
           target_customers?: string
+          unit_price?: number | null
           updated_at?: string
+          vat_rate?: number
         }
         Update: {
           approved_at?: string | null
@@ -9641,14 +9808,19 @@ export type Database = {
           company_id?: string
           created_at?: string
           created_by?: string | null
+          currency?: string
           description?: string
           id?: string
+          min_unit_price?: number | null
           name?: string
           not_included?: string
           price_note?: string | null
+          price_unit?: string | null
           status?: string
           target_customers?: string
+          unit_price?: number | null
           updated_at?: string
+          vat_rate?: number
         }
         Relationships: [
           {
@@ -10848,6 +11020,19 @@ export type Database = {
         }
         Returns: undefined
       }
+      ai_create_quote: {
+        Args: {
+          _actor: string
+          _company_id: string
+          _customer_id?: string
+          _deal_id?: string
+          _discount_pct?: number
+          _offer_id: string
+          _quantity: number
+          _valid_days?: number
+        }
+        Returns: Json
+      }
       ai_memory_caller_company: {
         Args: { _company_id: string; _require_admin: boolean }
         Returns: string
@@ -11677,6 +11862,10 @@ export type Database = {
             }
             Returns: Json
           }
+      ingest_social_comment: {
+        Args: { _event: Json; _intent: string }
+        Returns: Json
+      }
       ingest_web_form_submission: {
         Args: {
           _consent: Json
@@ -11779,6 +11968,10 @@ export type Database = {
         }
         Returns: string
       }
+      mark_comment_private_reply: {
+        Args: { _company_id: string; _event_id: string }
+        Returns: boolean
+      }
       mark_inbound_first_action: {
         Args: { _action: string; _company_id: string; _submission_id: string }
         Returns: string
@@ -11788,6 +11981,11 @@ export type Database = {
         Returns: undefined
       }
       mission_is_admin: { Args: { _user: string }; Returns: boolean }
+      mission_scorecard: { Args: { _mission_id: string }; Returns: Json }
+      mission_scorecard_internal: {
+        Args: { _mission_id: string }
+        Returns: Json
+      }
       normalize_phone_number: { Args: { p_phone: string }; Returns: string }
       propose_business_fact: {
         Args: {
@@ -11864,6 +12062,10 @@ export type Database = {
           p_provider_event_id: string
           p_provider_message_id: string
         }
+        Returns: Json
+      }
+      record_gmail_push: {
+        Args: { _email: string; _history_id: string; _message_id: string }
         Returns: Json
       }
       record_mission_progress: {
@@ -12052,6 +12254,15 @@ export type Database = {
       route_incoming_email: {
         Args: { p_company_id: string; p_email_id: string }
         Returns: Json
+      }
+      save_gmail_watch: {
+        Args: {
+          _account_id: string
+          _expires_at: string
+          _history_id: string
+          _status: string
+        }
+        Returns: undefined
       }
       save_mission_research_state: {
         Args: { _company_id: string; _mission_id: string; _state: Json }

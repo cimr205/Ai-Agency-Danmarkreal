@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, CheckCircle2, CircleDashed, Loader2, Pause, Play, Square, Target } from "lucide-react";
+import { ArrowRight, CheckCircle2, CircleDashed, Loader2, Pause, Play, Search, Square, Target } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/lib/i18n";
@@ -13,7 +13,7 @@ import { Progress } from "@/components/ui/progress";
 import { useAppBase } from "@/components/dashboard/cockpit";
 import { useBusinessFacts } from "@/hooks/api/useBusinessMemory";
 import { useActionPolicies } from "@/hooks/api/useActionPolicies";
-import { useConnections, useCreateMission, useGrowthMissions, useSetMissionStatus } from "@/hooks/api/useGrowthPlan";
+import { type GrowthMission, useConnections, useCreateMission, useGrowthMissions, useMissionScorecard, useRunMissionResearch, useSetMissionStatus } from "@/hooks/api/useGrowthPlan";
 import { checkMissionDraft, nextStep, rankInitiatives, type GoalType, type RankedInitiative } from "@/lib/growthPlan";
 import { INTERVIEW_TOPICS } from "@/lib/businessInterview";
 
@@ -213,6 +213,7 @@ export default function GrowthPlanPage() {
               {Number(m.budget_amount) > 0 && (
                 <p className="mt-1 text-xs text-muted-foreground">{t("growthPlan.spent")}: {Number(m.spent_amount)} / {Number(m.budget_amount)} {m.budget_currency}</p>
               )}
+              <MissionResults mission={m} canRun={isAdmin} />
               {isAdmin && ["draft", "active", "paused"].includes(m.status) && (
                 <div className="mt-2 flex gap-2">
                   {m.status !== "active" && <Button size="sm" variant="outline" onClick={() => changeStatus(m.id, "active")}><Play className="h-4 w-4" />{t("growthPlan.resume")}</Button>}
@@ -224,6 +225,39 @@ export default function GrowthPlanPage() {
           ))}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function MissionResults({ mission, canRun }: { mission: GrowthMission; canRun: boolean }) {
+  const { t } = useI18n();
+  const { data: card } = useMissionScorecard(mission.id);
+  const run = useRunMissionResearch();
+  const research = async () => {
+    try {
+      const r = await run.mutateAsync(mission.id);
+      if (r?.kind === "needs_facts") toast.error(t("growthPlan.research.needsFacts"));
+      else if (r?.kind === "blocked") toast.error(`${t("growthPlan.research.blocked")} (${r.reason})`);
+      else toast.success(t("growthPlan.research.done"));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("growthPlan.errors.generic"));
+    }
+  };
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+      {card && (
+        <>
+          <span>{t("growthPlan.card.leads")}: {card.leads_created}</span>
+          <span>{t("growthPlan.card.quotes")}: {card.quotes_sent} / {card.quotes_accepted}</span>
+          <span>{t("growthPlan.card.paid")}: {card.paid_deals} ({Number(card.paid_revenue)} {card.currency})</span>
+          <span>{t("growthPlan.card.net")}: {Number(card.revenue_after_mission_spend)} {card.currency}</span>
+        </>
+      )}
+      {canRun && mission.status === "active" && mission.goal_type === "qualified_leads" && (
+        <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => void research()}>
+          {run.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}{t("growthPlan.research.run")}
+        </Button>
+      )}
     </div>
   );
 }

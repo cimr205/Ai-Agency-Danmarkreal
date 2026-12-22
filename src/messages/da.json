@@ -4928,6 +4928,18 @@
         "title": "Synlighed i søgning",
         "why": "Find hvad kunderne søger efter, og hvilke sider I mangler."
       }
+    },
+    "card": {
+      "leads": "Leads",
+      "quotes": "Tilbud sendt / accepteret",
+      "paid": "Betalt",
+      "net": "Omsætning efter missionens forbrug"
+    },
+    "research": {
+      "run": "Kør research nu",
+      "done": "Research-skridt gennemført",
+      "needsFacts": "Bekræft først jeres målbrancher eller ydelser.",
+      "blocked": "Research er sat på pause"
     }
   },
   "inboundForms": {

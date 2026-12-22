@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Loader2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { invokeFunction } from "@/lib/functions";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,17 +31,17 @@ export default function QuoteAcceptPage() {
   const view = useQuery({
     queryKey: ["quote-accept", token],
     queryFn: async () => {
-      const { data, error } = await supabase.functions.invoke<QuoteView>("quote-accept", { body: { token, action: "view" } });
-      if (error && !data) return { state: "not_found" } as QuoteView;
-      return data as QuoteView;
+      try {
+        return await invokeFunction<QuoteView>("quote-accept", { body: { token, action: "view" } });
+      } catch {
+        return { state: "not_found" } as QuoteView;
+      }
     },
     retry: false,
   });
   const accept = useMutation({
     mutationFn: async () => {
-      const { data, error } = await supabase.functions.invoke<{ status: string }>("quote-accept", { body: { token, action: "accept", name } });
-      if (error && !data) throw error;
-      return data;
+      return invokeFunction<{ status: string }>("quote-accept", { body: { token, action: "accept", name } });
     },
     onSuccess: () => view.refetch(),
   });

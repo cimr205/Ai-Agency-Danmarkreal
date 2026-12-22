@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeFunction } from "@/lib/functions";
 import type { Database } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/useAuth";
 import type { Connection, GoalType } from "@/lib/growthPlan";
@@ -73,5 +74,37 @@ export function useSetMissionStatus() {
       return data;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["growth-missions"] }),
+  });
+}
+
+export interface MissionScorecard {
+  leads_created: number; candidates_seen: number; quotes_sent: number; quotes_accepted: number;
+  paid_deals: number; paid_revenue: number; spent: number; currency: string;
+  cost_per_lead: number | null; revenue_after_mission_spend: number;
+}
+
+export function useMissionScorecard(missionId: string) {
+  return useQuery({
+    queryKey: ["mission-scorecard", missionId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("mission_scorecard", { _mission_id: missionId });
+      if (error) throw error;
+      return data as unknown as MissionScorecard;
+    },
+  });
+}
+
+export function useRunMissionResearch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (missionId: string) => {
+      return invokeFunction<{ kind: string; reason?: string }>("mission-research", {
+        body: { action: "run", mission_id: missionId },
+      });
+    },
+    onSuccess: (_d, missionId) => {
+      qc.invalidateQueries({ queryKey: ["growth-missions"] });
+      qc.invalidateQueries({ queryKey: ["mission-scorecard", missionId] });
+    },
   });
 }

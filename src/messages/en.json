@@ -4928,6 +4928,18 @@
         "title": "Search visibility",
         "why": "Find what customers search for and the pages you are missing."
       }
+    },
+    "card": {
+      "leads": "Leads",
+      "quotes": "Quotes sent / accepted",
+      "paid": "Paid",
+      "net": "Revenue after mission spend"
+    },
+    "research": {
+      "run": "Research now",
+      "done": "Research step finished",
+      "needsFacts": "Confirm your target industries or services first.",
+      "blocked": "Research is paused"
     }
   },
   "inboundForms": {

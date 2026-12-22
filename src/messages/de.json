@@ -4928,6 +4928,18 @@
         "title": "Sichtbarkeit in der Suche",
         "why": "Finden, wonach Kunden suchen und welche Seiten fehlen."
       }
+    },
+    "card": {
+      "leads": "Leads",
+      "quotes": "Angebote gesendt / angenommen",
+      "paid": "Bezahlt",
+      "net": "Umsatz nach Missionskosten"
+    },
+    "research": {
+      "run": "Jetzt recherchieren",
+      "done": "Rechercheschritt abgeschlossen",
+      "needsFacts": "Bestätigen Sie zuerst Zielbranchen oder Leistungen.",
+      "blocked": "Recherche pausiert"
     }
   },
   "inboundForms": {
