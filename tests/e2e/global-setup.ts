@@ -41,6 +41,8 @@ async function createTenant(baseURL: string, key: string, company: string) {
     await page.locator('form button[type="submit"]').click();
     await page.waitForURL(/\/app\/onboarding/, { timeout: 30_000 });
 
+    // Step 0 — website analysis (optional; a synthetic tenant has no site)
+    await page.getByRole("button", { name: "Skip this step" }).click();
     // Step 1 — company
     await page.locator("#full-name").fill(`QA Owner ${key}`);
     await page.locator("#company-name").fill(company);
