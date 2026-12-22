@@ -68,6 +68,16 @@ describe("decideCloserMove", () => {
   it("stops on opt-out", () => {
     expect(decideCloserMove(base, "afmeld", classifyCustomerMessage("afmeld", now))).toEqual({ move: "stop" });
   });
+  it("a question that carries the needs moves on to booking instead of escalating", () => {
+    const msg = "Hej, kan I renovere et badeværelse i 2100 København i april?";
+    const st = { ...base, stage: "needs_known", needs: { location: "2100 København", timing: "april" } };
+    expect(decideCloserMove(st, msg, classifyCustomerMessage(msg, now)).move).toBe("propose_meeting");
+  });
+  it("a bare question with nothing actionable still goes to the owner", () => {
+    const msg = "Hvad er jeres CVR-nummer?";
+    const st = { ...base, stage: "needs_known", needs: { location: "x", timing: "y" } };
+    expect(decideCloserMove(st, msg, classifyCustomerMessage(msg, now)).move).toBe("escalate");
+  });
   it("escalates when there is no approved offer", () => {
     const m = decideCloserMove({ ...base, offer: null, approvedOffers: [] }, "Hej", classifyCustomerMessage("Hej", now));
     expect(m.move).toBe("escalate");

@@ -11787,6 +11787,29 @@ export type Database = {
         }
         Returns: undefined
       }
+      ads_budget_guard: {
+        Args: {
+          _at?: string
+          _company_id: string
+          _meta_campaign_id: string
+          _new_daily_budget: number
+        }
+        Returns: Json
+      }
+      ads_campaign_performance: {
+        Args: { _company_id: string; _days?: number }
+        Returns: {
+          conversions: number
+          cost_per_conversion: number
+          crm_leads: number
+          daily_budget: number
+          data_age_hours: number
+          meta_campaign_id: string
+          name: string
+          spend: number
+          status: string
+        }[]
+      }
       ai_create_quote: {
         Args: {
           _actor: string
@@ -12998,6 +13021,20 @@ export type Database = {
         Args: { _experiment_id: string }
         Returns: Json
       }
+      my_ads_performance: {
+        Args: { _days?: number }
+        Returns: {
+          conversions: number
+          cost_per_conversion: number
+          crm_leads: number
+          daily_budget: number
+          data_age_hours: number
+          meta_campaign_id: string
+          name: string
+          spend: number
+          status: string
+        }[]
+      }
       negotiate_quote: {
         Args: {
           _actor: string
@@ -13011,6 +13048,10 @@ export type Database = {
       open_control_room_request: {
         Args: { _company_id: string; _request: Json }
         Returns: string
+      }
+      propose_ads_optimizations: {
+        Args: { _company_id: string; _min_spend?: number }
+        Returns: Json
       }
       propose_business_fact: {
         Args: {

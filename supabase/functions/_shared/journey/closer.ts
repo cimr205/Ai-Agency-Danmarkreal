@@ -181,7 +181,10 @@ export function decideCloserMove(state: CloserState, message: string, classified
     const asks = missing.slice(0, 2).map(questionFor);
     return { move: "ask_needs", missing, reply: `Tak for din henvendelse om ${state.offer.name.toLowerCase()}. ${asks.join(" ")}` };
   }
-  if (classified.intent === "question" || classified.intent === "unclear") {
+  // A message that names the service or gives needs is answered by moving on;
+  // only a question that adds nothing we can act on goes to the owner.
+  const informative = Object.keys(extractNeeds(message)).length > 0;
+  if ((classified.intent === "question" || classified.intent === "unclear") && !informative) {
     return { move: "escalate", title: "Kunden har et spørgsmål, jeg ikke kan besvare sikkert",
       why: `Kundens besked: "${newestPart(message).slice(0, 300)}"` };
   }
