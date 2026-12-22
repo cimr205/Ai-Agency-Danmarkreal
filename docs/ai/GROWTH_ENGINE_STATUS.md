@@ -42,7 +42,7 @@ recorded as "VERIFIED CI (pgTAP)", one step below VERIFIED QA.
 | Control Room | Requests with why/data/recipient/consequences; approve once, rule, correct, reject; approval page resumes journey once | VERIFIED CI (E2E + pgTAP) | `journey-e2e.ts` part 2 |
 | Control Room | Sales engine page (requests, journeys, meetings, playbook, settings) | IMPLEMENTED BUT UNVERIFIED | no Playwright run yet |
 | Worker | Mastra tick workflow + Node conductor loop, health, learning cycle, Dockerfile, Railway manifest | VERIFIED CI (E2E runs ticks through Mastra); NOT DEPLOYED | `growth-os/conductor`, `src/mastra/workflows/sales-journey.ts` |
-| Inbound | p95 first action ≤ 2 s at 1/10/50 events/s | see latest E2E run (part 5) | `journey-e2e-report` artifact |
+| Inbound | p95 inbound row → first outbound row: 264 ms @1/s, 274 ms @10/s, 1,043 ms @50/s, 0 unanswered | VERIFIED CI (local DB, simulated provider, warm worker, 200 ms poll) | run 51099223906, `journey-e2e-report` |
 | Booking | Slots from working hours/meetings/busy blocks, lock, no double booking, reschedule, cancel, outcome | VERIFIED CI (E2E + pgTAP) | `book_meeting`, `sales_journey_chain.test.sql` |
 | Booking | Google Calendar free/busy and event sync | BLOCKED | needs Google Calendar OAuth; adapter not written |
 | Payment | Payment link → reconcile → paid, idempotent | VERIFIED CI (simulated provider) | `journey-e2e.ts` part 1 |
@@ -57,6 +57,8 @@ recorded as "VERIFIED CI (pgTAP)", one step below VERIFIED QA.
 | GEO | Readiness vs confirmed facts (no ranking claims) | MOCK TESTED | `geo_test.ts` |
 | Learning | Mission scorecard from records; one learning record per ended mission | VERIFIED CI (pgTAP) | `mission_scorecard.test.sql` |
 | Learning | Playbook experiments: holdout, min sample, z-test promote, rollback, post-promotion monitor | VERIFIED CI (pgTAP + E2E) | `strategy_learning.test.sql`, `journey-e2e.ts` part 4 |
+
+Latest full green run: database-kernel 51099223906 (pgTAP 30 files / 319 tests, E2E 54/54), CI 51099223937, commit 399f488.
 
 Full requirement-by-requirement trace: `docs/ai/REQUIREMENTS_TRACE.md`.
 

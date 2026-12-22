@@ -2,7 +2,8 @@
 
 Every requirement in the masterprompt (sections 01–13), where it is
 implemented, which test proves it, and the evidence. Branch
-`feat/growth-engine`, PR #85.
+`feat/growth-engine`, PR #85. Latest green evidence: database-kernel run
+51099223906 and CI run 51099223937 at commit 399f488.
 
 Status words:
 
@@ -111,7 +112,7 @@ the evidence artifact `journey-e2e-report`.
 | Website form: tenant from server-side key and origin, consent, spam, rate limit | `inbound-form`, `inbound_web_forms` | `inbound_web_forms.test.sql` | PASS CI |
 | Meta lead webhook, receipts retried after failure | `meta-lead-webhook` | `webhook-receipt-retry.test.ts` | MOCK PASS |
 | Inbound → closer asks for the missing needs, no invented price | conductor `closer.reply` | E2E: "closer asks for the missing needs" | PASS CI |
-| p95 from received to first safe action ≤ 2 s at 1/10/50 events/s | runLoop poll every 200 ms; benchmark in E2E part 5 | E2E part 5 (see the latest run in the status file) | see GROWTH_ENGINE_STATUS.md |
+| p95 from received to first safe action ≤ 2 s at 1/10/50 events/s | runLoop poll every 200 ms; benchmark in E2E part 5 | E2E part 5, run 51099223906: p95 264 / 274 / 1,043 ms, 0 unanswered | PASS CI (local DB, simulated provider; provider receipt and delivery not measured) |
 | Out-of-order, a worker restart between send and commit, uncertain sends reconciled before retry | stale-run guard in `complete_journey_run`; reconcile via Message-ID | code; E2E latency found the race | PARTIAL: no test kills the worker mid-send |
 
 ## 08 Organic social
@@ -127,12 +128,12 @@ the evidence artifact `journey-e2e-report`.
 
 | Requirement | Implementation | Test | Status |
 |---|---|---|---|
-| Budget guard: no increase on stale spend, bounded step, owner maximum | `ads_budget_guard` | `ads_budget_guard.test.sql` | PASS CI (pending this run) |
-| Proposals from evidence (pause losers, raise the best within the guard), never executed without a gate | `propose_ads_optimizations` | same | PASS CI (pending this run) |
+| Budget guard: no increase on stale spend, bounded step, owner maximum | `ads_budget_guard` | `ads_budget_guard.test.sql` | PASS CI |
+| Proposals from evidence (pause losers, raise the best within the guard), never executed without a gate | `propose_ads_optimizations` | same | PASS CI |
 | Execution re-checks the guard; budget in Meta minor units | `_shared/adsExecutor.ts` via the Operating Manager | `adsExecutor_test.ts` | MOCK PASS; live BLOCKED (Meta ads access) |
 | SEO technical audit, opportunities, publish as draft without CMS access | `growth-os/seo/*` | 52 Deno tests | MOCK PASS |
 | Search Console analytics | — | — | BLOCKED (Search Console property and OAuth) |
-| GEO readiness: structured data, consistency with confirmed facts, services and areas; no ranking claims | `growth-os/seo/geo.ts` | `geo_test.ts` | MOCK PASS (pending this run) |
+| GEO readiness: structured data, consistency with confirmed facts, services and areas; no ranking claims | `growth-os/seo/geo.ts` | `geo_test.ts` | MOCK PASS |
 
 ## 10 Meeting booker and closer
 
