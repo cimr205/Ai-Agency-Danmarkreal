@@ -263,8 +263,10 @@ begin
     sync_status = case when provider = 'google' then 'pending' else sync_status end
    where id = v_m.id;
   -- The journey keeps its stage but the booker offers new times.
-  update public.sales_journeys set next_action = 'booking.propose', next_action_at = now(), meeting_id = null, updated_at = now()
+  update public.sales_journeys set next_action = 'booking.propose', next_action_at = now(), meeting_id = null, blocked_reason = null, updated_at = now()
    where id = v_m.journey_id and stage = 'meeting_booked';
+  update public.control_room_requests set status = 'expired', decided_at = now()
+   where company_id = v_m.company_id and dedupe_key = 'meeting-outcome:' || v_m.id and status = 'open';
   insert into public.sales_journey_steps(journey_id, company_id, from_stage, to_stage, action, actor, evidence)
   select v_m.journey_id, v_m.company_id, j.stage, j.stage, 'meeting.cancelled', case when _by in ('owner', 'customer') then _by else 'ai' end,
          jsonb_build_object('meeting_id', v_m.id, 'reason', _reason)
@@ -292,10 +294,14 @@ begin
     if _outcome = 'held' then
       perform public.journey_apply(v_m.journey_id, 'opportunity', 'meeting.held', 'owner', jsonb_build_object('ref', 'meeting:' || v_m.id));
     else
-      update public.sales_journeys set next_action = 'booking.propose', next_action_at = now() + interval '1 hour', meeting_id = null, updated_at = now()
+      update public.sales_journeys set next_action = 'booking.propose', next_action_at = now() + interval '1 hour', meeting_id = null,
+        blocked_reason = null, updated_at = now()
        where id = v_m.journey_id;
     end if;
   end if;
+  -- The owner answered the question the booker asked.
+  update public.control_room_requests set status = 'expired', decided_at = now(), decided_by = auth.uid()
+   where company_id = v_m.company_id and dedupe_key = 'meeting-outcome:' || v_m.id and status = 'open';
   return jsonb_build_object('status', case when _outcome = 'held' then 'completed' else 'no_show' end);
 end; $$;
 revoke all on function public.complete_meeting(uuid,text,text) from public, anon;

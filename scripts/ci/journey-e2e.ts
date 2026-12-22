@@ -162,13 +162,19 @@ async function main() {
   const quoteMail2 = lastMailTo(custEmail);
   const token2 = quoteMail2?.body.match(/\/q\/([A-Za-z0-9_-]+)/)?.[1];
   check("negotiation stays inside the owner's 10 % limit", Number(revised.total) === 112500, revised);
-  check("revised quote sent with a new link", !!token2 && token2 !== token1 && j.stage === "quote_sent", { stage: j.stage });
-  const stale = await anon.rpc("accept_quote_by_token", { _token_hash: sha(token1!), _name: "Mette Hansen", _ip_hash: sha("ip"), _user_agent: "e2e" });
-  check("old acceptance link no longer works", !!stale.error || (stale.data as { accepted?: boolean })?.accepted === false, stale.data ?? stale.error);
+  // A revised quote is part of the negotiation: it stays there and is followed up in three days.
+  check("revised quote sent with a new link", !!token2 && token2 !== token1 && j.stage === "negotiating" && j.next_action === "closer.quote_follow_up",
+    { stage: j.stage, next: j.next_action });
+  const anonTry = await anon.rpc("accept_quote_by_token", { _token_hash: sha(token2!), _name: "x", _ip_hash: sha("ip"), _user_agent: "e2e" });
+  check("the browser cannot call the acceptance function directly", anonTry.error?.code === "42501", anonTry.error);
+  // The public page goes through the quote-accept edge function, which calls this with the service role.
+  const stale = await svc.rpc("accept_quote_by_token", { _token_hash: sha(token1!), _name: "Mette Hansen", _ip_hash: sha("ip"), _user_agent: "e2e" });
+  check("old acceptance link no longer works", !stale.error && ["replaced", "unavailable"].includes((stale.data as { status: string }).status), stale.error ?? stale.data);
 
-  const acc = await anon.rpc("accept_quote_by_token", { _token_hash: sha(token2!), _name: "Mette Hansen", _ip_hash: sha("ip"), _user_agent: "e2e" });
-  check("customer accepts through the public link", !acc.error, acc.error);
+  const acc = await svc.rpc("accept_quote_by_token", { _token_hash: sha(token2!), _name: "Mette Hansen", _ip_hash: sha("ip"), _user_agent: "e2e" });
+  check("customer accepts through the link (quote-accept path)", (acc.data as { status?: string })?.status === "accepted", acc.error ?? acc.data);
   j = await drive("w-chain", cust.id);
+  if (!j.invoice_id) throw new Error(`no invoice; journey ${j.stage} ${j.next_action} ${j.blocked_reason}`);
   const invoice = await must(svc.from("invoices").select("id,amount,status").eq("id", j.invoice_id).single(), "invoice");
   const payMail = lastMailTo(custEmail);
   check("invoice issued for the accepted amount", Number(invoice.amount) === 112500, invoice);
