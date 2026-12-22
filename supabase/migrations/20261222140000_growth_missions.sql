@@ -126,7 +126,7 @@ begin
     values (v_company, v_row.id, case when v_admin then 'activated' else 'created' end,
             jsonb_build_object('target', _target_value, 'deadline', _deadline, 'budget', v_row.budget_amount), v_user);
   perform public.emit_workspace_event(v_company, 'mission.created', 'growth-missions', 'growth_mission', v_row.id::text,
-    jsonb_build_object('goal_type', _goal_type, 'status', v_row.status), v_user);
+    jsonb_build_object('goal_type', _goal_type, 'status', v_row.status), v_user, null::text);
   return v_row;
 end; $$;
 revoke all on function public.create_growth_mission(text,text,numeric,timestamptz,text,numeric,text,text,jsonb,jsonb,uuid) from public, anon;
@@ -206,7 +206,7 @@ begin
     insert into public.growth_mission_updates(company_id, mission_id, kind, detail)
       values (_company_id, _mission_id, 'completed', jsonb_build_object('progress', v_row.progress_value));
     perform public.emit_workspace_event(_company_id, 'mission.completed', 'growth-missions', 'growth_mission', v_row.id::text,
-      jsonb_build_object('progress', v_row.progress_value, 'target', v_row.target_value), null);
+      jsonb_build_object('progress', v_row.progress_value, 'target', v_row.target_value), null::uuid, null::text);
   end if;
   return v_row;
 end; $$;
@@ -265,7 +265,7 @@ begin
       values (v_row.company_id, v_row.id, 'failed',
               jsonb_build_object('reason', 'deadline_passed', 'progress', v_row.progress_value, 'target', v_row.target_value));
     perform public.emit_workspace_event(v_row.company_id, 'mission.failed', 'growth-missions', 'growth_mission', v_row.id::text,
-      jsonb_build_object('progress', v_row.progress_value, 'target', v_row.target_value), null);
+      jsonb_build_object('progress', v_row.progress_value, 'target', v_row.target_value), null::uuid, null::text);
     v_count := v_count + 1;
   end loop;
   update public.growth_missions set last_evaluated_at = _now where status = 'active';

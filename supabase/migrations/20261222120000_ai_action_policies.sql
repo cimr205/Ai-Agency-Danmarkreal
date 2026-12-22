@@ -229,7 +229,7 @@ begin
   end if;
 
   perform public.emit_workspace_event(v_company, 'ai.policy.granted', 'control-room', 'ai_action_policy',
-    v_policy.id::text, jsonb_build_object('action', _action_name, 'version', v_policy.version), v_user);
+    v_policy.id::text, jsonb_build_object('action', _action_name, 'version', v_policy.version), v_user, null::text);
   return v_policy;
 end; $$;
 
@@ -262,7 +262,7 @@ begin
   insert into public.ai_action_policy_revisions(policy_id, company_id, version, change, snapshot, actor_user_id, reason)
     values (v_policy.id, v_policy.company_id, v_policy.version, 'revoked', to_jsonb(v_policy), v_user, v_policy.revoke_reason);
   perform public.emit_workspace_event(v_policy.company_id, 'ai.policy.revoked', 'control-room', 'ai_action_policy',
-    v_policy.id::text, jsonb_build_object('action', v_policy.action_name, 'version', v_policy.version), v_user);
+    v_policy.id::text, jsonb_build_object('action', v_policy.action_name, 'version', v_policy.version), v_user, null::text);
   return v_policy;
 end; $$;
 
