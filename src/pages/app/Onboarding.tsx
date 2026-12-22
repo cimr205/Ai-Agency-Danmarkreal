@@ -22,6 +22,6 @@ export default function Onboarding() {
   }
 
   return (
-    <OnboardingWizard onComplete={() => navigate(`/${locale}/app/dashboard`)} />
+    <OnboardingWizard onComplete={() => navigate(`/${locale}/app/workspace/growth-plan`)} />
   );
 }

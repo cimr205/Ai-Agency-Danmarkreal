@@ -492,7 +492,12 @@
     "controlRoomDashboard": "Control room Dashboard",
     "linkedinOutreach": "LinkedIn Outreach",
     "workflowStudio": "Workflow Studio",
-    "growthOs": "Growth OS"
+    "growthOs": "Growth OS",
+    "aiPermissions": "AI permissions",
+    "businessMemory": "Business memory",
+    "growthPlan": "Growth plan",
+    "inboundForms": "Website forms",
+    "salesEngine": "Sales engine"
   },
   "workforce": {
     "dashboardTitle": "Workforce Dashboard",
@@ -1116,7 +1121,10 @@
     "markSent": "Mark as sent",
     "markAccepted": "Mark as accepted",
     "markRejected": "Mark as rejected",
-    "createInvoice": "Create invoice"
+    "createInvoice": "Create invoice",
+    "copyAcceptLink": "Copy acceptance link",
+    "acceptLinkCopied": "Link copied. The customer can accept the quote there.",
+    "acceptLinkFailed": "The link could not be created."
   },
   "roles": {
     "employee": "Employee",
@@ -2492,7 +2500,13 @@
     "deleteSearchDesc": "The search \"{query}\" and all its results will be deleted. This cannot be undone. Leads you have already imported are not affected.",
     "searchDeleted": "Search deleted",
     "deleteHasImports": "This search cannot be deleted because leads were imported from it.",
-    "sessionStatus": {"done": "Done", "running": "Running", "pending": "Waiting", "failed": "Failed", "cancelled": "Cancelled"},
+    "sessionStatus": {
+      "done": "Done",
+      "running": "Running",
+      "pending": "Waiting",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
     "colSources": "Sources",
     "reviewCount": "{count} reviews",
     "title": "Find new leads with AI",
@@ -3549,7 +3563,11 @@
   },
   "leadFollowup": {
     "whatCreateTask": "Create an internal task",
-    "riskLevel": {"low": "low risk", "medium": "medium risk", "high": "high risk"},
+    "riskLevel": {
+      "low": "low risk",
+      "medium": "medium risk",
+      "high": "high risk"
+    },
     "defaultTitle": "Follow up with",
     "prepareError": "Could not prepare the action",
     "taskCreated": "Task created",
@@ -4590,6 +4608,599 @@
       "language": "Language",
       "competitors": "Competitors",
       "reference_customers": "Reference customers"
+    }
+  },
+  "aiPermissions": {
+    "title": "AI permissions",
+    "intro": "Choose what the AI may do on its own, within the limits you set. Everything you have not switched on still waits for your approval. The server checks the permission at every action and again right before it runs, so switching one off stops queued work.",
+    "readOnly": "Only an owner or admin can change permissions.",
+    "alwaysApproval": "Always needs a human approval. This cannot be switched off.",
+    "autoOn": "Runs on its own within the limits below",
+    "autoOff": "Waits for your approval",
+    "edit": "Change limits",
+    "save": "Save permission",
+    "granted": "Permission saved",
+    "revoked": "Permission revoked. Queued actions now wait for approval.",
+    "untilRevoked": "Until revoked",
+    "version": "Version",
+    "resourcesHint": "Optional: allowed IDs or email domains, comma separated",
+    "historyTitle": "Change history",
+    "historyIntro": "Every grant, change and revocation is kept and cannot be edited.",
+    "historyEmpty": "No permissions yet.",
+    "fields": {
+      "purpose": "Purpose",
+      "maxPerDay": "Max per 24 hours",
+      "maxAmount": "Max amount",
+      "currency": "Currency",
+      "resources": "Allowed recipients / records",
+      "validUntil": "Valid until"
+    },
+    "risk": {
+      "low": "Low risk",
+      "medium": "Medium risk",
+      "high": "High risk",
+      "critical": "Critical"
+    },
+    "scope": {
+      "hr": "HR data",
+      "finance": "Finance"
+    },
+    "change": {
+      "granted": "granted",
+      "updated": "changed",
+      "revoked": "revoked"
+    },
+    "errors": {
+      "invalidNumber": "Enter a valid positive number.",
+      "needsDailyCap": "This action needs a maximum per 24 hours.",
+      "needsAmount": "This action needs a maximum amount.",
+      "generic": "The permission could not be saved."
+    },
+    "actions": {
+      "tasksCreate": "Create internal tasks",
+      "tasksComplete": "Complete tasks",
+      "crmCustomerCreate": "Create customers",
+      "crmCustomerUpdate": "Update customers",
+      "crmLeadCreate": "Create leads",
+      "crmLeadUpdate": "Update leads",
+      "crmLeadMoveStage": "Move leads to a new status",
+      "crmDealMoveStage": "Move deals to a new stage",
+      "crmDealCreate": "Create deals",
+      "calendarEventCreate": "Book calendar appointments",
+      "calendarEventUpdate": "Move calendar appointments",
+      "invoiceCreate": "Create invoice drafts",
+      "marketingCampaignCreate": "Create email campaign drafts",
+      "recruitmentPositionCreate": "Create job openings",
+      "emailSend": "Send emails from your connected account",
+      "hrEmployeeCreate": "Create employee profiles",
+      "hrLeaveReview": "Approve or reject leave",
+      "integrationToolExecute": "Run actions in connected apps",
+      "quoteCreate": "Draft quotes from approved offers",
+      "adsCampaignPause": "Pause ad campaigns that waste budget",
+      "adsBudgetChange": "Change ad budgets within your limits",
+      "socialMessage": "Answer customers on Facebook and Instagram"
+    },
+    "categories": {
+      "tasks": "Tasks",
+      "crm": "CRM",
+      "calendar": "Calendar",
+      "finance": "Finance",
+      "marketing": "Marketing",
+      "recruitment": "Recruitment",
+      "email": "Email",
+      "hr": "HR",
+      "integration": "Connected apps"
+    }
+  },
+  "businessMemory": {
+    "title": "Business memory",
+    "intro": "What the AI knows about your business, where it comes from and whether you have confirmed it. The AI only treats confirmed facts as true. You can correct, export or delete any fact.",
+    "confirmedShort": "confirmed",
+    "importHint": "Use the facts from your website analysis of",
+    "import": "Import as suggestions",
+    "imported": "Imported. Check and confirm them below.",
+    "interviewTitle": "A few questions",
+    "interviewIntro": "We only ask about what is missing or contradicts what we know. You can stop at any time and continue later.",
+    "interviewDone": "Nothing missing right now.",
+    "saveAnswer": "Save answer",
+    "summaryTitle": "Waiting for your confirmation",
+    "summaryIntro": "Read the summary and confirm, correct or reject. Nothing here is used as fact before you confirm.",
+    "confirmAll": "Confirm all",
+    "confirm": "Confirm",
+    "reject": "Reject",
+    "confirmed": "Confirmed",
+    "rejected": "Rejected",
+    "nothingPending": "Nothing is waiting.",
+    "conflict": "New information differs",
+    "current": "Now",
+    "proposed": "New",
+    "confirmedTitle": "Confirmed facts",
+    "confirmedIntro": "These are the facts the AI works from.",
+    "nothingConfirmed": "No confirmed facts yet.",
+    "export": "Export",
+    "correct": "Correct",
+    "saveCorrection": "Save correction",
+    "corrected": "Corrected. The old version is kept in the history.",
+    "forget": "Delete",
+    "forgotten": "Deleted",
+    "source": {
+      "website": "Website",
+      "cvr": "CVR",
+      "interview": "Your answer",
+      "owner": "Your correction",
+      "system": "System",
+      "integration": "Integration"
+    },
+    "class": {
+      "business_fact": "Fact",
+      "hard_policy": "Rule",
+      "observation": "Observation",
+      "strategy": "Strategy"
+    },
+    "errors": {
+      "generic": "Something went wrong. Nothing was changed."
+    },
+    "topics": {
+      "goal": {
+        "label": "Main goal",
+        "question": "What should the system achieve for you first? Give a number and a deadline if you can.",
+        "hint": "E.g. 15 booked meetings a month"
+      },
+      "services": {
+        "label": "Services",
+        "question": "Which services or products do you sell?",
+        "hint": "List the most important ones"
+      },
+      "targetCustomers": {
+        "label": "Target customers",
+        "question": "Who are your ideal customers?",
+        "hint": "Industry, size, private or business"
+      },
+      "exclusions": {
+        "label": "Customers to avoid",
+        "question": "Which customers or jobs do you not want?",
+        "hint": "E.g. jobs under 10,000 kr"
+      },
+      "serviceArea": {
+        "label": "Service area",
+        "question": "Where do you deliver?",
+        "hint": "Cities, regions or countries"
+      },
+      "prices": {
+        "label": "Prices",
+        "question": "What are your prices or price ranges? The AI never invents a price.",
+        "hint": "E.g. hourly rate, package prices"
+      },
+      "currencyVat": {
+        "label": "Currency and VAT",
+        "question": "Which currency do you quote in, and are prices with or without VAT?",
+        "hint": "E.g. DKK excl. VAT"
+      },
+      "minMargin": {
+        "label": "Minimum margin",
+        "question": "What is the lowest margin you accept?",
+        "hint": "E.g. 30 %"
+      },
+      "maxDiscount": {
+        "label": "Maximum discount",
+        "question": "How much discount may be given at most, and when?",
+        "hint": "E.g. max 10 % on orders above 50,000 kr"
+      },
+      "capacity": {
+        "label": "Capacity",
+        "question": "How many new jobs or customers can you take on per month?",
+        "hint": "E.g. 8 jobs a month"
+      },
+      "season": {
+        "label": "Seasonality",
+        "question": "Are there busy or quiet periods?",
+        "hint": "E.g. quiet in January"
+      },
+      "bestLeads": {
+        "label": "Best leads",
+        "question": "What do your best customers have in common?",
+        "hint": "Where they come from, what they buy"
+      },
+      "objections": {
+        "label": "Objections",
+        "question": "Which objections do you hear most, and how do you answer them?",
+        "hint": "E.g. 'too expensive' – we answer …"
+      },
+      "competitors": {
+        "label": "Competitors",
+        "question": "Who are your main competitors?",
+        "hint": "Names or websites"
+      },
+      "tone": {
+        "label": "Tone of voice",
+        "question": "How should the AI write on your behalf?",
+        "hint": "E.g. friendly, short, informal 'du'"
+      },
+      "openingHours": {
+        "label": "Opening hours",
+        "question": "When are you open, and when can meetings be booked?",
+        "hint": "E.g. Mon–Fri 8–16"
+      },
+      "sla": {
+        "label": "Response time",
+        "question": "How fast must a new inquiry get an answer?",
+        "hint": "E.g. within 1 hour on weekdays"
+      },
+      "channels": {
+        "label": "Channels",
+        "question": "Which channels do you use with customers (email, phone, Facebook, Instagram, TikTok, website)?",
+        "hint": "And which accounts the AI may use"
+      },
+      "contactRules": {
+        "label": "Contact rules",
+        "question": "Are there rules for who may be contacted, how and when?",
+        "hint": "E.g. only companies that asked us first"
+      }
+    }
+  },
+  "growthPlan": {
+    "title": "Growth plan",
+    "intro": "Your first plan, based on facts you have confirmed, the channels you have connected and what the AI is allowed to do. Choose a goal; the system finds the way and reports partial results honestly.",
+    "nextTitle": "Next step",
+    "go": "Go",
+    "verifiedFacts": "Confirmed facts",
+    "pendingFacts": "Waiting for confirmation",
+    "permissions": "AI permissions",
+    "permissionsHint": "Actions the AI may run on its own",
+    "connectionsTitle": "Connections",
+    "initiativesTitle": "Three possible initiatives",
+    "ready": "Ready",
+    "notReady": "Missing something",
+    "missingFacts": "Missing facts",
+    "missingConnections": "Missing connections",
+    "missingPermissions": "Steps that will need your approval",
+    "choose": "Choose as goal",
+    "startHint": "Set the target, time frame and budget. You can pause or stop at any time.",
+    "draftHint": "Your proposal is saved as a draft for an owner or admin to start.",
+    "days": "Days",
+    "budget": "Budget (DKK)",
+    "start": "Start mission",
+    "propose": "Propose",
+    "missionStarted": "Mission started",
+    "missionDrafted": "Saved as draft",
+    "missionsTitle": "Missions",
+    "missionsIntro": "Progress is counted only from verified results.",
+    "noMissions": "No missions yet.",
+    "deadline": "Deadline",
+    "spent": "Spent",
+    "resume": "Start",
+    "pause": "Pause",
+    "stop": "Stop",
+    "next": {
+      "confirm_facts": "Confirm {count} facts the AI found",
+      "answer_interview": "Answer a few questions about your business",
+      "connect": "Connect",
+      "start_mission": "Start:",
+      "grant_permission": "Decide what the AI may do on its own"
+    },
+    "connections": {
+      "gmail": "Email",
+      "meta": "Facebook / Instagram ads",
+      "social": "Social accounts",
+      "calendar": "Calendar",
+      "payments": "Payments",
+      "website": "Website"
+    },
+    "goalUnit": {
+      "qualified_leads": "Qualified leads",
+      "meetings": "Meetings",
+      "paid_revenue": "Paid revenue (DKK)",
+      "replies": "Answered inquiries",
+      "custom": "Target"
+    },
+    "status": {
+      "draft": "Draft",
+      "active": "Active",
+      "paused": "Paused",
+      "completed": "Reached",
+      "failed": "Not reached",
+      "stopped": "Stopped"
+    },
+    "issues": {
+      "deadline_too_close": "The deadline must be at least an hour away.",
+      "deadline_too_far": "Choose a deadline within a year.",
+      "target_invalid": "The target must be a positive number.",
+      "budget_negative": "The budget cannot be negative.",
+      "paid_goal_without_budget": "A revenue goal needs a budget."
+    },
+    "errors": {
+      "generic": "Something went wrong. Nothing was changed."
+    },
+    "initiatives": {
+      "inbound_response": {
+        "title": "Answer every inquiry fast",
+        "why": "New inquiries get a relevant first answer within your response time."
+      },
+      "lead_research": {
+        "title": "Find qualified leads",
+        "why": "Search public sources for companies that match your customers, with evidence and CVR check."
+      },
+      "meeting_booking": {
+        "title": "Book meetings",
+        "why": "Turn interested leads into booked meetings in your real calendar."
+      },
+      "organic_content": {
+        "title": "Organic content",
+        "why": "A content plan with posts and a clear call to action on your own channels."
+      },
+      "search_visibility": {
+        "title": "Search visibility",
+        "why": "Find what customers search for and the pages you are missing."
+      }
+    },
+    "card": {
+      "leads": "Leads",
+      "quotes": "Quotes sent / accepted",
+      "paid": "Paid",
+      "net": "Revenue after mission spend"
+    },
+    "research": {
+      "run": "Research now",
+      "done": "Research step finished",
+      "needsFacts": "Confirm your target industries or services first.",
+      "blocked": "Research is paused"
+    }
+  },
+  "inboundForms": {
+    "title": "Website forms",
+    "intro": "Put a contact form on your website. Every inquiry is stored at once with the consent the visitor gave, lands as a lead in your CRM and starts a follow-up within the permissions you have set.",
+    "newTitle": "New form",
+    "name": "Name",
+    "origin": "Website address (https)",
+    "consent": "Consent text the visitor accepts",
+    "defaultConsent": "Yes, you may contact me about my inquiry.",
+    "create": "Create form",
+    "created": "Form created",
+    "error": "Something went wrong.",
+    "active": "Active",
+    "snippetHint": "Paste this on your website. It only works from the address above.",
+    "copy": "Copy code",
+    "copied": "Copied",
+    "submissionsTitle": "Latest inquiries",
+    "submissionsIntro": "Including the time from receipt to the first action.",
+    "none": "No inquiries yet.",
+    "firstAction": "First action",
+    "status": {
+      "accepted": "Received",
+      "rejected_spam": "Spam",
+      "rate_limited": "Too many",
+      "invalid": "Incomplete"
+    },
+    "actions": {
+      "task_created_by_policy": "Task created",
+      "approval_requested": "Waiting for approval"
+    }
+  },
+  "quoteAccept": {
+    "title": "Quote",
+    "vat": "VAT",
+    "total": "Total",
+    "validUntil": "Valid until",
+    "accepted": "The quote is accepted. Thank you.",
+    "name": "Your full name",
+    "confirm": "I accept this quote on the terms shown.",
+    "accept": "Accept quote",
+    "state": {
+      "not_found": "This link is not valid.",
+      "expired": "The quote has expired. Contact the company for a new one.",
+      "changed": "The quote has been changed since this link was sent. Ask for a new link.",
+      "replaced": "A newer link has replaced this one.",
+      "unavailable": "The quote can no longer be accepted.",
+      "name_required": "Write your full name."
+    }
+  },
+  "salesEngine": {
+    "title": "Sales engine",
+    "intro": "Every customer the AI is working on, what it does next, and the decisions it needs from you. Nothing is sent outside the permissions you have given.",
+    "tabs": {
+      "requests": "Needs you",
+      "journeys": "Customers",
+      "meetings": "Meetings",
+      "strategy": "Playbook",
+      "settings": "Settings"
+    },
+    "kind": {
+      "permission": "Permission",
+      "missing_fact": "Missing fact",
+      "escalation": "Escalation",
+      "dead_letter": "Failed repeatedly"
+    },
+    "request": {
+      "recipient": "Recipient",
+      "amount": "Amount",
+      "ifYes": "If you approve",
+      "ifNo": "If you reject",
+      "uncertainty": "Uncertainty",
+      "basis": "What the AI based this on",
+      "approveOnce": "Approve once",
+      "alwaysAllow": "Always allow within limits",
+      "correct": "Correct the AI",
+      "reject": "Reject"
+    },
+    "rule": {
+      "perDay": "Max per day",
+      "maxAmount": "Max amount",
+      "save": "Save rule and continue",
+      "hint": "The AI may then do this on its own within these limits. You can withdraw the rule under AI permissions."
+    },
+    "correct": {
+      "label": "What is right?",
+      "placeholder": "Write the correct fact or answer",
+      "hint": "Saved as a confirmed fact in the business memory and used from now on.",
+      "save": "Save correction"
+    },
+    "requests": {
+      "empty": "Nothing needs you right now.",
+      "history": "Decided"
+    },
+    "status": {
+      "open": "Open",
+      "approved_once": "Approved once",
+      "rule_granted": "Rule granted",
+      "corrected": "Corrected",
+      "rejected": "Rejected",
+      "expired": "Answered elsewhere"
+    },
+    "journeys": {
+      "empty": "No customers in this view.",
+      "unknown": "Unknown customer",
+      "filter": {
+        "all": "All",
+        "active": "In progress",
+        "blocked": "Waiting",
+        "won": "Paid"
+      }
+    },
+    "blocked": {
+      "awaiting_owner": "Waiting for you",
+      "no_email": "No email address",
+      "contact_not_allowed": "No legal basis for contact",
+      "no_contact_basis": "No legal basis for contact",
+      "needs_qualification": "Needs qualification",
+      "dead_letter": "Failed repeatedly",
+      "owner_rejected": "Rejected by you",
+      "error": "Technical error",
+      "unknown_action": "Unknown step",
+      "social_window": "Outside Meta's reply window",
+      "social_not_connected": "Facebook/Instagram not connected"
+    },
+    "actor": {
+      "ai": "AI",
+      "owner": "You",
+      "customer": "Customer",
+      "system": "System",
+      "provider": "Provider"
+    },
+    "meetings": {
+      "empty": "No meetings in the last week or ahead.",
+      "held": "Held",
+      "noShow": "No-show",
+      "cancel": "Cancel",
+      "cancelReason": "Cancelled by the company",
+      "status": {
+        "booked": "Booked",
+        "cancelled": "Cancelled",
+        "completed": "Held",
+        "no_show": "No-show"
+      }
+    },
+    "settings": {
+      "autopilot": "Sales autopilot",
+      "autopilotHint": "Pause stops all new outreach, replies and follow-ups at once.",
+      "paused": "Paused",
+      "running": "Running",
+      "followUpDays": "Days before follow-up",
+      "maxFollowUps": "Max follow-ups",
+      "booking": "Booking",
+      "bookingHint": "The booker only offers times inside your working hours and calendar.",
+      "slotMinutes": "Meeting length (min)",
+      "noticeHours": "Minimum notice (hours)",
+      "bufferMinutes": "Buffer (min)",
+      "save": "Save",
+      "payments": "Customer payments",
+      "paymentsHint": "Customers pay your company directly on your own Stripe account. The platform never receives your customers' money.",
+      "stripeStatus": "Stripe account",
+      "status_none": "Not connected",
+      "status_pending": "Waiting for Stripe",
+      "status_restricted": "Stripe needs more information",
+      "status_active": "Active – payments go to your account",
+      "status_disconnected": "Disconnected",
+      "connect": "Connect Stripe",
+      "continue": "Continue at Stripe",
+      "disconnect": "Stop online payments",
+      "disconnectConfirm": "Online payment links stop working until you connect again.",
+      "notConfigured": "Stripe is not set up on the platform yet."
+    },
+    "strategy": {
+      "active": "Active playbook",
+      "hint": "Changes are tested on half of new customers first and only kept if they win. A loss is rolled back automatically.",
+      "rollback": "Roll back to previous version",
+      "none": "No playbook yet: it is created with the first customer.",
+      "experiments": "Tests",
+      "noExperiments": "No tests yet.",
+      "param": {
+        "opener": "Opener",
+        "cta": "Call to action",
+        "follow_up_days": "Follow-up days",
+        "tone": "Tone",
+        "max_follow_ups": "Max follow-ups"
+      },
+      "metric": {
+        "reply_rate": "Reply rate",
+        "booking_rate": "Booking rate",
+        "win_rate": "Win rate",
+        "paid_rate": "Paid rate"
+      },
+      "status": {
+        "running": "Running",
+        "promoted": "Won",
+        "rolled_back": "Rolled back",
+        "inconclusive": "Inconclusive",
+        "stopped": "Stopped",
+        "rolled_back_after_promotion": "Rolled back after win",
+        "confirmed": "Confirmed"
+      }
+    },
+    "toast": {
+      "approved": "Approved: the AI continues.",
+      "rejected": "Rejected.",
+      "ruleGranted": "Rule saved: the AI continues.",
+      "corrected": "Correction saved.",
+      "meetingHeld": "Marked as held.",
+      "meetingNoShow": "Marked as no-show.",
+      "meetingCancelled": "Meeting cancelled.",
+      "saved": "Saved.",
+      "rolledBack": "Rolled back."
+    },
+    "errors": {
+      "generic": "Something went wrong. Try again."
+    },
+    "stage": {
+      "discovered": "Found",
+      "researched": "Researched",
+      "qualified": "Qualified",
+      "contact_eligible": "May be contacted",
+      "outreach_planned": "Outreach planned",
+      "attempted": "Contacted",
+      "responded": "Replied",
+      "needs_known": "Needs known",
+      "meeting_booked": "Meeting booked",
+      "opportunity": "Opportunity",
+      "quote_draft": "Quote drafted",
+      "quote_sent": "Quote sent",
+      "negotiating": "Negotiating",
+      "accepted": "Accepted",
+      "invoiced": "Invoiced",
+      "payment_pending": "Awaiting payment",
+      "paid": "Paid",
+      "disqualified": "Disqualified",
+      "opted_out": "Opted out",
+      "rejected": "Rejected quote",
+      "expired": "Quote expired",
+      "payment_failed": "Payment failed",
+      "refunded": "Refunded",
+      "lost": "Lost"
+    },
+    "action": {
+      "research.qualify": "Qualify",
+      "outreach.plan": "Check contact basis",
+      "outreach.send": "Send first mail",
+      "outreach.follow_up": "Follow up",
+      "closer.reply": "Reply to customer",
+      "booking.propose": "Propose times",
+      "booking.follow_up": "Ask if meeting was held",
+      "quote.create": "Create quote",
+      "quote.send": "Send quote",
+      "closer.quote_follow_up": "Remind about quote",
+      "invoice.create": "Create invoice",
+      "payment.request": "Send payment link",
+      "payment.reconcile": "Check payment",
+      "learning.record": "Record result"
     }
   }
 }

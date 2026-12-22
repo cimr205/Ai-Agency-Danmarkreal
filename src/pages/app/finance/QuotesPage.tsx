@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { useCustomers } from '@/hooks/api/useFinance';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Plus, Search, FileText, Trash2, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Plus, Search, FileText, Trash2, ArrowRight, CheckCircle2, Link2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '@/lib/i18n';
 import { formatDocumentAmount } from '@/contexts/CurrencyContext';
@@ -59,7 +59,7 @@ function useCreateQuote() {
 }
 
 export default function QuotesPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const formatCurrency = formatDocumentAmount;
   const [search, setSearch] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -86,6 +86,21 @@ export default function QuotesPage() {
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['quotes'] }),
+  });
+  const shareAcceptance = useMutation({
+    mutationFn: async (id: string) => {
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+      const hash = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      const { error } = await supabase.rpc('issue_quote_acceptance_link', { _quote_id: id, _token_hash: hash });
+      if (error) throw error;
+      const url = `${window.location.origin}/${locale}/q/${token}`;
+      await navigator.clipboard.writeText(url);
+      return url;
+    },
+    onSuccess: () => toast.success(t('quotes.acceptLinkCopied')),
+    onError: (e) => toast.error(e instanceof Error ? e.message : t('quotes.acceptLinkFailed')),
   });
   const convertQuote = useMutation({
     mutationFn: async (id: string) => {
@@ -287,6 +302,7 @@ export default function QuotesPage() {
                           <span className="text-xs text-muted-foreground self-center">{t('quotes.expired')}</span>
                         )}
                         {quote.status === 'sent' && !(quote.valid_until && quote.valid_until < localDateString()) && <>
+                          <Button size="sm" variant="outline" disabled={shareAcceptance.isPending} onClick={() => shareAcceptance.mutate(quote.id)}><Link2 className="h-3.5 w-3.5 mr-1" />{t('quotes.copyAcceptLink')}</Button>
                           <Button size="sm" variant="outline" onClick={() => transitionQuote.mutate({ id: quote.id, status: 'accepted' })}><CheckCircle2 className="h-3.5 w-3.5 mr-1" />{t('quotes.markAccepted')}</Button>
                           <Button size="sm" variant="ghost" onClick={() => transitionQuote.mutate({ id: quote.id, status: 'rejected' })}>{t('quotes.markRejected')}</Button>
                         </>}

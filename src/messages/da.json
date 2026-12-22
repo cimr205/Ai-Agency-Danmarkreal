@@ -512,7 +512,12 @@
     "controlRoomDashboard": "Control room Dashboard",
     "linkedinOutreach": "LinkedIn Outreach",
     "workflowStudio": "Workflow Studio",
-    "growthOs": "Growth OS"
+    "growthOs": "Growth OS",
+    "aiPermissions": "AI-tilladelser",
+    "businessMemory": "Virksomhedens hukommelse",
+    "growthPlan": "Vækstplan",
+    "inboundForms": "Hjemmesideformularer",
+    "salesEngine": "Salgsmotor"
   },
   "workforce": {
     "dashboardTitle": "Bemandingsoverblik",
@@ -1136,7 +1141,10 @@
     "markSent": "Markér som sendt",
     "markAccepted": "Markér som accepteret",
     "markRejected": "Markér som afvist",
-    "createInvoice": "Opret faktura"
+    "createInvoice": "Opret faktura",
+    "copyAcceptLink": "Kopiér acceptlink",
+    "acceptLinkCopied": "Linket er kopieret. Kunden kan acceptere tilbuddet der.",
+    "acceptLinkFailed": "Linket kunne ikke oprettes."
   },
   "roles": {
     "employee": "Medarbejder",
@@ -2512,7 +2520,13 @@
     "deleteSearchDesc": "Søgningen \"{query}\" og alle dens resultater slettes. Det kan ikke fortrydes. Leads, du allerede har importeret, påvirkes ikke.",
     "searchDeleted": "Søgningen er slettet",
     "deleteHasImports": "Søgningen kan ikke slettes, fordi der er importeret leads fra den.",
-    "sessionStatus": {"done": "Færdig", "running": "Kører", "pending": "Venter", "failed": "Fejlede", "cancelled": "Annulleret"},
+    "sessionStatus": {
+      "done": "Færdig",
+      "running": "Kører",
+      "pending": "Venter",
+      "failed": "Fejlede",
+      "cancelled": "Annulleret"
+    },
     "colSources": "Kilder",
     "reviewCount": "{count} anmeldelser",
     "title": "Find nye leads med AI",
@@ -3510,7 +3524,11 @@
   },
   "leadFollowup": {
     "whatCreateTask": "Opret en intern opgave",
-    "riskLevel": {"low": "lav risiko", "medium": "middel risiko", "high": "høj risiko"},
+    "riskLevel": {
+      "low": "lav risiko",
+      "medium": "middel risiko",
+      "high": "høj risiko"
+    },
     "defaultTitle": "Følg op på",
     "prepareError": "Kunne ikke forberede handlingen",
     "taskCreated": "Opgave oprettet",
@@ -4590,6 +4608,599 @@
       "language": "Sprog",
       "competitors": "Konkurrenter",
       "reference_customers": "Referencekunder"
+    }
+  },
+  "aiPermissions": {
+    "title": "AI-tilladelser",
+    "intro": "Vælg hvad AI'en må gøre selv inden for de grænser, du sætter. Alt, du ikke har slået til, venter stadig på din godkendelse. Serveren tjekker tilladelsen ved hver handling og igen lige før den udføres, så når du slår en fra, stopper også handlinger i kø.",
+    "readOnly": "Kun en ejer eller administrator kan ændre tilladelser.",
+    "alwaysApproval": "Kræver altid menneskelig godkendelse. Det kan ikke slås fra.",
+    "autoOn": "Udføres selv inden for grænserne nedenfor",
+    "autoOff": "Venter på din godkendelse",
+    "edit": "Ret grænser",
+    "save": "Gem tilladelse",
+    "granted": "Tilladelsen er gemt",
+    "revoked": "Tilladelsen er trukket tilbage. Handlinger i kø venter nu på godkendelse.",
+    "untilRevoked": "Indtil den trækkes tilbage",
+    "version": "Version",
+    "resourcesHint": "Valgfrit: tilladte ID'er eller emaildomæner, adskilt med komma",
+    "historyTitle": "Ændringshistorik",
+    "historyIntro": "Alle tildelinger, ændringer og tilbagekaldelser gemmes og kan ikke rettes.",
+    "historyEmpty": "Ingen tilladelser endnu.",
+    "fields": {
+      "purpose": "Formål",
+      "maxPerDay": "Maks. pr. døgn",
+      "maxAmount": "Maks. beløb",
+      "currency": "Valuta",
+      "resources": "Tilladte modtagere / poster",
+      "validUntil": "Gyldig til"
+    },
+    "risk": {
+      "low": "Lav risiko",
+      "medium": "Mellem risiko",
+      "high": "Høj risiko",
+      "critical": "Kritisk"
+    },
+    "scope": {
+      "hr": "HR-data",
+      "finance": "Økonomi"
+    },
+    "change": {
+      "granted": "tildelt",
+      "updated": "ændret",
+      "revoked": "trukket tilbage"
+    },
+    "errors": {
+      "invalidNumber": "Indtast et gyldigt positivt tal.",
+      "needsDailyCap": "Denne handling kræver et maksimum pr. døgn.",
+      "needsAmount": "Denne handling kræver et maksimalt beløb.",
+      "generic": "Tilladelsen kunne ikke gemmes."
+    },
+    "actions": {
+      "tasksCreate": "Opret interne opgaver",
+      "tasksComplete": "Afslut opgaver",
+      "crmCustomerCreate": "Opret kunder",
+      "crmCustomerUpdate": "Opdatér kunder",
+      "crmLeadCreate": "Opret leads",
+      "crmLeadUpdate": "Opdatér leads",
+      "crmLeadMoveStage": "Flyt leads til ny status",
+      "crmDealMoveStage": "Flyt deals til ny fase",
+      "crmDealCreate": "Opret deals",
+      "calendarEventCreate": "Book kalenderaftaler",
+      "calendarEventUpdate": "Flyt kalenderaftaler",
+      "invoiceCreate": "Opret fakturakladder",
+      "marketingCampaignCreate": "Opret kladder til emailkampagner",
+      "recruitmentPositionCreate": "Opret ledige stillinger",
+      "emailSend": "Send emails fra din forbundne konto",
+      "hrEmployeeCreate": "Opret medarbejderprofiler",
+      "hrLeaveReview": "Godkend eller afvis ferie",
+      "integrationToolExecute": "Udfør handlinger i forbundne apps",
+      "quoteCreate": "Udarbejd tilbud ud fra godkendte ydelser",
+      "adsCampaignPause": "Sæt annoncekampagner på pause, der spilder budget",
+      "adsBudgetChange": "Ændre annoncebudgetter inden for jeres rammer",
+      "socialMessage": "Svare kunder på Facebook og Instagram"
+    },
+    "categories": {
+      "tasks": "Opgaver",
+      "crm": "CRM",
+      "calendar": "Kalender",
+      "finance": "Økonomi",
+      "marketing": "Marketing",
+      "recruitment": "Rekruttering",
+      "email": "Email",
+      "hr": "HR",
+      "integration": "Forbundne apps"
+    }
+  },
+  "businessMemory": {
+    "title": "Virksomhedens hukommelse",
+    "intro": "Det AI'en ved om jeres virksomhed, hvor det kommer fra, og om I har bekræftet det. AI'en regner kun bekræftede oplysninger som sande. I kan rette, eksportere og slette alle oplysninger.",
+    "confirmedShort": "bekræftet",
+    "importHint": "Brug oplysningerne fra hjemmesideanalysen af",
+    "import": "Importér som forslag",
+    "imported": "Importeret. Tjek og bekræft dem nedenfor.",
+    "interviewTitle": "Et par spørgsmål",
+    "interviewIntro": "Vi spørger kun om det, der mangler eller strider mod det, vi ved. I kan stoppe når som helst og fortsætte senere.",
+    "interviewDone": "Der mangler ikke noget lige nu.",
+    "saveAnswer": "Gem svar",
+    "summaryTitle": "Venter på jeres bekræftelse",
+    "summaryIntro": "Læs opsummeringen og bekræft, ret eller afvis. Intet her bruges som fakta, før I bekræfter.",
+    "confirmAll": "Bekræft alle",
+    "confirm": "Bekræft",
+    "reject": "Afvis",
+    "confirmed": "Bekræftet",
+    "rejected": "Afvist",
+    "nothingPending": "Intet venter.",
+    "conflict": "Ny oplysning afviger",
+    "current": "Nu",
+    "proposed": "Ny",
+    "confirmedTitle": "Bekræftede oplysninger",
+    "confirmedIntro": "Det er de oplysninger, AI'en arbejder ud fra.",
+    "nothingConfirmed": "Ingen bekræftede oplysninger endnu.",
+    "export": "Eksportér",
+    "correct": "Ret",
+    "saveCorrection": "Gem rettelse",
+    "corrected": "Rettet. Den gamle version gemmes i historikken.",
+    "forget": "Slet",
+    "forgotten": "Slettet",
+    "source": {
+      "website": "Hjemmeside",
+      "cvr": "CVR",
+      "interview": "Jeres svar",
+      "owner": "Jeres rettelse",
+      "system": "System",
+      "integration": "Integration"
+    },
+    "class": {
+      "business_fact": "Fakta",
+      "hard_policy": "Regel",
+      "observation": "Observation",
+      "strategy": "Strategi"
+    },
+    "errors": {
+      "generic": "Noget gik galt. Intet blev ændret."
+    },
+    "topics": {
+      "goal": {
+        "label": "Hovedmål",
+        "question": "Hvad skal systemet først opnå for jer? Giv gerne et tal og en deadline.",
+        "hint": "F.eks. 15 bookede møder om måneden"
+      },
+      "services": {
+        "label": "Ydelser",
+        "question": "Hvilke ydelser eller produkter sælger I?",
+        "hint": "Nævn de vigtigste"
+      },
+      "targetCustomers": {
+        "label": "Målgruppe",
+        "question": "Hvem er jeres ideelle kunder?",
+        "hint": "Branche, størrelse, privat eller erhverv"
+      },
+      "exclusions": {
+        "label": "Fravalgte kunder",
+        "question": "Hvilke kunder eller opgaver vil I ikke have?",
+        "hint": "F.eks. opgaver under 10.000 kr."
+      },
+      "serviceArea": {
+        "label": "Serviceområde",
+        "question": "Hvor leverer I?",
+        "hint": "Byer, regioner eller lande"
+      },
+      "prices": {
+        "label": "Priser",
+        "question": "Hvad er jeres priser eller prisniveau? AI'en finder aldrig selv på en pris.",
+        "hint": "F.eks. timepris, pakkepriser"
+      },
+      "currencyVat": {
+        "label": "Valuta og moms",
+        "question": "Hvilken valuta giver I tilbud i, og er priserne med eller uden moms?",
+        "hint": "F.eks. DKK ekskl. moms"
+      },
+      "minMargin": {
+        "label": "Minimumsavance",
+        "question": "Hvad er den laveste avance, I accepterer?",
+        "hint": "F.eks. 30 %"
+      },
+      "maxDiscount": {
+        "label": "Maks. rabat",
+        "question": "Hvor meget rabat må der højst gives, og hvornår?",
+        "hint": "F.eks. maks. 10 % ved ordrer over 50.000 kr."
+      },
+      "capacity": {
+        "label": "Kapacitet",
+        "question": "Hvor mange nye opgaver eller kunder kan I tage ind pr. måned?",
+        "hint": "F.eks. 8 opgaver om måneden"
+      },
+      "season": {
+        "label": "Sæson",
+        "question": "Er der travle eller stille perioder?",
+        "hint": "F.eks. stille i januar"
+      },
+      "bestLeads": {
+        "label": "Bedste leads",
+        "question": "Hvad har jeres bedste kunder til fælles?",
+        "hint": "Hvor de kommer fra, hvad de køber"
+      },
+      "objections": {
+        "label": "Indvendinger",
+        "question": "Hvilke indvendinger hører I oftest, og hvordan svarer I?",
+        "hint": "F.eks. 'for dyrt' – vi svarer …"
+      },
+      "competitors": {
+        "label": "Konkurrenter",
+        "question": "Hvem er jeres vigtigste konkurrenter?",
+        "hint": "Navne eller hjemmesider"
+      },
+      "tone": {
+        "label": "Tone",
+        "question": "Hvordan skal AI'en skrive på jeres vegne?",
+        "hint": "F.eks. venlig, kort, du-form"
+      },
+      "openingHours": {
+        "label": "Åbningstider",
+        "question": "Hvornår har I åbent, og hvornår kan der bookes møder?",
+        "hint": "F.eks. man–fre 8–16"
+      },
+      "sla": {
+        "label": "Svartid",
+        "question": "Hvor hurtigt skal en ny henvendelse have svar?",
+        "hint": "F.eks. inden for 1 time på hverdage"
+      },
+      "channels": {
+        "label": "Kanaler",
+        "question": "Hvilke kanaler bruger I over for kunder (email, telefon, Facebook, Instagram, TikTok, hjemmeside)?",
+        "hint": "Og hvilke konti AI'en må bruge"
+      },
+      "contactRules": {
+        "label": "Kontaktregler",
+        "question": "Er der regler for, hvem der må kontaktes, hvordan og hvornår?",
+        "hint": "F.eks. kun virksomheder, der selv har spurgt"
+      }
+    }
+  },
+  "growthPlan": {
+    "title": "Vækstplan",
+    "intro": "Jeres første plan, bygget på de oplysninger I har bekræftet, de kanaler I har forbundet og det, AI'en har lov til. Vælg et mål; systemet finder vejen og rapporterer delresultater ærligt.",
+    "nextTitle": "Næste skridt",
+    "go": "Gå til",
+    "verifiedFacts": "Bekræftede oplysninger",
+    "pendingFacts": "Venter på bekræftelse",
+    "permissions": "AI-tilladelser",
+    "permissionsHint": "Handlinger AI'en må udføre selv",
+    "connectionsTitle": "Forbindelser",
+    "initiativesTitle": "Tre mulige indsatser",
+    "ready": "Klar",
+    "notReady": "Mangler noget",
+    "missingFacts": "Manglende oplysninger",
+    "missingConnections": "Manglende forbindelser",
+    "missingPermissions": "Skridt der vil kræve godkendelse",
+    "choose": "Vælg som mål",
+    "startHint": "Sæt mål, tidsramme og budget. I kan pause eller stoppe når som helst.",
+    "draftHint": "Dit forslag gemmes som kladde, som en ejer eller administrator kan starte.",
+    "days": "Dage",
+    "budget": "Budget (DKK)",
+    "start": "Start mission",
+    "propose": "Foreslå",
+    "missionStarted": "Missionen er startet",
+    "missionDrafted": "Gemt som kladde",
+    "missionsTitle": "Missioner",
+    "missionsIntro": "Fremskridt tælles kun ud fra verificerede resultater.",
+    "noMissions": "Ingen missioner endnu.",
+    "deadline": "Deadline",
+    "spent": "Brugt",
+    "resume": "Start",
+    "pause": "Pause",
+    "stop": "Stop",
+    "next": {
+      "confirm_facts": "Bekræft {count} oplysninger, AI'en har fundet",
+      "answer_interview": "Svar på et par spørgsmål om jeres virksomhed",
+      "connect": "Forbind",
+      "start_mission": "Start:",
+      "grant_permission": "Beslut hvad AI'en må gøre selv"
+    },
+    "connections": {
+      "gmail": "Email",
+      "meta": "Facebook / Instagram-annoncer",
+      "social": "Sociale konti",
+      "calendar": "Kalender",
+      "payments": "Betaling",
+      "website": "Hjemmeside"
+    },
+    "goalUnit": {
+      "qualified_leads": "Kvalificerede leads",
+      "meetings": "Møder",
+      "paid_revenue": "Betalt omsætning (DKK)",
+      "replies": "Besvarede henvendelser",
+      "custom": "Mål"
+    },
+    "status": {
+      "draft": "Kladde",
+      "active": "Aktiv",
+      "paused": "Pauset",
+      "completed": "Nået",
+      "failed": "Ikke nået",
+      "stopped": "Stoppet"
+    },
+    "issues": {
+      "deadline_too_close": "Deadline skal være mindst en time ude i fremtiden.",
+      "deadline_too_far": "Vælg en deadline inden for et år.",
+      "target_invalid": "Målet skal være et positivt tal.",
+      "budget_negative": "Budgettet kan ikke være negativt.",
+      "paid_goal_without_budget": "Et omsætningsmål kræver et budget."
+    },
+    "errors": {
+      "generic": "Noget gik galt. Intet blev ændret."
+    },
+    "initiatives": {
+      "inbound_response": {
+        "title": "Svar hurtigt på alle henvendelser",
+        "why": "Nye henvendelser får et relevant første svar inden for jeres svartid."
+      },
+      "lead_research": {
+        "title": "Find kvalificerede leads",
+        "why": "Søg i offentlige kilder efter virksomheder, der ligner jeres kunder, med evidens og CVR-tjek."
+      },
+      "meeting_booking": {
+        "title": "Book møder",
+        "why": "Gør interesserede leads til bookede møder i jeres rigtige kalender."
+      },
+      "organic_content": {
+        "title": "Organisk indhold",
+        "why": "En indholdsplan med opslag og en tydelig opfordring på jeres egne kanaler."
+      },
+      "search_visibility": {
+        "title": "Synlighed i søgning",
+        "why": "Find hvad kunderne søger efter, og hvilke sider I mangler."
+      }
+    },
+    "card": {
+      "leads": "Leads",
+      "quotes": "Tilbud sendt / accepteret",
+      "paid": "Betalt",
+      "net": "Omsætning efter missionens forbrug"
+    },
+    "research": {
+      "run": "Kør research nu",
+      "done": "Research-skridt gennemført",
+      "needsFacts": "Bekræft først jeres målbrancher eller ydelser.",
+      "blocked": "Research er sat på pause"
+    }
+  },
+  "inboundForms": {
+    "title": "Hjemmesideformularer",
+    "intro": "Sæt en kontaktformular på jeres hjemmeside. Hver henvendelse gemmes med det samme sammen med det samtykke, den besøgende gav, lander som lead i CRM og starter en opfølgning inden for de tilladelser, I har sat.",
+    "newTitle": "Ny formular",
+    "name": "Navn",
+    "origin": "Hjemmesidens adresse (https)",
+    "consent": "Samtykketekst, den besøgende accepterer",
+    "defaultConsent": "Ja, I må kontakte mig om min henvendelse.",
+    "create": "Opret formular",
+    "created": "Formularen er oprettet",
+    "error": "Noget gik galt.",
+    "active": "Aktiv",
+    "snippetHint": "Indsæt dette på jeres hjemmeside. Det virker kun fra adressen ovenfor.",
+    "copy": "Kopiér kode",
+    "copied": "Kopieret",
+    "submissionsTitle": "Seneste henvendelser",
+    "submissionsIntro": "Inklusive tiden fra modtagelse til første handling.",
+    "none": "Ingen henvendelser endnu.",
+    "firstAction": "Første handling",
+    "status": {
+      "accepted": "Modtaget",
+      "rejected_spam": "Spam",
+      "rate_limited": "For mange",
+      "invalid": "Ufuldstændig"
+    },
+    "actions": {
+      "task_created_by_policy": "Opgave oprettet",
+      "approval_requested": "Venter på godkendelse"
+    }
+  },
+  "quoteAccept": {
+    "title": "Tilbud",
+    "vat": "Moms",
+    "total": "I alt",
+    "validUntil": "Gælder til",
+    "accepted": "Tilbuddet er accepteret. Tak.",
+    "name": "Dit fulde navn",
+    "confirm": "Jeg accepterer dette tilbud på de viste vilkår.",
+    "accept": "Acceptér tilbud",
+    "state": {
+      "not_found": "Linket er ikke gyldigt.",
+      "expired": "Tilbuddet er udløbet. Kontakt virksomheden for et nyt.",
+      "changed": "Tilbuddet er ændret, siden linket blev sendt. Bed om et nyt link.",
+      "replaced": "Et nyere link har erstattet dette.",
+      "unavailable": "Tilbuddet kan ikke længere accepteres.",
+      "name_required": "Skriv dit fulde navn."
+    }
+  },
+  "salesEngine": {
+    "title": "Salgsmotor",
+    "intro": "Alle kunder AI'en arbejder med, hvad den gør som det næste, og de beslutninger den har brug for fra dig. Intet sendes uden for de tilladelser, du har givet.",
+    "tabs": {
+      "requests": "Kræver dig",
+      "journeys": "Kunder",
+      "meetings": "Møder",
+      "strategy": "Playbook",
+      "settings": "Indstillinger"
+    },
+    "kind": {
+      "permission": "Tilladelse",
+      "missing_fact": "Manglende fakta",
+      "escalation": "Eskalering",
+      "dead_letter": "Fejlede gentagne gange"
+    },
+    "request": {
+      "recipient": "Modtager",
+      "amount": "Beløb",
+      "ifYes": "Hvis du godkender",
+      "ifNo": "Hvis du afviser",
+      "uncertainty": "Usikkerhed",
+      "basis": "Hvad AI'en byggede på",
+      "approveOnce": "Godkend én gang",
+      "alwaysAllow": "Tillad altid inden for rammer",
+      "correct": "Ret AI'en",
+      "reject": "Afvis"
+    },
+    "rule": {
+      "perDay": "Maks. pr. dag",
+      "maxAmount": "Maks. beløb",
+      "save": "Gem regel og fortsæt",
+      "hint": "AI'en må derefter gøre dette selv inden for rammerne. Du kan trække reglen tilbage under AI-tilladelser."
+    },
+    "correct": {
+      "label": "Hvad er rigtigt?",
+      "placeholder": "Skriv det korrekte fakta eller svar",
+      "hint": "Gemmes som bekræftet fakta i virksomhedshukommelsen og bruges fremover.",
+      "save": "Gem rettelse"
+    },
+    "requests": {
+      "empty": "Intet kræver dig lige nu.",
+      "history": "Besluttet"
+    },
+    "status": {
+      "open": "Åben",
+      "approved_once": "Godkendt én gang",
+      "rule_granted": "Regel givet",
+      "corrected": "Rettet",
+      "rejected": "Afvist",
+      "expired": "Besvaret andetsteds"
+    },
+    "journeys": {
+      "empty": "Ingen kunder i denne visning.",
+      "unknown": "Ukendt kunde",
+      "filter": {
+        "all": "Alle",
+        "active": "I gang",
+        "blocked": "Venter",
+        "won": "Betalt"
+      }
+    },
+    "blocked": {
+      "awaiting_owner": "Venter på dig",
+      "no_email": "Ingen e-mailadresse",
+      "contact_not_allowed": "Intet lovligt grundlag for kontakt",
+      "no_contact_basis": "Intet lovligt grundlag for kontakt",
+      "needs_qualification": "Skal kvalificeres",
+      "dead_letter": "Fejlede gentagne gange",
+      "owner_rejected": "Afvist af dig",
+      "error": "Teknisk fejl",
+      "unknown_action": "Ukendt trin",
+      "social_window": "Uden for Metas svarvindue",
+      "social_not_connected": "Facebook/Instagram ikke forbundet"
+    },
+    "actor": {
+      "ai": "AI",
+      "owner": "Dig",
+      "customer": "Kunde",
+      "system": "System",
+      "provider": "Udbyder"
+    },
+    "meetings": {
+      "empty": "Ingen møder den seneste uge eller fremover.",
+      "held": "Afholdt",
+      "noShow": "Udeblev",
+      "cancel": "Aflys",
+      "cancelReason": "Aflyst af virksomheden",
+      "status": {
+        "booked": "Booket",
+        "cancelled": "Aflyst",
+        "completed": "Afholdt",
+        "no_show": "Udeblev"
+      }
+    },
+    "settings": {
+      "autopilot": "Salgsautopilot",
+      "autopilotHint": "Pause stopper al ny kontakt, svar og opfølgning med det samme.",
+      "paused": "Sat på pause",
+      "running": "Kører",
+      "followUpDays": "Dage før opfølgning",
+      "maxFollowUps": "Maks. opfølgninger",
+      "booking": "Booking",
+      "bookingHint": "Bookeren tilbyder kun tider inden for jeres arbejdstid og kalender.",
+      "slotMinutes": "Mødelængde (min)",
+      "noticeHours": "Mindste varsel (timer)",
+      "bufferMinutes": "Buffer (min)",
+      "save": "Gem",
+      "payments": "Kundebetalinger",
+      "paymentsHint": "Kunderne betaler direkte til din virksomhed på jeres egen Stripe-konto. Platformen modtager aldrig dine kunders penge.",
+      "stripeStatus": "Stripe-konto",
+      "status_none": "Ikke forbundet",
+      "status_pending": "Afventer Stripe",
+      "status_restricted": "Stripe mangler oplysninger",
+      "status_active": "Aktiv – betalinger går til jeres konto",
+      "status_disconnected": "Afbrudt",
+      "connect": "Forbind Stripe",
+      "continue": "Fortsæt hos Stripe",
+      "disconnect": "Stop onlinebetaling",
+      "disconnectConfirm": "Betalingslinks virker ikke, før I forbinder igen.",
+      "notConfigured": "Stripe er endnu ikke sat op på platformen."
+    },
+    "strategy": {
+      "active": "Aktiv playbook",
+      "hint": "Ændringer testes først på halvdelen af nye kunder og beholdes kun, hvis de vinder. Et tab rulles automatisk tilbage.",
+      "rollback": "Rul tilbage til forrige version",
+      "none": "Ingen playbook endnu: den oprettes med den første kunde.",
+      "experiments": "Tests",
+      "noExperiments": "Ingen tests endnu.",
+      "param": {
+        "opener": "Åbning",
+        "cta": "Opfordring",
+        "follow_up_days": "Opfølgningsdage",
+        "tone": "Tone",
+        "max_follow_ups": "Maks. opfølgninger"
+      },
+      "metric": {
+        "reply_rate": "Svarrate",
+        "booking_rate": "Bookingrate",
+        "win_rate": "Vinderrate",
+        "paid_rate": "Betalingsrate"
+      },
+      "status": {
+        "running": "Kører",
+        "promoted": "Vandt",
+        "rolled_back": "Rullet tilbage",
+        "inconclusive": "Uafklaret",
+        "stopped": "Stoppet",
+        "rolled_back_after_promotion": "Rullet tilbage efter sejr",
+        "confirmed": "Bekræftet"
+      }
+    },
+    "toast": {
+      "approved": "Godkendt: AI'en fortsætter.",
+      "rejected": "Afvist.",
+      "ruleGranted": "Regel gemt: AI'en fortsætter.",
+      "corrected": "Rettelse gemt.",
+      "meetingHeld": "Markeret som afholdt.",
+      "meetingNoShow": "Markeret som udeblevet.",
+      "meetingCancelled": "Mødet er aflyst.",
+      "saved": "Gemt.",
+      "rolledBack": "Rullet tilbage."
+    },
+    "errors": {
+      "generic": "Noget gik galt. Prøv igen."
+    },
+    "stage": {
+      "discovered": "Fundet",
+      "researched": "Undersøgt",
+      "qualified": "Kvalificeret",
+      "contact_eligible": "Må kontaktes",
+      "outreach_planned": "Kontakt planlagt",
+      "attempted": "Kontaktet",
+      "responded": "Har svaret",
+      "needs_known": "Behov kendt",
+      "meeting_booked": "Møde booket",
+      "opportunity": "Mulighed",
+      "quote_draft": "Tilbud udkast",
+      "quote_sent": "Tilbud sendt",
+      "negotiating": "Forhandler",
+      "accepted": "Accepteret",
+      "invoiced": "Faktureret",
+      "payment_pending": "Afventer betaling",
+      "paid": "Betalt",
+      "disqualified": "Diskvalificeret",
+      "opted_out": "Frabedt sig kontakt",
+      "rejected": "Afviste tilbud",
+      "expired": "Tilbud udløbet",
+      "payment_failed": "Betaling fejlede",
+      "refunded": "Refunderet",
+      "lost": "Tabt"
+    },
+    "action": {
+      "research.qualify": "Kvalificér",
+      "outreach.plan": "Tjek kontaktgrundlag",
+      "outreach.send": "Send første mail",
+      "outreach.follow_up": "Følg op",
+      "closer.reply": "Svar kunden",
+      "booking.propose": "Foreslå tider",
+      "booking.follow_up": "Spørg om mødet blev holdt",
+      "quote.create": "Opret tilbud",
+      "quote.send": "Send tilbud",
+      "closer.quote_follow_up": "Påmind om tilbud",
+      "invoice.create": "Opret faktura",
+      "payment.request": "Send betalingslink",
+      "payment.reconcile": "Tjek betaling",
+      "learning.record": "Registrér resultat"
     }
   }
 }

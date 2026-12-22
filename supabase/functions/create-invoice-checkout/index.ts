@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
+import { checkoutRouting } from "../_shared/stripeConnect.ts";
 
 const headers={"content-type":"application/json","access-control-allow-origin":"*","access-control-allow-headers":"authorization,apikey,content-type"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
@@ -18,6 +19,13 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
   const url=Deno.env.get("SUPABASE_URL")!;
   const userDb=createClient(url,Deno.env.get("SUPABASE_ANON_KEY")!,{global:{headers:{Authorization:authorization}},auth:{persistSession:false}});
   const adminDb=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false}});
+  // The customer pays the company that issued the invoice, on its own
+  // connected Stripe account. There is no fallback to the platform account.
+  const {data:invoice,error:invoiceError}=await userDb.from("invoices").select("company_id").eq("id",body.invoice_id).maybeSingle();
+  if(invoiceError) return json({error:invoiceError.message},400);
+  if(!invoice) return json({error:"Invoice not found"},404);
+  const route=await checkoutRouting(adminDb,invoice.company_id);
+  if(!route.ok) return json({error:"Online payment needs the company's own Stripe account",code:route.reason},409);
   const token=hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
   const {data:reference,error}=await userDb.rpc("create_invoice_payment_reference",{
@@ -36,10 +44,10 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
       line_items:[{price_data:{currency:"dkk",unit_amount:Math.round(Number(record.amount)*100),product_data:{name:`Invoice ${record.invoice_number}`}},quantity:1}],
       success_url:`${appUrl}/en/app/finance/invoices?payment=success`,
       cancel_url:`${appUrl}/en/app/finance/invoices?payment=cancelled`,
-      metadata:{invoice_payment_reference:token},
+      metadata:{invoice_payment_reference:token,company_id:record.company_id},
       payment_intent_data:{metadata:{invoice_payment_reference:token}},
       expires_at:Math.floor(Date.now()/1000)+24*60*60,
-    });
+    },{stripeAccount:route.account,idempotencyKey:`invoice-checkout:${record.reference_id}`});
     const {error:attachError}=await adminDb.rpc("attach_invoice_checkout_session",{
       p_reference_id:record.reference_id,p_company_id:record.company_id,p_session_id:session.id,
     });

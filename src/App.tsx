@@ -35,10 +35,16 @@ const MarketingDashboardPage = lazy(() => import("@/pages/app/marketing/Marketin
 const FinanceDashboardPage = lazy(() => import("@/pages/app/finance/FinanceDashboard"));
 const HrDashboardPage = lazy(() => import("@/pages/app/hr/HrDashboard"));
 const ControlRoomDashboardPage = lazy(() => import("@/pages/app/workspace/ControlRoomDashboard"));
+const ActionPermissionsPage = lazy(() => import("@/pages/app/workspace/ActionPermissionsPage"));
+const BusinessMemoryPage = lazy(() => import("@/pages/app/workspace/BusinessMemoryPage"));
+const GrowthPlanPage = lazy(() => import("@/pages/app/workspace/GrowthPlanPage"));
+const SalesEnginePage = lazy(() => import("@/pages/app/workspace/SalesEnginePage"));
+const InboundFormsPage = lazy(() => import("@/pages/app/workspace/InboundFormsPage"));
 const LeadsPage = lazy(() => import("@/pages/app/crm/LeadsPage"));
 const DealsPage = lazy(() => import("@/pages/app/crm/DealsPage"));
 const ColdCallerPage = lazy(() => import("@/pages/app/marketing/ColdCallerPage"));
 const PhoneCompanionPage = lazy(() => import("@/pages/PhoneCompanionPage"));
+const QuoteAcceptPage = lazy(() => import("@/pages/public/QuoteAcceptPage"));
 const VoiceAgentPage = lazy(() => import("@/pages/app/marketing/VoiceAgentPage"));
 const LeadGenerationPage = lazy(() => import("@/pages/app/crm/LeadGenerationPage"));
 const IcpPage = lazy(() => import("@/pages/app/crm/IcpPage"));
@@ -291,6 +297,7 @@ const App = () => (
                     <Route path="settings" element={<AdminSettingsPage />} />
                   </Route>
                 </Route>
+                <Route path="q/:token" element={<QuoteAcceptPage />} />
                 <Route path="auth/login" element={<LoginPage />} />
                 <Route path="auth/signup" element={<SignupPage />} />
                 <Route path="auth/callback" element={<OAuthCallbackPage />} />
@@ -322,6 +329,11 @@ const App = () => (
                   <Route path="finance/dashboard" element={<ErrorBoundary><FinanceDashboardPage /></ErrorBoundary>} />
                   <Route path="hr/dashboard" element={<ErrorBoundary><HrDashboardPage /></ErrorBoundary>} />
                   <Route path="workspace/control-room" element={<ErrorBoundary><ControlRoomDashboardPage /></ErrorBoundary>} />
+                  <Route path="workspace/permissions" element={<ErrorBoundary><ActionPermissionsPage /></ErrorBoundary>} />
+                  <Route path="workspace/memory" element={<ErrorBoundary><BusinessMemoryPage /></ErrorBoundary>} />
+                  <Route path="workspace/growth-plan" element={<ErrorBoundary><GrowthPlanPage /></ErrorBoundary>} />
+                  <Route path="workspace/sales-engine" element={<ErrorBoundary><SalesEnginePage /></ErrorBoundary>} />
+                  <Route path="workspace/inbound-forms" element={<ErrorBoundary><InboundFormsPage /></ErrorBoundary>} />
                   <Route path="crm/leads" element={<ErrorBoundary><LeadsPage /></ErrorBoundary>} />
                   <Route path="crm/pipeline" element={<Navigate to="../crm/deals?view=board" replace />} />
                   <Route path="crm/deals" element={<ErrorBoundary><DealsPage /></ErrorBoundary>} />

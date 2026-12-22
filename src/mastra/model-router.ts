@@ -95,6 +95,14 @@ export function configuredSlots(env: Env = process.env): ModelSlot[] {
     slots.push({ modelClass: "standard", config: std, reasoningEffort: env.MASTRA_STANDARD_LLM_REASONING_EFFORT ?? "", source: "MASTRA_STANDARD_LLM" });
   }
 
+  // The platform's existing OpenRouter integration (same secret name as in
+  // Supabase): reused instead of a parallel provider. The model is never
+  // hardcoded; OPENROUTER_MODEL names it.
+  if (!adv && !std && env.OPENROUTER_API_KEY && env.OPENROUTER_MODEL) {
+    slots.push({ modelClass: "standard", config: { baseURL: env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1", model: env.OPENROUTER_MODEL, apiKey: env.OPENROUTER_API_KEY },
+      reasoningEffort: env.OPENROUTER_REASONING_EFFORT ?? "", source: "OPENROUTER" });
+  }
+
   // Local small (2B) is gated behind an explicit flag so it can never be a
   // silent global default.
   if (isTruthy(env.MASTRA_ENABLE_LOCAL_SMALL)) {
@@ -183,4 +191,18 @@ export const DEFAULT_TASK_COMPLEXITY: Record<string, Complexity> = {
 export function resolveModelForTask(taskKind: string, env: Env = process.env): ModelResolution {
   const complexity = DEFAULT_TASK_COMPLEXITY[taskKind] ?? "complex"; // unknown → treat as complex (safe: won't silently use 2B)
   return resolveModel(complexity, env);
+}
+
+/**
+ * The independent judge for evaluations: a separate model, configured apart
+ * from the agents it grades (MASTRA_JUDGE_LLM_*, or OPENROUTER_JUDGE_MODEL on
+ * the same OpenRouter key). Refused when it is the same model as the actor.
+ */
+export function resolveJudge(env: Env = process.env, actorModelId?: string): ModelResolution {
+  const cfg = readConfig(env, "MASTRA_JUDGE_LLM")
+    ?? (env.OPENROUTER_API_KEY && env.OPENROUTER_JUDGE_MODEL
+      ? { baseURL: env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1", model: env.OPENROUTER_JUDGE_MODEL, apiKey: env.OPENROUTER_API_KEY } : null);
+  if (!cfg) return { status: "blocked", complexity: "complex", reason: "No judge model: set MASTRA_JUDGE_LLM_* or OPENROUTER_JUDGE_MODEL." };
+  if (actorModelId && cfg.model === actorModelId) return { status: "blocked", complexity: "complex", reason: `Judge must be a different model than the agent (${cfg.model}).` };
+  return { status: "ok", model: liveModel(cfg, { reasoningEffort: env.MASTRA_JUDGE_LLM_REASONING_EFFORT ?? "" })!, modelId: cfg.model, modelClass: "advanced", complexity: "complex", source: "JUDGE" };
 }

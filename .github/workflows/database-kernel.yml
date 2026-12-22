@@ -29,6 +29,8 @@ jobs:
         run: bash supabase/tests/runtime_concurrency.sh
       - name: Social publish claim concurrency
         run: bash supabase/tests/social_claim_concurrency.sh
+      - name: Policy claim concurrency
+        run: bash supabase/tests/policy_claim_concurrency.sh
       - name: Tenant REST attack regression
         run: |
           npm ci
@@ -37,11 +39,31 @@ jobs:
           export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           npx vitest run src/test/tenant-isolation.integration.test.ts
-      - name: Generated types are current
+      - name: Generate database types
         run: |
           supabase gen types typescript --local > /tmp/database.types.ts
           sed -i '${/^$/d;}' /tmp/database.types.ts
-          diff -u src/integrations/supabase/types.ts /tmp/database.types.ts
+      - name: Growth engine end to end (simulated providers, synthetic tenants)
+        run: |
+          eval "$(supabase status -o env)"
+          export API_URL ANON_KEY SERVICE_ROLE_KEY
+          JOURNEY_E2E_REPORT=/tmp/journey-e2e.json node --experimental-strip-types scripts/ci/journey-e2e.ts
+      - name: Four-company simulation, harness mode (no models; proves the plumbing)
+        run: |
+          eval "$(supabase status -o env)"
+          export API_URL ANON_KEY SERVICE_ROLE_KEY
+          SIM_HARNESS=1 SIM_REPORT_DIR=/tmp/company-sim node --experimental-strip-types scripts/eval/company-sim.ts
+      - name: Upload journey evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-e2e-report
+          path: |
+            /tmp/journey-e2e.json
+            /tmp/company-sim/company-sim.json
+          if-no-files-found: ignore
+      - name: Generated types are current
+        run: diff -u src/integrations/supabase/types.ts /tmp/database.types.ts
       - name: Upload generated database types
         if: always()
         uses: actions/upload-artifact@v4
@@ -77,6 +99,6 @@ jobs:
       - name: Install npm dependencies required by Deno node imports
         run: npm ci
       - name: Typecheck operating paths
-        run: deno check supabase/functions/ai-router/index.ts supabase/functions/ai-operating-manager/index.ts supabase/functions/autopilot-execute/index.ts supabase/functions/composio-integration/index.ts supabase/functions/gmail-send/index.ts supabase/functions/gmail-sync/index.ts supabase/functions/meta-sync/index.ts supabase/functions/workflow-runner/index.ts supabase/functions/meta-lead-webhook/index.ts supabase/functions/create-invoice-checkout/index.ts supabase/functions/stripe-payment-webhook/index.ts supabase/functions/social-connect/index.ts supabase/functions/social-compose/index.ts supabase/functions/social-publish/index.ts supabase/functions/social-status-sync/index.ts
+        run: deno check supabase/functions/ai-router/index.ts supabase/functions/ai-operating-manager/index.ts supabase/functions/autopilot-execute/index.ts supabase/functions/composio-integration/index.ts supabase/functions/gmail-send/index.ts supabase/functions/gmail-sync/index.ts supabase/functions/meta-sync/index.ts supabase/functions/workflow-runner/index.ts supabase/functions/meta-lead-webhook/index.ts supabase/functions/create-invoice-checkout/index.ts supabase/functions/stripe-payment-webhook/index.ts supabase/functions/social-connect/index.ts supabase/functions/social-compose/index.ts supabase/functions/social-publish/index.ts supabase/functions/social-status-sync/index.ts supabase/functions/stripe-subscription-webhook/index.ts supabase/functions/inbound-form/index.ts supabase/functions/mission-research/index.ts supabase/functions/quote-accept/index.ts supabase/functions/gmail-push/index.ts supabase/functions/gmail-watch/index.ts supabase/functions/_shared/journey/conductor.ts supabase/functions/_shared/journey/providers.ts supabase/functions/stripe-connect-onboarding/index.ts supabase/functions/gmail-auth/index.ts supabase/functions/_shared/googleCalendar.ts supabase/functions/_shared/social/tiktokDirect.ts supabase/functions/_shared/missionResearchRunner.ts
       - name: Provider signature fixtures
-        run: deno test --allow-read supabase/functions/_shared/aiRouter_test.ts supabase/functions/_shared/providerSignatures_test.ts supabase/functions/_shared/stripeSignature_test.ts supabase/functions/_shared/social/
+        run: deno test --allow-read supabase/functions/_shared/aiRouter_test.ts supabase/functions/_shared/providerSignatures_test.ts supabase/functions/_shared/stripeSignature_test.ts supabase/functions/_shared/social/ supabase/functions/_shared/growth-os/seo/geo_test.ts supabase/functions/_shared/adsExecutor_test.ts

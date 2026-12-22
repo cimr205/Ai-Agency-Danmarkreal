@@ -287,6 +287,20 @@ function ActionList({ actions, mutation, empty, history = false }: {
   return <div className="space-y-3 p-4">{actions.map((action) => <ActionCard key={action.id} action={action} mutation={mutation} history={history} />)}</div>;
 }
 
+function policyReasonText(reason: string): string | null {
+  switch (reason) {
+    case "no_policy": return tx("Venter, fordi du ikke har givet AI'en lov til denne handling.", "Waiting because you haven't allowed the AI to do this.");
+    case "prohibited_for_autonomy": return tx("Denne type handling kræver altid din godkendelse.", "This kind of action always needs your approval.");
+    case "policy_not_valid_now": return tx("Din tilladelse gælder ikke lige nu.", "Your permission doesn't apply right now.");
+    case "resource_not_allowed": return tx("Modtageren eller posten ligger uden for din tilladelse.", "The recipient or record is outside your permission.");
+    case "amount_unknown": return tx("Beløbet er ukendt, så det skal godkendes.", "The amount is unknown, so it needs approval.");
+    case "amount_over_limit": return tx("Beløbet er over din grænse.", "The amount is above your limit.");
+    case "currency_mismatch": return tx("Valutaen passer ikke til din tilladelse.", "The currency doesn't match your permission.");
+    case "frequency_limit_reached": return tx("Dagens grænse for denne handling er nået.", "Today's limit for this action is reached.");
+    default: return null;
+  }
+}
+
 function ActionCard({ action, mutation, history }: { action: OperatingAction; mutation: ReturnType<typeof useOperatingAction>; history: boolean }) {
   const [editing, setEditing] = useState(false);
   const original = action.execution_payload ?? action.preview?.fields ?? {};
@@ -326,7 +340,15 @@ function ActionCard({ action, mutation, history }: { action: OperatingAction; mu
             <span className="rounded border border-border/50 px-1.5 py-0.5">{action.risk_level} risiko</span>
             <span>{action.connector === "internal" ? "Internt" : action.connector}</span>
             <span>·</span><span>{formatTime(action.created_at)}</span>
+            {action.executed_by_policy && (
+              <span className="rounded border border-primary/40 px-1.5 py-0.5 text-primary">
+                {tx("Udført under din tilladelse", "Run under your permission")}{action.policy_version ? ` v${action.policy_version}` : ""}
+              </span>
+            )}
           </div>
+          {pending && action.policy_decision?.reason && policyReasonText(action.policy_decision.reason) && (
+            <p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">{policyReasonText(action.policy_decision.reason)}</p>
+          )}
         </div>
       </div>
 
