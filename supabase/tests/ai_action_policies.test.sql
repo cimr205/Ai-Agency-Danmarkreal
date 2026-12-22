@@ -126,10 +126,11 @@ values
   ('83000000-0000-0000-0000-0000000000e3', '83000000-0000-0000-0000-0000000000a1', '83000000-0000-0000-0000-0000000000a2',
    'pol-e3', 'tasks.create', 'tasks', 'Opgave', 'awaiting_approval', 'tasks.create', '{"title":"t"}', 'pol-e3');
 
+create temporary table claim1 as
+  select public.claim_ai_action_by_policy('83000000-0000-0000-0000-0000000000e1', '83000000-0000-0000-0000-0000000000a1') as p;
 select is(
-  (select row(p ->> 'claimed', a.status, a.executed_by_policy, a.policy_version)::text
-     from public.claim_ai_action_by_policy('83000000-0000-0000-0000-0000000000e1', '83000000-0000-0000-0000-0000000000a1') p,
-          public.autopilot_actions a where a.id = '83000000-0000-0000-0000-0000000000e1'),
+  (select row(c.p ->> 'claimed', a.status, a.executed_by_policy, a.policy_version)::text
+     from claim1 c, public.autopilot_actions a where a.id = '83000000-0000-0000-0000-0000000000e1'),
   row('true', 'executing', true, 1)::text,
   'an allowed action is claimed for execution and records the policy version');
 select is(

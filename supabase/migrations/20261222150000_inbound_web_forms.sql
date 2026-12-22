@@ -77,7 +77,7 @@ begin
     raise exception 'Only an owner or admin can create a form' using errcode = '42501';
   end if;
   select coalesce(array_agg(distinct lower(rtrim(trim(o), '/'))), '{}') into v_origins
-    from unnest(coalesce(_allowed_origins, '{}')) o where trim(o) ~ '^https://[a-z0-9.-]+(:[0-9]+)?/?$';
+    from unnest(coalesce(_allowed_origins, '{}')) o where lower(trim(o)) ~ '^https://[a-z0-9.-]+(:[0-9]+)?/?$';
   if coalesce(array_length(v_origins, 1), 0) = 0 then
     raise exception 'Add at least one https origin for the website' using errcode = '22023';
   end if;
