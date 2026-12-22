@@ -3989,6 +3989,7 @@ export type Database = {
           last_evaluated_at: string | null
           parent_id: string | null
           progress_value: number
+          research_state: Json
           spent_amount: number
           status: string
           status_reason: string | null
@@ -4015,6 +4016,7 @@ export type Database = {
           last_evaluated_at?: string | null
           parent_id?: string | null
           progress_value?: number
+          research_state?: Json
           spent_amount?: number
           status?: string
           status_reason?: string | null
@@ -4041,6 +4043,7 @@ export type Database = {
           last_evaluated_at?: string | null
           parent_id?: string | null
           progress_value?: number
+          research_state?: Json
           spent_amount?: number
           status?: string
           status_reason?: string | null
@@ -7182,6 +7185,85 @@ export type Database = {
             columns: ["meta_connection_id"]
             isOneToOne: false
             referencedRelation: "meta_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mission_lead_candidates: {
+        Row: {
+          company_id: string
+          country: string | null
+          created_at: string
+          customer_id: string | null
+          dedupe_key: string
+          evidence: Json
+          id: string
+          mission_id: string
+          name: string
+          outcome: string
+          qualified: boolean
+          reasons: string[]
+          score: number
+          source: string
+          source_ref: string
+          website: string | null
+        }
+        Insert: {
+          company_id: string
+          country?: string | null
+          created_at?: string
+          customer_id?: string | null
+          dedupe_key: string
+          evidence: Json
+          id?: string
+          mission_id: string
+          name: string
+          outcome: string
+          qualified?: boolean
+          reasons?: string[]
+          score?: number
+          source: string
+          source_ref: string
+          website?: string | null
+        }
+        Update: {
+          company_id?: string
+          country?: string | null
+          created_at?: string
+          customer_id?: string | null
+          dedupe_key?: string
+          evidence?: Json
+          id?: string
+          mission_id?: string
+          name?: string
+          outcome?: string
+          qualified?: boolean
+          reasons?: string[]
+          score?: number
+          source?: string
+          source_ref?: string
+          website?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_lead_candidates_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mission_lead_candidates_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mission_lead_candidates_mission_id_fkey"
+            columns: ["mission_id"]
+            isOneToOne: false
+            referencedRelation: "growth_missions"
             referencedColumns: ["id"]
           },
         ]
@@ -10865,6 +10947,7 @@ export type Database = {
           last_evaluated_at: string | null
           parent_id: string | null
           progress_value: number
+          research_state: Json
           spent_amount: number
           status: string
           status_reason: string | null
@@ -11563,6 +11646,7 @@ export type Database = {
           last_evaluated_at: string | null
           parent_id: string | null
           progress_value: number
+          research_state: Json
           spent_amount: number
           status: string
           status_reason: string | null
@@ -11726,6 +11810,10 @@ export type Database = {
         Args: { p_company_id: string; p_email_id: string }
         Returns: Json
       }
+      save_mission_research_state: {
+        Args: { _company_id: string; _mission_id: string; _state: Json }
+        Returns: undefined
+      }
       set_company_mode: {
         Args: { _company_id: string; _mode: string }
         Returns: boolean
@@ -11747,6 +11835,7 @@ export type Database = {
           last_evaluated_at: string | null
           parent_id: string | null
           progress_value: number
+          research_state: Json
           spent_amount: number
           status: string
           status_reason: string | null
@@ -11791,6 +11880,17 @@ export type Database = {
       }
       social_claim_post_for_publish: {
         Args: { p_company_id: string; p_post_id: string }
+        Returns: Json
+      }
+      store_research_candidate: {
+        Args: {
+          _candidate: Json
+          _company_id: string
+          _mission_id: string
+          _qualified: boolean
+          _reasons: string[]
+          _score: number
+        }
         Returns: Json
       }
       transition_deal_stage: {

@@ -4,6 +4,7 @@ import { requireCompanyAuth, jsonError } from "../_shared/auth.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { validateLeadUpdate } from "../_shared/leadUpdate.ts";
 import { parsePolicyDecision } from "../_shared/actionPolicy.ts";
+import { outreachRefusal, parseOutreachCheck, withOptOut } from "../_shared/outreach.ts";
 import { checkModelHealth, generateStructured, generateText, resolveModel } from "../_shared/operatingModelRouter.ts";
 
 type JsonObject = Record<string, unknown>;
@@ -119,6 +120,7 @@ const ACTIONS: Record<string, ActionDefinition> = {
   "email.send": {
     name: "email.send", description: "Send en email via en forbundet konto", requiredRoles: MEMBER_ROLES,
     requiredFields: { to: "email", subject: "string", body: "string" },
+    optionalFields: { purpose: "string" },
     risk: "high", connector: "email.send", rollback: null,
   },
   "integration.tool.execute": {
@@ -644,10 +646,18 @@ async function executeRegisteredAction(db: any, authHeader: string, companyId: s
   if (name === "email.send") {
     const { data: account } = await db.from("email_accounts").select("id").eq("company_id", companyId).eq("user_id", userId).eq("status", "connected").maybeSingle();
     if (!account) throw new Error("Forbind en emailkonto før handlingen kan udføres");
+    // The law decides, not the model: anything not proven to be a reply is marketing.
+    const purpose = input.purpose === "service" ? "service" : "marketing";
+    const { data: rawCheck, error: checkError } = await db.rpc("check_outreach", {
+      _company_id: companyId, _channel: "email", _email: input.to, _purpose: purpose,
+    });
+    const check = parseOutreachCheck(checkError ? null : rawCheck);
+    if (!check.allowed) throw new Error(outreachRefusal(check));
+    const message = check.requiresOptOut ? withOptOut(String(input.body)) : input.body;
     const result = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/gmail-send`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: authHeader, apikey: Deno.env.get("SUPABASE_ANON_KEY")! },
-      body: JSON.stringify({ to: input.to, subject: input.subject, message: input.body }),
+      body: JSON.stringify({ to: input.to, subject: input.subject, message }),
     });
     const body = await result.json().catch(() => ({}));
     if (!result.ok) throw new Error((body as any).error ?? "Email kunne ikke sendes");
