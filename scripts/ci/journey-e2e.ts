@@ -349,7 +349,7 @@ async function main() {
     // The killed worker's lease would run out after its 120 s; let it lapse now instead of waiting.
     await svc.from("sales_journeys").update({ lease_until: new Date(Date.now() - 1000).toISOString(), next_action_at: new Date().toISOString() }).eq("id", before.id);
     await drive("w-recover", cc.id, 4);
-    const rows = await must(svc.from("emails").select("id,message_id_header").eq("company_id", A.id).eq("direction", "outbound").contains("to_addresses", [cMail]), `mails ${point}`) as Array<{ id: string }>;
+    const rows = await must(svc.from("emails").select("id,message_id_header").eq("company_id", A.id).eq("direction", "outbound").contains("to_addresses", JSON.stringify([cMail])), `mails ${point}`) as Array<{ id: string }>;
     const actions = await must(svc.from("autopilot_actions").select("status,result").eq("entity_id", before.id).eq("action_type", "email.send"), `actions ${point}`) as Array<{ status: string; result: Record<string, unknown> | null }>;
     check(`a worker killed ${point.replace("_", " ")} leaves exactly one mail to the customer and a finished action`,
       reached.startsWith(point) && rows.length === 1 && actions.length === 1 && actions[0].status === "completed"
