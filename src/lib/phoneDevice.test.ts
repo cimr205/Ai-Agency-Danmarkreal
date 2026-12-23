@@ -13,7 +13,7 @@ import {
 describe('phone device pairing', () => {
   beforeEach(() => {
     window.localStorage.clear();
-    window.history.replaceState({}, '', '/da/app/marketing/cold-caller');
+    window.history.replaceState({}, '', '/da/app/crm/power-dialer');
   });
 
   it('connects and restores an iPhone using a normalized local number', () => {
@@ -68,7 +68,7 @@ describe('phone device pairing', () => {
     disconnectPhone();
 
     expect(loadConnectedPhone()).toBeNull();
-    expect(getPhonePairingUrl('da')).toBe('http://localhost:3000/da/app/marketing/cold-caller?connectPhone=1');
+    expect(getPhonePairingUrl('da')).toBe('http://localhost:3000/da/app/crm/power-dialer?connectPhone=1');
   });
 
   it('rejects malformed stored data', () => {
