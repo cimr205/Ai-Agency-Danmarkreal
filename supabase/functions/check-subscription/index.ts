@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+import { hasEnded, listSubscriptions, selectRelevantSubscription, subscriptionPeriodEnd } from "../_shared/stripeBilling.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -87,13 +88,10 @@ serve(withSentry("check-subscription", async (req) => {
     }
 
     // Check Stripe for current subscription status
-    const subscriptions = await stripe.subscriptions.list({
-      customer: company.stripe_customer_id,
-      limit: 1,
-    });
+    const sub = selectRelevantSubscription(await listSubscriptions(stripe, company.stripe_customer_id));
 
-    if (subscriptions.data.length === 0) {
-      // Only a subscription that really existed can end here. A Stripe customer
+    if (!sub || (hasEnded(sub) && !company.stripe_subscription_id)) {
+      // Only a subscription this company really had can end here. A Stripe customer
       // created by an unfinished checkout has none, and opening the billing page
       // must not downgrade the company and lock it behind the paywall.
       if (!company.stripe_subscription_id) {
@@ -106,26 +104,27 @@ serve(withSentry("check-subscription", async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      await supabaseClient.from("companies").update({ subscription_status: "none" }).eq("id", profile.company_id);
+      const { error: endError } = await supabaseClient.from("companies").update({ subscription_status: "none" }).eq("id", profile.company_id);
+      if (endError) throw new Error(`Failed to store subscription status: ${endError.message}`);
       return new Response(JSON.stringify({ subscribed: false, status: "none" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const sub = subscriptions.data[0];
     const status = sub.status; // trialing, active, past_due, canceled, etc.
     const isActive = ["trialing", "active"].includes(status);
     const currentQuantity = sub.items.data[0]?.quantity || 0;
     const trialEnd = sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null;
-    const periodEnd = new Date(sub.current_period_end * 1000).toISOString();
+    const periodEnd = subscriptionPeriodEnd(sub);
 
     // Sync back to DB
-    await supabaseClient.from("companies").update({
+    const { error: syncError } = await supabaseClient.from("companies").update({
       stripe_subscription_id: sub.id,
       subscription_status: status,
       purchased_seats: status === "active" ? currentQuantity : company.purchased_seats,
       trial_ends_at: trialEnd || company.trial_ends_at,
     }).eq("id", profile.company_id);
+    if (syncError) throw new Error(`Failed to store subscription status: ${syncError.message}`);
 
     // Report (don't silently act on) a trial-ending seat mismatch: this
     // endpoint is called by any company member, including on a 60s poll —
