@@ -129,6 +129,12 @@ verify_jwt = false
 [functions.voice-agent-status]
 verify_jwt = false
 
+[functions.voice-agent-respond]
+verify_jwt = false
+
+[functions.voice-agent-inbound]
+verify_jwt = false
+
 [functions.mcp-server]
 verify_jwt = false
 

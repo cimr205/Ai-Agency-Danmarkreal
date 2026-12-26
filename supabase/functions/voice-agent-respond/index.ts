@@ -2,61 +2,30 @@ import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI } from "../_shared/aiConnection.ts";
 import { verifyTwilioRequest } from "../_shared/twilioSignature.ts";
+import { type CallDirection, saysGoodbye, voiceLang, VOICE_PHRASES, wantsHuman } from "../_shared/voicePhrases.ts";
+import { hangupTwiml, listenTwiml, transferTwiml, twimlResponse } from "../_shared/voiceTwiml.ts";
+import { buildSystemPrompt, finishInboundCall, loadKnowledge, parseReply, unsupportedClaim } from "../_shared/voiceReceptionist.ts";
+import { askCompanyAi } from "../_shared/voiceAi.ts";
+import { inBackground } from "../_shared/background.ts";
 
 // Public endpoint (no JWT). Twilio posts the user's speech transcript here
-// after each <Gather>. We call OpenAI Chat with full conversation history,
-// then return TwiML that speaks the AI reply and re-opens <Gather>.
+// after each <Gather>, and the result of a transfer after <Dial>. We ask the
+// AI model with the full conversation history, then return TwiML that speaks
+// the reply and re-opens <Gather>.
 
 const FUNCTIONS_BASE = `${Deno.env.get("SUPABASE_URL")}/functions/v1`;
 const MAX_TURNS = 30; // Hard cap to prevent runaway calls
-
-function escapeXml(s: string) {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function languageFor(code?: string | null) {
-  const lang = code === "da" ? "da-DK" : code === "de" ? "de-DE" : "en-US";
-  const voice = lang === "da-DK" ? "Polly.Naja" : lang === "de-DE" ? "Polly.Marlene" : "Polly.Joanna";
-  return { lang, voice };
-}
-
-function hangupTwiml(message: string, voice: string, lang: string) {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Say voice="${voice}" language="${lang}">${escapeXml(message)}</Say>
-  <Hangup/>
-</Response>`;
-}
+const DEFAULT_PROMPT = "You are a friendly assistant on a phone call. Speak naturally. If the user wants to end the call, politely say goodbye.";
 
 Deno.serve(withSentry("voice-agent-respond", async (req) => {
-  const url = new URL(req.url);
-  const callId = url.searchParams.get("call_id");
-
-  // Pre-parse fallback voice/lang in case we error out
-  let voice = "Polly.Joanna";
-  let lang = "en-US";
+  // Until the agent is loaded its language is unknown; Danish is the default.
+  let lang = voiceLang();
 
   try {
-    if (!callId) {
-      return new Response(hangupTwiml("Missing call ID.", voice, lang), {
-        headers: { "Content-Type": "text/xml" },
-      });
-    }
-
+    const callId = new URL(req.url).searchParams.get("call_id");
     const { valid, params } = await verifyTwilioRequest(req);
-    if (!valid) {
-      return new Response(hangupTwiml("Unable to verify request.", voice, lang), {
-        status: 403,
-        headers: { "Content-Type": "text/xml" },
-      });
-    }
-    const userTranscript = String(params["SpeechResult"] || "").trim();
-    const confidence = parseFloat(String(params["Confidence"] || "0"));
+    if (!valid) return twimlResponse(hangupTwiml(VOICE_PHRASES[lang].technicalError, lang), 403);
+    if (!callId) return twimlResponse(hangupTwiml(VOICE_PHRASES[lang].technicalError, lang));
 
     const serviceClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -65,96 +34,113 @@ Deno.serve(withSentry("voice-agent-respond", async (req) => {
 
     const { data: call } = await serviceClient
       .from("voice_calls")
-      .select("agent_id, company_id")
+      .select("agent_id, company_id, direction, to_number, started_at")
       .eq("id", callId)
       .single();
+    if (!call) return twimlResponse(hangupTwiml(VOICE_PHRASES[lang].technicalError, lang));
 
-    if (!call) {
-      return new Response(hangupTwiml("Call not found.", voice, lang), {
-        headers: { "Content-Type": "text/xml" },
-      });
+    const direction: CallDirection = call.direction === "inbound" ? "inbound" : "outbound";
+    const inbound = direction === "inbound";
+    const [{ data: agent }, { data: inboundNumber }, { data: company }] = await Promise.all([
+      serviceClient.from("voice_agents").select("system_prompt, language, max_duration_seconds")
+        .eq("id", call.agent_id).eq("company_id", call.company_id).maybeSingle(),
+      inbound
+        ? serviceClient.from("voice_inbound_numbers").select("transfer_number")
+          .eq("company_id", call.company_id).eq("phone_number", call.to_number).eq("enabled", true).maybeSingle()
+        : Promise.resolve({ data: null }),
+      serviceClient.from("companies").select("name").eq("id", call.company_id).maybeSingle(),
+    ]);
+
+    lang = voiceLang(agent?.language);
+    const phrases = VOICE_PHRASES[lang];
+    const transferNumber: string | null = inboundNumber?.transfer_number ?? null;
+    const respondUrl = `${FUNCTIONS_BASE}/voice-agent-respond?call_id=${encodeURIComponent(callId)}`;
+
+    const log = async (event: { event_type: string; speaker: string; content: string; metadata?: Record<string, unknown> }) => {
+      const { error } = await serviceClient.from("voice_call_events").insert({ call_id: callId, company_id: call.company_id, ...event });
+      if (error) console.error("voice-agent-respond event log failed:", error.message);
+    };
+    const speak = async (text: string) => {
+      await log({ event_type: "transcript", speaker: "agent", content: text });
+      return twimlResponse(listenTwiml({ text, lang, reprompt: phrases.stillThere, goodbye: phrases.goodbye, actionUrl: respondUrl }));
+    };
+    const end = async (text: string) => {
+      await log({ event_type: "transcript", speaker: "agent", content: text });
+      // Also done by voice-agent-status; the database keeps the first result.
+      if (inbound) await inBackground(finishInboundCall(serviceClient, callId, askCompanyAi(serviceClient, call.company_id)), "voice message");
+      return twimlResponse(hangupTwiml(text, lang));
+    };
+
+    // Back from ringing a human.
+    if (params.DialCallStatus) {
+      if (params.DialCallStatus === "completed") {
+        await log({ event_type: "transfer_completed", speaker: "system", content: "Transfer completed" });
+        return await end(phrases.goodbye);
+      }
+      await log({ event_type: "transfer_failed", speaker: "system", content: `Transfer: ${params.DialCallStatus}` });
+      return await speak(phrases.transferFailed);
     }
 
-    const { data: agent } = await serviceClient
-      .from("voice_agents")
-      .select("system_prompt, greeting, language, max_duration_seconds")
-      .eq("id", call.agent_id)
-      .single();
-
-    ({ lang, voice } = languageFor(agent?.language));
-    const respondUrl = `${FUNCTIONS_BASE}/voice-agent-respond?call_id=${callId}`;
-
-    // If user said nothing, give them one more shot then hang up
+    const userTranscript = (params.SpeechResult || "").trim();
     if (!userTranscript) {
-      return new Response(
-        `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Gather input="speech" language="${lang}" speechTimeout="auto" timeout="6" action="${respondUrl}" method="POST">
-    <Say voice="${voice}" language="${lang}">Are you still there?</Say>
-  </Gather>
-  <Say voice="${voice}" language="${lang}">Thank you for your time. Goodbye.</Say>
-  <Hangup/>
-</Response>`,
-        { headers: { "Content-Type": "text/xml" } },
-      );
+      return twimlResponse(listenTwiml({
+        text: phrases.stillThere, lang, reprompt: phrases.stillThere, goodbye: phrases.goodbye, actionUrl: respondUrl,
+      }));
     }
 
     // Log user turn
-    await serviceClient.from("voice_call_events").insert({
-      call_id: callId,
-      company_id: call.company_id,
-      event_type: "transcript",
-      speaker: "lead",
-      content: userTranscript,
-      metadata: { confidence },
+    await log({
+      event_type: "transcript", speaker: "lead", content: userTranscript,
+      metadata: { confidence: parseFloat(params.Confidence || "0") },
     });
 
     // Pull conversation history (greeting + all turns so far)
     const { data: events } = await serviceClient
       .from("voice_call_events")
-      .select("speaker, content, created_at")
+      .select("speaker, content, event_type, created_at")
       .eq("call_id", callId)
-      .eq("event_type", "transcript")
+      .in("event_type", ["transcript", "transfer_failed"])
       .order("created_at", { ascending: true })
-      .limit(MAX_TURNS * 2 + 4);
+      .limit(MAX_TURNS * 2 + 10);
+    const history = (events || []).filter((e) => e.event_type === "transcript");
 
-    // Hard cap to prevent infinite calls
-    const turnCount = (events || []).filter((e) => e.speaker === "lead").length;
-    if (turnCount >= MAX_TURNS) {
-      return new Response(
-        hangupTwiml("Thank you for your time. Have a great day. Goodbye.", voice, lang),
-        { headers: { "Content-Type": "text/xml" } },
-      );
+    // Hard caps to prevent endless calls. The agent's own limit applies to
+    // inbound calls, where anybody can ring and keep the line open.
+    const seconds = call.started_at ? (Date.now() - new Date(call.started_at).getTime()) / 1000 : 0;
+    if (history.filter((e) => e.speaker === "lead").length >= MAX_TURNS || (inbound && seconds > (agent?.max_duration_seconds ?? 600))) {
+      return await end(phrases.maxDuration);
     }
 
-    // Resolve the tenant's own connected AI provider — same table/edge
-    // function every other AI feature in the app uses.
+    // One attempt at a human per call; after that the agent takes a message.
+    const canTransfer = !!transferNumber && !(events || []).some((e) => e.event_type === "transfer_failed");
+    const transfer = async () => {
+      await log({ event_type: "transcript", speaker: "agent", content: phrases.transferring });
+      return twimlResponse(transferTwiml({ text: phrases.transferring, number: transferNumber!, actionUrl: respondUrl, lang }));
+    };
+    if (canTransfer && wantsHuman(userTranscript, lang)) return await transfer();
+
+    // Without an answer from the model, an inbound caller can still leave a
+    // message: ask once, then thank them. The transcript becomes the task.
+    const askedForMessage = history.some((e) => e.speaker === "agent" && e.content === phrases.takeMessage);
+    const withoutAi = () => askedForMessage ? end(phrases.messageNoted) : speak(phrases.takeMessage);
+
     const ai = await getCompanyAI(serviceClient, call.company_id);
-    if (!ai) {
-      return new Response(
-        hangupTwiml("AI service is not configured. Goodbye.", voice, lang),
-        { headers: { "Content-Type": "text/xml" } },
-      );
-    }
+    if (!ai) return inbound ? await withoutAi() : await end(phrases.aiNotConfigured);
 
-    const systemPrompt =
-      agent?.system_prompt ||
-      "You are a friendly AI sales assistant on a phone call. Keep replies SHORT (1-2 sentences max). Speak naturally. If the user wants to end the call, politely say goodbye.";
-
+    const agentPrompt = agent?.system_prompt || DEFAULT_PROMPT;
+    const knowledge = await loadKnowledge(serviceClient, call.company_id);
     const messages: Array<{ role: string; content: string }> = [
       {
         role: "system",
-        content: `${systemPrompt}\n\nIMPORTANT: You are on a live phone call. Reply in 1-2 short sentences. Never use markdown, bullet points, or lists. Just spoken words.`,
+        content: buildSystemPrompt({ agentPrompt, knowledge, lang, direction, companyName: company?.name, canTransfer }),
       },
-      ...(events || []).map((e) => ({
+      ...history.map((e) => ({
         role: e.speaker === "agent" ? "assistant" : "user",
         content: e.content || "",
       })),
     ];
 
-    let aiReply = "I'm sorry, I didn't catch that. Could you repeat?";
-    let shouldHangup = false;
-
+    let raw: string | null = null;
     try {
       const aiRes = await fetch(ai.url, {
         method: "POST",
@@ -167,57 +153,28 @@ Deno.serve(withSentry("voice-agent-respond", async (req) => {
           reasoning: { effort: "none" },
           messages,
           max_tokens: 120,
-          temperature: 0.7,
+          temperature: 0.3,
         }),
         signal: AbortSignal.timeout(8000),
       });
-
-      if (aiRes.ok) {
-        const aiData = await aiRes.json();
-        const reply = aiData.choices?.[0]?.message?.content?.trim();
-        if (reply) {
-          aiReply = reply;
-          // Detect natural goodbye
-          if (/\b(goodbye|farvel|tschüss|have a (great|nice|good) (day|one)|talk (to you )?later)\b/i.test(reply)) {
-            shouldHangup = true;
-          }
-        }
-      } else {
-        console.error("voice-agent-respond AI error:", aiRes.status, await aiRes.text());
-      }
+      if (aiRes.ok) raw = (await aiRes.json()).choices?.[0]?.message?.content?.trim() || null;
+      else console.error("voice-agent-respond AI error:", aiRes.status);
     } catch (aiErr) {
       console.error("voice-agent-respond AI exception:", aiErr);
     }
 
-    // Log agent turn
-    await serviceClient.from("voice_call_events").insert({
-      call_id: callId,
-      company_id: call.company_id,
-      event_type: "transcript",
-      speaker: "agent",
-      content: aiReply,
-    });
+    const reply = parseReply(raw ?? "");
+    if (reply.transfer && canTransfer) return await transfer();
+    if (!reply.text) return inbound ? await withoutAi() : await speak(phrases.repeat);
 
-    if (shouldHangup) {
-      return new Response(hangupTwiml(aiReply, voice, lang), {
-        headers: { "Content-Type": "text/xml" },
-      });
+    const problem = unsupportedClaim(reply.text, [agentPrompt, ...knowledge]);
+    if (problem) {
+      await log({ event_type: "reply_blocked", speaker: "system", content: `Reply not spoken: unsupported ${problem}` });
+      return await speak(inbound ? phrases.cannotConfirmInbound : phrases.cannotConfirmOutbound);
     }
-
-    const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Say voice="${voice}" language="${lang}">${escapeXml(aiReply)}</Say>
-  <Gather input="speech" language="${lang}" speechTimeout="auto" timeout="6" action="${respondUrl}" method="POST">
-  </Gather>
-  <Say voice="${voice}" language="${lang}">Are you still there? Goodbye.</Say>
-  <Hangup/>
-</Response>`;
-
-    return new Response(twiml, { headers: { "Content-Type": "text/xml" } });
+    return saysGoodbye(reply.text) ? await end(reply.text) : await speak(reply.text);
   } catch (e) {
     console.error("voice-agent-respond fatal error:", e);
-    return new Response(hangupTwiml("Sorry, an error occurred. Goodbye.", voice, lang), {
-      headers: { "Content-Type": "text/xml" },
-    });
+    return twimlResponse(hangupTwiml(VOICE_PHRASES[lang].technicalError, lang));
   }
 }));
