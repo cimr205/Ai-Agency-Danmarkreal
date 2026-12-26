@@ -32,6 +32,36 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://www.aiagencydanmark.dk/da/kontakt</loc>
+    <xhtml:link rel="alternate" hreflang="da" href="https://www.aiagencydanmark.dk/da/kontakt"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.aiagencydanmark.dk/en/kontakt"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.aiagencydanmark.dk/de/kontakt"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.aiagencydanmark.dk/da/kontakt"/>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.aiagencydanmark.dk/en/kontakt</loc>
+    <xhtml:link rel="alternate" hreflang="da" href="https://www.aiagencydanmark.dk/da/kontakt"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.aiagencydanmark.dk/en/kontakt"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.aiagencydanmark.dk/de/kontakt"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.aiagencydanmark.dk/da/kontakt"/>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.aiagencydanmark.dk/de/kontakt</loc>
+    <xhtml:link rel="alternate" hreflang="da" href="https://www.aiagencydanmark.dk/da/kontakt"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.aiagencydanmark.dk/en/kontakt"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.aiagencydanmark.dk/de/kontakt"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.aiagencydanmark.dk/da/kontakt"/>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.aiagencydanmark.dk/da/privacy</loc>
     <lastmod>2026-09-11</lastmod>
     <changefreq>yearly</changefreq>

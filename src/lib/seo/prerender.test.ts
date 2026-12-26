@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import seo from './seo-copy.json';
-import { renderHead, injectRoot, legalHeadings, pageMeta, homeBody, navLinks, GUIDE_PATH_RE, guideIndexBody, articleBody, guideSitemapEntries, addToSitemap, articleFaqs, articleJsonLd, llmsGuideSection, addToLlmsTxt } from './prerender.mjs';
+import { renderHead, injectRoot, legalHeadings, pageMeta, homeBody, contactBody, navLinks, GUIDE_PATH_RE, guideIndexBody, articleBody, guideSitemapEntries, addToSitemap, articleFaqs, articleJsonLd, llmsGuideSection, addToLlmsTxt } from './prerender.mjs';
 import da from '@/messages/da.json';
+import de from '@/messages/de.json';
 
 const template = readFileSync('index.html', 'utf8');
 
@@ -31,6 +32,18 @@ describe('prerender-seo', () => {
     expect(html).toContain(da.landing.faq1q);
     expect(html).toContain('href="/da/privacy"');
     expect(html).not.toContain('undefined');
+  });
+
+  it('gives the contact page its own copy, canonical and visible CVR in each language', () => {
+    const meta = pageMeta(seo, 'de', '/kontakt');
+    expect(meta.title).toBe(seo.copy.de.contactTitle);
+    const nav = navLinks('de', { home: 'Home', contact: de.landing.contactLink, privacy: 'P', terms: 'T', dpa: 'D' });
+    const html = injectRoot(renderHead(template, { siteUrl: seo.siteUrl, locale: 'de', page: '/kontakt', ...meta }), contactBody(de, nav));
+    expect(html).toContain('<link rel="canonical" href="https://www.aiagencydanmark.dk/de/kontakt" />');
+    expect(html).toContain(`<h1>${de.contactPage.title}</h1>`);
+    expect(html).toContain('href="/de/kontakt">Kontakt</a>');
+    expect(html).toContain('<p>AI Agency Danmark · CVR 45949923</p>');
+    expect(html.split('id="root">')[1]).not.toContain('undefined');
   });
 
   it('reads the legal page headings from source', () => {

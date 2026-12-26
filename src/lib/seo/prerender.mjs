@@ -10,14 +10,14 @@
 // and the strings hard-coded in Hero.tsx / the legal pages), never invented here.
 
 export const LOCALES = ['da', 'en', 'de'];
-export const PAGES = ['/', '/privacy', '/terms', '/dpa'];
+export const PAGES = ['/', '/kontakt', '/privacy', '/terms', '/dpa'];
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Title/description per page; German uses the English copy, as SeoManager does. */
+/** Title/description per page; German uses its own copy where it exists, else English, as SeoManager does. */
 export function pageMeta(seo, locale, page) {
-  const c = seo.copy[locale === 'da' ? 'da' : 'en'];
-  const key = page === '/' ? 'home' : page.slice(1);
+  const key = page === '/' ? 'home' : page === '/kontakt' ? 'contact' : page.slice(1);
+  const c = seo.copy[locale]?.[`${key}Title`] ? seo.copy[locale] : seo.copy.en;
   return { title: c[`${key}Title`], description: c[`${key}Description`] };
 }
 
@@ -54,6 +54,7 @@ export function injectRoot(html, body) {
   return html.replace('<div id="root"></div>', `<div id="root">${body}</div>`);
 }
 
+export const INDUSTRIES = ['Trades', 'Appointments', 'Retail', 'Advisers', 'Hospitality'];
 const FEATURES = ['Crm', 'Ai', 'Hr', 'Invoice', 'Leads', 'Calendar', 'Tasks', 'Inbox'];
 
 /** Static copy of the landing page. `hero` comes from Hero.tsx (da / non-da);
@@ -63,12 +64,21 @@ export function homeBody(m, hero, nav) {
   const L = m.landing;
   const H = hero.headings || {};
   const f = FEATURES.map((k) => `<li><h3>${esc(L[`feature${k}`])}</h3><p>${esc(L[`feature${k}Desc`])}</p></li>`).join('');
+  const industries = INDUSTRIES.map((k) => `<li><h3>${esc(L[`industry${k}Title`])}</h3><p>${esc(L[`industry${k}Body`])}</p></li>`).join('');
   const pricing = Array.from({ length: 10 }, (_, i) => `<li>${esc(L[`pricingF${i + 1}`])}</li>`).join('');
   const faq = Array.from({ length: 5 }, (_, i) => `<h3>${esc(L[`faq${i + 1}q`])}</h3><p>${esc(L[`faq${i + 1}a`])}</p>`).join('');
   return `<main><h1>${esc(hero.h1)}</h1><p>${esc(hero.subtitle)}</p>`
     + `<section id="features"><h2>${esc(H.features || `${L.featuresTitle} ${L.featuresHighlight}`)}</h2><p>${esc(L.featuresSubtitle)}</p><ul>${f}</ul></section>`
+    + `<section id="industries"><h2>${esc(`${L.industriesHeadlinePre} ${L.industriesHeadlineItalic} ${L.industriesHeadlinePost}`)}</h2><p>${esc(L.industriesSubtitle)}</p><ul>${industries}</ul></section>`
     + `<section id="pricing"><h2>${esc(H.pricing || L.pricingTitle)}</h2><p>${esc(L.pricingDesc)}</p><p>499 kr. ${esc(L.pricingPer)}</p><ul>${pricing}</ul></section>`
     + `<section id="faq"><h2>${esc(H.faq || L.faqTitle)}</h2>${faq}</section></main>${nav}`;
+}
+
+/** Static copy of ContactPage.tsx. No form: it needs JavaScript, so the phone number is the way in without it. */
+export function contactBody(m, nav) {
+  const C = m.contactPage;
+  return `<main><h1>${esc(C.title)}</h1><p>${esc(C.intro)}</p><p>${esc(C.allIndustries)}</p>`
+    + `<p>${esc(C.phoneLabel)}: <a href="tel:+4553609170">+45 53 60 91 70</a></p></main>${nav}`;
 }
 
 /** h1/h2 headings of a legal page, read from its TSX source (`isDa ? 'x' : 'y'`). */
@@ -85,10 +95,10 @@ export function legalBody(headings, nav) {
 }
 
 export function navLinks(locale, labels) {
-  const items = [['/', labels.home], ...(labels.guide ? [['/guide', labels.guide]] : []), ['/privacy', labels.privacy], ['/terms', labels.terms], ['/dpa', labels.dpa]]
+  const items = [['/', labels.home], ...(labels.guide ? [['/guide', labels.guide]] : []), ...(labels.contact ? [['/kontakt', labels.contact]] : []), ['/privacy', labels.privacy], ['/terms', labels.terms], ['/dpa', labels.dpa]]
     .map(([p, l]) => `<li><a href="/${locale}${p === '/' ? '' : p}">${esc(l)}</a></li>`).join('');
   const langs = LOCALES.filter((l) => l !== locale).map((l) => `<li><a href="/${l}" hreflang="${l}">${l.toUpperCase()}</a></li>`).join('');
-  return `<nav><ul>${items}${langs}</ul></nav>`;
+  return `<nav><ul>${items}${langs}</ul></nav><p>AI Agency Danmark · CVR 45949923</p>`;
 }
 
 // ── published guides (SEO autopilot articles, per language: a.lang, default da) ──

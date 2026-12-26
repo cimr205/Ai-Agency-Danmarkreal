@@ -2,6 +2,8 @@
   "siteUrl": "https://www.aiagencydanmark.dk",
   "copy": {
     "da": {
+      "contactTitle": "Kontakt | AI Agency Danmark",
+      "contactDescription": "Tag en snak med AI Agency Danmark om CRM, tilbud, fakturering og HR til din virksomhed. Vi taler med alle brancher.",
       "homeTitle": "Dansk CRM med fakturering og HR | AI Agency Danmark",
       "homeDescription": "CRM, fakturering, HR og AI-assistent i ét dansk system. 499 kr. pr. bruger om måneden, alle moduler inkluderet og ingen binding.",
       "privacyTitle": "Privatlivspolitik | AI Agency Danmark",
@@ -14,6 +16,8 @@
       "guideDescription": "Praktiske guides om CRM, salg og drift til danske virksomheder fra AI Agency Danmark."
     },
     "en": {
+      "contactTitle": "Contact | AI Agency Danmark",
+      "contactDescription": "Talk to AI Agency Danmark about CRM, quotes, invoicing and HR for your company. We talk to every industry.",
       "homeTitle": "CRM with invoicing and HR | AI Agency Danmark",
       "homeDescription": "CRM, invoicing, HR and an AI assistant in one Danish-built system. 499 DKK per user per month, every module included, no lock-in.",
       "privacyTitle": "Privacy policy | AI Agency Danmark",
@@ -26,6 +30,8 @@
       "guideDescription": "Practical guides on CRM, sales, invoicing and operations for small and mid-sized businesses, from AI Agency Danmark."
     },
     "de": {
+      "contactTitle": "Kontakt | AI Agency Danmark",
+      "contactDescription": "Sprich mit AI Agency Danmark über CRM, Angebote, Rechnungen und HR für dein Unternehmen. Wir sprechen mit allen Branchen.",
       "guideTitle": "Ratgeber zu CRM, Vertrieb und Betrieb | AI Agency Danmark",
       "guideDescription": "Praktische Ratgeber zu CRM, Vertrieb, Rechnungen und Betrieb für kleine und mittlere Unternehmen, von AI Agency Danmark."
     }
