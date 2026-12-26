@@ -33,6 +33,10 @@ verify_jwt = false
 [functions.stripe-payment-webhook]
 verify_jwt = false
 
+# Called by Stripe without a JWT; the function verifies Stripe's signature.
+[functions.stripe-subscription-webhook]
+verify_jwt = false
+
 [functions.create-invoice-checkout]
 verify_jwt = true
 
