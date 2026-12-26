@@ -10,6 +10,7 @@ import { takePostLoginRedirect } from '@/lib/postLoginRedirect';
 // Lazy-load below-the-fold sections
 const Features = lazy(() => import('@/components/landing/Features').then(m => ({ default: m.Features })));
 const ConnectedBusiness = lazy(() => import('@/components/landing/ConnectedBusiness').then(m => ({ default: m.ConnectedBusiness })));
+const Industries = lazy(() => import('@/components/landing/Industries').then(m => ({ default: m.Industries })));
 const DashboardPreview = lazy(() => import('@/components/landing/DashboardPreview').then(m => ({ default: m.DashboardPreview })));
 const Testimonials = lazy(() => import('@/components/landing/Testimonials').then(m => ({ default: m.Testimonials })));
 const Pricing = lazy(() => import('@/components/landing/Pricing').then(m => ({ default: m.Pricing })));
@@ -41,6 +42,7 @@ const Index = () => {
           <section id="features">
             <Features />
           </section>
+          <Industries />
           <ConnectedBusiness />
           <DashboardPreview />
           <Testimonials />
