@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { Navbar } from '@/components/landing/Navbar';
 import { Hero } from '@/components/landing/Hero';
@@ -18,6 +18,20 @@ const FAQ = lazy(() => import('@/components/landing/FAQ').then(m => ({ default: 
 const Footer = lazy(() => import('@/components/landing/Footer').then(m => ({ default: m.Footer })));
 const ContactFormPopup = lazy(() => import('@/components/landing/ContactFormPopup').then(m => ({ default: m.ContactFormPopup })));
 const PhonePopup = lazy(() => import('@/components/landing/PhonePopup').then(m => ({ default: m.PhonePopup })));
+
+/**
+ * The sections load after the browser has looked for the #section in the URL,
+ * so a link such as /da#pricing would stay at the top. Rendered last inside
+ * their Suspense boundary, this mounts only once they all exist.
+ */
+function ScrollToHash() {
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    // Leave the page alone if the visitor has already scrolled.
+    if (id && window.scrollY === 0) document.getElementById(id)?.scrollIntoView();
+  }, []);
+  return null;
+}
 
 const Index = () => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -50,6 +64,7 @@ const Index = () => {
             <Pricing />
           </section>
           <FAQ />
+          <ScrollToHash />
         </Suspense>
       </main>
       <Suspense fallback={null}>

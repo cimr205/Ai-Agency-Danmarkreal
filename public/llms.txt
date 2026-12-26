@@ -17,7 +17,7 @@ Available in Danish (primary), English and German under the locale prefixes /da,
 
 ## Facts
 
-- Modules: CRM & sales pipeline, lead generation, quotes, invoicing & payments, HR (employees, leave, work schedule, time tracking, recruitment), tasks, calendar, inbox, AI assistant
+- Modules: CRM & sales pipeline, lead generation, quotes, invoicing & payments, HR (employees, leave, work schedule, time tracking), tasks, calendar, inbox, AI assistant
 - Pricing: 499 DKK per user per month, all modules and webhooks included
 - Contract: cancel at any time, no binding period
 - Data import: CSV import of leads
