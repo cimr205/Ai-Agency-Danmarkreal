@@ -54,7 +54,7 @@ export function injectRoot(html, body) {
   return html.replace('<div id="root"></div>', `<div id="root">${body}</div>`);
 }
 
-const FEATURES = ['Crm', 'Ai', 'Hr', 'Invoice', 'Marketing', 'Calendar', 'Tasks', 'Inbox'];
+const FEATURES = ['Crm', 'Ai', 'Hr', 'Invoice', 'Leads', 'Calendar', 'Tasks', 'Inbox'];
 
 /** Static copy of the landing page. `hero` comes from Hero.tsx (da / non-da);
  *  `hero.headings` holds the section h2s that Features/Pricing/FAQ hard-code, so
