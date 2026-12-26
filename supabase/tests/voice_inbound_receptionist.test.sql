@@ -6,8 +6,11 @@ select plan(23);
 insert into public.companies(id, name) values
   ('8f000000-0000-0000-0000-0000000000a1', 'Voice tenant A'),
   ('8f000000-0000-0000-0000-0000000000b1', 'Voice tenant B');
+-- Billing columns are guarded: only the service role may set them.
+select set_config('request.jwt.claims', '{"role":"service_role"}', true), set_config('request.jwt.claim.role', 'service_role', true);
 update public.companies set trial_ends_at = now() + interval '7 days', subscription_status = 'trialing'
   where id in ('8f000000-0000-0000-0000-0000000000a1', '8f000000-0000-0000-0000-0000000000b1');
+select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.role', '', true);
 insert into auth.users(id, email) values
   ('8f000000-0000-0000-0000-0000000000a2', 'voice-owner-a@test.local'),
   ('8f000000-0000-0000-0000-0000000000a3', 'voice-employee-a@test.local'),
