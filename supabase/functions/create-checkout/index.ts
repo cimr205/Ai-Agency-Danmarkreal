@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
+import { assertOnlyCheckout, CheckoutConflictError, hasHadTrial, prepareSubscriptionCheckout } from "../_shared/stripeBilling.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -55,11 +56,6 @@ serve(withSentry("create-checkout", async (req) => {
 
     if (!company) throw new Error("Company not found");
 
-    // If already has subscription, redirect to portal instead
-    if (company.stripe_subscription_id) {
-      throw new Error("Company already has a subscription");
-    }
-
     // Only the owner/company admin may start a subscription for the
     // company. bootstrap_company() makes the creating user company_admin
     // atomically, so this doesn't block the normal onboarding flow.
@@ -107,21 +103,37 @@ serve(withSentry("create-checkout", async (req) => {
     const stripe = new Stripe(stripeSecretKey, { apiVersion: "2025-08-27.basil" });
 
     // Find or create customer
-    let customerId = company.stripe_customer_id;
+    let customerId: string | null = company.stripe_customer_id;
     if (!customerId) {
       const customer = await stripe.customers.create({
         email: user.email,
         name: company.name,
         metadata: { company_id: company.id, user_id: user.id },
       });
-      customerId = customer.id;
 
-      // Save customer ID to company
-      await supabaseClient
+      // Save customer ID to company, unless a simultaneous request saved one
+      // first: the checks below only work when both use the same customer.
+      const { error: saveError } = await supabaseClient
         .from("companies")
-        .update({ stripe_customer_id: customerId })
-        .eq("id", company.id);
+        .update({ stripe_customer_id: customer.id })
+        .eq("id", company.id)
+        .is("stripe_customer_id", null);
+      const { data: saved, error: readError } = await supabaseClient
+        .from("companies")
+        .select("stripe_customer_id")
+        .eq("id", company.id)
+        .single();
+      if (saveError || readError || !saved?.stripe_customer_id) throw new Error("Could not save the Stripe customer");
+      customerId = saved.stripe_customer_id as string;
     }
+
+    // A company whose subscription has ended may buy again; one with a live
+    // subscription (or when Stripe cannot confirm) may not.
+    const earlierSubscriptions = await prepareSubscriptionCheckout(stripe, {
+      customerId,
+      storedSubscriptionId: company.stripe_subscription_id,
+    });
+    const hadTrial = hasHadTrial(company.trial_ends_at, earlierSubscriptions);
 
     const origin = req.headers.get("origin") || "https://bridge-orbit-core.lovable.app";
 
@@ -133,12 +145,14 @@ serve(withSentry("create-checkout", async (req) => {
       payment_method_collection: "always",
       locale: locale === "en" ? "en" : "da",
       subscription_data: {
-        ...(company.trial_ends_at ? {} : { trial_period_days: 3 }),
+        ...(hadTrial ? {} : { trial_period_days: 3 }),
         metadata: { company_id: company.id, currency, billing_mode: billingMode },
       },
       success_url: `${origin}/${locale}/app/dashboard?subscription=success`,
       cancel_url: `${origin}/${locale}/app/onboarding?subscription=cancelled`,
     });
+
+    await assertOnlyCheckout(stripe, customerId, session.id);
 
     // Opening checkout grants nothing by itself. check-subscription sets the
     // trial and status from Stripe once the subscription actually exists —
@@ -175,7 +189,7 @@ serve(withSentry("create-checkout", async (req) => {
     console.error("[CREATE-CHECKOUT] Error:", msg);
     return new Response(JSON.stringify({ error: msg }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 500,
+      status: error instanceof CheckoutConflictError ? 409 : 500,
     });
   }
 }));
