@@ -11107,11 +11107,13 @@ export type Database = {
           cost_usd: number | null
           created_at: string
           created_by: string | null
+          direction: string
           duration_seconds: number | null
           ended_at: string | null
           from_number: string | null
           id: string
           lead_id: string | null
+          message_recorded_at: string | null
           recording_url: string | null
           started_at: string | null
           status: string
@@ -11126,11 +11128,13 @@ export type Database = {
           cost_usd?: number | null
           created_at?: string
           created_by?: string | null
+          direction?: string
           duration_seconds?: number | null
           ended_at?: string | null
           from_number?: string | null
           id?: string
           lead_id?: string | null
+          message_recorded_at?: string | null
           recording_url?: string | null
           started_at?: string | null
           status?: string
@@ -11145,11 +11149,13 @@ export type Database = {
           cost_usd?: number | null
           created_at?: string
           created_by?: string | null
+          direction?: string
           duration_seconds?: number | null
           ended_at?: string | null
           from_number?: string | null
           id?: string
           lead_id?: string | null
+          message_recorded_at?: string | null
           recording_url?: string | null
           started_at?: string | null
           status?: string
@@ -11168,6 +11174,60 @@ export type Database = {
           },
           {
             foreignKeyName: "voice_calls_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      voice_inbound_numbers: {
+        Row: {
+          agent_id: string
+          company_id: string
+          created_at: string
+          enabled: boolean
+          greeting: string | null
+          id: string
+          phone_number: string
+          transfer_number: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          agent_id: string
+          company_id: string
+          created_at?: string
+          enabled?: boolean
+          greeting?: string | null
+          id?: string
+          phone_number: string
+          transfer_number?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          agent_id?: string
+          company_id?: string
+          created_at?: string
+          enabled?: boolean
+          greeting?: string | null
+          id?: string
+          phone_number?: string
+          transfer_number?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "voice_inbound_numbers_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "voice_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "voice_inbound_numbers_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
@@ -13445,6 +13505,17 @@ export type Database = {
         }
       }
       record_social_message: { Args: { _message: Json }; Returns: Json }
+      record_voice_message: {
+        Args: {
+          _call_id: string
+          _callback_number?: string
+          _create_task?: boolean
+          _description: string
+          _summary: string
+          _title: string
+        }
+        Returns: Json
+      }
       regenerate_activation_code: {
         Args: { _company_id: string }
         Returns: string
@@ -13707,6 +13778,33 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      save_voice_inbound_number: {
+        Args: {
+          _agent_id: string
+          _enabled: boolean
+          _greeting?: string
+          _phone_number: string
+          _transfer_number?: string
+        }
+        Returns: {
+          agent_id: string
+          company_id: string
+          created_at: string
+          enabled: boolean
+          greeting: string | null
+          id: string
+          phone_number: string
+          transfer_number: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "voice_inbound_numbers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       set_ai_budget: { Args: { _monthly_limit_dkk: number }; Returns: Json }
       set_company_mode: {
         Args: { _company_id: string; _mode: string }
@@ -13805,6 +13903,10 @@ export type Database = {
       }
       social_reply_window: {
         Args: { _company_id: string; _customer_id: string }
+        Returns: Json
+      }
+      start_inbound_voice_call: {
+        Args: { _call_sid: string; _from: string; _to: string }
         Returns: Json
       }
       store_research_candidate: {
