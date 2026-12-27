@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams, Link, Navigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useAuth } from '@/hooks/useAuth';
 import { isLocale, useI18n } from '@/lib/i18n';
@@ -180,21 +181,25 @@ export default function SignupPage() {
           <form className="space-y-4" onSubmit={handleSubmit} noValidate>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Input placeholder={t('auth.firstName')} value={firstName} onChange={e => setFirstName(e.target.value)} required aria-invalid={!!errors.firstName} className="h-11" />
+                <Label htmlFor="first-name">{t('auth.firstName')}</Label>
+              <Input id="first-name" autoComplete="given-name" placeholder={t('auth.firstName')} value={firstName} onChange={e => setFirstName(e.target.value)} required aria-invalid={!!errors.firstName} className="h-11" />
                 {errors.firstName && <p className="text-xs text-destructive mt-1">{errors.firstName}</p>}
               </div>
               <div>
-                <Input placeholder={t('auth.lastName')} value={lastName} onChange={e => setLastName(e.target.value)} required aria-invalid={!!errors.lastName} className="h-11" />
+                <Label htmlFor="last-name">{t('auth.lastName')}</Label>
+              <Input id="last-name" autoComplete="family-name" placeholder={t('auth.lastName')} value={lastName} onChange={e => setLastName(e.target.value)} required aria-invalid={!!errors.lastName} className="h-11" />
                 {errors.lastName && <p className="text-xs text-destructive mt-1">{errors.lastName}</p>}
               </div>
             </div>
             <div>
-              <Input placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required readOnly={!!invitedEmail} aria-invalid={!!errors.email} className="h-11" />
+              <Label htmlFor="email">{t('auth.email')}</Label>
+              <Input id="email" autoComplete="email" placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required readOnly={!!invitedEmail} aria-invalid={!!errors.email} className="h-11" />
               {invitedEmail && <p className="text-xs text-muted-foreground mt-1">{t('auth.invitedEmailLocked')}</p>}
               {errors.email && <p className="text-xs text-destructive mt-1">{errors.email}</p>}
             </div>
             <div>
-              <PasswordInput placeholder={t('auth.password')} value={password} onChange={e => setPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.password} className="h-11" />
+              <Label htmlFor="password">{t('auth.password')}</Label>
+              <PasswordInput id="password" autoComplete="new-password" placeholder={t('auth.password')} value={password} onChange={e => setPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.password} className="h-11" />
               <PasswordStrength password={password} />
               {errors.password ? (
                 <p className="text-xs text-destructive mt-1">{errors.password}</p>
@@ -203,7 +208,8 @@ export default function SignupPage() {
               )}
             </div>
             <div>
-              <PasswordInput placeholder={t('auth.confirmPassword')} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.confirmPassword} className="h-11" />
+              <Label htmlFor="confirm-password">{t('auth.confirmPassword')}</Label>
+              <PasswordInput id="confirm-password" autoComplete="new-password" placeholder={t('auth.confirmPassword')} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.confirmPassword} className="h-11" />
               {errors.confirmPassword && <p className="text-xs text-destructive mt-1">{errors.confirmPassword}</p>}
             </div>
             <div>

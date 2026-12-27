@@ -1,3 +1,4 @@
+import { Label } from '@/components/ui/label';
 import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -63,7 +64,10 @@ export default function ForgotPasswordPage() {
                 {t('auth.forgotPasswordDesc')}
               </p>
               <form onSubmit={handleSubmit} className="space-y-4">
+                <Label htmlFor="reset-email">{t('auth.email')}</Label>
                 <Input
+                  id="reset-email"
+                  autoComplete="email"
                   placeholder={t('auth.emailPlaceholder')}
                   type="email"
                   value={email}
