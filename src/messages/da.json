@@ -2247,6 +2247,7 @@
     "tabs": {
       "connections": "Forbindelser",
       "agents": "Agenter",
+      "inbound": "Receptionist",
       "live": "Live & Tidslinje",
       "history": "Historik"
     },
@@ -2307,7 +2308,26 @@
     "openaiSaveFailed": "Kunne ikke gemme nøgle",
     "disconnectOpenaiConfirm": "Afbryd OpenAI? Voice agents holder op med at virke.",
     "agentCreated": "Agent oprettet",
-    "callInitiated": "Opkald igangsat"
+    "callInitiated": "Opkald igangsat",
+    "inbound": {
+      "title": "AI-receptionist",
+      "description": "AI'en tager indgående opkald, tager imod beskeder og kan stille om. Hver besked bliver til en opgave med et resumé.",
+      "enabled": "Besvar indgående opkald",
+      "number": "Telefonnummer",
+      "greeting": "Velkomst til indgående opkald (valgfri)",
+      "greetingHelp": "Hvert opkald starter med at sige, at man taler med en AI. Det tilføjes automatisk, hvis din velkomst ikke siger det.",
+      "transferNumber": "Stil om til en medarbejder (valgfri)",
+      "transferHelp": "Der ringes hertil, når den, der ringer, beder om et menneske. Lad feltet stå tomt for altid at tage imod en besked.",
+      "webhookHelp": "Opkald når kun frem til AI'en, når nummeret hos teleudbyderen bruger disse adresser (HTTP POST).",
+      "webhookVoice": "Indgående opkald (A call comes in)",
+      "webhookStatus": "Opkaldsstatus (Call status changes)",
+      "save": "Gem",
+      "saved": "AI-receptionisten er gemt",
+      "noNumbers": "Der er endnu ikke knyttet et telefonnummer til din virksomhed. Kontakt support for at få et tilføjet.",
+      "noAgents": "Opret først en agent. Den bestemmer sproget, og hvad AI'en ved.",
+      "adminOnly": "Kun en ejer eller administrator kan ændre dette.",
+      "loadFailed": "Indstillingerne kunne ikke hentes. Genindlæs siden for at prøve igen."
+    }
   },
   "payments": {
     "title": "Betalinger",

@@ -2227,6 +2227,7 @@
     "tabs": {
       "connections": "Connections",
       "agents": "Agents",
+      "inbound": "Receptionist",
       "live": "Live & Timeline",
       "history": "History"
     },
@@ -2287,7 +2288,26 @@
     "openaiSaveFailed": "Failed to save key",
     "disconnectOpenaiConfirm": "Disconnect OpenAI? Voice agents will stop working.",
     "agentCreated": "Agent created",
-    "callInitiated": "Call initiated"
+    "callInitiated": "Call initiated",
+    "inbound": {
+      "title": "AI receptionist",
+      "description": "The AI answers incoming calls, takes messages and can put callers through. Each message becomes a task with a summary.",
+      "enabled": "Answer incoming calls",
+      "number": "Phone number",
+      "greeting": "Greeting for incoming calls (optional)",
+      "greetingHelp": "Every call starts by saying that the caller is speaking with an AI. This is added automatically if your greeting does not say it.",
+      "transferNumber": "Transfer to a person (optional)",
+      "transferHelp": "Rung when the caller asks for a person. Leave it empty to always take a message.",
+      "webhookHelp": "Calls only reach the AI when the number at the phone provider uses these addresses (HTTP POST).",
+      "webhookVoice": "A call comes in",
+      "webhookStatus": "Call status changes",
+      "save": "Save",
+      "saved": "AI receptionist saved",
+      "noNumbers": "No phone number is registered to your workspace yet. Contact support to have one added.",
+      "noAgents": "Create an agent first. It decides the language and what the AI knows.",
+      "adminOnly": "Only an owner or admin can change this.",
+      "loadFailed": "The settings could not be loaded. Reload the page to try again."
+    }
   },
   "payments": {
     "title": "Payments",

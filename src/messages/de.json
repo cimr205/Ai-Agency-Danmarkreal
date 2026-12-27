@@ -2247,6 +2247,7 @@
     "tabs": {
       "connections": "Verbindungen",
       "agents": "Agenten",
+      "inbound": "Empfang",
       "live": "Live & Zeitleiste",
       "history": "Verlauf"
     },
@@ -2307,7 +2308,26 @@
     "openaiSaveFailed": "Schlüssel konnte nicht gespeichert werden",
     "disconnectOpenaiConfirm": "OpenAI trennen? Voice Agents funktionieren dann nicht mehr.",
     "agentCreated": "Agent erstellt",
-    "callInitiated": "Anruf gestartet"
+    "callInitiated": "Anruf gestartet",
+    "inbound": {
+      "title": "KI-Empfang",
+      "description": "Die KI nimmt eingehende Anrufe an, notiert Nachrichten und kann verbinden. Jede Nachricht wird zu einer Aufgabe mit Zusammenfassung.",
+      "enabled": "Eingehende Anrufe annehmen",
+      "number": "Telefonnummer",
+      "greeting": "Begrüßung für eingehende Anrufe (optional)",
+      "greetingHelp": "Jeder Anruf beginnt mit dem Hinweis, dass man mit einer KI spricht. Er wird automatisch ergänzt, wenn deine Begrüßung ihn nicht enthält.",
+      "transferNumber": "An eine Person weiterleiten (optional)",
+      "transferHelp": "Wird angerufen, wenn der Anrufer einen Menschen verlangt. Leer lassen, um immer eine Nachricht aufzunehmen.",
+      "webhookHelp": "Anrufe erreichen die KI nur, wenn die Nummer beim Telefonanbieter diese Adressen verwendet (HTTP POST).",
+      "webhookVoice": "Eingehender Anruf (A call comes in)",
+      "webhookStatus": "Anrufstatus (Call status changes)",
+      "save": "Speichern",
+      "saved": "KI-Empfang gespeichert",
+      "noNumbers": "Deinem Unternehmen ist noch keine Telefonnummer zugeordnet. Kontaktiere den Support, um eine hinzuzufügen.",
+      "noAgents": "Erstelle zuerst einen Agenten. Er bestimmt die Sprache und was die KI weiß.",
+      "adminOnly": "Nur Inhaber oder Administratoren können dies ändern.",
+      "loadFailed": "Die Einstellungen konnten nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen."
+    }
   },
   "payments": {
     "title": "Zahlungen",
