@@ -2699,7 +2699,12 @@
       "signal_phone": "Telefon",
       "signal_address": "Adresse",
       "signal_website_cvr": "CVR auf der Website"
-    }
+    },
+    "mission": "Ziel im Wachstumsmotor (optional)",
+    "noMission": "Kein Ziel",
+    "missionHint": "Die Leads werden freigegeben und zählen zum Ziel. Das erlaubt nicht, ihnen Werbe-E-Mails zu senden.",
+    "missionAdded": "{count} Leads zum Ziel hinzugefügt",
+    "missionFailed": "Die Leads sind importiert, konnten aber nicht zum Ziel hinzugefügt werden. Geben Sie sie unter Vertriebsmotor frei."
   },
   "invitations": {
     "title": "Einladungen",
@@ -5279,6 +5284,32 @@
       "payment.request": "Zahlungslink senden",
       "payment.reconcile": "Zahlung prüfen",
       "learning.record": "Ergebnis erfassen"
+    },
+    "qualify": {
+      "title": "{count} gefundene Leads warten auf Ihre Freigabe",
+      "hint": "Geben Sie die Leads frei, mit denen Sie arbeiten möchten. Die KI schreibt ihnen erst, wenn auch eine Einwilligung vorliegt.",
+      "mission": "Ziel (optional)",
+      "noMission": "Kein Ziel",
+      "all": "Alle {count} freigeben",
+      "one": "Lead freigeben",
+      "done": "{count} Leads freigegeben"
+    },
+    "consent": {
+      "open": "Einwilligung erfassen",
+      "title": "E-Mail-Einwilligung erfassen",
+      "hint": "Nur verwenden, wenn die Person Werbe-E-Mails von Ihnen zugestimmt hat. Eine im Internet gefundene Adresse ist keine Einwilligung.",
+      "how": "Wie wurde sie erteilt?",
+      "choose": "Auswählen",
+      "how_in_person": "Persönlich",
+      "how_phone": "Am Telefon",
+      "how_written": "Schriftlich",
+      "how_form": "Über ein Formular",
+      "date": "Datum",
+      "statement": "Wozu hat die Person zugestimmt?",
+      "placeholder": "Z. B.: wollte Reinigungsangebote per E-Mail",
+      "save": "Einwilligung speichern",
+      "saved": "Die Einwilligung ist gespeichert.",
+      "needsEmail": "Fügen Sie dem Lead eine E-Mail-Adresse hinzu, bevor Sie eine Einwilligung erfassen."
     }
   }
 }

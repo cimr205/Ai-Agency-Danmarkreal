@@ -2699,7 +2699,12 @@
       "signal_phone": "telefon",
       "signal_address": "adresse",
       "signal_website_cvr": "CVR på hjemmesiden"
-    }
+    },
+    "mission": "Mål i vækstmotoren (valgfrit)",
+    "noMission": "Intet mål",
+    "missionHint": "Leads godkendes og tæller med i målet. Det giver ikke lov til at sende dem salgsmails.",
+    "missionAdded": "{count} leads føjet til målet",
+    "missionFailed": "Leads er importeret, men kunne ikke føjes til målet. Godkend dem under Salgsmotor."
   },
   "invitations": {
     "title": "Invitationer",
@@ -5279,6 +5284,32 @@
       "payment.request": "Send betalingslink",
       "payment.reconcile": "Tjek betaling",
       "learning.record": "Registrér resultat"
+    },
+    "qualify": {
+      "title": "{count} fundne leads venter på din godkendelse",
+      "hint": "Godkend de leads, du vil arbejde videre med. AI'en skriver først til dem, når der også er et samtykke.",
+      "mission": "Mål (valgfrit)",
+      "noMission": "Intet mål",
+      "all": "Godkend alle {count}",
+      "one": "Godkend lead",
+      "done": "{count} leads godkendt"
+    },
+    "consent": {
+      "open": "Registrér samtykke",
+      "title": "Registrér samtykke til e-mail",
+      "hint": "Brug kun dette, hvis personen selv har sagt ja til at få salgsmails fra jer. At adressen står på nettet, er ikke et samtykke.",
+      "how": "Hvordan blev det givet?",
+      "choose": "Vælg",
+      "how_in_person": "Personligt",
+      "how_phone": "I telefonen",
+      "how_written": "Skriftligt",
+      "how_form": "Via formular",
+      "date": "Dato",
+      "statement": "Hvad sagde personen ja til?",
+      "placeholder": "F.eks.: Ville gerne have tilbud på rengøring på mail",
+      "save": "Gem samtykke",
+      "saved": "Samtykket er gemt.",
+      "needsEmail": "Tilføj en e-mailadresse på leadet, før du kan registrere samtykke."
     }
   }
 }

@@ -13465,6 +13465,15 @@ export type Database = {
         Args: { _external_event_id?: string; _meeting_id: string; _ok: boolean }
         Returns: undefined
       }
+      record_customer_consent: {
+        Args: {
+          _customer_id: string
+          _how: string
+          _obtained_at: string
+          _statement: string
+        }
+        Returns: string
+      }
       record_mission_progress: {
         Args: {
           _company_id: string
@@ -14025,6 +14034,10 @@ export type Database = {
           p_invoice_id: string
           p_reason: string
         }
+        Returns: Json
+      }
+      qualify_leads: {
+        Args: { _customer_ids: string[]; _mission_id?: string }
         Returns: Json
       }
       withdraw_contact_basis: {

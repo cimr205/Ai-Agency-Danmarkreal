@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { invokeFunction } from "@/lib/functions";
 
 type Tables = Database["public"]["Tables"];
-export type SalesJourney = Tables["sales_journeys"]["Row"] & { customers: { name: string; email: string | null } | null };
+export type SalesJourney = Tables["sales_journeys"]["Row"] & { customers: { name: string; email: string | null; record_type: string } | null };
 export type JourneyStep = Tables["sales_journey_steps"]["Row"];
 export type ControlRoomRequest = Tables["control_room_requests"]["Row"];
 export type Meeting = Tables["meetings"]["Row"] & { customers: { name: string } | null };
@@ -35,7 +35,7 @@ export function useControlRoomRequests(status: "open" | "decided") {
 
 export function useSalesJourneys() {
   return useCompanyQuery("sales-journeys", () =>
-    rows<SalesJourney[]>(supabase.from("sales_journeys").select("*, customers(name, email)").order("updated_at", { ascending: false }).limit(200)), 30_000);
+    rows<SalesJourney[]>(supabase.from("sales_journeys").select("*, customers(name, email, record_type)").order("updated_at", { ascending: false }).limit(200)), 30_000);
 }
 
 export function useJourneySteps(journeyId: string | null) {
@@ -102,6 +102,29 @@ export function useDecideRequest() {
     _rule: d.decision === "rule_granted" ? (d.rule as unknown as Json) : undefined,
     _correction: d.decision === "corrected" ? (d.correction as unknown as Json) : undefined,
   }), AFTER_DECISION);
+}
+
+export interface QualifyResult { found: number; qualified: number; added_to_mission: number; in_other_mission: number; skipped: number }
+
+/** Approves leads as qualified, optionally for a mission. Gives no right to contact them. */
+export function useQualifyLeads() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (a: { customerIds: string[]; missionId?: string }) => {
+      const { data, error } = await supabase.rpc("qualify_leads", { _customer_ids: a.customerIds, _mission_id: a.missionId });
+      if (error) throw error;
+      return data as unknown as QualifyResult;
+    },
+    onSuccess: () => ["sales-journeys", "journey-steps", "growth-missions", "mission-scorecard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
+  });
+}
+
+export type ConsentHow = "in_person" | "phone" | "written" | "form";
+
+export function useRecordConsent() {
+  return useRpcMutation((a: { customerId: string; how: ConsentHow; obtainedAt: string; statement: string }) =>
+    supabase.rpc("record_customer_consent", { _customer_id: a.customerId, _how: a.how, _obtained_at: a.obtainedAt, _statement: a.statement }),
+    ["sales-journeys", "journey-steps"]);
 }
 
 export function useCompleteMeeting() {

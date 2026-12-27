@@ -2679,7 +2679,12 @@
       "signal_phone": "phone",
       "signal_address": "address",
       "signal_website_cvr": "CVR on website"
-    }
+    },
+    "mission": "Growth engine goal (optional)",
+    "noMission": "No goal",
+    "missionHint": "The leads are approved and count towards the goal. This does not allow sending them sales emails.",
+    "missionAdded": "{count} leads added to the goal",
+    "missionFailed": "The leads are imported but could not be added to the goal. Approve them under Sales engine."
   },
   "invitations": {
     "title": "Invitations",
@@ -5279,6 +5284,32 @@
       "payment.request": "Send payment link",
       "payment.reconcile": "Check payment",
       "learning.record": "Record result"
+    },
+    "qualify": {
+      "title": "{count} found leads are waiting for your approval",
+      "hint": "Approve the leads you want to work with. The AI only writes to them once there is also a consent.",
+      "mission": "Goal (optional)",
+      "noMission": "No goal",
+      "all": "Approve all {count}",
+      "one": "Approve lead",
+      "done": "{count} leads approved"
+    },
+    "consent": {
+      "open": "Record consent",
+      "title": "Record email consent",
+      "hint": "Only use this if the person has agreed to receive sales emails from you. An address found online is not consent.",
+      "how": "How was it given?",
+      "choose": "Choose",
+      "how_in_person": "In person",
+      "how_phone": "By phone",
+      "how_written": "In writing",
+      "how_form": "Through a form",
+      "date": "Date",
+      "statement": "What did the person agree to?",
+      "placeholder": "E.g. wanted cleaning offers by email",
+      "save": "Save consent",
+      "saved": "The consent is saved.",
+      "needsEmail": "Add an email address to the lead before you can record consent."
     }
   }
 }

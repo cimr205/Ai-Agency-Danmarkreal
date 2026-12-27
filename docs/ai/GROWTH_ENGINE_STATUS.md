@@ -20,6 +20,9 @@ recorded as "VERIFIED CI (pgTAP)", one step below VERIFIED QA.
 | Memory | Facts with source, version, approval; confirmed facts not overwritten | VERIFIED CI (pgTAP) | `business_memory.test.sql` |
 | Memory | Interview topics, import from website analysis, memory page | MOCK TESTED | `business-interview.test.ts` |
 | Missions | Missions, budget guard, idempotent progress, honest partial result | VERIFIED CI (pgTAP) | `growth_missions.test.sql` |
+| Missions | Manual lead search and CRM leads join a mission (`qualify_leads`), counted once; no right to contact | IMPLEMENTED | `connect_leads.test.sql`, `connect-leads.test.tsx`, `sales-engine.spec.ts` |
+| Missions | A reached target keeps serving its customers; a missed deadline stops new outreach only | IMPLEMENTED | `connect_leads.test.sql` |
+| Outreach | Staff record a marketing consent with how, when and what (`record_customer_consent`); refused after opt-out | IMPLEMENTED | `connect_leads.test.sql`, `sales-engine.spec.ts` |
 | Missions | Growth plan page and ranking | MOCK TESTED | `growth-plan.test.ts` |
 | Inbound | Website form: tenant from key + origin, consent, spam, rate limit, dedupe | VERIFIED CI (pgTAP) | `inbound_web_forms.test.sql` |
 | Inbound | Form endpoint and follow-up via permission | MOCK TESTED | `inbound-form.test.ts`; live endpoint not deployed |
