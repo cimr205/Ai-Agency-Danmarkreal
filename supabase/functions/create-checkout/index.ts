@@ -2,7 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
-import { assertOnlyCheckout, CheckoutConflictError, hasHadTrial, prepareSubscriptionCheckout } from "../_shared/stripeBilling.ts";
+import { assertOnlyCheckout, assertPricesExcludeVat, CheckoutConflictError, hasHadTrial, prepareSubscriptionCheckout } from "../_shared/stripeBilling.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -102,6 +102,8 @@ serve(withSentry("create-checkout", async (req) => {
     if (!stripeSecretKey) throw new Error("STRIPE_SECRET_KEY not configured");
     const stripe = new Stripe(stripeSecretKey, { apiVersion: "2025-08-27.basil" });
 
+    await assertPricesExcludeVat(stripe, lineItems.map((item) => item.price));
+
     // Find or create customer
     let customerId: string | null = company.stripe_customer_id;
     if (!customerId) {
@@ -143,6 +145,12 @@ serve(withSentry("create-checkout", async (req) => {
       line_items: lineItems,
       mode: "subscription",
       payment_method_collection: "always",
+      // Stripe Tax adds VAT on top of our prices, from the company's address
+      // and VAT number. Both are saved on the customer for later invoices.
+      automatic_tax: { enabled: true },
+      billing_address_collection: "required",
+      tax_id_collection: { enabled: true },
+      customer_update: { address: "auto", name: "auto" },
       locale: locale === "en" ? "en" : "da",
       subscription_data: {
         ...(hadTrial ? {} : { trial_period_days: 3 }),

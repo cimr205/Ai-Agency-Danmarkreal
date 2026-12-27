@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeWebhookDb } from './helpers/fakeWebhookDb';
 import {
-  assertOnlyCheckout, hasHadTrial, invoiceSubscriptionId, normalizeInvoiceEvent, prepareSubscriptionCheckout,
+  assertOnlyCheckout, assertPricesExcludeVat, hasHadTrial, invoiceSubscriptionId, normalizeInvoiceEvent, prepareSubscriptionCheckout,
   resolveCurrentSubscription, selectRelevantSubscription, subscriptionPeriodEnd,
   type BillingStripe, type BillingSubscription,
 } from '../../supabase/functions/_shared/stripeBilling.ts';
@@ -42,6 +43,29 @@ function fakeStripe(subs: BillingSubscription[], sessions: Array<{ id: string; m
   };
   return Object.assign(stripe satisfies BillingStripe, { open });
 }
+
+describe('VAT on top of the price', () => {
+  const pricing = (behaviors: Record<string, string | null>) => ({
+    prices: { retrieve: async (id: string) => ({ id, tax_behavior: behaviors[id] }) },
+  });
+
+  it('accepts prices marked as excluding VAT', async () => {
+    await expect(assertPricesExcludeVat(pricing({ a: 'exclusive', b: 'exclusive' }), ['a', 'b'])).resolves.toBeUndefined();
+  });
+
+  it.each(['inclusive', 'unspecified', null])('refuses to sell when one price is %s', async (behavior) => {
+    await expect(assertPricesExcludeVat(pricing({ a: 'exclusive', b: behavior }), ['a', 'b'])).rejects.toThrow(/exclusive": b$/);
+  });
+
+  it('checkout checks the prices before it creates a session with automatic tax', () => {
+    const src = readFileSync('supabase/functions/create-checkout/index.ts', 'utf-8');
+    const guard = src.indexOf('await assertPricesExcludeVat(');
+    const session = src.indexOf('checkout.sessions.create(');
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(session);
+    expect(src.slice(session)).toMatch(/automatic_tax: \{ enabled: true \}/);
+  });
+});
 
 describe('Basil shapes', () => {
   it('reads the period end from the items, earliest first', () => {

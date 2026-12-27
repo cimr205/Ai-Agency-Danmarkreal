@@ -114,6 +114,24 @@ export function hasHadTrial(trialEndsAt: string | null | undefined, subs: Billin
   return !!trialEndsAt || subs.some((sub) => !!sub.trial_start || !!sub.trial_end);
 }
 
+interface VatPrice { id: string; tax_behavior?: string | null }
+
+/**
+ * Our prices are shown excluding VAT. With automatic tax, Stripe adds VAT on
+ * top only when the price says "exclusive"; an unset price follows the
+ * account default, which for DKK is to count VAT as already included. Refuse
+ * to sell rather than charge an amount we did not advertise.
+ * https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior
+ */
+export async function assertPricesExcludeVat(
+  stripe: { prices: { retrieve(id: string): Promise<VatPrice> } },
+  priceIds: string[],
+): Promise<void> {
+  const prices = await Promise.all(priceIds.map((id) => stripe.prices.retrieve(id)));
+  const wrong = prices.filter((price) => price.tax_behavior !== "exclusive").map((price) => price.id);
+  if (wrong.length) throw new Error(`Stripe price must have tax_behavior "exclusive": ${wrong.join(", ")}`);
+}
+
 export class CheckoutConflictError extends Error {}
 
 const ALREADY_SUBSCRIBED = "Company already has a subscription";
