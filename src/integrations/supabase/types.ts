@@ -13312,6 +13312,48 @@ export type Database = {
         }[]
       }
       mission_is_admin: { Args: { _user: string }; Returns: boolean }
+      mission_progress_apply: {
+        Args: {
+          _company_id: string
+          _delta: number
+          _detail?: Json
+          _idempotency_key: string
+          _mission_id: string
+        }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          budget_amount: number
+          budget_currency: string
+          company_id: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          deadline: string
+          goal_type: string
+          id: string
+          last_evaluated_at: string | null
+          parent_id: string | null
+          progress_value: number
+          research_state: Json
+          spent_amount: number
+          status: string
+          status_reason: string | null
+          stop_criteria: Json
+          strategy: string | null
+          success_criteria: Json
+          target_unit: string
+          target_value: number
+          title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "growth_missions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       mission_scorecard: { Args: { _mission_id: string }; Returns: Json }
       mission_scorecard_internal: {
         Args: { _mission_id: string }
@@ -13408,6 +13450,10 @@ export type Database = {
         }
         Returns: Json
       }
+      qualify_leads: {
+        Args: { _customer_ids: string[]; _mission_id?: string }
+        Returns: Json
+      }
       quote_content_hash: {
         Args: { _q: Database["public"]["Tables"]["quotes"]["Row"] }
         Returns: string
@@ -13430,6 +13476,15 @@ export type Database = {
           _email: string
           _evidence: Json
           _expires_at?: string
+        }
+        Returns: string
+      }
+      record_customer_consent: {
+        Args: {
+          _customer_id: string
+          _how: string
+          _obtained_at: string
+          _statement: string
         }
         Returns: string
       }
@@ -13464,15 +13519,6 @@ export type Database = {
       record_meeting_sync: {
         Args: { _external_event_id?: string; _meeting_id: string; _ok: boolean }
         Returns: undefined
-      }
-      record_customer_consent: {
-        Args: {
-          _customer_id: string
-          _how: string
-          _obtained_at: string
-          _statement: string
-        }
-        Returns: string
       }
       record_mission_progress: {
         Args: {
@@ -14034,10 +14080,6 @@ export type Database = {
           p_invoice_id: string
           p_reason: string
         }
-        Returns: Json
-      }
-      qualify_leads: {
-        Args: { _customer_ids: string[]; _mission_id?: string }
         Returns: Json
       }
       withdraw_contact_basis: {
