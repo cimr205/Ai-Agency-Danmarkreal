@@ -21,8 +21,8 @@ export function PhonePopup() {
         </div>
         <div>
           <p className="text-xs text-muted-foreground">{t('phone.callUs')}</p>
-          <a href="tel:+4553609170" className="text-base font-semibold text-foreground hover:text-primary transition-colors">
-            +45 53 60 91 70
+          <a href="tel:+4536233865" className="text-base font-semibold text-foreground hover:text-primary transition-colors">
+            +45 36 23 38 65
           </a>
         </div>
         <button

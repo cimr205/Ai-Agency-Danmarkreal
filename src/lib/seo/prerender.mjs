@@ -78,7 +78,7 @@ export function homeBody(m, hero, nav) {
 export function contactBody(m, nav) {
   const C = m.contactPage;
   return `<main><h1>${esc(C.title)}</h1><p>${esc(C.intro)}</p><p>${esc(C.allIndustries)}</p>`
-    + `<p>${esc(C.phoneLabel)}: <a href="tel:+4553609170">+45 53 60 91 70</a></p></main>${nav}`;
+    + `<p>${esc(C.phoneLabel)}: <a href="tel:+4536233865">+45 36 23 38 65</a></p></main>${nav}`;
 }
 
 /** h1/h2 headings of a legal page, read from its TSX source (`isDa ? 'x' : 'y'`). */

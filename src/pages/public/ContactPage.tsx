@@ -105,8 +105,8 @@ export default function ContactPage() {
           <p className="text-[14.5px] text-muted-foreground leading-[1.6] max-w-[460px]">{t('contactPage.allIndustries')}</p>
           <div className="pt-6 border-t border-foreground/[0.08] max-w-[460px] space-y-3">
             <p className="text-sm text-muted-foreground">{t('contactPage.phoneLabel')}</p>
-            <a href="tel:+4553609170" className="inline-flex items-center gap-2 text-lg font-semibold hover:text-primary transition-colors">
-              <Phone className="w-4 h-4" aria-hidden /> +45 53 60 91 70
+            <a href="tel:+4536233865" className="inline-flex items-center gap-2 text-lg font-semibold hover:text-primary transition-colors">
+              <Phone className="w-4 h-4" aria-hidden /> +45 36 23 38 65
             </a>
             <p className="text-sm text-muted-foreground">AI Agency Danmark · CVR 45949923</p>
           </div>

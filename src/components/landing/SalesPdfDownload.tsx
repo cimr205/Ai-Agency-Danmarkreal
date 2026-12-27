@@ -58,7 +58,7 @@ export function SalesPdfDownload() {
     doc.setTextColor(200, 210, 230);
     doc.text('www.aiagencydanmark.dk', margin, y);
     doc.text('CVR: 45949923', margin, y + 7);
-    doc.text('+45 53 60 91 70', margin, y + 14);
+    doc.text('+45 36 23 38 65', margin, y + 14);
 
     // ─── Page 2: Problem + Solution ─────
     doc.addPage();
@@ -271,7 +271,7 @@ export function SalesPdfDownload() {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(150, 160, 180);
     doc.text('AI Agency Danmark · CVR: 45949923', w / 2, y, { align: 'center' });
-    doc.text('+45 53 60 91 70 · info@aiagencydanmark.dk', w / 2, y + 7, { align: 'center' });
+    doc.text('+45 36 23 38 65 · info@aiagencydanmark.dk', w / 2, y + 7, { align: 'center' });
     doc.text('www.aiagencydanmark.dk', w / 2, y + 14, { align: 'center' });
 
     doc.save('AI-Agency-Danmark-Presentation.pdf');
