@@ -290,10 +290,11 @@ export default function InvoicesPage() {
       const pdfUrl = await uploadInvoicePdf(supabase.storage.from('invoice-documents'), emailDialogInvoice, blob);
 
       // Build HTML email with PDF link
-      const htmlBody = emailMessage.replace(/\n/g, '<br/>') +
+      const escaped = emailMessage.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const htmlBody = escaped.replace(/\n/g, '<br/>') +
         `<br/><br/><a href="${pdfUrl}" style="display:inline-block;padding:12px 24px;background:#1e40af;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;">📄 ${tl(locale, 'Download faktura PDF', 'Download Invoice PDF')}</a>`;
 
-      await sendEmail.mutateAsync({ to: emailTo, subject: emailSubject, message: htmlBody });
+      await sendEmail.mutateAsync({ to: emailTo, subject: emailSubject, message: `${emailMessage}\n\n${pdfUrl}`, html: htmlBody });
       // The mail is out. A failed status change must not look like a failed
       // send, or the customer gets the invoice twice.
       toast.success(t('pages.invoices.emailSent'));

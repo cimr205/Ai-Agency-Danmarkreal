@@ -5141,6 +5141,7 @@
       }
     },
     "blocked": {
+      "delivery_unknown": "Zustellung unbekannt: Unterhaltung prüfen",
       "awaiting_owner": "Wartet auf Sie",
       "no_email": "Keine E-Mail-Adresse",
       "contact_not_allowed": "Keine Rechtsgrundlage für Kontakt",

@@ -5141,6 +5141,7 @@
       }
     },
     "blocked": {
+      "delivery_unknown": "Delivery unknown: check the conversation",
       "awaiting_owner": "Waiting for you",
       "no_email": "No email address",
       "contact_not_allowed": "No legal basis for contact",

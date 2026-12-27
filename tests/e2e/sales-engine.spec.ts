@@ -206,7 +206,9 @@ test.describe("sales engine (tenant A)", () => {
 
     await expect(page.getByTestId("merchant-status")).toHaveText("Not connected");
     // The "Saved." messages slide over this button; a click during that moment lands on them.
-    await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0);
+    // A pointer resting on them pauses their timers, so move it away first.
+    await page.mouse.move(0, 0);
+    await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0, { timeout: 20_000 });
     await page.getByRole("button", { name: "Connect Stripe" }).click();
     await expect(page.getByText("Stripe is not set up on the platform yet.").first()).toBeVisible();
   });

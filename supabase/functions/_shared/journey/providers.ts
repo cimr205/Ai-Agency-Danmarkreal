@@ -168,13 +168,16 @@ export class MetaSocialProvider implements SocialProvider {
     const { pageId, token } = await this.pageFor(m.companyId, m.platform, m.accountId);
     const recipient = m.mode === "private_reply" ? { comment_id: m.commentId } : { id: m.recipientId };
     if (m.mode === "private_reply" && !m.commentId) throw new Error("private reply without comment id");
+    const unknown = (why: string) => Object.assign(new Error(`Meta delivery unknown: ${why}`), { name: "DeliveryUnknownError" });
     const res = await this.fetchFn(`https://graph.facebook.com/${this.version}/${encodeURIComponent(pageId)}/messages`, {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ recipient, messaging_type: "RESPONSE", message: { text: m.text.slice(0, 2000) } }),
-    });
+    }).catch((e) => { throw unknown((e as Error).message); });
+    if (res.status >= 500) throw unknown(`status ${res.status}`);
     const body = await res.json().catch(() => ({}));
     if (!res.ok || !body.message_id) throw new Error(`Meta send failed: ${res.status} ${body?.error?.code ?? ""} ${body?.error?.message ?? ""}`.trim());
-    await recordSocialOutbound(this.db, m, body.message_id as string);
+    // Meta has the message. A failed local record must not cause a second send.
+    await recordSocialOutbound(this.db, m, body.message_id as string).catch((e) => console.error((e as Error).message));
     return { providerMessageId: body.message_id as string };
   }
 }

@@ -39,14 +39,6 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
   const stripe=new Stripe(stripeSecretKey,{apiVersion:"2025-08-27.basil"});
   const appUrl=(Deno.env.get("APP_URL")??"https://www.aiagencydanmark.dk").replace(/\/$/,"");
   try{
-    // Only one link per invoice may be payable: close earlier ones first.
-    const {data:earlier}=await adminDb.from("invoice_payment_references").select("stripe_checkout_session_id")
-      .eq("invoice_id",record.invoice_id).eq("company_id",record.company_id).is("consumed_at",null)
-      .gt("expires_at",new Date().toISOString()).not("stripe_checkout_session_id","is",null);
-    for(const old of earlier??[]){
-      await stripe.checkout.sessions.expire(old.stripe_checkout_session_id,{},{stripeAccount:route.account})
-        .catch((cause: unknown)=>console.warn("earlier checkout session not expired",cause instanceof Error?cause.message:String(cause)));
-    }
     const session=await stripe.checkout.sessions.create({
       mode:"payment",
       line_items:[{price_data:{currency:"dkk",unit_amount:Math.round(Number(record.amount)*100),product_data:{name:`Invoice ${record.invoice_number}`}},quantity:1}],
@@ -60,6 +52,24 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
       p_reference_id:record.reference_id,p_company_id:record.company_id,p_session_id:session.id,
     });
     if(attachError) throw attachError;
+    // Only one link per invoice may be payable. Looked up after attaching, so of
+    // two concurrent requests at least one sees the other.
+    const {data:others,error:othersError}=await adminDb.from("invoice_payment_references").select("stripe_checkout_session_id")
+      .eq("invoice_id",record.invoice_id).eq("company_id",record.company_id).neq("id",record.reference_id).is("consumed_at",null)
+      .gt("expires_at",new Date().toISOString()).not("stripe_checkout_session_id","is",null);
+    if(othersError) throw othersError;
+    for(const other of others??[]){
+      const id=other.stripe_checkout_session_id;
+      try{ await stripe.checkout.sessions.expire(id,{},{stripeAccount:route.account}); }
+      catch(cause){
+        // Already expired is fine. Anything else may still collect money: hand out no second link.
+        const state=await stripe.checkout.sessions.retrieve(id,{},{stripeAccount:route.account});
+        if(state.status!=="expired"){
+          await stripe.checkout.sessions.expire(session.id,{},{stripeAccount:route.account});
+          throw cause;
+        }
+      }
+    }
     return json({checkout_url:session.url,expires_at:expiresAt});
   }catch(cause){
     console.error("create-invoice-checkout",cause);

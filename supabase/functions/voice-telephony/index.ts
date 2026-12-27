@@ -175,7 +175,7 @@ async function getAccountInfo(serviceClient: SupabaseClient, companyId: string) 
         { headers: { Authorization: authorization } },
       ),
       fetchWithRetry(
-        `https://api.twilio.com/2010-04-01/Accounts/${credentials.account_sid}/IncomingPhoneNumbers.json?PageSize=50`,
+        `https://api.twilio.com/2010-04-01/Accounts/${credentials.account_sid}/IncomingPhoneNumbers.json?PageSize=1000`,
         { headers: { Authorization: authorization } },
       ),
     ]);

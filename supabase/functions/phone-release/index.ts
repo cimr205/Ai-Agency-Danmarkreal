@@ -66,14 +66,17 @@ Deno.serve(withSentry("phone-release", async (req) => {
       }
       if (twilioSid && twilioToken) accounts.push({ sid: twilioSid, user: twilioSid, secret: twilioToken });
       if (!accounts.length) throw new Error("Twilio is not configured; the number was not released");
+      let released = false;
       for (const account of accounts) {
         const twilioRes = await fetch(
           `https://api.twilio.com/2010-04-01/Accounts/${account.sid}/IncomingPhoneNumbers/${existing.twilio_sid}.json`,
           { method: "DELETE", headers: { Authorization: "Basic " + btoa(`${account.user}:${account.secret}`) } },
         );
-        if (twilioRes.ok) break;
+        if (twilioRes.ok) { released = true; break; }
         if (twilioRes.status !== 404) throw new Error(`Twilio release error: ${await twilioRes.text()}`);
       }
+      // It may still be billed on an account that is no longer connected.
+      if (!released) throw new Error("The number was not found on the connected Twilio accounts and was not released");
     }
 
     // Delete from DB

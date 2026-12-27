@@ -65,6 +65,10 @@ begin
   end;
   if not rejected then raise exception 'Restoring a reversal overpaid the invoice'; end if;
 
+  -- A cancelled invoice owes nothing, so no payment link can be made for it.
+  update public.invoices set status = 'cancelled' where id = v_second;
+  if public.invoice_outstanding(v_second) <> 0 then raise exception 'Cancelled invoice still shows a balance'; end if;
+
   -- Phone numbers: three at a time, service role only.
   rejected := false;
   begin

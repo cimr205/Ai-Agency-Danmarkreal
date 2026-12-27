@@ -5141,6 +5141,7 @@
       }
     },
     "blocked": {
+      "delivery_unknown": "Levering ukendt: tjek samtalen",
       "awaiting_owner": "Venter på dig",
       "no_email": "Ingen e-mailadresse",
       "contact_not_allowed": "Intet lovligt grundlag for kontakt",

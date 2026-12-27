@@ -5981,6 +5981,7 @@ export type Database = {
       }
       invoice_payment_references: {
         Row: {
+          amount: number | null
           company_id: string
           consumed_at: string | null
           created_at: string
@@ -5992,6 +5993,7 @@ export type Database = {
           token_hash: string
         }
         Insert: {
+          amount?: number | null
           company_id: string
           consumed_at?: string | null
           created_at?: string
@@ -6003,6 +6005,7 @@ export type Database = {
           token_hash: string
         }
         Update: {
+          amount?: number | null
           company_id?: string
           consumed_at?: string | null
           created_at?: string
@@ -8580,6 +8583,44 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "phone_provisions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      phone_purchases: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          phone_number: string | null
+          requested_by: string | null
+          status: string
+          twilio_sid: string | null
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          phone_number?: string | null
+          requested_by?: string | null
+          status?: string
+          twilio_sid?: string | null
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          phone_number?: string | null
+          requested_by?: string | null
+          status?: string
+          twilio_sid?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phone_purchases_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
@@ -13093,6 +13134,7 @@ export type Database = {
         }
         Returns: Json
       }
+      invoice_outstanding: { Args: { _invoice_id: string }; Returns: number }
       is_company_admin: { Args: { _user_id: string }; Returns: boolean }
       is_readonly: { Args: { _user_id: string }; Returns: boolean }
       issue_mcp_token: {
@@ -13661,6 +13703,10 @@ export type Database = {
           _mission_id: string
         }
         Returns: boolean
+      }
+      reserve_phone_purchase: {
+        Args: { _company_id: string; _user_id: string }
+        Returns: string
       }
       reserve_workflow_side_effect: {
         Args: { p_provider: string; p_step_id: string; p_worker: string }

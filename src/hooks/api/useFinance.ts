@@ -279,12 +279,10 @@ export function useUpdateInvoiceStatus() {
         if (error) throw error;
         return data;
       }
-      const { data, error } = await supabase
-        .from('invoices')
-        .update({ status: status as Enums<'invoice_status'> })
-        .eq('id', id)
-        .select()
-        .single();
+      let update = supabase.from('invoices').update({ status: status as Enums<'invoice_status'> }).eq('id', id);
+      // Sending never moves a paid or cancelled invoice back, even from a stale screen.
+      if (status === 'sent') update = update.not('status', 'in', '(paid,cancelled)');
+      const { data, error } = await update.select().maybeSingle();
       if (error) throw error;
       return data;
     },

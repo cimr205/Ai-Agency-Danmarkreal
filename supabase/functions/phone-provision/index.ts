@@ -88,7 +88,16 @@ Deno.serve(withSentry("phone-provision", async (req) => {
       .select()
       .single();
 
-    if (dbErr) throw new Error(`DB error: ${dbErr.message}`);
+    if (dbErr) {
+      // Without a record it cannot be released later: give it back now.
+      const undo = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/IncomingPhoneNumbers/${twilioData.sid}.json`,
+        { method: "DELETE", headers: { Authorization: "Basic " + btoa(`${twilioSid}:${twilioToken}`) } },
+      );
+      if (undo.ok) await supabase.from("phone_purchases").update({ status: "failed" }).eq("id", purchaseId);
+      else console.error("orphaned Twilio number", twilioData.sid, undo.status);
+      throw new Error(`DB error: ${dbErr.message}`);
+    }
     await supabase.from("phone_purchases").update({ status: "completed" }).eq("id", purchaseId);
 
     return new Response(JSON.stringify(provision), {

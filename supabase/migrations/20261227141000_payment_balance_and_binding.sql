@@ -11,8 +11,9 @@
 
 create or replace function public.invoice_outstanding(_invoice_id uuid)
 returns numeric language sql stable security definer set search_path = public as $$
-  select greatest(i.amount - coalesce((select sum(p.amount) from public.payments p
-           where p.invoice_id = i.id and p.status = 'completed' and p.reversed_at is null), 0), 0)
+  select case when i.status::text = 'cancelled' or i.voided_at is not null then 0 else
+         greatest(i.amount - coalesce((select sum(p.amount) from public.payments p
+           where p.invoice_id = i.id and p.status = 'completed' and p.reversed_at is null), 0), 0) end
     from public.invoices i where i.id = _invoice_id;
 $$;
 revoke all on function public.invoice_outstanding(uuid) from public, anon, authenticated;

@@ -343,12 +343,15 @@ async function sendSocial(p: ConductorPorts, ctx: JourneyContext, msg: EmailInte
     consequence_reject: "Beskeden sendes ikke; sagen venter på jer.",
   });
   if (!g.go) return { sent: false, outcome: gateOutcome(g, msg.gateKey) };
+  // Meta offers no lookup by our id: an unknown delivery is left for a person, never resent.
+  const unknown: SendResult = { sent: false, outcome: { outcome: "blocked", blockedReason: "delivery_unknown", detail: { what: msg.gateKey, action_id: g.action_id } } };
   if (g.reconcile) {
     const already = await one(p.db.from("social_messages").select("external_id").eq("company_id", ctx.j.company_id).eq("autopilot_action_id", g.action_id).maybeSingle());
     if (already) {
       await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: already.external_id, reconciled: true } });
       return SENT;
     }
+    return unknown;
   }
   try {
     // Social messages are plain text: no e-mail opt-out footer, and secrets stay out of the preview the owner saw.
@@ -358,6 +361,8 @@ async function sendSocial(p: ConductorPorts, ctx: JourneyContext, msg: EmailInte
     await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider: p.social.name, provider_message_id: res.providerMessageId, platform: w.platform, mode: w.mode } });
     return SENT;
   } catch (e) {
+    // Left as executing: the next run reconciles and does not send again.
+    if ((e as Error).name === "DeliveryUnknownError") return unknown;
     const recorded = await one(p.db.from("social_messages").select("external_id").eq("company_id", ctx.j.company_id).eq("autopilot_action_id", g.action_id).maybeSingle());
     if (recorded) {
       await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: recorded.external_id, reconciled: true, after_error: (e as Error).message } });
@@ -569,7 +574,7 @@ const bookingPropose: Handler = async (p, ctx) => {
   const iso = slots.map((s) => new Date(s.starts_at).toISOString());
   await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { proposed_slots: iso }, _source_ref: "booking.propose" });
   const m = slotProposalMessage(iso, { contactName: ctx.customer.name, companyName: ctx.companyName, purpose: ctx.offer?.requiresMeeting ? "Besigtigelse" : "Møde", timeZone: ctx.timeZone });
-  const r = await sendEmail(p, ctx, { ...m, purpose: "service", gateKey: `booking.propose.${iso[0]}`, title: `Foreslå tider til ${ctx.customer.name}`, why: "Kunden skal vælge en tid" });
+  const r = await sendEmail(p, ctx, { ...m, purpose: "service", gateKey: `booking.propose.${iso[0]}`, title: `Foreslå tider til ${ctx.customer.name}`, why: "Kunden skal vælge en tid", extraInput: { slots: iso.join(",") } });
   return r.sent ? { outcome: "waiting", nextAction: null } : r.outcome;
 };
 
