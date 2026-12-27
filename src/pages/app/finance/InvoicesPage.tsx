@@ -44,6 +44,7 @@ import { getErrorMessage } from '@/lib/errors';
 import { reportError } from '@/lib/sentry';
 import { dateLocaleTag, t3, tl } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
+import { isInvoicePastDue } from '@/lib/invoiceStatus';
 
 type Lead = LeadWithOwner;
 
@@ -313,12 +314,12 @@ export default function InvoicesPage() {
   };
 
   const invoices = data ?? [];
-  // An unpaid, uncancelled invoice past its due date is overdue. The DB never
+  // A sent, unpaid invoice past its due date is overdue. The DB never
   // flips status to 'overdue' (the dashboard computes it the same way from
   // due_date), so we derive it at display time rather than relying on a stored
   // status that is never set — otherwise overdue invoices would be invisible here.
   const isOverdue = (inv: { status: string; due_date?: string | null }) =>
-    inv.status !== 'paid' && inv.status !== 'cancelled' && !!inv.due_date && new Date(inv.due_date) < new Date();
+    isInvoicePastDue(inv);
   const effStatus = (inv: { status: string; due_date?: string | null }) => (isOverdue(inv) ? 'overdue' : inv.status);
 
   const searchFiltered = invoices.filter(inv =>

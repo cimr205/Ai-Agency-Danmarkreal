@@ -98,7 +98,9 @@ Deno.serve(withSentry("economic-sync", async (req) => {
       let customerNumber = invoice.customers?.economic_customer_number;
       if (!customerNumber && invoice.customers) {
         const nextNumberData = await economicFetch(appSecretToken, grantToken, `/customers/next-available-number`).catch(() => null);
-        customerNumber = nextNumberData?.customerNumber || Math.floor(Date.now() / 1000) % 100000;
+        customerNumber = nextNumberData?.customerNumber;
+        // An invented number could overwrite another customer in e-conomic.
+        if (!customerNumber) throw new Error("e-conomic did not return a free customer number");
         await economicFetch(appSecretToken, grantToken, `/customers`, {
           method: "POST",
           body: JSON.stringify({

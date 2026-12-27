@@ -8081,6 +8081,7 @@ export type Database = {
           reversal_reason: string | null
           reversed_at: string | null
           status: Database["public"]["Enums"]["payment_status"]
+          updated_at: string
         }
         Insert: {
           amount: number
@@ -8097,6 +8098,7 @@ export type Database = {
           reversal_reason?: string | null
           reversed_at?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
+          updated_at?: string
         }
         Update: {
           amount?: number
@@ -8113,6 +8115,7 @@ export type Database = {
           reversal_reason?: string | null
           reversed_at?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
+          updated_at?: string
         }
         Relationships: [
           {

@@ -327,7 +327,7 @@ async function refreshSignals(db: any, companyId: string) {
   const nextDay = new Date(now.getTime() + 86400000).toISOString();
 
   const [invoiceQ, leadQ, dealQ, overdueTaskQ, todayTaskQ, meetingQ, emailQ] = await Promise.all([
-    db.from("invoices").select("id,invoice_number,amount,due_date").eq("company_id", companyId).neq("status", "paid").lt("due_date", today).limit(30),
+    db.from("invoices").select("id,invoice_number,amount,due_date").eq("company_id", companyId).in("status", ["sent", "overdue"]).lt("due_date", today).limit(30),
     db.from("customers").select("id,name,score,value,last_touched_at").eq("company_id", companyId).eq("record_type", "lead").in("status", ["new", "contacted", "qualified"]).or(`last_touched_at.is.null,last_touched_at.lt.${threeDaysAgo}`).limit(30),
     db.from("deals").select("id,title,value,stage,updated_at").eq("company_id", companyId).not("stage", "in", "(won,lost)").lt("updated_at", fourteenDaysAgo).limit(30),
     db.from("tasks").select("id,title,priority,due_date").eq("company_id", companyId).neq("status", "completed").lt("due_date", today).limit(30),

@@ -5,6 +5,7 @@ import { ilikeContains, quotedIlikeContains } from "@/lib/postgrestFilter";
 import type { Tables } from "@/integrations/supabase/types";
 import { t3 } from '@/lib/inlineI18n';
 import { lastContactAt } from '@/lib/clientIntelligence';
+import { invoicedInYear, isInvoicePastDue, isOpenInvoice } from '@/lib/invoiceStatus';
 
 type EmailSummary = Pick<Tables<"emails">, "id" | "subject" | "from_address" | "from_name" | "received_at" | "snippet">;
 type CalendarEventSummary = Pick<Tables<"calendar_events">, "id" | "title" | "description" | "start_time" | "end_time" | "event_type" | "related_type" | "related_id">;
@@ -208,14 +209,12 @@ export function useClientGraph(customerId: string | undefined) {
       tl.sort((a, b) => +new Date(b.at) - +new Date(a.at));
 
       // Stats
-      const openInvoices = invoices.filter(i => i.status !== "paid");
-      const overdue = openInvoices.filter(i => i.due_date && new Date(i.due_date) < new Date());
+      const openInvoices = invoices.filter(i => isOpenInvoice(i.status));
+      const overdue = openInvoices.filter(i => isInvoicePastDue(i));
       const pipelineValue = deals
         .filter(d => !["won", "lost"].includes(d.stage))
         .reduce((s, d) => s + Number(d.value || 0), 0);
-      const invoicedThisYear = invoices
-        .filter(i => new Date(i.issued_at || i.created_at).getFullYear() === new Date().getFullYear())
-        .reduce((s, i) => s + Number(i.amount || 0), 0);
+      const invoicedThisYear = invoicedInYear(invoices, new Date().getFullYear());
       const lastTouch = lastContactAt({ customerId: customer.id, emails, activities, meetings });
 
       return {
