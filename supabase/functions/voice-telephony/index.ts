@@ -199,7 +199,13 @@ async function getAccountInfo(serviceClient: SupabaseClient, companyId: string) 
           last_balance_check: new Date().toISOString(),
         })
         .eq("company_id", companyId),
-      syncPhoneProvisions(serviceClient, companyId, phoneNumbers),
+      // The platform account holds every tenant's numbers. Registering all of
+      // them to whoever opens the page would make each number belong to many
+      // workspaces, so inbound calls could not be routed. Those numbers are
+      // registered one by one (phone-provision or an operator).
+      credentials.account_sid === Deno.env.get("TWILIO_SID")
+        ? Promise.resolve()
+        : syncPhoneProvisions(serviceClient, companyId, phoneNumbers),
     ]);
 
     return jsonResponse({
