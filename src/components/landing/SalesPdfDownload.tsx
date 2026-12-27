@@ -50,7 +50,7 @@ export function SalesPdfDownload() {
     y += 30;
     doc.setFontSize(16);
     doc.setFont('helvetica', 'normal');
-    const subtitle = tl(locale, 'CRM, HR, fakturering, marketing, AI, opgaver,\nkalender og email samlet i én platform.', 'CRM, HR, invoicing, marketing, AI, tasks,\ncalendar and email in one platform.');
+    const subtitle = tl(locale, 'CRM, tilbud, fakturering, HR, AI, opgaver,\nkalender og email samlet i én platform.', 'CRM, quotes, invoicing, HR, AI, tasks,\ncalendar and email in one platform.');
     doc.text(subtitle, margin, y);
 
     y = h - 60;
@@ -58,7 +58,7 @@ export function SalesPdfDownload() {
     doc.setTextColor(200, 210, 230);
     doc.text('www.aiagencydanmark.dk', margin, y);
     doc.text('CVR: 45949923', margin, y + 7);
-    doc.text('+45 53 60 91 70', margin, y + 14);
+    doc.text('+45 36 23 38 65', margin, y + 14);
 
     // ─── Page 2: Problem + Solution ─────
     doc.addPage();
@@ -79,16 +79,16 @@ export function SalesPdfDownload() {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...gray);
     const problems = locale === 'da' ? [
-      '• Virksomheder bruger i gennemsnit 4-7 separate systemer til drift',
+      '• Driften er spredt over flere separate systemer',
       '• Data sidder i siloer uden fælles overblik',
-      '• Manuelle processer spiser 10-15 timer om ugen per medarbejder',
-      '• Ingen sammenhæng mellem salg, marketing og drift',
+      '• De samme oplysninger tastes ind flere gange',
+      '• Ingen sammenhæng mellem salg og drift',
       '• Dyre licenser der hurtigt løber op',
     ] : [
-      '• Businesses use 4-7 separate systems on average',
+      '• Operations are spread across several separate systems',
       '• Data stuck in silos with no unified overview',
-      '• Manual processes eat 10-15 hours per week per employee',
-      '• No connection between sales, marketing and operations',
+      '• The same information is typed in more than once',
+      '• No connection between sales and operations',
       '• Expensive licenses that add up quickly',
     ];
     problems.forEach(p => { doc.text(p, margin, y); y += 8; });
@@ -142,21 +142,21 @@ export function SalesPdfDownload() {
     y += 15;
     const modules = locale === 'da' ? [
       { title: 'CRM & Salg', desc: 'Leads, pipeline, deals, AI-anbefalinger, ICP scoring' },
-      { title: 'Lead Generation', desc: 'AI-drevet virksomhedssøgning med verificerede emails' },
-      { title: 'HR & Medarbejdere', desc: 'Ansatte, fravær, løn, vagtplan, tidsregistrering' },
+      { title: 'Lead Generation', desc: 'Søg efter virksomheder ud fra branche og område' },
+      { title: 'HR & Medarbejdere', desc: 'Ansatte, fravær, vagtplan, tidsregistrering' },
       { title: 'Fakturering', desc: 'Professionelle fakturaer, moms-beregning, betalingssporing' },
-      { title: 'Marketing & Ads', desc: 'Meta Ads integration, AI-genereret annonce-indhold' },
+      { title: 'Tilbud', desc: 'Lav et tilbud, og lav det om til en faktura, når det er accepteret' },
       { title: 'AI Assistent', desc: 'Personlig PA der sender mails, opretter opgaver og analyserer' },
-      { title: 'Email & Inbox', desc: 'Gmail-integration, AI-prioritering, bulk email' },
+      { title: 'Email & Inbox', desc: 'Gmail-integration og AI-prioritering' },
       { title: 'Kalender & Opgaver', desc: 'Planlægning, deadlines og team-koordinering' },
     ] : [
       { title: 'CRM & Sales', desc: 'Leads, pipeline, deals, AI recommendations, ICP scoring' },
-      { title: 'Lead Generation', desc: 'AI-powered company search with verified emails' },
-      { title: 'HR & Employees', desc: 'Staff, leave, payroll, scheduling, time tracking' },
+      { title: 'Lead Generation', desc: 'Search for companies by industry and area' },
+      { title: 'HR & Employees', desc: 'Staff, leave, scheduling, time tracking' },
       { title: 'Invoicing', desc: 'Professional invoices, VAT calculation, payment tracking' },
-      { title: 'Marketing & Ads', desc: 'Meta Ads integration, AI-generated ad content' },
+      { title: 'Quotes', desc: 'Create a quote and turn it into an invoice once it is accepted' },
       { title: 'AI Assistant', desc: 'Personal PA that sends emails, creates tasks and analyzes' },
-      { title: 'Email & Inbox', desc: 'Gmail integration, AI prioritization, bulk email' },
+      { title: 'Email & Inbox', desc: 'Gmail integration and AI prioritization' },
       { title: 'Calendar & Tasks', desc: 'Planning, deadlines and team coordination' },
     ];
 
@@ -233,7 +233,7 @@ export function SalesPdfDownload() {
 
     doc.setFontSize(12);
     doc.setFont('helvetica', 'normal');
-    doc.text(tl(locale, 'per bruger / måned', 'per user / month'), margin + 100, y + 35);
+    doc.text(tl(locale, 'per bruger / måned\nekskl. moms', 'per user / month\nexcl. VAT'), margin + 100, y + 30);
 
     doc.setFontSize(10);
     doc.text(tl(locale, 'Alt inkluderet. Ingen bindingsperiode. Ingen skjulte gebyrer.', 'Everything included. No commitment. No hidden fees.'), margin + 15, y + 48);
@@ -271,7 +271,7 @@ export function SalesPdfDownload() {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(150, 160, 180);
     doc.text('AI Agency Danmark · CVR: 45949923', w / 2, y, { align: 'center' });
-    doc.text('+45 53 60 91 70 · info@aiagencydanmark.dk', w / 2, y + 7, { align: 'center' });
+    doc.text('+45 36 23 38 65 · info@aiagencydanmark.dk', w / 2, y + 7, { align: 'center' });
     doc.text('www.aiagencydanmark.dk', w / 2, y + 14, { align: 'center' });
 
     doc.save('AI-Agency-Danmark-Presentation.pdf');

@@ -6,7 +6,7 @@ export const MODULE_COLORS = {
   ai: '#D4962A', // okker
   hr: '#B9714A', // ler
   invoice: '#4F6D8F', // skifer
-  marketing: '#C2566A', // rosé
+  leads: '#C2566A', // rosé
   calendar: '#7D5A8C', // blomme
   tasks: '#3F8F7A', // patina
   inbox: '#7E9A5B', // salvie

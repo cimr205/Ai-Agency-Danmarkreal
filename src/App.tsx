@@ -38,6 +38,7 @@ const ControlRoomDashboardPage = lazy(() => import("@/pages/app/workspace/Contro
 const LeadsPage = lazy(() => import("@/pages/app/crm/LeadsPage"));
 const DealsPage = lazy(() => import("@/pages/app/crm/DealsPage"));
 const ColdCallerPage = lazy(() => import("@/pages/app/marketing/ColdCallerPage"));
+const ContactPage = lazy(() => import("@/pages/public/ContactPage"));
 const PhoneCompanionPage = lazy(() => import("@/pages/PhoneCompanionPage"));
 const VoiceAgentPage = lazy(() => import("@/pages/app/marketing/VoiceAgentPage"));
 const LeadGenerationPage = lazy(() => import("@/pages/app/crm/LeadGenerationPage"));
@@ -308,6 +309,8 @@ const App = () => (
                 <Route path="auth/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="auth/reset-password" element={<ResetPasswordPage />} />
                 <Route path="invite" element={<AcceptInvitePage />} />
+                <Route path="kontakt" element={<ContactPage />} />
+                <Route path="contact" element={<Navigate to="../kontakt" replace />} />
                 <Route path="privacy" element={<PrivacyPolicyPage />} />
                 <Route path="terms" element={<TermsOfServicePage />} />
                 <Route path="dpa" element={<DataProcessingAgreementPage />} />
@@ -388,6 +391,8 @@ const App = () => (
                   <Route path="subscription" element={<ErrorBoundary><SubscriptionPage /></ErrorBoundary>} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
+                {/* Inside the locale, so /en/unknown is not answered in Danish. */}
+                <Route path="*" element={<NotFound />} />
               </Route>
               <Route path="*" element={<Suspense fallback={<PageLoader />}><NotFound /></Suspense>} />
             </SentryRoutes>
