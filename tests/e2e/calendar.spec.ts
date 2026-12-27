@@ -43,6 +43,33 @@ test("create a calendar event; it persists after refresh", async ({ page }) => {
   await expect(page.getByText(title).first()).toBeVisible({ timeout: 10_000 });
 });
 
+// The week is wider than a phone or tablet, so whether today's column is on
+// screen depends on the weekday the suite runs. Pin both ends of the week.
+for (const [name, date] of [["Monday", "2026-12-14T10:15:00"], ["Sunday", "2026-12-20T21:15:00"]] as const) {
+  test(`new event opens on screen on a ${name}`, async ({ page }) => {
+    // Past dates only: a future one would make the stored session look expired
+    // and refresh (rotate) the token that the other specs share.
+    await page.addInitScript((iso) => {
+      const Real = Date;
+      const shift = new Real(iso).getTime() - Real.now();
+      window.Date = class extends Real {
+        constructor(...args: unknown[]) { if (args.length) super(...(args as [number])); else super(Real.now() + shift); }
+      } as DateConstructor;
+    }, date);
+    await page.goto(`/${LOCALE}/app/work/calendar`, { waitUntil: "domcontentloaded" });
+    await expectAppMounted(page);
+    const newEvent = page.getByRole("button", { name: /new event|ny begivenhed/i }).first();
+    await expect(newEvent).toBeInViewport({ ratio: 1 });
+    await newEvent.click();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+    const draftDay = page.locator(`[data-day="${new Date(date).toDateString()}"]`);
+    await expect(draftDay.locator('[data-event-id="draft"]')).toBeInViewport({ ratio: 0.9 });
+    // An untitled draft is dropped, so nothing is stored.
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await expect(page.getByLabel("Event title")).toBeHidden();
+  });
+}
+
 test("a scheduled task appears on the calendar (Customer→Task→Calendar)", async ({ page }) => {
   const stamp = Date.now();
   const taskTitle = `QA CalTask ${stamp}`;
