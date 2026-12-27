@@ -23,16 +23,22 @@
 | F14 | P1 | Any member, also read-only, could publish paid Meta ads or disconnect Meta/accounting | type check; review |
 | F15 | P1 | Released or half-bought Twilio numbers could keep billing unnoticed | review |
 | F16 | P2 | Totals counted reversed payments | review |
+| F17 | P0 | Automatic Stripe sync could mark a new invoice paid with an older payment of the same amount. It now settles only a charge that names the invoice | unit test |
+| F18 | P1 | Delayed payment methods (bank debit) were never registered | review |
+| F19 | P2 | Daily platform call cap could be passed by concurrent requests | pgTAP (sequential); lock reviewed |
+| F20 | P1 | Any member could connect or sync Dinero/e-conomic; the callback did not recheck who started it | type check; review |
+| F21 | P1 | A finished journey could be taken over by a new invoice; repayment after a reversal did not restore it | pgTAP |
 
 ## Open
 
 | ID | Pri | Problem | Note |
 |---|---|---|---|
-| O1 | P1 | A checkout link made by the sales engine is not expired by a link made in the UI, or by a manual payment | a late payment is flagged "unresolved" with a critical alert; refund is manual |
-| O2 | P1 | After a reversal the journey stays `refunded`; repayment does not restore it. A new invoice on a paid journey keeps stage `paid` | needs a product decision on journey states |
-| O3 | P2 | Daily platform call cap (100) can be passed by concurrent requests | needs an atomic reservation |
-| O4 | P2 | Dinero/e-conomic connect and sync, social publishing and Gmail sync have no role check | decide which roles may |
-| O5 | P2 | `npm audit --omit=dev`: 24 advisories (1 critical, 8 high, 15 moderate) | direct ones with fixes: `dompurify`, `zod`; update in its own PR |
+| O1 | P0 | A manual payment or cancellation does not close an open checkout link. Two requests at the same instant from the app and the sales engine are not serialised | new links now close the other's earlier ones; a late payment raises a critical alert and must be refunded by hand. A full fix reserves one session per invoice in the database |
+| O2 | P2 | A repeat sale to the same customer starts no new journey; mission revenue is not reduced on refund | product decision |
+| O4 | P2 | LinkedIn outreach can be queued or edited by read-only members | needs a database policy |
+| O5 | P2 | `npm audit --omit=dev`: 24 advisories (1 critical, 8 high, 15 moderate) | update `dompurify` and `zod` in its own PR |
 | O6 | P2 | SECURITY DEFINER functions callable by `anon` (reported 2026-11-10) | not re-verified |
 | O7 | P2 | Trial companies can cause platform telephony costs | owner decision |
 | O8 | P3 | 45 lint warnings | |
+
+Checked and not a problem: social publishing already requires manager approval (earlier listed under role checks).

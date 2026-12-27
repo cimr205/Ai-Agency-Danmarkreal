@@ -1,5 +1,6 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
+import { isCompanyManager } from "../_shared/roles.ts";
 
 const ECONOMIC_API_BASE = "https://restapi.e-conomic.com";
 const FALLBACK_RETURN_URL = "https://aiagencydanmark.dk/en/app/settings/company";
@@ -41,7 +42,14 @@ Deno.serve(withSentry("economic-oauth-callback", async (req) => {
     if (new Date(stateRow.expires_at) < new Date()) return errorRedirect(returnUrl, "expired_state");
     if (!token) return errorRedirect(returnUrl, "user_declined_or_missing_token");
 
-    await supabase.from("oauth_states").update({ consumed_at: new Date().toISOString() }).eq("id", state);
+    const { data: claimed } = await supabase.from("oauth_states").update({ consumed_at: new Date().toISOString() })
+      .eq("id", state).is("consumed_at", null).select("id");
+    if (!claimed?.length) return errorRedirect(returnUrl, "invalid_or_expired_state");
+    // The person who started this must still manage the same company.
+    const { data: starter } = await supabase.from("profiles").select("company_id").eq("user_id", stateRow.created_by).single();
+    if (starter?.company_id !== stateRow.company_id || !(await isCompanyManager(supabase, stateRow.created_by))) {
+      return errorRedirect(returnUrl, "not_allowed");
+    }
 
     const companyId = stateRow.company_id;
     const appSecretToken = Deno.env.get("ECONOMIC_APP_SECRET_TOKEN");

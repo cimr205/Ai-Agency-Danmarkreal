@@ -1,4 +1,5 @@
 import { withSentry } from "../_shared/sentry.ts";
+import { namedInvoice, type StripeCharge } from "../_shared/stripeCharges.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { requireCompanyAuth, jsonError } from "../_shared/auth.ts";
 import { corsHeaders } from "../_shared/cors.ts";
@@ -539,19 +540,10 @@ Deno.serve(withSentry("composio-integration", async (req) => {
       return jsonResponse({ provider: resolved.provider, imported, skipped });
     }
 
-    // ─── Finance module: fourth real feature on the Capability Engine.
-    // `payments.invoice_id` is NOT NULL (invoices come first in this system),
-    // so a Stripe sync can't insert free-floating payment rows — it matches
-    // each succeeded charge to an existing, unpaid invoice for the same
-    // company (by customer email + exact amount) and settles it through the
-    // same `register_invoice_payment` RPC the rest of the app uses, keyed by
-    // Stripe's own charge id as the idempotency key so re-running the sync is
-    // always safe. Charges with no matching invoice are left alone and
-    // logged to `integration_execution_logs`, never guessed into a new
-    // invoice. `register_invoice_payment` is `security definer` and reads
-    // `auth.uid()` internally, so it must be called through a client carrying
-    // the caller's own JWT — not the service-role client `requireCompanyAuth`
-    // hands back, which resolves `auth.uid()` to null. ───
+    // Finance sync. A charge settles an invoice only when it names it (see
+    // _shared/stripeCharges.ts); everything else is logged for a person.
+    // `register_invoice_payment` reads `auth.uid()`, so it is called with the
+    // caller's own JWT, and Stripe's charge id makes a re-run safe.
     if (action === "sync-finance-payments") {
       const { data: connections } = await supabase
         .from("integrations")
@@ -575,10 +567,6 @@ Deno.serve(withSentry("composio-integration", async (req) => {
       }
 
       const result = await callTool("STRIPE_LIST_CHARGES", { limit: 50 });
-      interface StripeCharge {
-        id: string; amount: number; currency: string; status: string; created: number;
-        billing_details?: { email?: string }; receipt_email?: string;
-      }
       const charges = ((result.data?.response_data as { data?: StripeCharge[] })?.data ?? []).filter((c) => c.status === "succeeded");
 
       const authHeader = req.headers.get("Authorization") ?? "";
@@ -593,24 +581,16 @@ Deno.serve(withSentry("composio-integration", async (req) => {
         const email = charge.billing_details?.email ?? charge.receipt_email ?? null;
         const amount = charge.amount / 100;
 
-        const customerMatch = email
-          ? (await supabase.from("customers").select("id").eq("company_id", companyId).eq("email", email).maybeSingle()).data
-          : null;
-
-        const invoiceCandidates = customerMatch
+        const number = namedInvoice(charge);
+        const invoiceMatch = number
           ? (await supabase
               .from("invoices")
               .select("id")
               .eq("company_id", companyId)
-              .eq("customer_id", customerMatch.id)
-              .eq("amount", amount)
+              .eq("invoice_number", number)
               .not("status", "in", "(paid,cancelled)")
-              .order("issued_at", { ascending: true })
-              .limit(2)).data ?? []
-          : [];
-        // Exact amount/email is still unsafe when two open invoices match.
-        // Leave the charge unresolved instead of guessing an invoice.
-        const invoiceMatch = invoiceCandidates.length === 1 ? invoiceCandidates[0] : null;
+              .maybeSingle()).data
+          : null;
 
         if (!invoiceMatch) {
           unmatched++;
@@ -623,9 +603,7 @@ Deno.serve(withSentry("composio-integration", async (req) => {
             action_category: "financial",
             sanitized_input: { chargeId: charge.id, amount, email },
             status: "failed",
-            error: invoiceCandidates.length > 1
-              ? "Flere ubetalte fakturaer matcher; manuel afklaring kræves"
-              : "Ingen matchende ubetalt faktura fundet",
+            error: "Betalingen nævner ikke en ubetalt faktura; bogfør den manuelt",
             completed_at: new Date().toISOString(),
           });
           continue;

@@ -1,7 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
-import { isE164, isPlatformAccount, mayPlaceCalls, PLATFORM_DAILY_CALL_LIMIT } from "../_shared/telephony.ts";
+import { isE164, isPlatformAccount, mayPlaceCalls } from "../_shared/telephony.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -120,17 +120,18 @@ Deno.serve(withSentry("voice-agent-call", async (req) => {
       fromNumber = numData?.incoming_phone_numbers?.[0]?.phone_number ?? null;
     }
 
-    if (usingPlatformCreds) {
-      const { count, error: countErr } = await serviceClient.from("voice_calls").select("id", { count: "exact", head: true })
-        .eq("company_id", profile.company_id).eq("direction", "outbound").gt("created_at", new Date(Date.now() - 86_400_000).toISOString());
-      if (countErr) return jsonError("Could not check the call limit. Try again.", 503);
-      if ((count ?? 0) >= PLATFORM_DAILY_CALL_LIMIT) return jsonError("Daily call limit reached", 429);
-    }
-
     if (!fromNumber) {
       return jsonError(
         "No phone number provisioned. Buy a number in Power Dialer first.",
       );
+    }
+
+    let platformCall: string | null = null;
+    if (usingPlatformCreds) {
+      const { data, error } = await serviceClient.rpc("reserve_platform_call", { _company_id: profile.company_id });
+      if (error?.message?.includes("platform_call_limit")) return jsonError("Daily call limit reached", 429);
+      if (error) return jsonError("Could not check the call limit. Try again.", 503);
+      platformCall = data as string;
     }
 
     // Create voice_calls row
@@ -180,6 +181,8 @@ Deno.serve(withSentry("voice-agent-call", async (req) => {
     const twilioData = await twilioRes.json();
     if (!twilioRes.ok) {
       await serviceClient.from("voice_calls").update({ status: "failed" }).eq("id", callRow.id);
+      // A 4xx is a definite refusal; anything else may still be a call.
+      if (platformCall && twilioRes.status < 500) await serviceClient.from("platform_calls").update({ status: "failed" }).eq("id", platformCall);
       return jsonError(`Twilio error: ${twilioData.message || JSON.stringify(twilioData)}`);
     }
 

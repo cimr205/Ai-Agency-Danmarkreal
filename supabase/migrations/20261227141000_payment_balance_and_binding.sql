@@ -4,7 +4,8 @@
 --
 -- Rollback: recreate create_invoice_payment_reference and
 -- resolve_invoice_payment_reference (20260913000001), the payment trigger
--- functions (20261227121000) and trg_journey_on_invoice (20261223100000);
+-- functions (20261227121000), trg_journey_on_invoice and
+-- journey_transition_allowed (20261223100000);
 -- drop trigger reopen_invoice_on_payment_change on payments; drop functions
 -- reopen_invoice_on_payment_change() and invoice_outstanding(uuid); drop
 -- column invoice_payment_references.amount.
@@ -122,15 +123,38 @@ begin
   return new;
 end; $$;
 
+create or replace function public.journey_transition_allowed(_from text, _to text, _actor text)
+returns boolean language sql immutable as $$
+  select case
+    when _from = _to then false
+    -- Terminal for the AI. A new inquiry from the person reopens the dialogue.
+    when _from in ('opted_out', 'disqualified', 'lost') then _to = 'responded' and _actor = 'customer'
+    -- Only the invoice trigger reports this: the same invoice was paid again.
+    when _from = 'refunded' then _to = 'paid' and _actor = 'provider'
+    when _from = 'paid' then _to = 'refunded'
+    when _from in ('rejected', 'expired') then _to in ('negotiating', 'quote_draft', 'quote_sent', 'accepted', 'lost')
+                                              or (_to = 'responded' and _actor = 'customer')
+    when _from = 'payment_failed' then _to in ('payment_pending', 'paid', 'lost')
+    when _to in ('disqualified', 'opted_out', 'lost') then true
+    when _to in ('rejected', 'expired') then _from in ('quote_sent', 'negotiating')
+    when _to = 'payment_failed' then _from in ('invoiced', 'payment_pending')
+    when _to = 'refunded' then false
+    -- A revised quote during negotiation is part of negotiating, not a step back.
+    else public.journey_stage_rank(_to) > public.journey_stage_rank(_from)
+  end;
+$$;
+
 -- A journey follows one invoice until that invoice is settled or cancelled.
 create or replace function public.trg_journey_on_invoice() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare v_id uuid; v_invoice uuid; v_current text;
+declare v_id uuid; v_invoice uuid; v_current text; v_stage text;
 begin
-  select id, invoice_id into v_id, v_invoice from public.sales_journeys
-   where company_id = new.company_id and customer_id = new.customer_id;
+  select id, invoice_id, stage into v_id, v_invoice, v_stage from public.sales_journeys
+   where company_id = new.company_id and customer_id = new.customer_id for update;
   if v_id is null then return new; end if;
   if tg_op = 'INSERT' then
+    -- A finished sale keeps the invoice it was about; a new one is just finance.
+    if v_stage in ('paid', 'refunded') and v_invoice is not null then return new; end if;
     if v_invoice is not null then
       select status::text into v_current from public.invoices where id = v_invoice;
       if v_current is not null and v_current not in ('paid', 'cancelled') then return new; end if;

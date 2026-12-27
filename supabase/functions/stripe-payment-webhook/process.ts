@@ -36,7 +36,8 @@ export const hashPaymentReference = async (value: string) =>
 
 export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: PaymentDeps): Promise<WebhookResult> {
   if (event.type === "account.updated") return await applyAccountUpdated(db, event as unknown as AccountUpdatedEvent);
-  if (event.type !== "checkout.session.completed") return { status: 200, body: { received: true, ignored: true } };
+  // Delayed methods (bank debits) complete unpaid and succeed in a later event.
+  if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") return { status: 200, body: { received: true, ignored: true } };
 
   const claim = await claimWebhookReceipt(db, { provider: "stripe", externalEventId: event.id, payload: event });
   if (claim.kind === "duplicate") return { status: 200, body: { received: true, status: "duplicate" } };

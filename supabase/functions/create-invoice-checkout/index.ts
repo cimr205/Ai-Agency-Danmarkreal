@@ -58,12 +58,18 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
       .eq("invoice_id",record.invoice_id).eq("company_id",record.company_id).neq("id",record.reference_id).is("consumed_at",null)
       .gt("expires_at",new Date().toISOString()).not("stripe_checkout_session_id","is",null);
     if(othersError) throw othersError;
-    for(const other of others??[]){
-      const id=other.stripe_checkout_session_id;
+    // The sales engine keeps its link on the journey, as "account:session".
+    const {data:journeys,error:journeyError}=await adminDb.from("sales_journeys").select("needs")
+      .eq("invoice_id",record.invoice_id).eq("company_id",record.company_id);
+    if(journeyError) throw journeyError;
+    const journeyIds=(journeys??[]).map((j)=>String((j.needs as Record<string,{value?:string}>)?.payment_ref?.value??"").split(":"))
+      .filter(([account,id])=>account===route.account&&id).map(([,id])=>id);
+    for(const id of [...(others??[]).map((o)=>o.stripe_checkout_session_id as string),...journeyIds]){
       try{ await stripe.checkout.sessions.expire(id,{},{stripeAccount:route.account}); }
       catch(cause){
         // Already expired is fine. Anything else may still collect money: hand out no second link.
         const state=await stripe.checkout.sessions.retrieve(id,{},{stripeAccount:route.account});
+        // A paid or completed older link means money may be on its way.
         if(state.status!=="expired"){
           await stripe.checkout.sessions.expire(session.id,{},{stripeAccount:route.account});
           throw cause;

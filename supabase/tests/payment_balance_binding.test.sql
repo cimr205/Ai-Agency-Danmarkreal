@@ -69,6 +69,25 @@ begin
   update public.invoices set status = 'cancelled' where id = v_second;
   if public.invoice_outstanding(v_second) <> 0 then raise exception 'Cancelled invoice still shows a balance'; end if;
 
+  -- A finished sale keeps its invoice; paying it again after a reversal restores it.
+  declare v_stage text; v_reversed uuid;
+  begin
+    update public.invoices set status = 'paid' where id = v_first;
+    select id into v_reversed from public.payments where invoice_id = v_first and reversed_at is null limit 1;
+    update public.payments set reversed_at = now(), reversal_reason = 'test' where id = v_reversed;
+    select stage into v_stage from public.sales_journeys where id = v_journey;
+    if v_stage <> 'refunded' then raise exception 'Expected refunded, got %', v_stage; end if;
+    insert into public.invoices (company_id, customer_id, invoice_number, amount, status, created_by)
+      values (v_company, v_customer, 'BAL-3', 500, 'sent', v_admin);
+    if (select invoice_id from public.sales_journeys where id = v_journey) <> v_first then
+      raise exception 'A new invoice took over a refunded journey';
+    end if;
+    insert into public.payments (company_id, invoice_id, amount, status, payment_method, created_by, idempotency_key)
+      values (v_company, v_first, public.invoice_outstanding(v_first), 'completed', 'manual', v_admin, 'bal-repaid');
+    select stage into v_stage from public.sales_journeys where id = v_journey;
+    if v_stage <> 'paid' then raise exception 'Repayment did not restore the journey: %', v_stage; end if;
+  end;
+
   -- Phone numbers: three at a time, service role only.
   rejected := false;
   begin
@@ -87,6 +106,15 @@ begin
   if has_table_privilege('authenticated', 'public.phone_provisions', 'delete') then
     raise exception 'Clients can still delete phone provisions';
   end if;
+
+  -- Platform calls: the hundred and first in a day is refused.
+  for i in 1..100 loop perform public.reserve_platform_call(v_company); end loop;
+  rejected := false;
+  begin
+    perform public.reserve_platform_call(v_company);
+  exception when sqlstate '54000' then rejected := true;
+  end;
+  if not rejected then raise exception 'The daily platform call limit was passed'; end if;
 
   -- The buckets the app uploads to exist; invoices are private.
   if not exists (select 1 from storage.buckets where id = 'company-logos') then raise exception 'company-logos bucket missing'; end if;

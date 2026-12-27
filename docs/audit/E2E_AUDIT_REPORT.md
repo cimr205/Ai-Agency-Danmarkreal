@@ -21,4 +21,4 @@ Skipped vitest tests need a live environment and count as not run.
 
 Reproduce: `VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_PUBLISHABLE_KEY=test-anon-key npm test`; database and browser tests run in GitHub Actions.
 
-Findings: ISSUE_TRACKER.md (16 fixed, 8 open).
+Findings: ISSUE_TRACKER.md (21 fixed, 7 open).

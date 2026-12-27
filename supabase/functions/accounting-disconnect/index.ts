@@ -1,7 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
-import { isTelephonyManager as isCompanyManager } from "../_shared/telephony.ts";
+import { isCompanyManager } from "../_shared/roles.ts";
 
 Deno.serve(withSentry("accounting-disconnect", async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });

@@ -148,6 +148,14 @@ describe('connected-account payment links from the sales journey', () => {
     expect(s.calls.map((c) => c.account)).toEqual(['acct_A', 'acct_B']);
     await expect(p.createLink({ companyId: 'co-c', invoiceId: 'x', amount: 1, currency: 'DKK', idempotencyKey: 'k3' })).rejects.toThrow(/no connected Stripe account/);
   });
+  it('makes no new link while an earlier one cannot be closed', async () => {
+    const s = fakeStripe({ status: 'complete', id: 'cs_2', url: 'https://checkout.stripe.test/y' });
+    const failingExpire = (async (url: string, init?: RequestInit) =>
+      url.endsWith('/expire') ? new Response('{}', { status: 400 }) : s.fetchFn(url, init)) as typeof fetch;
+    const p = new StripeConnectPaymentProvider('sk', async () => 'acct_A', { success: 's', cancel: 'c' }, failingExpire);
+    p.openSessions = async () => ['cs_old'];
+    await expect(p.createLink({ companyId: 'co-a', invoiceId: 'inv', amount: 10, currency: 'DKK', idempotencyKey: 'k' })).rejects.toThrow(/still open or paid/);
+  });
   it('reconciliation reports a mismatch instead of paid when the amount differs', async () => {
     const paidRight = new StripeConnectPaymentProvider('sk', async () => 'acct_A', { success: 's', cancel: 'c' }, fakeStripe({ payment_status: 'paid', amount_total: 125_000, currency: 'dkk' }).fetchFn);
     expect(await paidRight.status('acct_A:cs_1', { amount: 1250, currency: 'DKK' })).toBe('paid');

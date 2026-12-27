@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
+import { isCompanyManager } from "../_shared/roles.ts";
 
 const ECONOMIC_API_BASE = "https://restapi.e-conomic.com";
 
@@ -31,6 +32,9 @@ Deno.serve(withSentry("economic-sync", async (req) => {
     const ctx = await requireCompanyAuth(req);
     if (ctx instanceof Response) return ctx;
     const { supabase, user, companyId } = ctx;
+    if (!(await isCompanyManager(ctx.supabase, ctx.user.id))) {
+      return new Response(JSON.stringify({ error: "Only an owner or admin can manage accounting" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     const { action, customer_id, invoice_id } = await req.json();
 

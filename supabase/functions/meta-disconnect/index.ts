@@ -1,5 +1,5 @@
 import { withSentry } from "../_shared/sentry.ts";
-import { isTelephonyManager as isCompanyManager } from "../_shared/telephony.ts";
+import { isCompanyManager } from "../_shared/roles.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 
 const corsHeaders = {

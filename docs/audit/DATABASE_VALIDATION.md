@@ -6,7 +6,7 @@ New migrations (rollback notes in each file):
 
 | Migration | Change |
 |---|---|
-| 20261227140000_telephony_access | `phone_purchases`, purchase limit, clients can no longer delete `phone_provisions` |
+| 20261227140000_telephony_access | `phone_purchases`, `platform_calls`, purchase and call limits, clients can no longer delete `phone_provisions` |
 | 20261227141000_payment_balance_and_binding | outstanding balance, reversal reopens invoice, journey keeps its open invoice |
 | 20261227142000_invoice_storage | storage buckets and company-scoped policies |
 

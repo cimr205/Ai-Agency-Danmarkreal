@@ -5,7 +5,6 @@
 type Db = any;
 
 /** Outbound calls per company per 24 hours on the platform account. */
-export const PLATFORM_DAILY_CALL_LIMIT = 100;
 
 const E164 = /^\+[1-9][0-9]{7,14}$/;
 export const isE164 = (value: unknown): value is string => typeof value === "string" && E164.test(value);
@@ -13,14 +12,7 @@ export const isE164 = (value: unknown): value is string => typeof value === "str
 export const isPlatformAccount = (accountSid: string | null | undefined, platformSid: string | null | undefined) =>
   !!accountSid && !!platformSid && accountSid === platformSid;
 
-/** Owner or admin of the caller's company. A failed lookup denies. */
-export async function isTelephonyManager(db: Db, userId: string): Promise<boolean> {
-  const [admin, owner] = await Promise.all([
-    db.rpc("is_company_admin", { _user_id: userId }),
-    db.rpc("has_role", { _user_id: userId, _role: "owner" }),
-  ]);
-  return admin.data === true || owner.data === true;
-}
+export { isCompanyManager as isTelephonyManager } from "./roles.ts";
 
 /** Everyone but read-only members may place calls. A failed lookup denies. */
 export async function mayPlaceCalls(db: Db, userId: string): Promise<boolean> {

@@ -4,7 +4,7 @@
 
 - Production does not contain the fixes: #91, #92 and #93 are unmerged drafts. The P0 telephony hole is still live.
 - Real Stripe, Gmail, Meta and Twilio flows are not verified.
-- O1 and O2 (payment edge cases) are open P1s.
+- O1 (a checkout link can stay payable after a manual payment) is an open P0.
 - No real company has completed the whole journey without technical help.
 
 ## Release order (each step needs the owner's approval)

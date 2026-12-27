@@ -213,6 +213,21 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
     this.secretKey = secretKey; this.connectedAccount = connectedAccount; this.urls = urls; this.fetchFn = fetchFn;
   }
 
+  /** Checkout sessions the app already made for this invoice. */
+  openSessions?: (companyId: string, invoiceId: string) => Promise<string[]>;
+
+  /** Only one link per invoice may be payable; if one cannot be closed, make none. */
+  private async closeOthers(account: string, sessions: string[]) {
+    for (const id of sessions) {
+      const url = `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(id)}`;
+      const res = await this.fetchFn(`${url}/expire`, { method: "POST", headers: this.headers(account) });
+      if (res.ok) continue;
+      const state = await this.fetchFn(url, { headers: this.headers(account) });
+      const body = await state.json().catch(() => ({}));
+      if (body.status !== "expired") throw new Error(`An earlier payment link for this invoice is still open or paid`);
+    }
+  }
+
   private headers(account: string, idem?: string): Record<string, string> {
     const h: Record<string, string> = { authorization: `Bearer ${this.secretKey}`, "content-type": "application/x-www-form-urlencoded", "Stripe-Account": account };
     if (idem) h["Idempotency-Key"] = idem;
@@ -222,6 +237,7 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
   async createLink(i: { companyId: string; invoiceId: string; amount: number; currency: string; idempotencyKey: string }) {
     const account = await this.connectedAccount(i.companyId);
     if (!account) throw new Error("Tenant has no connected Stripe account");
+    if (this.openSessions) await this.closeOthers(account, await this.openSessions(i.companyId, i.invoiceId));
     const form = new URLSearchParams({
       mode: "payment", success_url: this.urls.success, cancel_url: this.urls.cancel,
       "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": i.currency.toLowerCase(),
