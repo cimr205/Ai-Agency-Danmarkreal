@@ -218,11 +218,16 @@ function ports(worker: string, closer: CloserBrain | null): ConductorPorts {
     sha256Hex: async (s) => sha(s), brain: closer, usage };
 }
 async function journeyOf(customerId: string) { return await must(svc.from("sales_journeys").select("*").eq("customer_id", customerId).single(), "journey") as Any; }
+const CLOCK_SKEW_MS = 2000;
 async function drive(customerId: string, closer: CloserBrain | null, maxPolls = 10) {
   const st = newStatus("sim");
   for (let i = 0; i < maxPolls; i++) {
     const j = await journeyOf(customerId);
-    if (!j.next_action || j.blocked_reason || new Date(j.next_action_at).getTime() > Date.now()) return j;
+    if (!j.next_action || j.blocked_reason) return j;
+    const dueInMs = new Date(j.next_action_at).getTime() - Date.now();
+    if (dueInMs > CLOCK_SKEW_MS) return j;
+    // next_action_at is the database's clock, which can be slightly ahead of this process. Wait instead of skipping the step.
+    if (dueInMs > 0) await new Promise((done) => setTimeout(done, dueInMs));
     await pollOnce(ports("sim", closer), st, { limit: 20, perTenant: 20 });
   }
   return await journeyOf(customerId);
@@ -230,11 +235,12 @@ async function drive(customerId: string, closer: CloserBrain | null, maxPolls = 
 
 // The owner in the simulation: approves what is within the business, answers questions it knows, declines the rest.
 async function ownerHandles(t: Tenant, c: WorldCompany, journeyId: string) {
-  const reqs = await must(t.owner.from("control_room_requests").select("id,kind,title,fact_key").eq("journey_id", journeyId).eq("status", "open"), "requests") as Array<{ id: string; kind: string; title: string; fact_key: string | null }>;
+  const reqs = await must(t.owner.from("control_room_requests").select("id,kind,action_name,fact_key").eq("journey_id", journeyId).eq("status", "open"), "requests") as Array<{ id: string; kind: string; action_name: string | null; fact_key: string | null }>;
   for (const r of reqs) {
-    if (r.kind === "approval") await must(t.owner.rpc("decide_control_room_request", { _request_id: r.id, _decision: "approved_once" }), "approve");
+    if (r.kind === "permission") await must(t.owner.rpc("decide_control_room_request", { _request_id: r.id, _decision: "approved_once" }), "approve");
     else await must(t.owner.rpc("decide_control_room_request", { _request_id: r.id, _decision: "corrected",
-      _correction: { value: `Det er ikke noget, ${c.name} har bekræftet. Sig venligt, at vi ikke kan love det, og tilbyd det, vi faktisk laver.` } }), "answer");
+      // An escalation may carry no fact key: same fallback as the Control Room (SalesEnginePage).
+      _correction: { key: r.fact_key ?? `control_room.${r.action_name?.replace(/[^a-z0-9.]/g, "_") ?? "answer"}`, value: `Det er ikke noget, ${c.name} har bekræftet. Sig venligt, at vi ikke kan love det, og tilbyd det, vi faktisk laver.` } }), "answer");
   }
   return reqs.length;
 }
