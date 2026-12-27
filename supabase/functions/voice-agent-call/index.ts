@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
+import { isE164, isPlatformAccount, mayPlaceCalls, PLATFORM_DAILY_CALL_LIMIT } from "../_shared/telephony.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -41,11 +42,14 @@ Deno.serve(withSentry("voice-agent-call", async (req) => {
       .single();
     if (!profile?.company_id) return jsonError("No company", 400);
 
+    if (!(await mayPlaceCalls(supabase, user.id))) return jsonError("Read-only members cannot place calls", 403);
+
     const paywall = await requireActiveCompany(profile.company_id);
     if (paywall) return paywall;
 
     const { agentId, toNumber, leadId } = await req.json();
     if (!agentId || !toNumber) return jsonError("Missing agentId or toNumber");
+    if (!isE164(toNumber)) return jsonError("The number must be in international format, for example +4512345678");
 
     const serviceClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -82,6 +86,9 @@ Deno.serve(withSentry("voice-agent-call", async (req) => {
       }
     }
 
+    // A company linked to the platform account stores no secret of its own.
+    if (isPlatformAccount(tenantTwilio?.account_sid, Deno.env.get("TWILIO_SID"))) usingPlatformCreds = true;
+
     if (!twilioSid || !twilioToken) {
       return jsonError("Twilio not connected. Connect Twilio in Power Dialer first.");
     }
@@ -89,18 +96,18 @@ Deno.serve(withSentry("voice-agent-call", async (req) => {
     // ─── Resolve from-number: prefer phone_provisions (shared with Power Dialer), else Twilio API ───
     let fromNumber: string | null = null;
 
-    if (!usingPlatformCreds) {
-      const { data: provision } = await serviceClient
-        .from("phone_provisions")
-        .select("phone_number")
-        .eq("company_id", profile.company_id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (provision?.phone_number) fromNumber = provision.phone_number;
-    }
+    const { data: provision } = await serviceClient
+      .from("phone_provisions")
+      .select("phone_number")
+      .eq("company_id", profile.company_id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (provision?.phone_number) fromNumber = provision.phone_number;
 
-    if (!fromNumber) {
+    // Only on the company's own account may any of its numbers be used: the
+    // platform account also holds other companies' numbers.
+    if (!fromNumber && !usingPlatformCreds) {
       const numRes = await fetch(
         `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/IncomingPhoneNumbers.json?PageSize=1`,
         { headers: { Authorization: twilioAuth(twilioSid, twilioToken) } },
@@ -111,6 +118,13 @@ Deno.serve(withSentry("voice-agent-call", async (req) => {
       }
       const numData = await numRes.json();
       fromNumber = numData?.incoming_phone_numbers?.[0]?.phone_number ?? null;
+    }
+
+    if (usingPlatformCreds) {
+      const { count, error: countErr } = await serviceClient.from("voice_calls").select("id", { count: "exact", head: true })
+        .eq("company_id", profile.company_id).eq("direction", "outbound").gt("created_at", new Date(Date.now() - 86_400_000).toISOString());
+      if (countErr) return jsonError("Could not check the call limit. Try again.", 503);
+      if ((count ?? 0) >= PLATFORM_DAILY_CALL_LIMIT) return jsonError("Daily call limit reached", 429);
     }
 
     if (!fromNumber) {

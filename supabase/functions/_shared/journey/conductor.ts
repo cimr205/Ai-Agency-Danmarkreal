@@ -117,6 +117,10 @@ async function one<T = Any>(q: PromiseLike<{ data: Any; error: Any }>): Promise<
   return (data ?? null) as T | null;
 }
 
+async function many<T = Any>(q: PromiseLike<{ data: Any; error: Any }>): Promise<T[]> {
+  return ((await one(q)) ?? []) as T[];
+}
+
 export interface JourneyContext {
   j: JourneyRow;
   customer: { id: string; name: string; company_name?: string | null; email: string | null; notes: string | null; attribution: Record<string, unknown> | null };
@@ -208,6 +212,17 @@ async function brainInput(p: ConductorPorts, ctx: JourneyContext, msg: { ref: st
 }
 
 // ── policy gate + email ─────────────────────────────────────────────────
+/** The latest request already made for this step of the journey, if any. */
+async function priorAction(p: ConductorPorts, j: JourneyRow, action: string, gateKey: string): Promise<{ status: string; input: Record<string, unknown>; preview: { subject?: string; body?: string } } | null> {
+  const row = await one(p.db.from("autopilot_actions").select("status,execution_payload,preview")
+    .eq("company_id", j.company_id).eq("entity_id", String(j.id)).eq("action_type", action)
+    .eq("execution_payload->>key", gateKey).order("created_at", { ascending: false }).limit(1).maybeSingle());
+  return row ? { status: row.status, input: row.execution_payload ?? {}, preview: row.preview ?? {} } : null;
+}
+
+const sameFields = (input: Record<string, unknown>, expected: Record<string, unknown>) =>
+  Object.entries(expected).every(([k, v]) => String(input[k]) === String(v));
+
 interface Gate { go: boolean; action_id?: string; awaiting_owner?: boolean; replay?: boolean; rejected?: boolean; reconcile?: boolean; by?: string; request_id?: string }
 
 async function gate(p: ConductorPorts, j: JourneyRow, action: string, input: Record<string, unknown>, reason: string, request: Record<string, unknown>): Promise<Gate> {
@@ -242,27 +257,41 @@ async function sendEmail(p: ConductorPorts, ctx: JourneyContext, msg: EmailInten
   if (!check.allowed) {
     return { sent: false, outcome: { outcome: "blocked", blockedReason: `contact_not_allowed:${check.reason}`, detail: { alternatives: check.alternatives } } };
   }
-  const previewBody = withOptOutIf(msg.body, check.requiresOptOut);
+  let subject = msg.subject;
+  let previewBody = withOptOutIf(msg.body, check.requiresOptOut);
   // The gate input is what the owner approves; links with secrets stay out of it.
-  const input = { to, subject: msg.subject, purpose: msg.purpose, key: msg.gateKey, ...(msg.extraInput ?? {}) };
+  // A templated mail with a link is bound to its exact text.
+  let input: Record<string, unknown> = { to, subject, purpose: msg.purpose, key: msg.gateKey, ...(msg.extraInput ?? {}),
+    ...(msg.prepare ? { body_sha256: await p.sha256Hex(previewBody) } : {}) };
+  const prior = await priorAction(p, ctx.j, "email.send", msg.gateKey);
+  // Written text can differ on every run. What was asked about is what is sent,
+  // unless the recipient or the terms changed, which needs a new approval.
+  if (prior && !msg.prepare && prior.preview.body && sameFields(prior.input, { to, purpose: msg.purpose, ...(msg.extraInput ?? {}) })) {
+    input = prior.input;
+    subject = prior.preview.subject ?? subject;
+    previewBody = prior.preview.body;
+  }
   const g = await gate(p, ctx.j, "email.send", input, msg.why, {
     title: msg.title, why: msg.why, recipient: to,
-    preview: { subject: msg.subject, body: previewBody },
+    preview: { subject, body: previewBody },
     consequence_accept: "Mailen sendes til kunden fra jeres forbundne konto.",
     consequence_reject: "Mailen sendes ikke; sagen venter på jer.",
   });
   if (!g.go) return { sent: false, outcome: gateOutcome(g, msg.gateKey) };
   const messageId = `<journey-${g.action_id}@ai-agency.dk>`;
-  const outgoing = (body: string): OutgoingEmail => ({ companyId: ctx.j.company_id, customerId: ctx.customer.id, to, subject: msg.subject, body, messageId, actionId: g.action_id! });
+  const outgoing = (body: string): OutgoingEmail => ({ companyId: ctx.j.company_id, customerId: ctx.customer.id, to, subject, body, messageId, actionId: g.action_id! });
+  // An earlier attempt may have reached the provider even though it failed here.
+  const retry = g.reconcile || prior?.status === "failed" || prior?.status === "executing";
   // Was this exact mail already sent? Our records first, then the provider itself.
   const alreadySent = async (): Promise<{ id: string; via: string } | null> => {
     const row = await one(p.db.from("emails").select("provider_message_id").eq("company_id", ctx.j.company_id).eq("message_id_header", messageId).maybeSingle());
     if (row) return { id: row.provider_message_id, via: "records" };
-    const found = p.email.findSent ? await p.email.findSent(outgoing(previewBody)).catch(() => null) : null;
+    const found = p.email.findSent ? await p.email.findSent(outgoing(previewBody)) : null;
     return found ? { id: found.providerMessageId, via: `${p.email.name}_lookup` } : null;
   };
-  if (g.reconcile) {
-    const already = await alreadySent();
+  if (retry) {
+    // If the provider cannot be asked, nothing is sent now; the step is retried.
+    const already = await alreadySent().catch((e) => { throw new StepError(`email provider lookup: ${(e as Error).message}`, "provider"); });
     if (already) {
       await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: already.id, reconciled: true, via: already.via } });
       return SENT;
@@ -276,7 +305,7 @@ async function sendEmail(p: ConductorPorts, ctx: JourneyContext, msg: EmailInten
   } catch (e) {
     // A timeout can come after the provider accepted the mail. If it was sent
     // under our Message-ID it happened: finish it, never send twice.
-    const recorded = await alreadySent();
+    const recorded = await alreadySent().catch(() => null);
     if (recorded) {
       await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: { provider_message_id: recorded.id, reconciled: true, via: recorded.via, after_error: (e as Error).message } });
       return SENT;
@@ -299,8 +328,14 @@ async function sendSocial(p: ConductorPorts, ctx: JourneyContext, msg: EmailInte
     return { sent: false, outcome: { outcome: "blocked", blockedReason: reason, detail: { what: msg.gateKey, window: w } } };
   }
   if (!p.social) return { sent: false, outcome: { outcome: "blocked", blockedReason: "social_not_connected", detail: { what: msg.gateKey, platform: w.platform } } };
-  const preview = msg.body;
-  const input = { recipient: `${w.platform}:${w.recipient_id}`, platform: w.platform, mode: w.mode, purpose: msg.purpose, key: msg.gateKey, ...(msg.extraInput ?? {}) };
+  let preview = msg.body;
+  let input: Record<string, unknown> = { recipient: `${w.platform}:${w.recipient_id}`, platform: w.platform, mode: w.mode, purpose: msg.purpose, key: msg.gateKey, ...(msg.extraInput ?? {}),
+    ...(msg.prepare ? { body_sha256: await p.sha256Hex(preview) } : {}) };
+  const prior = await priorAction(p, ctx.j, "social.message", msg.gateKey);
+  if (prior && !msg.prepare && prior.preview.body && sameFields(prior.input, { recipient: input.recipient, mode: w.mode, purpose: msg.purpose, ...(msg.extraInput ?? {}) })) {
+    input = prior.input;
+    preview = prior.preview.body;
+  }
   const g = await gate(p, ctx.j, "social.message", input, msg.why, {
     title: msg.title, why: msg.why, recipient: `${w.platform}:${w.recipient_id}`,
     preview: { body: preview, platform: w.platform, mode: w.mode, until: w.until },
@@ -614,16 +649,20 @@ const paymentRequest: Handler = async (p, ctx) => {
   if (!ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
   const inv = await one(p.db.from("invoices").select("id,amount,status").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
   if (!inv) return { outcome: "waiting", nextAction: null };
-  const compose = (url: string) => paymentMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, amount: Number(inv.amount), currency: "DKK", url });
+  // Ask for what is still owed; a part may already have been paid.
+  const due = Number(await call(p.db, "invoice_outstanding", { _invoice_id: inv.id }));
+  if (!(due > 0)) return { outcome: "waiting", nextAction: null };
+  const attempts = await many(p.db.from("payments").select("id").eq("invoice_id", inv.id).eq("company_id", ctx.j.company_id));
+  const compose = (url: string) => paymentMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, amount: due, currency: "DKK", url });
   let ref = "";
   const r = await sendEmail(p, ctx, {
     ...compose("[payment-link]"), purpose: "service", gateKey: `payment.request.${inv.id}`, title: `Send betalingslink til ${ctx.customer.name}`,
-    why: "Faktura er oprettet", extraInput: { invoice_id: inv.id, amount: inv.amount },
+    why: "Faktura er oprettet", extraInput: { invoice_id: inv.id, amount: due },
     prepare: async () => {
-      // The provider de-duplicates on the invoice, so a retry returns the same link.
-      const link = await p.payments.createLink({ companyId: ctx.j.company_id, invoiceId: inv.id, amount: Number(inv.amount), currency: "DKK", idempotencyKey: `invoice:${inv.id}` });
+      // The provider de-duplicates on the key: a retry returns the same link, a changed balance a new one.
+      const link = await p.payments.createLink({ companyId: ctx.j.company_id, invoiceId: inv.id, amount: due, currency: "DKK", idempotencyKey: `invoice:${inv.id}:${Math.round(due * 100)}:${attempts.length}` });
       ref = link.ref;
-      await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { payment_ref: link.ref, payment_provider: p.payments.name }, _source_ref: `invoice:${inv.id}` });
+      await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { payment_ref: link.ref, payment_provider: p.payments.name, payment_amount: due, payment_invoice_id: inv.id }, _source_ref: `invoice:${inv.id}` });
       return compose(link.url).body;
     },
   });
@@ -637,14 +676,25 @@ const paymentReconcile: Handler = async (p, ctx) => {
   if (!ref || !ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
   const inv = await one(p.db.from("invoices").select("id,amount").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
   if (!inv) return { outcome: "waiting", nextAction: null };
-  const status = await p.payments.status(ref, { amount: Number(inv.amount), currency: "DKK" });
+  // A link is only ever reconciled against the invoice it was made for.
+  const linkedInvoice = needValue<string>(ctx.j, "payment_invoice_id");
+  if (linkedInvoice && linkedInvoice !== inv.id) return { outcome: "waiting", nextAction: null };
+  // The signed webhook may already have registered this session.
+  const registered = await one(p.db.from("payments").select("id").eq("company_id", ctx.j.company_id).eq("idempotency_key", ref).maybeSingle());
+  if (registered) return { outcome: "done" };
+  const requested = Number(needValue(ctx.j, "payment_amount") ?? inv.amount);
+  const status = await p.payments.status(ref, { amount: requested, currency: "DKK" });
   if (status === "pending") return { outcome: "waiting", nextAction: "payment.reconcile", nextAt: new Date(p.now().getTime() + 86400_000).toISOString() };
   if (status === "mismatch") {
     return escalate(p, ctx, { kind: "escalation", title: "Betalingen passer ikke til fakturaen", why: "Stripe melder betaling, men beløb eller valuta afviger fra fakturaen. Den er ikke registreret.",
       data_basis: { invoice_id: inv.id, payment_ref: ref }, dedupe_key: `payment-mismatch:${inv.id}` });
   }
   if (status === "paid") {
-    await call(p.db, "register_invoice_payment_service", { p_company_id: ctx.j.company_id, p_invoice_id: inv.id, p_amount: Number(inv.amount), p_payment_method: p.payments.name, p_paid_at: p.now().toISOString(), p_idempotency_key: ref, p_external_reference: ref });
+    if (requested > Number(await call(p.db, "invoice_outstanding", { _invoice_id: inv.id }))) {
+      return escalate(p, ctx, { kind: "escalation", title: "Kunden har betalt for meget", why: "Stripe har modtaget et beløb, der er større end fakturaens restsaldo. Betalingen er ikke registreret; tjek den og refundér forskellen.",
+        data_basis: { invoice_id: inv.id, payment_ref: ref }, dedupe_key: `payment-overpaid:${inv.id}` });
+    }
+    await call(p.db, "register_invoice_payment_service", { p_company_id: ctx.j.company_id, p_invoice_id: inv.id, p_amount: requested, p_payment_method: p.payments.name, p_paid_at: p.now().toISOString(), p_idempotency_key: ref, p_external_reference: ref });
   } else {
     await call(p.db, "record_invoice_payment_failure", { _company_id: ctx.j.company_id, _invoice_id: inv.id, _reason: "provider reported failure" });
   }

@@ -7,6 +7,7 @@ import { CvrLookupField } from '@/components/shared/CvrLookupField';
 import { useModuleAvailability, useSyncFinancePayments } from '@/hooks/api/useIntegrations';
 import { useGmailAccount, useConnectGmail, useSendEmail } from '@/hooks/api/useEmail';
 import { supabase } from '@/integrations/supabase/client';
+import { uploadInvoicePdf } from '@/lib/invoiceEmail';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -285,27 +286,22 @@ export default function InvoicesPage() {
       const pdfData = buildPdfData(emailDialogInvoice, company, formatCurrency, locale, statusLabels);
       const blob = await generateInvoicePdf(pdfData, pdfTemplate);
 
-      // Upload to storage
-      const fileName = `invoices/${emailDialogInvoice.id}/${emailDialogInvoice.invoice_number}.pdf`;
-      const { error: uploadErr } = await supabase.storage.from('company-logos').upload(fileName, blob, {
-        contentType: 'application/pdf',
-        upsert: true,
-      });
-
-      let pdfUrl = '';
-      if (!uploadErr) {
-        const { data: urlData } = supabase.storage.from('company-logos').getPublicUrl(fileName);
-        pdfUrl = urlData.publicUrl;
-      }
+      // No PDF link, no mail: this throws when the upload or the link fails.
+      const pdfUrl = await uploadInvoicePdf(supabase.storage.from('invoice-documents'), emailDialogInvoice, blob);
 
       // Build HTML email with PDF link
       const htmlBody = emailMessage.replace(/\n/g, '<br/>') +
-        (pdfUrl ? `<br/><br/><a href="${pdfUrl}" style="display:inline-block;padding:12px 24px;background:#1e40af;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;">📄 ${tl(locale, 'Download faktura PDF', 'Download Invoice PDF')}</a>` : '');
+        `<br/><br/><a href="${pdfUrl}" style="display:inline-block;padding:12px 24px;background:#1e40af;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;">📄 ${tl(locale, 'Download faktura PDF', 'Download Invoice PDF')}</a>`;
 
       await sendEmail.mutateAsync({ to: emailTo, subject: emailSubject, message: htmlBody });
-      if (emailDialogInvoice?.status === 'draft') await updateStatus.mutateAsync({ id: emailDialogInvoice.id, status: 'sent' });
+      // The mail is out. A failed status change must not look like a failed
+      // send, or the customer gets the invoice twice.
       toast.success(t('pages.invoices.emailSent'));
       setEmailDialogInvoice(null);
+      if (emailDialogInvoice.status === 'draft') {
+        await updateStatus.mutateAsync({ id: emailDialogInvoice.id, status: 'sent' })
+          .catch((err) => { reportError(err, { module: 'invoices', action: 'mark_invoice_sent' }); toast.error(t('pages.invoices.statusNotUpdated')); });
+      }
     } catch {
       toast.error(t('pages.invoices.emailSentError'));
     } finally {

@@ -238,7 +238,9 @@ Deno.serve(withSentry("process-campaign-email-jobs", async (req) => {
       const search = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(`rfc822msgid:${messageId}`)}&maxResults=1`, {
         headers: { Authorization: `Bearer ${account.access_token}` },
       })
-      const searchResult = search.ok ? await search.json() : { messages: [] }
+      // Not knowing is not "not sent": fail this attempt and retry later.
+      if (!search.ok) throw new Error(`Sent-mail lookup failed: ${search.status}`)
+      const searchResult = await search.json()
       let providerMessageId = searchResult.messages?.[0]?.id as string | undefined
 
       if (!providerMessageId) {

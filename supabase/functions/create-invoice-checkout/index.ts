@@ -33,12 +33,20 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
   });
   if(error) return json({error:error.message},error.code==="P0002"?404:400);
 
-  const record=reference as {reference_id:string;invoice_number:string;amount:number;company_id:string};
+  const record=reference as {reference_id:string;invoice_number:string;amount:number;company_id:string;invoice_id:string};
   const stripeSecretKey=Deno.env.get("STRIPE_SECRET_KEY");
   if(!stripeSecretKey) return json({error:"STRIPE_SECRET_KEY not configured"},500);
   const stripe=new Stripe(stripeSecretKey,{apiVersion:"2025-08-27.basil"});
   const appUrl=(Deno.env.get("APP_URL")??"https://www.aiagencydanmark.dk").replace(/\/$/,"");
   try{
+    // Only one link per invoice may be payable: close earlier ones first.
+    const {data:earlier}=await adminDb.from("invoice_payment_references").select("stripe_checkout_session_id")
+      .eq("invoice_id",record.invoice_id).eq("company_id",record.company_id).is("consumed_at",null)
+      .gt("expires_at",new Date().toISOString()).not("stripe_checkout_session_id","is",null);
+    for(const old of earlier??[]){
+      await stripe.checkout.sessions.expire(old.stripe_checkout_session_id,{},{stripeAccount:route.account})
+        .catch((cause: unknown)=>console.warn("earlier checkout session not expired",cause instanceof Error?cause.message:String(cause)));
+    }
     const session=await stripe.checkout.sessions.create({
       mode:"payment",
       line_items:[{price_data:{currency:"dkk",unit_amount:Math.round(Number(record.amount)*100),product_data:{name:`Invoice ${record.invoice_number}`}},quantity:1}],

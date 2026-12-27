@@ -270,6 +270,12 @@ async function main() {
   check("approved once: the mail goes out and the journey resumes", !!lastMailTo(bMail) && !jb.blocked_reason, { blocked: jb.blocked_reason });
   const sentB = email.sent.filter((m) => m.to === bMail).length;
   check("approved action ran exactly once", sentB === 1, sentB);
+  const approved = (reqs[0] as { autopilot_action_id: string }).autopilot_action_id;
+  const asked = await must(svc.from("autopilot_actions").select("preview").eq("id", approved).single(), "approved preview");
+  const preview = (asked as { preview: { subject?: string; body?: string } }).preview;
+  const delivered = lastMailTo(bMail);
+  check("the mail sent is the one the owner approved", delivered?.subject === preview.subject && delivered?.body === preview.body,
+    { approved: preview, subject: delivered?.subject, body: delivered?.body });
 
   // Same decision made on the approval page (Operating Manager writes the status with the service role).
   const b2Mail = `ida-${randomBytes(3).toString("hex")}@kunde.test`;

@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
-import { usePayments, useCreatePayment, useInvoices } from '@/hooks/api/useFinance';
+import { usePayments, useCreatePayment, useInvoices, sumReceived } from '@/hooks/api/useFinance';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -57,9 +57,9 @@ export default function PaymentsPage() {
 
   const allPayments = payments ?? [];
   const filteredPayments = statusFilter === 'all' ? allPayments : allPayments.filter(p => p.status === statusFilter);
-  const completedPayments = allPayments.filter(p => p.status === 'completed');
+  const completedPayments = allPayments.filter(p => p.status === 'completed' && !p.reversed_at);
   const pendingPayments = allPayments.filter(p => p.status === 'pending');
-  const totalCompleted = completedPayments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const totalCompleted = sumReceived(allPayments);
 
   const unpaidInvoices = invoices?.filter(i => i.status !== 'paid' && i.status !== 'cancelled') ?? [];
   const selectedInvoice = unpaidInvoices.find(i => i.id === selectedInvoiceId);

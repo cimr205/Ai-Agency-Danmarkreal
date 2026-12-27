@@ -92,7 +92,7 @@ serve(withSentry("autopilot-brief", async (req) => {
       supabase.from("invoices").select("id, invoice_number, amount, status, due_date, customers(name)")
         .eq("company_id", companyId).in("status", ["sent", "overdue"]).order("due_date", { ascending: true }).limit(30),
       // Recent payments (24h)
-      supabase.from("payments").select("id, amount, paid_at, customers(name)")
+      supabase.from("payments").select("id, amount, paid_at, customers(name)").eq("status", "completed").is("reversed_at", null)
         .eq("company_id", companyId).gte("paid_at", twentyFourHoursAgo).limit(10),
       // Employees
       supabase.from("employee_profiles").select("id, full_name, position, department, start_date, is_active")

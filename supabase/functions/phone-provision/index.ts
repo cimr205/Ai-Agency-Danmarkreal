@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
+import { isTelephonyManager } from "../_shared/telephony.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,6 +32,9 @@ Deno.serve(withSentry("phone-provision", async (req) => {
       .single();
     if (!profile?.company_id) throw new Error("No company");
 
+    if (!(await isTelephonyManager(supabase, user.id))) {
+      return new Response(JSON.stringify({ error: "Only an owner or admin can buy numbers" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const paywall = await requireActiveCompany(profile.company_id);
     if (paywall) return paywall;
 
@@ -38,7 +42,12 @@ Deno.serve(withSentry("phone-provision", async (req) => {
     const twilioToken = Deno.env.get("TWILIO_TOKEN");
     if (!twilioSid || !twilioToken) throw new Error("Twilio credentials not configured");
 
-    const { areaCode } = await req.json().catch(() => ({ areaCode: "45" }));
+    const body = await req.json().catch(() => ({}));
+    const areaCode = /^[0-9]{2,5}$/.test(String(body?.areaCode ?? "")) ? String(body.areaCode) : "45";
+
+    // Take the company's place under the limit before money is spent.
+    const { data: purchaseId, error: limitErr } = await supabase.rpc("reserve_phone_purchase", { _company_id: profile.company_id, _user_id: user.id });
+    if (limitErr) throw new Error(limitErr.message);
 
     // Buy number from Twilio
     const twilioRes = await fetch(
@@ -55,10 +64,13 @@ Deno.serve(withSentry("phone-provision", async (req) => {
 
     if (!twilioRes.ok) {
       const err = await twilioRes.text();
+      // A 4xx is a definite refusal; anything else may have bought a number.
+      if (twilioRes.status < 500) await supabase.from("phone_purchases").update({ status: "failed" }).eq("id", purchaseId);
       throw new Error(`Twilio error: ${err}`);
     }
 
     const twilioData = await twilioRes.json();
+    await supabase.from("phone_purchases").update({ phone_number: twilioData.phone_number, twilio_sid: twilioData.sid }).eq("id", purchaseId);
 
     // Store in DB using service role for insert
     const serviceClient = createClient(
@@ -77,12 +89,13 @@ Deno.serve(withSentry("phone-provision", async (req) => {
       .single();
 
     if (dbErr) throw new Error(`DB error: ${dbErr.message}`);
+    await supabase.from("phone_purchases").update({ status: "completed" }).eq("id", purchaseId);
 
     return new Response(JSON.stringify(provision), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    return new Response(JSON.stringify({ error: e.message }), {
+    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : String(e) }), {
       status: 400,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

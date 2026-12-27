@@ -17,6 +17,7 @@ const INVOICES = [
 
 function backend() {
   const registered: Array<Record<string, unknown>> = [];
+  const outstanding: Record<string, number> = {};
   const db = createFakeWebhookDb({
     resolve_invoice_payment_reference: async (args) => {
       const byToken: Record<string, unknown> = {
@@ -34,6 +35,7 @@ function backend() {
       return { data: { payment_id: `pay-${registered.length}`, idempotent_replay: replay } };
     },
     consume_invoice_payment_reference: () => ({ data: null }),
+    invoice_outstanding: (args) => ({ data: outstanding[String(args._invoice_id)] ?? INVOICES.find((i) => i.id === args._invoice_id)?.amount }),
     apply_merchant_account_update: (args) => {
       const m = MERCHANTS.find((x) => x.stripe_account_id === args._stripe_account_id);
       if (!m) return { error: { message: 'Unknown connected account', code: 'P0002' } };
@@ -44,7 +46,7 @@ function backend() {
   });
   db.tables.payment_merchant_accounts = MERCHANTS.map((m) => ({ ...m }));
   db.tables.invoices = INVOICES.map((i) => ({ ...i }));
-  return { db, registered };
+  return { db, registered, outstanding };
 }
 
 let seq = 0;
@@ -100,6 +102,15 @@ describe('payment webhook: verified tenant link, amount and idempotency', () => 
     expect((await processPaymentEvent(ev, { db, alert: alert() })).body.status).toBe('duplicate');
     expect(registered).toHaveLength(1);
     expect(registered[0].p_idempotency_key).toBe(`acct_A:${ev.data.object.id}`);
+  });
+  it('takes what is still owed after a part payment, never the full total again', async () => {
+    const { db, registered, outstanding } = backend();
+    outstanding['inv-a'] = 650;
+    const full = await processPaymentEvent(paid('acct_A', { invoice_id: 'inv-a', company_id: 'co-a' }, 125_000), { db, alert: alert() });
+    expect(full.body.status).toBe('unresolved');
+    const rest = await processPaymentEvent(paid('acct_A', { invoice_id: 'inv-a', company_id: 'co-a' }, 65_000), { db, alert: alert() });
+    expect(rest.body.status).toBe('processed');
+    expect(registered.map((r) => r.p_amount)).toEqual([650]);
   });
   it('rejects a wrong amount or currency', async () => {
     const { db, registered } = backend();
