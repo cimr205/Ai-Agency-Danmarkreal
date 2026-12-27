@@ -1,4 +1,5 @@
 import { withSentry } from "../_shared/sentry.ts";
+import { ilikeExact, orIlike, searchTerm } from "../_shared/postgrestFilter.ts";
 import { hasLeadSelector } from "../_shared/leadSelector.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
@@ -468,13 +469,14 @@ async function executeTool(
 
       case "search_leads": {
         const { query } = args;
-        const q = `%${query}%`;
+        const q = searchTerm(query);
+        if (q === null) return { success: true, result: "Angiv en tekst at søge efter." };
         const { data: leads } = await supabase
           .from("customers")
           .select("id, name, email, company_name, status, score, value, tags, industry")
           .eq("company_id", companyId)
           .eq("record_type", "lead")
-          .or(`name.ilike.${q},email.ilike.${q},company_name.ilike.${q}`)
+          .or(orIlike(["name", "email", "company_name"], q))
           .limit(10);
         if (!leads?.length) return { success: true, result: `Ingen leads fundet for "${query}".` };
         const list = leads.map((l: { name: string; email: string; id: string; company_name?: string; score?: number; status?: string; tags?: string[]; industry?: string }) => `- **${l.name}** (${l.email}, ID: ${l.id}) – ${l.company_name || "Ingen virksomhed"}, score: ${l.score}, status: ${l.status}, tags: ${(l.tags || []).join(", ") || "ingen"}, branche: ${l.industry || "ikke sat"}`).join("\n");
@@ -497,8 +499,10 @@ async function executeTool(
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_status) query = query.eq("status", filter_status);
           if (filter_search) {
-            const q = `%${filter_search}%`;
-            query = query.or(`name.ilike.${q},email.ilike.${q},company_name.ilike.${q}`);
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
+            query = query.or(orIlike(["name", "email", "company_name"], q));
           }
         }
         query = query.limit(200);
@@ -529,8 +533,10 @@ async function executeTool(
         } else {
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_search) {
-            const q = `%${filter_search}%`;
-            query = query.or(`name.ilike.${q},email.ilike.${q},company_name.ilike.${q}`);
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
+            query = query.or(orIlike(["name", "email", "company_name"], q));
           }
         }
         // Only get leads that actually have these tags
@@ -580,8 +586,10 @@ async function executeTool(
         if (lead_ids?.length) {
           query = query.in("id", lead_ids);
         } else if (filter_search) {
-          const q = `%${filter_search}%`;
-          query = query.or(`name.ilike.${q},email.ilike.${q},company_name.ilike.${q}`);
+          const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
+          query = query.or(orIlike(["name", "email", "company_name"], q));
         } else {
           return { success: false, result: "Angiv enten lead_ids eller filter_search for at vælge leads." };
         }
@@ -616,8 +624,10 @@ async function executeTool(
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_status) query = query.eq("status", filter_status);
           if (filter_search) {
-            const q = `%${filter_search}%`;
-            query = query.or(`name.ilike.${q},email.ilike.${q},company_name.ilike.${q}`);
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
+            query = query.or(orIlike(["name", "email", "company_name"], q));
           }
           if (filter_tags?.length) query = query.overlaps("tags", filter_tags);
         }
@@ -638,13 +648,14 @@ async function executeTool(
 
       case "search_customers": {
         const { query } = args;
-        const q = `%${query}%`;
+        const q = searchTerm(query);
+        if (q === null) return { success: true, result: "Angiv en tekst at søge efter." };
         const { data: customers } = await supabase
           .from("customers")
           .select("name, email, phone, vat_number, address")
           .eq("company_id", companyId)
           .eq("record_type", "customer")
-          .or(`name.ilike.${q},email.ilike.${q},vat_number.ilike.${q}`)
+          .or(orIlike(["name", "email", "vat_number"], q))
           .limit(10);
         if (!customers?.length) return { success: true, result: `Ingen kunder fundet for "${query}".` };
         const list = customers.map((c: { name: string; email: string; vat_number?: string; address?: string }) => `- **${c.name}** (${c.email}) – CVR: ${c.vat_number || "N/A"}, ${c.address || ""}`).join("\n");
@@ -696,7 +707,7 @@ async function executeTool(
             .from("lead_folders")
             .select("id")
             .eq("company_id", companyId)
-            .ilike("name", folder_name)
+            .ilike("name", ilikeExact(String(folder_name)))
             .limit(1);
           if (existing?.length) {
             targetFolderId = existing[0].id;
@@ -724,8 +735,10 @@ async function executeTool(
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_status) query = query.eq("status", filter_status);
           if (filter_search) {
-            const q = `%${filter_search}%`;
-            query = query.or(`name.ilike.${q},email.ilike.${q},company_name.ilike.${q}`);
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
+            query = query.or(orIlike(["name", "email", "company_name"], q));
           }
           if (filter_tags?.length) query = query.overlaps("tags", filter_tags);
         }
@@ -759,8 +772,10 @@ async function executeTool(
           if (filter_industry) query = query.eq("industry", filter_industry);
           if (filter_status) query = query.eq("status", filter_status);
           if (filter_search) {
-            const q = `%${filter_search}%`;
-            query = query.or(`name.ilike.${q},email.ilike.${q},company_name.ilike.${q}`);
+            const q = searchTerm(filter_search);
+            // Never let a blank filter turn into "%%" (every lead) in a bulk action.
+            if (q === null) return { success: false, result: "Søgefilteret er tomt. Angiv tekst at søge efter, eller vælg leads direkte." };
+            query = query.or(orIlike(["name", "email", "company_name"], q));
           }
           if (filter_tags?.length) query = query.overlaps("tags", filter_tags);
           if (filter_folder_name) {
@@ -768,7 +783,7 @@ async function executeTool(
               .from("lead_folders")
               .select("id")
               .eq("company_id", companyId)
-              .ilike("name", filter_folder_name)
+              .ilike("name", ilikeExact(String(filter_folder_name)))
               .limit(1);
             if (folder?.length) query = query.eq("folder_id", folder[0].id);
             else return { success: false, result: `Mappe "${filter_folder_name}" ikke fundet.` };

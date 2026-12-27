@@ -4,6 +4,7 @@
 
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
+import { MAX_SEARCH_TERM_LENGTH, orIlike } from "../_shared/postgrestFilter.ts";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
@@ -227,7 +228,7 @@ async function execTool(
           .from("customers")
           .select("id,name,email,phone")
           .eq("company_id", companyId)
-          .or(`name.ilike.%${q}%,email.ilike.%${q}%`)
+          .or(orIlike(["name", "email"], q.slice(0, MAX_SEARCH_TERM_LENGTH)))
           .limit(8);
         if (error) return { ok: false, error: error.message };
         return { ok: true, data };

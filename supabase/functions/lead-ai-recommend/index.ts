@@ -1,4 +1,5 @@
 import { withSentry } from "../_shared/sentry.ts";
+import { ilikeContains } from "../_shared/postgrestFilter.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
@@ -100,7 +101,7 @@ serve(withSentry("lead-ai-recommend", async (req) => {
       .from("deals")
       .select("title, stage, value, notes, created_at")
       .eq("company_id", lead.company_id)
-      .ilike("notes", `%${lead.name}%`)
+      .ilike("notes", ilikeContains(String(lead.name ?? "")))
       .limit(5);
 
     const daysSinceTouch = lead.last_touched_at

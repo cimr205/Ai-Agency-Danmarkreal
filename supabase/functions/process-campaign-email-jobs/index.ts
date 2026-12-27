@@ -1,4 +1,8 @@
 import { withSentry } from "../_shared/sentry.ts";
+
+// Same normalization as the generated column email_suppression_list.normalized_email
+// (lower(trim(email))): Postgres trim() strips spaces only, unlike JS trim().
+const postgresNormalizedEmail = (email: string) => email.replace(/^ +| +$/g, '').toLowerCase()
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 type Delivery = {
@@ -215,8 +219,11 @@ Deno.serve(withSentry("process-campaign-email-jobs", async (req) => {
 
   for (const delivery of deliveries) {
     try {
-      const { data: suppressed } = await supabase.from('email_suppression_list').select('id')
-        .eq('company_id', delivery.company_id).eq('normalized_email', delivery.recipient_email.trim().toLowerCase()).maybeSingle()
+      const { data: suppressed, error: suppressionError } = await supabase.from('email_suppression_list').select('id')
+        .eq('company_id', delivery.company_id).eq('normalized_email', postgresNormalizedEmail(delivery.recipient_email)).maybeSingle()
+      // Fail closed: if we cannot tell whether the recipient unsubscribed, do
+      // not send. The throw marks the delivery failed and it is retried later.
+      if (suppressionError) throw new Error(`Suppression check failed: ${suppressionError.message}`)
       if (suppressed) {
         await supabase.rpc('complete_email_delivery', { p_delivery_id: delivery.delivery_id, p_lock_token: delivery.lock_token, p_status: 'suppressed', p_error: 'Recipient is suppressed' })
         results.push({ id: delivery.delivery_id, status: 'suppressed' })
