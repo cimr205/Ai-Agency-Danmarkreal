@@ -205,6 +205,8 @@ test.describe("sales engine (tenant A)", () => {
     await expect.poll(async () => (await must(svc.from("booking_settings").select("min_notice_hours").eq("company_id", companyId).maybeSingle(), "booking"))?.min_notice_hours ?? null).toBe(12);
 
     await expect(page.getByTestId("merchant-status")).toHaveText("Not connected");
+    // The "Saved." messages slide over this button; a click during that moment lands on them.
+    await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Connect Stripe" }).click();
     await expect(page.getByText("Stripe is not set up on the platform yet.").first()).toBeVisible();
   });
