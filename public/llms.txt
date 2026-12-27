@@ -1,6 +1,6 @@
 # AI Agency Danmark
 
-> All-in-one business software for Danish companies: CRM and sales pipeline, invoicing, HR, tasks, calendar, inbox and an AI assistant in one system. Built in Denmark (CVR 45949923, Copenhagen). One price: 499 DKK per user per month, every module included, no lock-in. 3-day free trial.
+> All-in-one business software for Danish companies: CRM and sales pipeline, invoicing, HR, tasks, calendar, inbox and an AI assistant in one system. Built in Denmark (CVR 45949923, Copenhagen). One price: 499 DKK excl. VAT per user per month, every module included, no lock-in. 3-day free trial.
 
 Available in Danish (primary), English and German under the locale prefixes /da, /en and /de.
 
@@ -18,7 +18,7 @@ Available in Danish (primary), English and German under the locale prefixes /da,
 ## Facts
 
 - Modules: CRM & sales pipeline, lead generation, quotes, invoicing & payments, HR (employees, leave, work schedule, time tracking), tasks, calendar, inbox, AI assistant
-- Pricing: 499 DKK per user per month, all modules and webhooks included
+- Pricing: 499 DKK excl. VAT per user per month, all modules and webhooks included
 - Contract: cancel at any time, no binding period
 - Data import: CSV import of leads
 

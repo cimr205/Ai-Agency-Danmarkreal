@@ -233,7 +233,7 @@ export function SalesPdfDownload() {
 
     doc.setFontSize(12);
     doc.setFont('helvetica', 'normal');
-    doc.text(tl(locale, 'per bruger / måned', 'per user / month'), margin + 100, y + 35);
+    doc.text(tl(locale, 'per bruger / måned\nekskl. moms', 'per user / month\nexcl. VAT'), margin + 100, y + 30);
 
     doc.setFontSize(10);
     doc.text(tl(locale, 'Alt inkluderet. Ingen bindingsperiode. Ingen skjulte gebyrer.', 'Everything included. No commitment. No hidden fees.'), margin + 15, y + 48);
