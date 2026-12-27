@@ -246,9 +246,20 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
       "metadata[invoice_id]": i.invoiceId, "metadata[company_id]": i.companyId,
       "payment_intent_data[metadata][invoice_id]": i.invoiceId,
     });
-    const res = await this.fetchFn("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: this.headers(account, i.idempotencyKey), body: form });
-    const body = await res.json();
-    if (!res.ok || !body.id || !body.url) throw new Error(`Stripe checkout failed: ${res.status} ${body?.error?.message ?? ""}`.trim());
+    let body: { id?: string; url?: string; error?: { message?: string } } = {};
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const key = attempt ? `${i.idempotencyKey}:r${attempt}` : i.idempotencyKey;
+      const res = await this.fetchFn("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: this.headers(account, key), body: form });
+      body = await res.json();
+      if (!res.ok || !body.id || !body.url) throw new Error(`Stripe checkout failed: ${res.status} ${body?.error?.message ?? ""}`.trim());
+      if (!this.openSessions) break;
+      // Stripe repeats its first answer for a key, even if that session has been closed since.
+      const now = await this.fetchFn(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(body.id)}`, { headers: this.headers(account) });
+      if (!now.ok) throw new Error(`Stripe status failed: ${now.status}`);
+      if ((await now.json()).status !== "expired") break;
+      body = {};
+    }
+    if (!body.id || !body.url) throw new Error("Stripe checkout failed: no open session");
     return { ref: `${account}:${body.id}`, url: body.url as string };
   }
 

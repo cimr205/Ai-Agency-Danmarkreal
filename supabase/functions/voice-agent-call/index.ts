@@ -148,7 +148,10 @@ Deno.serve(withSentry("voice-agent-call", async (req) => {
       })
       .select()
       .single();
-    if (callErr || !callRow) return jsonError(callErr?.message || "Failed to create call row");
+    if (callErr || !callRow) {
+      if (platformCall) await serviceClient.from("platform_calls").update({ status: "failed" }).eq("id", platformCall);
+      return jsonError(callErr?.message || "Failed to create call row");
+    }
 
     const baseUrl = `${Deno.env.get("SUPABASE_URL")}/functions/v1`;
     const twimlUrl = `${baseUrl}/voice-agent-twiml?call_id=${callRow.id}`;

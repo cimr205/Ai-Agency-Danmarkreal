@@ -37,7 +37,8 @@ export const hashPaymentReference = async (value: string) =>
 export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: PaymentDeps): Promise<WebhookResult> {
   if (event.type === "account.updated") return await applyAccountUpdated(db, event as unknown as AccountUpdatedEvent);
   // Delayed methods (bank debits) complete unpaid and succeed in a later event.
-  if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") return { status: 200, body: { received: true, ignored: true } };
+  const delayedFailed = event.type === "checkout.session.async_payment_failed";
+  if (!delayedFailed && event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") return { status: 200, body: { received: true, ignored: true } };
 
   const claim = await claimWebhookReceipt(db, { provider: "stripe", externalEventId: event.id, payload: event });
   if (claim.kind === "duplicate") return { status: 200, body: { received: true, status: "duplicate" } };
@@ -95,7 +96,17 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
 
   try {
     const reference = session.metadata?.invoice_payment_reference;
-    if (session.payment_status !== "paid") return await unresolved("Checkout session is not paid");
+    if (session.payment_status !== "paid") {
+      // A bank debit settles days later: keep the link's reference until Stripe
+      // reports the outcome, and release it if the payment fails.
+      if (reference) {
+        const until = new Date(Date.now() + (delayedFailed ? 0 : 14 * 86_400_000)).toISOString();
+        const { error } = await db.from("invoice_payment_references").update({ expires_at: until })
+          .eq("token_hash", await hashPaymentReference(reference)).eq("stripe_checkout_session_id", session.id);
+        if (error) throw new Error(`Payment reference update failed: ${error.message}`);
+      }
+      return await unresolved("Checkout session is not paid");
+    }
     // Links the sales journey sends carry the invoice instead of a reference token.
     if (!reference && session.metadata?.invoice_id && session.metadata?.company_id) return await registerJourneyPayment();
     if (!reference) return await unresolved("Missing invoice payment reference");

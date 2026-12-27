@@ -1,6 +1,6 @@
 export interface StripeCharge {
   id: string; amount: number; currency: string; status: string; created: number;
-  refunded?: boolean; amount_refunded?: number; payment_intent?: string | null;
+  captured?: boolean; amount_captured?: number; refunded?: boolean; amount_refunded?: number; payment_intent?: string | null;
   metadata?: Record<string, string> | null;
   billing_details?: { email?: string }; receipt_email?: string;
 }
@@ -14,6 +14,8 @@ export interface StripeCharge {
 export function namedInvoice(c: StripeCharge): string | null {
   const meta = c.metadata ?? {};
   if (c.status !== "succeeded" || c.currency.toLowerCase() !== "dkk") return null;
+  // An authorisation is not money: the whole amount must have been captured.
+  if (c.captured !== true || c.amount_captured !== c.amount) return null;
   if (c.refunded || (c.amount_refunded ?? 0) > 0) return null;
   if (meta.invoice_id || meta.invoice_payment_reference) return null;
   return meta.invoice_number?.trim() || null;

@@ -64,7 +64,13 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
     if(journeyError) throw journeyError;
     const journeyIds=(journeys??[]).map((j)=>String((j.needs as Record<string,{value?:string}>)?.payment_ref?.value??"").split(":"))
       .filter(([account,id])=>account===route.account&&id).map(([,id])=>id);
-    for(const id of [...(others??[]).map((o)=>o.stripe_checkout_session_id as string),...journeyIds]){
+    // A link that was paid and booked (and perhaps later reversed) collects nothing more.
+    const {data:booked,error:bookedError}=await adminDb.from("payments").select("idempotency_key")
+      .eq("company_id",record.company_id).eq("invoice_id",record.invoice_id)
+      .in("idempotency_key",journeyIds.map((id)=>`${route.account}:${id}`));
+    if(bookedError) throw bookedError;
+    const bookedIds=new Set((booked??[]).map((p)=>String(p.idempotency_key).split(":")[1]));
+    for(const id of [...(others??[]).map((o)=>o.stripe_checkout_session_id as string),...journeyIds.filter((id)=>!bookedIds.has(id))]){
       try{ await stripe.checkout.sessions.expire(id,{},{stripeAccount:route.account}); }
       catch(cause){
         // Already expired is fine. Anything else may still collect money: hand out no second link.

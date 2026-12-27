@@ -8663,6 +8663,35 @@ export type Database = {
           },
         ]
       }
+      platform_calls: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          status: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          status?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_calls_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       power_dialer_calls: {
         Row: {
           callback_at: string | null
@@ -13708,6 +13737,7 @@ export type Database = {
         Args: { _company_id: string; _user_id: string }
         Returns: string
       }
+      reserve_platform_call: { Args: { _company_id: string }; Returns: string }
       reserve_workflow_side_effect: {
         Args: { p_provider: string; p_step_id: string; p_worker: string }
         Returns: Json
