@@ -13,6 +13,8 @@ import { type DayRow, measure, MIN_RESULTS } from '../../../../supabase/function
 
 const KEY = ['meta-strategies'];
 const ERRORS = ['ads_owner_required', 'ads_forbidden', 'ads_consent_missing', 'ads_ceiling_missing', 'ads_campaign_unsupported', 'ads_changed_meanwhile'];
+const NOTES = ['stopped', 'rules_changed', 'cooldown', 'stale_data', 'step_too_large', 'daily_ceiling', 'monthly_ceiling',
+  'budget_changed_at_meta', 'not_active', 'reconnect_meta', 'meta_unreadable', 'meta_no_answer', 'not_applied'];
 const money = (n: number) => `${new Intl.NumberFormat('da-DK', { maximumFractionDigits: 2 }).format(n)} kr.`;
 
 async function load() {
@@ -225,7 +227,7 @@ function Results({ data }: { data: Data }) {
                 <p className="text-muted-foreground">
                   {t(`metaStrategies.strategy.${a.strategy}.name`)} · {m.from} – {m.to} · {money(m.spend ?? 0)} · {m.results ?? 0} {t('metaStrategies.resultsWord')} · {m.cpa == null ? '–' : money(m.cpa)}
                 </p>
-                {a.note && <p className="text-xs">{t(`metaStrategies.note.${a.note}`, a.note)}</p>}
+                {a.note && <p className="text-xs">{NOTES.includes(a.note) ? t(`metaStrategies.note.${a.note}`) : a.note}</p>}
                 {a.status === 'proposed' && !data.settings?.auto_apply && (
                   <div className="mt-2 flex gap-2">
                     <Button size="sm" disabled={action.isPending} onClick={() => decide(a.id, true)}>{t('metaStrategies.approve')}</Button>

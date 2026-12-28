@@ -7343,6 +7343,7 @@ export type Database = {
           connected_at: string
           created_at: string
           disconnected_at: string | null
+          full_sync_at: string | null
           granted_scopes: string[] | null
           id: string
           last_sync_at: string | null
@@ -7364,6 +7365,7 @@ export type Database = {
           connected_at?: string
           created_at?: string
           disconnected_at?: string | null
+          full_sync_at?: string | null
           granted_scopes?: string[] | null
           id?: string
           last_sync_at?: string | null
@@ -7385,6 +7387,7 @@ export type Database = {
           connected_at?: string
           created_at?: string
           disconnected_at?: string | null
+          full_sync_at?: string | null
           granted_scopes?: string[] | null
           id?: string
           last_sync_at?: string | null
@@ -7672,6 +7675,176 @@ export type Database = {
             columns: ["meta_connection_id"]
             isOneToOne: false
             referencedRelation: "meta_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meta_strategy_actions: {
+        Row: {
+          approved_by: string | null
+          company_id: string
+          config_id: string
+          created_at: string
+          id: string
+          kind: string
+          meta_campaign_id: string
+          metrics: Json
+          new_budget: number | null
+          note: string | null
+          old_budget: number
+          rules_version: number
+          sent_at: string | null
+          status: string
+          strategy: string
+          updated_at: string
+          window_end: string
+        }
+        Insert: {
+          approved_by?: string | null
+          company_id: string
+          config_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          meta_campaign_id: string
+          metrics?: Json
+          new_budget?: number | null
+          note?: string | null
+          old_budget: number
+          rules_version: number
+          sent_at?: string | null
+          status?: string
+          strategy: string
+          updated_at?: string
+          window_end: string
+        }
+        Update: {
+          approved_by?: string | null
+          company_id?: string
+          config_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          meta_campaign_id?: string
+          metrics?: Json
+          new_budget?: number | null
+          note?: string | null
+          old_budget?: number
+          rules_version?: number
+          sent_at?: string | null
+          status?: string
+          strategy?: string
+          updated_at?: string
+          window_end?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_strategy_actions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meta_strategy_actions_config_id_company_id_fkey"
+            columns: ["config_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "meta_strategy_configs"
+            referencedColumns: ["id", "company_id"]
+          },
+        ]
+      }
+      meta_strategy_configs: {
+        Row: {
+          company_id: string
+          id: string
+          meta_campaign_id: string
+          result_action: string
+          strategies: string[]
+          target_cpa: number
+          tracking_confirmed: boolean
+          updated_at: string
+          version: number
+        }
+        Insert: {
+          company_id: string
+          id?: string
+          meta_campaign_id: string
+          result_action: string
+          strategies: string[]
+          target_cpa: number
+          tracking_confirmed?: boolean
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          company_id?: string
+          id?: string
+          meta_campaign_id?: string
+          result_action?: string
+          strategies?: string[]
+          target_cpa?: number
+          tracking_confirmed?: boolean
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_strategy_configs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meta_strategy_configs_company_id_meta_campaign_id_fkey"
+            columns: ["company_id", "meta_campaign_id"]
+            isOneToOne: true
+            referencedRelation: "meta_campaigns"
+            referencedColumns: ["company_id", "meta_campaign_id"]
+          },
+        ]
+      }
+      meta_strategy_settings: {
+        Row: {
+          auto_apply: boolean
+          auto_consent_at: string | null
+          auto_consent_by: string | null
+          company_id: string
+          daily_ceiling: number
+          enabled: boolean
+          max_step: number
+          monthly_ceiling: number
+          updated_at: string
+        }
+        Insert: {
+          auto_apply?: boolean
+          auto_consent_at?: string | null
+          auto_consent_by?: string | null
+          company_id: string
+          daily_ceiling?: number
+          enabled?: boolean
+          max_step?: number
+          monthly_ceiling?: number
+          updated_at?: string
+        }
+        Update: {
+          auto_apply?: boolean
+          auto_consent_at?: string | null
+          auto_consent_by?: string | null
+          company_id?: string
+          daily_ceiling?: number
+          enabled?: boolean
+          max_step?: number
+          monthly_ceiling?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_strategy_settings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
             referencedColumns: ["id"]
           },
         ]
@@ -14168,6 +14341,65 @@ export type Database = {
           ends_at: string
           starts_at: string
         }[]
+      }
+      meta_strategy_claim: {
+        Args: { p_limit: number }
+        Returns: {
+          approved_by: string | null
+          company_id: string
+          config_id: string
+          created_at: string
+          id: string
+          kind: string
+          meta_campaign_id: string
+          metrics: Json
+          new_budget: number | null
+          note: string | null
+          old_budget: number
+          rules_version: number
+          sent_at: string | null
+          status: string
+          strategy: string
+          updated_at: string
+          window_end: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "meta_strategy_actions"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      meta_strategy_company: { Args: never; Returns: string }
+      meta_strategy_decide: {
+        Args: { p_approve: boolean; p_id: string }
+        Returns: undefined
+      }
+      meta_strategy_finish: {
+        Args: { p_id: string; p_note: string; p_status: string }
+        Returns: undefined
+      }
+      meta_strategy_may_send: { Args: { p_id: string }; Returns: boolean }
+      meta_strategy_save_config: {
+        Args: {
+          p_meta_campaign_id: string
+          p_result_action: string
+          p_strategies: string[]
+          p_target_cpa: number
+          p_tracking_confirmed: boolean
+        }
+        Returns: undefined
+      }
+      meta_strategy_save_settings: {
+        Args: {
+          p_auto: boolean
+          p_consent: boolean
+          p_daily: number
+          p_enabled: boolean
+          p_max_step: number
+          p_monthly: number
+        }
+        Returns: undefined
       }
       mission_is_admin: { Args: { _user: string }; Returns: boolean }
       mission_progress_apply: {
