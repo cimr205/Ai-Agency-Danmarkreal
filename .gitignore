@@ -43,3 +43,6 @@ e2e-results.json
 !.env.e2e.example
 !origin/automation-engine/.env.example
 .env.e2e.local
+
+# Written by the build for api/portal-page.ts
+.portal-template

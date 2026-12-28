@@ -65,6 +65,9 @@ export function Navbar() {
                   <span className="absolute left-0 right-0 -bottom-px h-px bg-foreground scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left" />
                 </a>
               ))}
+              <Link to={`/${locale}/tilbud`} className="text-[13px] font-medium text-muted-foreground hover:text-foreground py-1 transition-colors">
+                {t('landing.portalLink')}
+              </Link>
               <Link to={`/${locale}/kontakt`} className="text-[13px] font-medium text-muted-foreground hover:text-foreground py-1 transition-colors">
                 {t('landing.contactLink')}
               </Link>
@@ -104,6 +107,9 @@ export function Navbar() {
                 {link.label}
               </a>
             ))}
+            <Link to={`/${locale}/tilbud`} className="block text-sm text-muted-foreground hover:text-foreground py-2.5 font-medium" onClick={() => setOpen(false)}>
+              {t('landing.portalLink')}
+            </Link>
             <Link to={`/${locale}/kontakt`} className="block text-sm text-muted-foreground hover:text-foreground py-2.5 font-medium" onClick={() => setOpen(false)}>
               {t('landing.contactLink')}
             </Link>

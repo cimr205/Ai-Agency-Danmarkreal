@@ -46,6 +46,10 @@ const ColdCallerPage = lazy(() => import("@/pages/app/marketing/ColdCallerPage")
 const ContactPage = lazy(() => import("@/pages/public/ContactPage"));
 const PhoneCompanionPage = lazy(() => import("@/pages/PhoneCompanionPage"));
 const QuoteAcceptPage = lazy(() => import("@/pages/public/QuoteAcceptPage"));
+const PortalPage = lazy(() => import("@/pages/public/PortalPage"));
+const PortalOfferPage = lazy(() => import("@/pages/public/PortalOfferPage"));
+const PortalCompanyPage = lazy(() => import("@/pages/public/PortalCompanyPage"));
+const PortalPrivacyPage = lazy(() => import("@/pages/public/PortalPrivacyPage"));
 const VoiceAgentPage = lazy(() => import("@/pages/app/marketing/VoiceAgentPage"));
 const LeadGenerationPage = lazy(() => import("@/pages/app/crm/LeadGenerationPage"));
 const IcpPage = lazy(() => import("@/pages/app/crm/IcpPage"));
@@ -306,6 +310,10 @@ const App = () => (
                   </Route>
                 </Route>
                 <Route path="q/:token" element={<QuoteAcceptPage />} />
+                <Route path="tilbud" element={<Suspense fallback={<PageLoader />}><PortalPage /></Suspense>} />
+                <Route path="tilbud/:slug" element={<Suspense fallback={<PageLoader />}><PortalCompanyPage /></Suspense>} />
+                <Route path="tilbud/:slug/privatliv" element={<Suspense fallback={<PageLoader />}><PortalPrivacyPage /></Suspense>} />
+                <Route path="tilbud/:slug/:offerId" element={<Suspense fallback={<PageLoader />}><PortalOfferPage /></Suspense>} />
                 <Route path="auth/login" element={<LoginPage />} />
                 <Route path="auth/signup" element={<SignupPage />} />
                 <Route path="auth/callback" element={<OAuthCallbackPage />} />

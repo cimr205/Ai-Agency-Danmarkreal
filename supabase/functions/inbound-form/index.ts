@@ -3,6 +3,9 @@
 // POST { form, submission_id, fields: {name,email,phone?,company?,message?,page?,utm?},
 //        consent: {contact, marketing?}, website (honeypot), elapsed_ms }
 //
+// A request from the offer portal sends portal: {slug, offer_id, quantity,
+// expected_total, preferred_time} instead of a form key.
+//
 // The submission is stored durably by ingest_web_form_submission before the
 // browser gets an answer. The tenant is found from the form key and the
 // Origin header, never from the body. The follow-up runs after the answer
@@ -47,11 +50,15 @@ Deno.serve(withSentry("inbound-form", async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const s = parsed.value;
-  const { data, error } = await db.rpc("ingest_web_form_submission", {
-    _public_key: s.publicKey, _origin: origin, _ip_hash: await hashIp(clientIp(req.headers), salt),
+  const intake = {
+    _origin: origin, _ip_hash: await hashIp(clientIp(req.headers), salt),
     _submission_key: s.submissionKey, _fields: s.fields, _consent: s.consent,
     _honeypot: s.honeypot, _elapsed_ms: s.elapsedMs,
-  });
+  };
+  const { data, error } = s.portal
+    ? await db.rpc("portal_request", { ...intake, _slug: s.portal.slug, _offer_id: s.portal.offerId, _quantity: s.portal.quantity,
+      _expected_total: s.portal.expectedTotal, _preferred_time: s.portal.preferredTime })
+    : await db.rpc("ingest_web_form_submission", { ...intake, _public_key: s.publicKey });
   if (error) {
     console.error("inbound-form ingest failed", error.message);
     return new Response(JSON.stringify(publicResponse("error").body), { status: 500, headers });
