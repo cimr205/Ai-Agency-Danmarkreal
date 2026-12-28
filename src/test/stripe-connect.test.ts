@@ -140,21 +140,22 @@ describe('payment webhook: verified tenant link, amount and idempotency', () => 
 });
 
 /** The checkout ledger as the SQL functions behave; the SQL itself is tested with pgTAP. */
+type LinkRow = { id: string; invoice: string; origin: string; account: string; amount: number; state: string; session_id?: string; url?: string };
 function ledger() {
-  const rows: Array<Record<string, any>> = [];
-  const rpc = async (name: string, a: Record<string, any>) => {
+  const rows: LinkRow[] = [];
+  const rpc = async (name: string, a: Record<string, string>) => {
     const active = () => rows.find((r) => r.invoice === a._invoice_id && r.state !== 'closed');
     if (name === 'reserve_invoice_checkout') {
       const row = active();
       if (row?.state === 'open' && row.origin === a._origin) return { data: { status: 'reuse', id: row.id, session_id: row.session_id, url: row.url, account: row.account, amount: row.amount }, error: null };
       if (row) { row.state = 'closing'; return { data: { status: 'close', id: row.id, session_id: row.session_id, account: row.account }, error: null }; }
-      const made = { id: `co_${rows.length}`, invoice: a._invoice_id, origin: a._origin, account: a._account, amount: amounts[a._invoice_id], state: 'creating' } as Record<string, any>;
+      const made = { id: `co_${rows.length}`, invoice: a._invoice_id, origin: a._origin, account: a._account, amount: amounts[a._invoice_id], state: 'creating' } as LinkRow;
       rows.push(made);
       return { data: { status: 'create', id: made.id, amount: made.amount, account: made.account, expires_at: '2030-01-01T00:00:00Z' }, error: null };
     }
     const row = rows.find((r) => r.id === a._id);
     if (name === 'attach_invoice_checkout') { Object.assign(row!, { state: 'open', session_id: a._session_id, url: a._url }); return { data: true, error: null }; }
-    if (name === 'finish_checkout_closure') { if (a._closed) row!.state = 'closed'; return { data: null, error: null }; }
+    if (name === 'finish_checkout_closure') { if (String(a._closed) === 'true') row!.state = 'closed'; return { data: null, error: null }; }
     throw new Error(name);
   };
   return { rows, db: { rpc } };

@@ -5979,6 +5979,68 @@ export type Database = {
           },
         ]
       }
+      invoice_checkouts: {
+        Row: {
+          account: string
+          amount: number
+          attempts: number
+          claimed_until: string | null
+          company_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          invoice_id: string
+          last_error: string | null
+          origin: string
+          session_id: string | null
+          state: string
+          updated_at: string
+          url: string | null
+        }
+        Insert: {
+          account: string
+          amount: number
+          attempts?: number
+          claimed_until?: string | null
+          company_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          invoice_id: string
+          last_error?: string | null
+          origin: string
+          session_id?: string | null
+          state?: string
+          updated_at?: string
+          url?: string | null
+        }
+        Update: {
+          account?: string
+          amount?: number
+          attempts?: number
+          claimed_until?: string | null
+          company_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          invoice_id?: string
+          last_error?: string | null
+          origin?: string
+          session_id?: string | null
+          state?: string
+          updated_at?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_checkouts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_payment_references: {
         Row: {
           amount: number | null
@@ -12378,6 +12440,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      attach_invoice_checkout: {
+        Args: { _id: string; _session_id: string; _url: string }
+        Returns: boolean
+      }
       attach_invoice_checkout_session: {
         Args: {
           p_company_id: string
@@ -12509,6 +12575,14 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      claim_checkout_closures: {
+        Args: { _invoice_id?: string; _limit?: number }
+        Returns: {
+          account: string
+          id: string
+          session_id: string
+        }[]
       }
       claim_due_journeys: {
         Args: {
@@ -12934,6 +13008,10 @@ export type Database = {
           record_type: string
         }[]
       }
+      finish_checkout_closure: {
+        Args: { _closed: boolean; _error?: string; _id: string }
+        Returns: undefined
+      }
       finish_workflow_step: {
         Args: {
           p_error?: string
@@ -13344,6 +13422,10 @@ export type Database = {
           _submission_key: string
         }
         Returns: Json
+      }
+      invalidate_invoice_checkouts: {
+        Args: { _invoice_id: string }
+        Returns: undefined
       }
       invoice_outstanding: { Args: { _invoice_id: string }; Returns: number }
       is_company_admin: { Args: { _user_id: string }; Returns: boolean }
@@ -13905,6 +13987,15 @@ export type Database = {
         }
         Returns: Json
       }
+      reserve_invoice_checkout: {
+        Args: {
+          _account: string
+          _company_id: string
+          _invoice_id: string
+          _origin: string
+        }
+        Returns: Json
+      }
       reserve_mission_budget: {
         Args: {
           _amount: number
@@ -14212,6 +14303,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      settle_invoice_checkout: {
+        Args: { _session_id: string }
+        Returns: undefined
       }
       social_account_company: {
         Args: { _account_id: string; _platform: string }
