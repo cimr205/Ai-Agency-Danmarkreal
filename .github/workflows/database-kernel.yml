@@ -43,6 +43,14 @@ jobs:
         run: |
           supabase gen types typescript --local > /tmp/database.types.ts
           sed -i '${/^$/d;}' /tmp/database.types.ts
+      - name: Sales engine tick in the edge runtime
+        run: |
+          eval "$(supabase status -o env)"
+          export API_URL ANON_KEY SERVICE_ROLE_KEY
+          export TICK_SECRET="ci-$(openssl rand -hex 16)"
+          printf 'WORKFLOW_DRAIN_SECRET=%s\nAPP_URL=http://localhost:8080\n' "$TICK_SECRET" > "$RUNNER_TEMP/tick.env"
+          nohup supabase functions serve --env-file "$RUNNER_TEMP/tick.env" > "$RUNNER_TEMP/tick.log" 2>&1 &
+          node --experimental-strip-types scripts/ci/journey-tick-smoke.ts || { tail -60 "$RUNNER_TEMP/tick.log"; exit 1; }
       - name: Growth engine end to end (simulated providers, synthetic tenants)
         run: |
           eval "$(supabase status -o env)"

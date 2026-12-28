@@ -13,16 +13,17 @@ import {
   type ClaimedRun, type ConductorPorts, executeClaimedJourney, recordRunOutcome, type StepOutcome,
 } from "../../../supabase/functions/_shared/journey/conductor.ts";
 
+// guid, not uuid: the database accepts any 128-bit id, so RFC version bits must not crash a run.
 const journeySchema = z.object({
-  id: z.string().uuid(),
-  company_id: z.string().uuid(),
-  customer_id: z.string().uuid(),
+  id: z.guid(),
+  company_id: z.guid(),
+  customer_id: z.guid(),
   stage: z.string(),
   next_action: z.string().nullable(),
   attempts: z.number().int(),
 }).passthrough();
 
-const claimSchema = z.object({ run_id: z.string().uuid(), journey: journeySchema });
+const claimSchema = z.object({ run_id: z.guid(), journey: journeySchema });
 const outcomeSchema = z.object({
   run_id: z.string(),
   journey_id: z.string(),

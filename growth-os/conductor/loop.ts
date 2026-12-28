@@ -25,10 +25,10 @@ export function newStatus(worker: string): ConductorStatus {
 }
 
 /** One poll: claim and run. Returns the outcomes (used by tests and the benchmark). */
-export async function pollOnce(ports: ConductorPorts, status: ConductorStatus, opts: { limit?: number; perTenant?: number; concurrency?: number } = {}): Promise<SalesJourneyOutcome[]> {
+export async function pollOnce(ports: ConductorPorts, status: ConductorStatus, opts: { limit?: number; perTenant?: number; concurrency?: number; leaseSeconds?: number } = {}): Promise<SalesJourneyOutcome[]> {
   const workflow = createSalesJourneyWorkflow(ports);
   status.last_poll_at = new Date().toISOString();
-  const claims = await claimDueJourneys(ports, opts.limit ?? 20, opts.perTenant ?? 5, 120);
+  const claims = await claimDueJourneys(ports, opts.limit ?? 20, opts.perTenant ?? 5, opts.leaseSeconds ?? 120);
   status.last_success_at = new Date().toISOString();
   const out: SalesJourneyOutcome[] = [];
   const queue = [...claims];
