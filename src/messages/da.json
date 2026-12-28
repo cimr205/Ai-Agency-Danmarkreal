@@ -3672,7 +3672,8 @@
   "studio": {
     "editorTab": "Editor",
     "generateTab": "AI-generering",
-    "pageDescription": "Redigér og generér video- og billedindhold uden at forlade platformen."
+    "pageDescription": "Redigér og generér video- og billedindhold uden at forlade platformen.",
+    "calendarTab": "Videokalender"
   },
   "growthOs": {
     "subtitle": "35 specialister, uafhængig verificering og kontrolleret læring. Status kommer kun fra gemte data.",
@@ -5374,6 +5375,51 @@
       "recipients": "Oplysningerne kan blive behandlet af leverandører af drift, database og hosting samt, hvis virksomheden bruger dem, e-mail, SMS og kunstig intelligens. Nogle leverandører kan behandle oplysninger uden for EU/EØS. Skriv til {email} for at få oplyst hvilke, og på hvilket grundlag.",
       "keep": "Oplysningerne gemmes, så længe det er nødvendigt for at behandle forespørgslen og et eventuelt kundeforhold, og så længe loven kræver det, for eksempel bogføringsloven for fakturaer.",
       "rights": "Du kan bede om indsigt, rettelse, sletning eller begrænsning, gøre indsigelse og få dine oplysninger udleveret ved at skrive til {email}. Du kan klage til Datatilsynet (datatilsynet.dk)."
+    }
+  },
+  "ugc": {
+    "notGeneratingYet": "Her planlægger og godkender du videoer. Der bliver ikke lavet eller udgivet video endnu, fordi der ikke er tilsluttet en videomotor.",
+    "planTitle": "Din plan",
+    "videosPerWeek": "Videoer om ugen",
+    "fewer": "Færre videoer",
+    "more": "Flere videoer",
+    "tooFewSlots": "Der er kun plads til {max} om ugen med de valgte dage og tidspunkter.",
+    "days": "Ugedage",
+    "times": "Tidspunkter (dansk tid)",
+    "time": "Tidspunkt",
+    "addTime": "Tilføj tidspunkt",
+    "removeTime": "Fjern tidspunkt",
+    "brief": "Hvad skal videoerne handle om?",
+    "briefPlaceholder": "F.eks. vi er et lille murerfirma i Aarhus og vil have flere badeværelsesopgaver.",
+    "paused": "Sæt planen på pause",
+    "save": "Gem plan",
+    "saved": "Planen er gemt",
+    "planReadOnly": "Kun ejere, administratorer og ledere kan ændre planen.",
+    "calendarTitle": "De næste 4 uger",
+    "empty": "Ingen videoer planlagt. Gem en plan for at fylde kalenderen.",
+    "noTopic": "Intet emne endnu",
+    "edit": "Redigér",
+    "close": "Luk",
+    "approve": "Godkend",
+    "remove": "Fjern video",
+    "when": "Udgivelsestidspunkt (dansk tid)",
+    "topic": "Emne",
+    "script": "Manuskript",
+    "saveVideo": "Gem video",
+    "loadFailed": "Kalenderen kunne ikke hentes.",
+    "retry": "Prøv igen",
+    "status": {
+      "planned": "Planlagt",
+      "scripted": "Manuskript klar",
+      "approved": "Godkendt",
+      "cancelled": "Fjernet"
+    },
+    "error": {
+      "ugc_forbidden": "Din rolle må ikke udføre denne handling.",
+      "ugc_time_in_past": "Vælg et tidspunkt i fremtiden.",
+      "ugc_changed_meanwhile": "Videoen er ændret i mellemtiden. Prøv igen.",
+      "ugc_script_missing": "Skriv et manuskript før godkendelse.",
+      "generic": "Det kunne ikke gemmes. Prøv igen."
     }
   }
 }

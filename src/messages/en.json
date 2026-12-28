@@ -3189,7 +3189,8 @@
   "studio": {
     "pageDescription": "Edit and generate video and image content without leaving the platform.",
     "editorTab": "Editor",
-    "generateTab": "AI Generate"
+    "generateTab": "AI Generate",
+    "calendarTab": "Video calendar"
   },
   "videoStudio": {
     "pageDescription": "Produce videos and ads without leaving the platform.",
@@ -5374,6 +5375,51 @@
       "recipients": "The data may be processed by suppliers of operations, database and hosting and, if the company uses them, email, SMS and artificial intelligence. Some suppliers may process data outside the EU/EEA. Write to {email} to learn which, and on what basis.",
       "keep": "The data is kept for as long as needed to handle the request and any customer relationship, and as long as the law requires, for example bookkeeping rules for invoices.",
       "rights": "You can ask for access, correction, erasure or restriction, object, and receive your data by writing to {email}. You can complain to the Danish Data Protection Agency (datatilsynet.dk)."
+    }
+  },
+  "ugc": {
+    "notGeneratingYet": "Plan and approve videos here. No video is generated or published yet because no video engine is connected.",
+    "planTitle": "Your plan",
+    "videosPerWeek": "Videos per week",
+    "fewer": "Fewer videos",
+    "more": "More videos",
+    "tooFewSlots": "The chosen days and times only have room for {max} a week.",
+    "days": "Weekdays",
+    "times": "Times (Danish time)",
+    "time": "Time",
+    "addTime": "Add time",
+    "removeTime": "Remove time",
+    "brief": "What should the videos be about?",
+    "briefPlaceholder": "E.g. we are a small masonry firm in Aarhus and want more bathroom jobs.",
+    "paused": "Pause the plan",
+    "save": "Save plan",
+    "saved": "Plan saved",
+    "planReadOnly": "Only owners, admins and managers can change the plan.",
+    "calendarTitle": "The next 4 weeks",
+    "empty": "No videos planned. Save a plan to fill the calendar.",
+    "noTopic": "No topic yet",
+    "edit": "Edit",
+    "close": "Close",
+    "approve": "Approve",
+    "remove": "Remove video",
+    "when": "Publishing time (Danish time)",
+    "topic": "Topic",
+    "script": "Script",
+    "saveVideo": "Save video",
+    "loadFailed": "The calendar could not be loaded.",
+    "retry": "Try again",
+    "status": {
+      "planned": "Planned",
+      "scripted": "Script ready",
+      "approved": "Approved",
+      "cancelled": "Removed"
+    },
+    "error": {
+      "ugc_forbidden": "Your role may not perform this action.",
+      "ugc_time_in_past": "Choose a time in the future.",
+      "ugc_changed_meanwhile": "The video changed in the meantime. Try again.",
+      "ugc_script_missing": "Write a script before approving.",
+      "generic": "It could not be saved. Try again."
     }
   }
 }

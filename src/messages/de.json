@@ -3672,7 +3672,8 @@
   "studio": {
     "editorTab": "Editor",
     "generateTab": "KI-Generierung",
-    "pageDescription": "Bearbeite und erstelle Video- und Bildinhalte, ohne die Plattform zu verlassen."
+    "pageDescription": "Bearbeite und erstelle Video- und Bildinhalte, ohne die Plattform zu verlassen.",
+    "calendarTab": "Videokalender"
   },
   "growthOs": {
     "subtitle": "35 Spezialisten, unabhängige Prüfung und kontrolliertes Lernen. Der Status stammt nur aus gespeicherten Daten.",
@@ -5374,6 +5375,51 @@
       "recipients": "Die Daten können von Anbietern für Betrieb, Datenbank und Hosting verarbeitet werden sowie, falls das Unternehmen sie nutzt, für E-Mail, SMS und künstliche Intelligenz. Einige Anbieter können Daten außerhalb der EU/des EWR verarbeiten. Schreiben Sie an {email}, um zu erfahren, welche und auf welcher Grundlage.",
       "keep": "Die Daten werden so lange gespeichert, wie es für die Anfrage und eine etwaige Kundenbeziehung nötig ist und wie das Gesetz es verlangt, etwa Buchführungsvorschriften für Rechnungen.",
       "rights": "Sie können Auskunft, Berichtigung, Löschung oder Einschränkung verlangen, widersprechen und Ihre Daten erhalten, indem Sie an {email} schreiben. Sie können sich bei der dänischen Datenschutzbehörde beschweren (datatilsynet.dk)."
+    }
+  },
+  "ugc": {
+    "notGeneratingYet": "Hier planen und genehmigen Sie Videos. Es wird noch kein Video erzeugt oder veröffentlicht, weil keine Video-Engine angebunden ist.",
+    "planTitle": "Ihr Plan",
+    "videosPerWeek": "Videos pro Woche",
+    "fewer": "Weniger Videos",
+    "more": "Mehr Videos",
+    "tooFewSlots": "Mit den gewählten Tagen und Zeiten ist nur Platz für {max} pro Woche.",
+    "days": "Wochentage",
+    "times": "Uhrzeiten (dänische Zeit)",
+    "time": "Uhrzeit",
+    "addTime": "Uhrzeit hinzufügen",
+    "removeTime": "Uhrzeit entfernen",
+    "brief": "Worum sollen die Videos gehen?",
+    "briefPlaceholder": "Z. B. wir sind ein kleiner Maurerbetrieb in Aarhus und möchten mehr Badaufträge.",
+    "paused": "Plan pausieren",
+    "save": "Plan speichern",
+    "saved": "Plan gespeichert",
+    "planReadOnly": "Nur Inhaber, Administratoren und Manager können den Plan ändern.",
+    "calendarTitle": "Die nächsten 4 Wochen",
+    "empty": "Keine Videos geplant. Speichern Sie einen Plan, um den Kalender zu füllen.",
+    "noTopic": "Noch kein Thema",
+    "edit": "Bearbeiten",
+    "close": "Schließen",
+    "approve": "Genehmigen",
+    "remove": "Video entfernen",
+    "when": "Veröffentlichungszeit (dänische Zeit)",
+    "topic": "Thema",
+    "script": "Skript",
+    "saveVideo": "Video speichern",
+    "loadFailed": "Der Kalender konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "status": {
+      "planned": "Geplant",
+      "scripted": "Skript fertig",
+      "approved": "Genehmigt",
+      "cancelled": "Entfernt"
+    },
+    "error": {
+      "ugc_forbidden": "Ihre Rolle darf diese Aktion nicht ausführen.",
+      "ugc_time_in_past": "Wählen Sie eine Zeit in der Zukunft.",
+      "ugc_changed_meanwhile": "Das Video wurde inzwischen geändert. Versuchen Sie es erneut.",
+      "ugc_script_missing": "Schreiben Sie vor der Genehmigung ein Skript.",
+      "generic": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
     }
   }
 }
