@@ -1,7 +1,7 @@
 -- Social publishing (OpenPost): tenant isolation (RLS), credential lock-down,
 -- the atomic publish claim, payload-bound approval and idempotency.
 begin;
-select plan(23);
+select plan(24);
 
 insert into auth.users (id, email) values
   ('86000000-0000-0000-0000-0000000000a1', 'social-owner-a@test.local'),
@@ -85,6 +85,7 @@ insert into public.social_settings (company_id, emergency_stop) values ('8600000
 select is(public.social_claim_post_for_publish('86000000-0000-0000-0000-00000000000b', '86000000-0000-0000-0000-0000000000d4') ->> 'code', 'emergency_stop', 'emergency stop blocks publishing');
 delete from public.social_settings where company_id = '86000000-0000-0000-0000-00000000000b';
 select is(public.social_claim_post_for_publish('86000000-0000-0000-0000-00000000000b', '86000000-0000-0000-0000-0000000000d4') ->> 'code', 'first_publish_needs_approval', 'an AUTO approval is not used once the account is not in AUTO');
+select is((select status from public.social_posts where id = '86000000-0000-0000-0000-0000000000d4'), 'awaiting_approval', 'the post goes back to a person');
 reset role;
 
 -- ---- approval is bound to the payload ---------------------------------------------------

@@ -8,7 +8,7 @@ import type { OpenPostPublication } from "./openpost.ts";
 import { REASONS } from "./policy.ts";
 import type { AutomationPolicy, SocialPost } from "./types.ts";
 import { DEFAULT_POLICY } from "./types.ts";
-import type { ClaimResult, PostEvent, Store, WorkerDeps } from "./worker.ts";
+import { RETRY_LEASE_MS, type ClaimResult, type PostEvent, type Store, type WorkerDeps } from "./worker.ts";
 
 export type Handler = (req: { method: string; path: string; headers: Headers; body: unknown; url: URL }) => Response | "timeout" | Promise<Response | "timeout">;
 
@@ -176,7 +176,10 @@ export class MemStore implements Store {
     const others = [...this.posts.values()].filter((o) => o.social_account_id === a.id && o.id !== p.id && ["scheduling", "scheduled", "published"].includes(o.status));
     if (others.length >= a.policy.max_posts_per_day) return { ok: false, reason: REASONS.daily_limit, status: p.status };
     // Approved by AUTO (no person) and the account has since left AUTO.
-    if (!p.approval_required && p.approved_at && !(p as { approved_by?: string }).approved_by && a.policy.mode !== "auto") return { ok: false, reason: REASONS.first_publish_needs_approval, status: p.status };
+    if (!p.approval_required && p.approved_at && !(p as { approved_by?: string }).approved_by && a.policy.mode !== "auto") {
+      Object.assign(p, { status: "awaiting_approval", approval_required: true, approved_at: null, next_attempt_at: null });
+      return { ok: false, reason: REASONS.first_publish_needs_approval, status: p.status };
+    }
     p.status = "scheduling";
     p.attempt_count += 1;
     p.next_attempt_at = null;
@@ -190,10 +193,12 @@ export class MemStore implements Store {
     Object.assign(p, patch, { updated_at: this.clock() });
   }
 
-  async claimRetry(companyId: string, postId: string, seenAttempts: number) {
+  async claimRetry(companyId: string, postId: string, seenAttempts: number, now: Date) {
     const p = this.posts.get(postId);
     if (!p || p.company_id !== companyId || p.attempt_count !== seenAttempts) return false;
+    if (p.next_attempt_at && Date.parse(p.next_attempt_at) > now.getTime()) return false;
     p.attempt_count += 1;
+    p.next_attempt_at = new Date(now.getTime() + RETRY_LEASE_MS).toISOString();
     return true;
   }
 

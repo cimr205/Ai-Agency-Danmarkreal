@@ -4,7 +4,7 @@
 
 import { REASONS } from "./policy.ts";
 import type { BlockedReason, SocialPost } from "./types.ts";
-import type { ClaimResult, PostEvent, Store } from "./worker.ts";
+import { RETRY_LEASE_MS, type ClaimResult, type PostEvent, type Store } from "./worker.ts";
 
 // Minimal structural type so this file has no supabase-js import.
 // deno-lint-ignore no-explicit-any
@@ -59,9 +59,12 @@ export class SupabaseStore implements Store {
     if (error) throw new Error(error.message);
   }
 
-  async claimRetry(companyId: string, postId: string, seenAttempts: number): Promise<boolean> {
-    const { data, error } = await this.db.from("social_posts").update({ attempt_count: seenAttempts + 1 })
-      .eq("id", postId).eq("company_id", companyId).eq("attempt_count", seenAttempts).select("id").maybeSingle();
+  async claimRetry(companyId: string, postId: string, seenAttempts: number, now: Date): Promise<boolean> {
+    // next_attempt_at is otherwise only read for 'failed' posts, so on a scheduled post it serves as the lease.
+    const { data, error } = await this.db.from("social_posts")
+      .update({ attempt_count: seenAttempts + 1, next_attempt_at: new Date(now.getTime() + RETRY_LEASE_MS).toISOString() })
+      .eq("id", postId).eq("company_id", companyId).eq("attempt_count", seenAttempts)
+      .or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`).select("id").maybeSingle();
     if (error) throw new Error(error.message);
     return !!data;
   }

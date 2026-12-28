@@ -69,7 +69,12 @@ begin
   if not p.approval_required and p.approved_by is null and coalesce(
        (select q.mode from public.social_automation_policies q where q.social_account_id = p.social_account_id and q.company_id = p_company_id),
        'manual') <> 'auto' then
-    return jsonb_build_object('ok', false, 'code', 'first_publish_needs_approval', 'status', p.status);
+    -- Hand it to a person: an 'approved' post cannot be approved again.
+    update public.social_posts
+       set status = 'awaiting_approval', approval_required = true, approved_at = null, approved_payload_hash = null,
+           next_attempt_at = null, last_error_code = 'first_publish_needs_approval'
+     where id = p.id;
+    return jsonb_build_object('ok', false, 'code', 'first_publish_needs_approval', 'status', 'awaiting_approval');
   end if;
 
   update public.social_posts
