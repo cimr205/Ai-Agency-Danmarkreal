@@ -2,8 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { invokeFunction } from '@/lib/functions';
 import type { Tables } from '@/integrations/supabase/types';
-import type { PortalListing } from '@/lib/portal';
-import { allRows } from '../../../supabase/functions/_shared/portalPaging';
+import { allRows, type PortalListing } from '@/lib/portal';
 
 /** What visitors can see: published companies and their listed, approved offers. */
 export function usePortalListings(slug?: string, offerId?: string, enabled = true) {

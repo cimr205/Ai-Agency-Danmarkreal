@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateTotal, filterListings, portalShareUrl, privacyLink, utmFrom, utmQuery, type PortalListing } from '@/lib/portal';
-import { allRows } from '../../supabase/functions/_shared/portalPaging';
+import { allRows, estimateTotal, filterListings, portalShareUrl, privacyLink, utmFrom, utmQuery, type PortalListing } from '@/lib/portal';
 import { portalSitemap } from '../../supabase/functions/_shared/portalSitemap';
 import { parseSubmission, publicResponse } from '../../supabase/functions/_shared/inboundForm';
 
