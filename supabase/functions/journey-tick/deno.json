@@ -1,0 +1,11 @@
+{
+  "imports": {
+    "@mastra/core/agent": "npm:@mastra/core@1.79.0/agent",
+    "@mastra/core/workflows": "npm:@mastra/core@1.79.0/workflows",
+    "@ai-sdk/openai-compatible": "npm:@ai-sdk/openai-compatible@2.0.68",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.91.0",
+    "ai": "npm:ai@6.0.256",
+    "ai/test": "npm:ai@6.0.256/test",
+    "zod": "npm:zod@4.4.3"
+  }
+}

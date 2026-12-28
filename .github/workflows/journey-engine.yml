@@ -1,0 +1,39 @@
+# Wakes the sales engine (supabase/functions/journey-tick). Journeys every five
+# minutes, strategy and learning once an hour. A red run means the engine failed.
+# Turn the engine off with: gh workflow disable journey-engine.yml
+name: Sales engine
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      task:
+        type: choice
+        options: [journeys, maintain]
+        default: journeys
+
+concurrency:
+  group: production-sales-engine
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run one tick
+        env:
+          WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
+          TASK: ${{ inputs.task || (github.event.schedule == '17 * * * *' && 'maintain') || 'journeys' }}
+        run: |
+          PROJECT_REF=$(bash scripts/supabase-project-ref.sh)
+          test -n "$WORKFLOW_DRAIN_SECRET"
+          curl --fail-with-body --silent --show-error \
+            --connect-timeout 10 --max-time 150 \
+            -H "Authorization: Bearer $WORKFLOW_DRAIN_SECRET" \
+            -H "Content-Type: application/json" \
+            --data "{\"task\":\"$TASK\"}" \
+            "https://${PROJECT_REF}.supabase.co/functions/v1/journey-tick"
