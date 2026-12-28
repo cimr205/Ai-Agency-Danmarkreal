@@ -686,7 +686,9 @@ const paymentReconcile: Handler = async (p, ctx) => {
   if (linkedInvoice && linkedInvoice !== inv.id) return { outcome: "waiting", nextAction: null };
   // The signed webhook may already have registered this session.
   const registered = await one(p.db.from("payments").select("id").eq("company_id", ctx.j.company_id).eq("idempotency_key", ref).maybeSingle());
-  if (registered) return { outcome: "done" };
+  // The ref is "account:session"; its link is released once the money is booked.
+  const settleLink = () => call(p.db, "settle_invoice_checkout", { _session_id: ref.slice(ref.indexOf(":") + 1) });
+  if (registered) { await settleLink(); return { outcome: "done" }; }
   const requested = Number(needValue(ctx.j, "payment_amount") ?? inv.amount);
   const status = await p.payments.status(ref, { amount: requested, currency: "DKK" });
   if (status === "pending") return { outcome: "waiting", nextAction: "payment.reconcile", nextAt: new Date(p.now().getTime() + 86400_000).toISOString() };
@@ -700,6 +702,7 @@ const paymentReconcile: Handler = async (p, ctx) => {
         data_basis: { invoice_id: inv.id, payment_ref: ref }, dedupe_key: `payment-overpaid:${inv.id}` });
     }
     await call(p.db, "register_invoice_payment_service", { p_company_id: ctx.j.company_id, p_invoice_id: inv.id, p_amount: requested, p_payment_method: p.payments.name, p_paid_at: p.now().toISOString(), p_idempotency_key: ref, p_external_reference: ref });
+    await settleLink();
   } else {
     await call(p.db, "record_invoice_payment_failure", { _company_id: ctx.j.company_id, _invoice_id: inv.id, _reason: "provider reported failure" });
   }

@@ -7,9 +7,14 @@
  */
 import type { Db } from "../../supabase/functions/_shared/journey/conductor.ts";
 
-export function usageRecorder(db: Db, env: (k: string) => string | undefined) {
+function prices(env: (k: string) => string | undefined) {
   const pin = Number(env("AI_PRICE_IN_USD_PER_MTOK")), pout = Number(env("AI_PRICE_OUT_USD_PER_MTOK")), fx = Number(env("AI_USD_DKK"));
   const priced = Number.isFinite(pin) && Number.isFinite(pout) && Number.isFinite(fx) && !!env("AI_PRICE_IN_USD_PER_MTOK") && !!env("AI_USD_DKK");
+  return { pin, pout, fx, priced };
+}
+
+export function usageRecorder(db: Db, env: (k: string) => string | undefined) {
+  const { pin, pout, fx, priced } = prices(env);
   return async (e: { companyId: string; agent: string; model: string | null; journeyId?: string; missionId?: string | null; channel?: string; inputTokens?: number; outputTokens?: number; outcome: string }) => {
     const i = e.inputTokens ?? 0, o = e.outputTokens ?? 0;
     const { error } = await db.rpc("record_ai_usage", { _event: {
@@ -21,14 +26,17 @@ export function usageRecorder(db: Db, env: (k: string) => string | undefined) {
 }
 
 /** True while the company is within its monthly AI budget (or has none). Cached briefly. */
-export function budgetGate(db: Db, ttlMs = 60_000) {
+export function budgetGate(db: Db, env: (k: string) => string | undefined, ttlMs = 60_000) {
+  const { priced } = prices(env);
   const cache = new Map<string, { ok: boolean; at: number }>();
   return async (companyId: string): Promise<boolean> => {
     const hit = cache.get(companyId);
     if (hit && Date.now() - hit.at < ttlMs) return hit.ok;
     const { data, error } = await db.rpc("ai_budget_status", { _company_id: companyId });
     // Unknown budget means no model: the rules answer instead of spending blind.
-    const ok = !error && (data as { allowed?: boolean } | null)?.allowed !== false;
+    const b = data as { allowed?: boolean; limit_dkk?: number | null } | null;
+    // A limit cannot be kept when calls have no price: unpriced usage adds nothing to the spend.
+    const ok = !error && b?.allowed !== false && (b?.limit_dkk == null || priced);
     cache.set(companyId, { ok, at: Date.now() });
     return ok;
   };

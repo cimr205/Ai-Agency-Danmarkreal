@@ -35,6 +35,7 @@ function backend() {
       return { data: { payment_id: `pay-${registered.length}`, idempotent_replay: replay } };
     },
     consume_invoice_payment_reference: () => ({ data: null }),
+    settle_invoice_checkout: () => ({ data: null }),
     invoice_outstanding: (args) => ({ data: outstanding[String(args._invoice_id)] ?? INVOICES.find((i) => i.id === args._invoice_id)?.amount }),
     apply_merchant_account_update: (args) => {
       const m = MERCHANTS.find((x) => x.stripe_account_id === args._stripe_account_id);
@@ -102,6 +103,15 @@ describe('payment webhook: verified tenant link, amount and idempotency', () => 
     expect((await processPaymentEvent(ev, { db, alert: alert() })).body.status).toBe('duplicate');
     expect(registered).toHaveLength(1);
     expect(registered[0].p_idempotency_key).toBe(`acct_A:${ev.data.object.id}`);
+  });
+  it('releases the invoice’s link once the money is booked, not before', async () => {
+    const { db } = backend();
+    await processPaymentEvent(paid('acct_A', { invoice_id: 'inv-a', company_id: 'co-a' }, 100), { db, alert: alert() });
+    expect(db.rpcCalls.filter((c) => c.name === 'settle_invoice_checkout')).toHaveLength(0);
+    const ev = paid('acct_A', { invoice_id: 'inv-a', company_id: 'co-a' }, 125_000);
+    ev.id = 'evt_booked';
+    await processPaymentEvent(ev, { db, alert: alert() });
+    expect(db.rpcCalls.filter((c) => c.name === 'settle_invoice_checkout').map((c) => c.args)).toEqual([{ _session_id: ev.data.object.id }]);
   });
   it('takes what is still owed after a part payment, never the full total again', async () => {
     const { db, registered, outstanding } = backend();
@@ -191,7 +201,7 @@ describe('connected-account payment links from the sales journey', () => {
     const fetchFn = (async (url: string, init?: RequestInit) =>
       url.endsWith('/expire') && !expireOk ? new Response('{}', { status: 400 }) : s.fetchFn(url, init)) as typeof fetch;
     const p = provider(fetchFn, l.db);
-    // Complete but unpaid: a bank debit is on its way.
+    // Complete: a bank debit on its way, or money not booked yet.
     await expect(p.createLink(req('inv', 10))).rejects.toThrow(/still open or paid/);
     expect(l.rows).toHaveLength(1);
     expireOk = true;

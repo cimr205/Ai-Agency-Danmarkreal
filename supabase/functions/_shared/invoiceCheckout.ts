@@ -7,7 +7,7 @@ type Db = any;
 
 export interface StripeSessions {
   create(account: string, session: { amount: number; expiresAt: number; idempotencyKey: string }): Promise<{ id: string; url: string }>;
-  /** Expires the session. Returns false when it can still take money. */
+  /** Expires the session. False unless Stripe confirms it expired. */
   close(account: string, sessionId: string): Promise<boolean>;
 }
 
@@ -21,7 +21,11 @@ async function rpc<T>(db: Db, name: string, args: Record<string, unknown>): Prom
   return data as T;
 }
 
-/** A session that is expired, or completed and paid, cannot collect anything more. */
+/**
+ * True only for an expired session. A completed one (paid, or a bank debit
+ * under way) is released by settle_invoice_checkout once it is in the books;
+ * until then a second link could collect the same money twice.
+ */
 export async function closeStripeSession(fetchFn: typeof fetch, secretKey: string, account: string, sessionId: string): Promise<boolean> {
   const url = `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`;
   const headers = { authorization: `Bearer ${secretKey}`, "Stripe-Account": account };
@@ -29,9 +33,8 @@ export async function closeStripeSession(fetchFn: typeof fetch, secretKey: strin
   if (res.ok) return true;
   const state = await fetchFn(url, { headers });
   if (!state.ok) return false;
-  const body = await state.json().catch(() => ({})) as { status?: string; payment_status?: string };
-  // Complete but unpaid is a bank debit under way: a second link could collect twice.
-  return body.status === "expired" || (body.status === "complete" && body.payment_status === "paid");
+  const body = await state.json().catch(() => ({})) as { status?: string };
+  return body.status === "expired";
 }
 
 async function closeOne(db: Db, stripe: Pick<StripeSessions, "close">, row: { id: string; account: string; session_id: string }): Promise<boolean> {

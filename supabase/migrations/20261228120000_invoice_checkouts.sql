@@ -3,12 +3,16 @@
 --
 -- A link is reserved here before Stripe is called and its URL is handed out
 -- only after attach succeeds. So a reservation that never got that far can
--- simply be dropped: nobody has its link.
+-- simply be dropped: nobody has its link. A link that was handed out stays
+-- until Stripe confirms it expired, or, if the customer completed it, until
+-- that money is booked or the bank debit fails (settle_invoice_checkout). Time
+-- alone releases nothing: a debit under way outlives the session's expiry.
 --
 -- Rollback: drop triggers trg_checkouts_on_invoice, trg_checkouts_on_payment;
 -- drop functions invalidate_invoice_checkouts, trg_checkouts_on_invoice,
 -- trg_checkouts_on_payment, reserve_invoice_checkout, attach_invoice_checkout,
--- claim_checkout_closures, finish_checkout_closure; drop table invoice_checkouts.
+-- claim_checkout_closures, finish_checkout_closure,
+-- settle_invoice_checkout; drop table invoice_checkouts.
 -- Deploy the previous create-invoice-checkout and journey-tick first.
 
 create table public.invoice_checkouts (
@@ -46,7 +50,7 @@ begin
 
   update public.invoice_checkouts set state = 'closed', updated_at = now()
    where invoice_id = _invoice_id and state <> 'closed'
-     and (expires_at <= now() or (state = 'creating' and created_at < now() - interval '2 minutes'));
+     and state = 'creating' and created_at < now() - interval '2 minutes';
   select * into v_row from public.invoice_checkouts where invoice_id = _invoice_id and state <> 'closed';
   if found then
     if v_row.state = 'creating' then return jsonb_build_object('status', 'busy'); end if;
@@ -76,7 +80,7 @@ begin
   select * into v_row from public.invoice_checkouts where id = _id for update;
   v_ok := v_row.state = 'creating' and public.invoice_outstanding(v_row.invoice_id) = v_row.amount;
   update public.invoice_checkouts set session_id = _session_id, url = _url,
-     state = case when v_ok then 'open' else 'closing' end, updated_at = now() where id = _id;
+     state = case when v_ok then 'open' when state = 'closed' then 'closed' else 'closing' end, updated_at = now() where id = _id;
   return coalesce(v_ok, false);
 end; $$;
 
@@ -100,6 +104,13 @@ returns void language sql security definer set search_path = public as $$
     claimed_until = case when _closed then null else now() + make_interval(mins => least(attempts, 30)) end,
     last_error = left(_error, 500), updated_at = now()
   where id = _id;
+$$;
+
+-- Stripe's outcome for a completed session is in the books: nothing is pending.
+create or replace function public.settle_invoice_checkout(_session_id text)
+returns void language sql security definer set search_path = public as $$
+  update public.invoice_checkouts set state = 'closed', claimed_until = null, updated_at = now()
+  where session_id = _session_id and state <> 'closed';
 $$;
 
 -- The link asks for an amount; once that is no longer what is owed, it must go.
@@ -134,7 +145,7 @@ do $$
 declare f text;
 begin
   foreach f in array array['reserve_invoice_checkout(uuid,uuid,text,text)', 'attach_invoice_checkout(uuid,text,text)',
-    'claim_checkout_closures(integer,uuid)', 'finish_checkout_closure(uuid,boolean,text)', 'invalidate_invoice_checkouts(uuid)',
+    'claim_checkout_closures(integer,uuid)', 'finish_checkout_closure(uuid,boolean,text)', 'settle_invoice_checkout(text)', 'invalidate_invoice_checkouts(uuid)',
     'trg_checkouts_on_invoice()', 'trg_checkouts_on_payment()'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);

@@ -62,7 +62,7 @@ export function buildPorts(db: SupabaseClient, vars: Record<string, string | und
     social,
     outreach: outreach.brain,
     usage,
-    aiAllowed: budgetGate(db),
+    aiAllowed: budgetGate(db, env),
   };
   return { ports, usage, closer, outreach };
 }

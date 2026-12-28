@@ -42,6 +42,25 @@ begin
   end if;
   perform public.finish_checkout_closure((r->>'id')::uuid, true);
 
+  -- Time alone releases nothing: an expired link is still Stripe's to confirm.
+  r := public.reserve_invoice_checkout(v_company, v_inv, 'app', 'acct_A');
+  perform public.attach_invoice_checkout((r->>'id')::uuid, 'cs_old', 'https://x/old');
+  update public.invoice_checkouts set expires_at = now() - interval '1 minute' where id = (r->>'id')::uuid;
+  if public.reserve_invoice_checkout(v_company, v_inv, 'app', 'acct_A')->>'status' <> 'close' then
+    raise exception 'an expired link was dropped without asking Stripe';
+  end if;
+  -- The booked (or failed) outcome releases it.
+  perform public.settle_invoice_checkout('cs_old');
+  if (select state from public.invoice_checkouts where id = (r->>'id')::uuid) <> 'closed' then raise exception 'settle did not release'; end if;
+
+  -- A slow creator whose reservation was taken over must not collide with the new one.
+  r := public.reserve_invoice_checkout(v_company, v_inv, 'app', 'acct_A');
+  update public.invoice_checkouts set created_at = now() - interval '3 minutes' where id = (r->>'id')::uuid;
+  s := public.reserve_invoice_checkout(v_company, v_inv, 'app', 'acct_A');
+  if public.attach_invoice_checkout((r->>'id')::uuid, 'cs_late', 'https://x/late') then raise exception 'late attach accepted'; end if;
+  if not public.attach_invoice_checkout((s->>'id')::uuid, 'cs_new', 'https://x/new') then raise exception 'takeover refused'; end if;
+  perform public.settle_invoice_checkout('cs_new');
+
   -- A part payment by any path queues the open link for closing.
   r := public.reserve_invoice_checkout(v_company, v_inv, 'app', 'acct_A');
   perform public.attach_invoice_checkout((r->>'id')::uuid, 'cs_2', 'https://x/2');
