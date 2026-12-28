@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { usePortalListings, useSendPortalRequest } from '@/hooks/api/usePortal';
 import { getErrorMessage } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
-import { estimateTotal, utmFrom } from '@/lib/portal';
+import { estimateTotal, utmFrom, validQuantity } from '@/lib/portal';
 
 export default function PortalOfferPage() {
   const { slug = '', offerId = '' } = useParams();
@@ -97,7 +97,7 @@ export default function PortalOfferPage() {
                     <span>{row.consent_text} <a className="text-primary underline" href={row.privacy_url} target="_blank" rel="noopener noreferrer">{t('portal.privacy')}</a></span>
                   </label>
                   {send.error && <p role="alert" className="text-sm text-destructive">{t('portal.sendFailed')} {getErrorMessage(send.error)}</p>}
-                  <Button type="submit" disabled={!agree || !(n > 0) || send.isPending}>
+                  <Button type="submit" disabled={!agree || !validQuantity(n) || send.isPending}>
                     {send.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t('portal.send')}
                   </Button>
                 </form>

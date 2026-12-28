@@ -130,15 +130,19 @@ begin
   select * into v_offer from public.tenant_offers
     where id = _offer_id and company_id = v_profile.company_id and status = 'approved' and public_listed;
   if not found then return jsonb_build_object('status', 'unknown_form'); end if;
-  if _quantity is null or _quantity <= 0 or _quantity > 100000 then return jsonb_build_object('status', 'invalid'); end if;
+  -- The same limit as quotes, and no more decimals than the page can show.
+  if _quantity is null or _quantity <= 0 or _quantity > 10000 or _quantity <> round(_quantity, 2) then
+    return jsonb_build_object('status', 'invalid');
+  end if;
 
   if v_offer.unit_price is not null then
     v_subtotal := round(v_offer.unit_price * _quantity, 2);
     v_total := v_subtotal + round(v_subtotal * v_offer.vat_rate / 100, 2);
-    if _expected_total is distinct from v_total
-       and not exists (select 1 from public.inbound_submissions where form_id = v_form.id and submission_key = _submission_key) then
-      return jsonb_build_object('status', 'price_changed');
-    end if;
+  end if;
+  -- Also when a fixed price has become "on request": the visitor saw the old one.
+  if _expected_total is distinct from v_total
+     and not exists (select 1 from public.inbound_submissions where form_id = v_form.id and submission_key = _submission_key) then
+    return jsonb_build_object('status', 'price_changed');
   end if;
 
   v_line := '[Portal] ' || v_offer.name || ' × ' || trim_scale(_quantity)
@@ -148,7 +152,8 @@ begin
 
   v_result := public.ingest_web_form_submission(v_form.public_key, _origin, _ip_hash, _submission_key,
     _fields || jsonb_build_object('message', left(v_line || coalesce(E'\n\n' || nullif(_fields ->> 'message', ''), ''), 4000)),
-    _consent, _honeypot, _elapsed_ms);
+    -- The portal never asks about marketing, so it can never record a yes.
+    _consent || jsonb_build_object('marketing', false), _honeypot, _elapsed_ms);
   if v_result ->> 'status' <> 'accepted' or coalesce((v_result ->> 'duplicate')::boolean, false) then return v_result; end if;
 
   update public.inbound_submissions set fields = fields || jsonb_build_object('portal', jsonb_build_object(
@@ -160,11 +165,14 @@ begin
         attribution = coalesce(attribution, '{}'::jsonb) || jsonb_build_object('source', 'portal', 'offer_id', v_offer.id)
       where id = (v_result ->> 'customer_id')::uuid and company_id = v_profile.company_id;
   end if;
-  -- Tell the sales engine what was asked for. A journey that already has an
-  -- offer is left alone: the owner sees the new request and decides.
-  update public.sales_journeys set offer_id = v_offer.id, updated_at = now(),
-      needs = needs || jsonb_build_object('quantity', jsonb_build_object('value', _quantity, 'source', 'portal:' || (v_result ->> 'submission_id'), 'at', now()))
-    where company_id = v_profile.company_id and customer_id = (v_result ->> 'customer_id')::uuid and offer_id is null;
+  -- Tell the sales engine what was asked for, but only for a new contact:
+  -- anyone can type someone else's address, and that must not change their sale.
+  -- For a known contact the owner sees the request and decides.
+  if not v_known then
+    update public.sales_journeys set offer_id = v_offer.id, updated_at = now(),
+        needs = needs || jsonb_build_object('quantity', jsonb_build_object('value', _quantity, 'source', 'portal:' || (v_result ->> 'submission_id'), 'at', now()))
+      where company_id = v_profile.company_id and customer_id = (v_result ->> 'customer_id')::uuid and offer_id is null;
+  end if;
   return v_result;
 end; $$;
 revoke all on function public.portal_request(text,uuid,numeric,numeric,text,text,text,text,jsonb,jsonb,text,integer) from public, anon, authenticated;

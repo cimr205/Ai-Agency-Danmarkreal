@@ -20,7 +20,7 @@ function parsePortal(raw: unknown): PortalRequest | null {
   const p = (raw && typeof raw === "object") ? raw as Record<string, unknown> : {};
   if (typeof p.slug !== "string" || !/^[a-z0-9-]{3,80}$/.test(p.slug)) return null;
   if (typeof p.offer_id !== "string" || !UUID.test(p.offer_id)) return null;
-  if (typeof p.quantity !== "number" || !(p.quantity > 0) || p.quantity > 100_000) return null;
+  if (typeof p.quantity !== "number" || !(p.quantity > 0) || p.quantity > 10_000 || Math.round(p.quantity * 100) / 100 !== p.quantity) return null;
   const total = typeof p.expected_total === "number" && Number.isFinite(p.expected_total) ? p.expected_total : null;
   const time = typeof p.preferred_time === "string" && p.preferred_time.trim() ? p.preferred_time.trim().slice(0, 200) : null;
   return { slug: p.slug, offerId: p.offer_id, quantity: p.quantity, expectedTotal: total, preferredTime: time };
@@ -70,7 +70,8 @@ export function parseSubmission(raw: unknown): ParseResult {
       portal,
       submissionKey: b.submission_id,
       fields,
-      consent: { contact: consentRaw.contact === true, marketing: consentRaw.marketing === true },
+      // The portal never asks about marketing, so it can never record a yes.
+      consent: { contact: consentRaw.contact === true, marketing: !portal && consentRaw.marketing === true },
       honeypot: typeof b.website === "string" ? b.website : null,
       elapsedMs: elapsed,
     },

@@ -6,6 +6,8 @@ describe('offer portal', () => {
   it('rounds net and VAT the way the database does', () => {
     expect(estimateTotal(40, 25, 10)).toBe(500);
     expect(estimateTotal(0.1, 25, 3)).toBe(0.38);
+    expect(estimateTotal(20.15, 25, 0.5)).toBe(12.6);
+    expect(estimateTotal(1, 25, 10_001)).toBeNull();
     expect(estimateTotal(null, 25, 1)).toBeNull();
     expect(estimateTotal(40, 25, Number.NaN)).toBeNull();
   });
@@ -26,5 +28,8 @@ describe('offer portal', () => {
     expect(parseSubmission({ ...body, portal: { ...body.portal, quantity: -1 } }).ok).toBe(false);
     expect(parseSubmission({ ...body, portal: { ...body.portal, offer_id: 'x' } }).ok).toBe(false);
     expect(publicResponse('price_changed').http).toBe(409);
+    expect(parseSubmission({ ...body, portal: { ...body.portal, quantity: 10_001 } }).ok).toBe(false);
+    const yes = parseSubmission({ ...body, consent: { contact: true, marketing: true } });
+    expect(yes.ok && yes.value.consent.marketing).toBe(false);
   });
 });

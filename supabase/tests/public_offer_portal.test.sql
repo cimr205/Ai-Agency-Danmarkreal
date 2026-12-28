@@ -63,6 +63,13 @@ begin
     raise exception 'A replay made a second request';
   end if;
 
+  -- Someone typing a known contact's address must not rewrite their sale.
+  update public.sales_journeys set offer_id = null, needs = '{}'::jsonb where company_id = v_a;
+  r := public.portal_request(v_slug, v_offer, 3, 150, null, v_origin, 'ip', 'key-known-1', '{"name":"X","email":"k@kunde.test"}', '{"contact":true,"marketing":true}');
+  if r->>'status' <> 'accepted' then raise exception 'known contact: %', r; end if;
+  if exists (select 1 from public.sales_journeys where company_id = v_a and offer_id is not null) then raise exception 'A known contact''s journey was changed'; end if;
+  if (select (consent->>'marketing')::boolean from public.inbound_submissions where id = (r->>'submission_id')::uuid) then raise exception 'Marketing consent was invented'; end if;
+
   update public.tenant_offers set status = 'withdrawn' where id = v_offer;
   if exists (select 1 from public.portal_listings(v_slug)) then raise exception 'A withdrawn offer stayed public'; end if;
 
