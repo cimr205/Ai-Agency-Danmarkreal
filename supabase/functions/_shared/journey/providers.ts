@@ -5,6 +5,7 @@
 // records a real send would, so the rest of the chain is exercised. A
 // simulated provider refuses to run unless explicitly allowed and pointed at
 // a local or QA database. No URL imports (Deno and Node).
+import { closeStripeSession, ensureCheckout } from "../invoiceCheckout.ts";
 import type { Db, EmailProvider, OutgoingEmail, OutgoingSocial, PaymentProvider, SocialProvider } from "./conductor.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -213,20 +214,10 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
     this.secretKey = secretKey; this.connectedAccount = connectedAccount; this.urls = urls; this.fetchFn = fetchFn;
   }
 
-  /** Checkout sessions the app already made for this invoice. */
-  openSessions?: (companyId: string, invoiceId: string) => Promise<string[]>;
+  /** The database the one-link-per-invoice reservation lives in. */
+  checkouts?: Db;
 
-  /** Only one link per invoice may be payable; if one cannot be closed, make none. */
-  private async closeOthers(account: string, sessions: string[]) {
-    for (const id of sessions) {
-      const url = `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(id)}`;
-      const res = await this.fetchFn(`${url}/expire`, { method: "POST", headers: this.headers(account) });
-      if (res.ok) continue;
-      const state = await this.fetchFn(url, { headers: this.headers(account) });
-      const body = await state.json().catch(() => ({}));
-      if (body.status !== "expired") throw new Error(`An earlier payment link for this invoice is still open or paid`);
-    }
-  }
+  close = (account: string, sessionId: string) => closeStripeSession(this.fetchFn, this.secretKey, account, sessionId);
 
   private headers(account: string, idem?: string): Record<string, string> {
     const h: Record<string, string> = { authorization: `Bearer ${this.secretKey}`, "content-type": "application/x-www-form-urlencoded", "Stripe-Account": account };
@@ -237,30 +228,28 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
   async createLink(i: { companyId: string; invoiceId: string; amount: number; currency: string; idempotencyKey: string }) {
     const account = await this.connectedAccount(i.companyId);
     if (!account) throw new Error("Tenant has no connected Stripe account");
-    if (this.openSessions) await this.closeOthers(account, await this.openSessions(i.companyId, i.invoiceId));
-    const form = new URLSearchParams({
-      mode: "payment", success_url: this.urls.success, cancel_url: this.urls.cancel,
-      "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": i.currency.toLowerCase(),
-      "line_items[0][price_data][unit_amount]": String(Math.round(i.amount * 100)),
-      "line_items[0][price_data][product_data][name]": `Faktura ${i.invoiceId.slice(0, 8)}`,
-      "metadata[invoice_id]": i.invoiceId, "metadata[company_id]": i.companyId,
-      "payment_intent_data[metadata][invoice_id]": i.invoiceId,
-    });
-    let body: { id?: string; url?: string; error?: { message?: string } } = {};
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const key = attempt ? `${i.idempotencyKey}:r${attempt}` : i.idempotencyKey;
-      const res = await this.fetchFn("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: this.headers(account, key), body: form });
-      body = await res.json();
-      if (!res.ok || !body.id || !body.url) throw new Error(`Stripe checkout failed: ${res.status} ${body?.error?.message ?? ""}`.trim());
-      if (!this.openSessions) break;
-      // Stripe repeats its first answer for a key, even if that session has been closed since.
-      const now = await this.fetchFn(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(body.id)}`, { headers: this.headers(account) });
-      if (!now.ok) throw new Error(`Stripe status failed: ${now.status}`);
-      if ((await now.json()).status !== "expired") break;
-      body = {};
-    }
-    if (!body.id || !body.url) throw new Error("Stripe checkout failed: no open session");
-    return { ref: `${account}:${body.id}`, url: body.url as string };
+    if (!this.checkouts) throw new Error("Payment links need the checkout reservation");
+    const link = await ensureCheckout(this.checkouts, {
+      close: this.close,
+      create: async (acct, s) => {
+        const form = new URLSearchParams({
+          mode: "payment", success_url: this.urls.success, cancel_url: this.urls.cancel,
+          "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": i.currency.toLowerCase(),
+          "line_items[0][price_data][unit_amount]": String(Math.round(s.amount * 100)),
+          "line_items[0][price_data][product_data][name]": `Faktura ${i.invoiceId.slice(0, 8)}`,
+          "metadata[invoice_id]": i.invoiceId, "metadata[company_id]": i.companyId,
+          "payment_intent_data[metadata][invoice_id]": i.invoiceId,
+          expires_at: String(s.expiresAt),
+        });
+        const res = await this.fetchFn("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: this.headers(acct, s.idempotencyKey), body: form });
+        const body = await res.json() as { id?: string; url?: string; error?: { message?: string } };
+        if (!res.ok || !body.id || !body.url) throw new Error(`Stripe checkout failed: ${res.status} ${body?.error?.message ?? ""}`.trim());
+        return { id: body.id, url: body.url };
+      },
+    }, { companyId: i.companyId, invoiceId: i.invoiceId, origin: "engine", account });
+    // The owner approved an amount; a balance that moved since is a new request.
+    if (link.amount !== Math.round(i.amount * 100) / 100) throw new Error("The amount owed changed while the link was made");
+    return { ref: `${link.account}:${link.sessionId}`, url: link.url };
   }
 
   async status(ref: string, expected?: { amount: number; currency: string }) {

@@ -422,7 +422,8 @@
     "industryHospitalityTitle": "Restaurant og hotel",
     "industryHospitalityBody": "Læg vagtplan, slå åbne vagter op, som medarbejderne kan melde sig på, og hold styr på timer og fravær. Bord- og værelsesbooking er ikke med.",
     "industryHospitalityModules": "Vagtplan, tidsregistrering, fravær, opgaver",
-    "industriesOther": "Er din branche ikke nævnt? Fortæl os, hvordan I arbejder, så ser vi sammen på, om platformen passer."
+    "industriesOther": "Er din branche ikke nævnt? Fortæl os, hvordan I arbejder, så ser vi sammen på, om platformen passer.",
+    "portalLink": "Find tilbud"
   },
   "leadAi": {
     "title": "AI Relations-resumé",
@@ -4524,7 +4525,11 @@
     "statusApproved": "Godkendt",
     "statusWithdrawn": "Trukket tilbage",
     "editResetsApproval": "Når du gemmer ændringer, bliver ydelsen en kladde igen, indtil den er godkendt.",
-    "onlyAdminsApprove": "Kun ejere og administratorer kan godkende ydelser."
+    "onlyAdminsApprove": "Kun ejere og administratorer kan godkende ydelser.",
+    "unitPrice": "Pris pr. enhed, ekskl. moms (valgfri)",
+    "priceUnit": "Enhed (fx time, vindue, m²)",
+    "showOnPortal": "Vis på tilbudsportalen",
+    "badPrice": "Prisen skal være et tal"
   },
   "callStrategy": {
     "title": "Salgsstrategi",
@@ -5312,6 +5317,63 @@
       "save": "Gem samtykke",
       "saved": "Samtykket er gemt.",
       "needsEmail": "Tilføj en e-mailadresse på leadet, før du kan registrere samtykke."
+    }
+  },
+  "portal": {
+    "title": "Se prisen og send en forespørgsel",
+    "intro": "Vælg en virksomhed. Din forespørgsel går kun til den, du vælger.",
+    "search": "Søg efter ydelser",
+    "city": "By",
+    "allCities": "Alle byer",
+    "empty": "Der er ingen tilbud endnu.",
+    "loadFailed": "Tilbuddene kunne ikke hentes. Prøv igen om lidt.",
+    "priceOnRequest": "Pris efter aftale",
+    "inclVat": "inkl. moms",
+    "estimate": "Anslået pris",
+    "gone": "Tilbuddet findes ikke længere.",
+    "back": "Alle tilbud",
+    "quantity": "Antal",
+    "name": "Navn",
+    "email": "E-mail",
+    "phone": "Telefon (valgfri)",
+    "preferredTime": "Ønsket tidspunkt (valgfri)",
+    "message": "Besked (valgfri)",
+    "privacy": "Privatlivspolitik",
+    "send": "Send forespørgsel",
+    "sent": "Din forespørgsel er sendt til {company}.",
+    "sendFailed": "Forespørgslen blev ikke sendt.",
+    "profile": {
+      "title": "Tilbudsportal",
+      "intro": "Offentliggør virksomheden, så besøgende kan finde jer og forespørge på jeres godkendte ydelser. Intet er offentligt, før I slår det til og vælger, hvilke ydelser der vises.",
+      "display_name": "Firmanavn, der vises",
+      "city": "By eller område",
+      "category": "Branche",
+      "description": "Kort beskrivelse (valgfri)",
+      "privacy_url": "Jeres privatlivspolitik (valgfri, ellers viser vi en side for jer)",
+      "published": "Synlig på portalen",
+      "save": "Gem",
+      "saved": "Gemt",
+      "view": "Se jeres side",
+      "contact_email": "Kontakt-e-mail (vises offentligt)",
+      "share": "Jeres egen side, som I kan dele",
+      "copy": "Kopiér link",
+      "copied": "Linket er kopieret",
+      "copyFailed": "Kunne ikke kopiere. Markér linket og kopiér selv.",
+      "shareHint": "Del det på Facebook, i SMS, i mailsignaturen eller på bilen. Siden viser de ydelser, I har slået til.",
+      "noOffers": "Slå mindst én godkendt ydelse til under \"Det sælger vi\". Så får I et link, I kan dele.",
+      "cvr_number": "CVR-nummer (8 cifre)",
+      "postal_address": "Postadresse",
+      "readPrivacy": "Læs privatlivsteksten, der vises i jeres navn",
+      "approvePrivacy": "Vi har læst teksten, den passer på os, og vi står inde for den."
+    },
+    "privacyPage": {
+      "who": "{company} (CVR {cvr}, {address}) er dataansvarlig for din forespørgsel. Kontakt: {email}. AI Agency Danmark leverer portalen og systemet bag den og behandler oplysningerne på vegne af virksomheden.",
+      "what": "Vi behandler det, du selv skriver (navn, e-mail, telefon, besked, ønsket tidspunkt og antal), den valgte ydelse og pris, hvilken side og kampagne du kom fra, og at du sagde ja til kontakt, med en kode for den tekst, du så. Til at bremse misbrug gemmer systemet en envejskode (saltet hash) af din IP-adresse sammen med forespørgslen. Forespørgslen gemmes i virksomhedens kundesystem. Uden navn og e-mail kan virksomheden ikke svare dig.",
+      "why": "Formålet er at besvare din forespørgsel og give dig et tilbud. Grundlaget er databeskyttelsesforordningens artikel 6, stk. 1, litra b (skridt inden en aftale, du selv er part i) eller litra f (virksomhedens interesse i at svare, når du skriver på vegne af andre). Portalen registrerer ikke samtykke til markedsføring, og din forespørgsel sendes ikke til andre virksomheder på portalen.",
+      "automation": "Virksomheden kan bruge automatisering og kunstig intelligens til at vurdere og besvare din forespørgsel, foreslå møder og lave tilbud. Du kan altid bede om at tale med et menneske.",
+      "recipients": "Oplysningerne kan blive behandlet af leverandører af drift, database og hosting samt, hvis virksomheden bruger dem, e-mail, SMS og kunstig intelligens. Nogle leverandører kan behandle oplysninger uden for EU/EØS. Skriv til {email} for at få oplyst hvilke, og på hvilket grundlag.",
+      "keep": "Oplysningerne gemmes, så længe det er nødvendigt for at behandle forespørgslen og et eventuelt kundeforhold, og så længe loven kræver det, for eksempel bogføringsloven for fakturaer.",
+      "rights": "Du kan bede om indsigt, rettelse, sletning eller begrænsning, gøre indsigelse og få dine oplysninger udleveret ved at skrive til {email}. Du kan klage til Datatilsynet (datatilsynet.dk)."
     }
   }
 }

@@ -5979,6 +5979,68 @@ export type Database = {
           },
         ]
       }
+      invoice_checkouts: {
+        Row: {
+          account: string
+          amount: number
+          attempts: number
+          claimed_until: string | null
+          company_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          invoice_id: string
+          last_error: string | null
+          origin: string
+          session_id: string | null
+          state: string
+          updated_at: string
+          url: string | null
+        }
+        Insert: {
+          account: string
+          amount: number
+          attempts?: number
+          claimed_until?: string | null
+          company_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          invoice_id: string
+          last_error?: string | null
+          origin: string
+          session_id?: string | null
+          state?: string
+          updated_at?: string
+          url?: string | null
+        }
+        Update: {
+          account?: string
+          amount?: number
+          attempts?: number
+          claimed_until?: string | null
+          company_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          invoice_id?: string
+          last_error?: string | null
+          origin?: string
+          session_id?: string | null
+          state?: string
+          updated_at?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_checkouts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_payment_references: {
         Row: {
           amount: number | null
@@ -8692,6 +8754,75 @@ export type Database = {
           },
         ]
       }
+      portal_profiles: {
+        Row: {
+          category: string
+          city: string
+          company_id: string
+          contact_email: string
+          cvr_number: string
+          description: string
+          display_name: string
+          form_id: string
+          postal_address: string
+          privacy_approved_at: string | null
+          privacy_url: string
+          published: boolean
+          published_by: string | null
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          city: string
+          company_id: string
+          contact_email: string
+          cvr_number?: string
+          description?: string
+          display_name: string
+          form_id: string
+          postal_address?: string
+          privacy_approved_at?: string | null
+          privacy_url?: string
+          published?: boolean
+          published_by?: string | null
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          city?: string
+          company_id?: string
+          contact_email?: string
+          cvr_number?: string
+          description?: string
+          display_name?: string
+          form_id?: string
+          postal_address?: string
+          privacy_approved_at?: string | null
+          privacy_url?: string
+          published?: boolean
+          published_by?: string | null
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_profiles_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_profiles_form_id_fkey"
+            columns: ["form_id"]
+            isOneToOne: false
+            referencedRelation: "inbound_forms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       power_dialer_calls: {
         Row: {
           callback_at: string | null
@@ -10943,6 +11074,7 @@ export type Database = {
           objection_answers: Json
           price_note: string | null
           price_unit: string | null
+          public_listed: boolean
           required_needs: string[]
           requires_meeting: boolean
           status: string
@@ -10966,6 +11098,7 @@ export type Database = {
           objection_answers?: Json
           price_note?: string | null
           price_unit?: string | null
+          public_listed?: boolean
           required_needs?: string[]
           requires_meeting?: boolean
           status?: string
@@ -10989,6 +11122,7 @@ export type Database = {
           objection_answers?: Json
           price_note?: string | null
           price_unit?: string | null
+          public_listed?: boolean
           required_needs?: string[]
           requires_meeting?: boolean
           status?: string
@@ -12378,6 +12512,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      attach_invoice_checkout: {
+        Args: { _id: string; _session_id: string; _url: string }
+        Returns: boolean
+      }
       attach_invoice_checkout_session: {
         Args: {
           p_company_id: string
@@ -12509,6 +12647,14 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      claim_checkout_closures: {
+        Args: { _invoice_id?: string; _limit?: number }
+        Returns: {
+          account: string
+          id: string
+          session_id: string
+        }[]
       }
       claim_due_journeys: {
         Args: {
@@ -12934,6 +13080,10 @@ export type Database = {
           record_type: string
         }[]
       }
+      finish_checkout_closure: {
+        Args: { _closed: boolean; _error?: string; _id: string }
+        Returns: undefined
+      }
       finish_workflow_step: {
         Args: {
           p_error?: string
@@ -13345,6 +13495,10 @@ export type Database = {
         }
         Returns: Json
       }
+      invalidate_invoice_checkouts: {
+        Args: { _invoice_id: string }
+        Returns: undefined
+      }
       invoice_outstanding: { Args: { _invoice_id: string }; Returns: number }
       is_company_admin: { Args: { _user_id: string }; Returns: boolean }
       is_readonly: { Args: { _user_id: string }; Returns: boolean }
@@ -13644,6 +13798,48 @@ export type Database = {
         Args: { _company_id: string; _request: Json }
         Returns: string
       }
+      portal_listings: {
+        Args: { _offer_id?: string; _slug?: string }
+        Returns: {
+          category: string
+          city: string
+          company_description: string
+          company_name: string
+          consent_text: string
+          contact_email: string
+          currency: string
+          cvr_number: string
+          not_included: string
+          offer_description: string
+          offer_id: string
+          offer_name: string
+          postal_address: string
+          price_note: string
+          price_unit: string
+          privacy_url: string
+          slug: string
+          unit_price: number
+          unit_price_incl_vat: number
+          vat_rate: number
+        }[]
+      }
+      portal_request: {
+        Args: {
+          _consent: Json
+          _elapsed_ms?: number
+          _expected_total: number
+          _fields: Json
+          _honeypot?: string
+          _ip_hash: string
+          _offer_id: string
+          _origin: string
+          _preferred_time: string
+          _quantity: number
+          _slug: string
+          _submission_key: string
+        }
+        Returns: Json
+      }
       propose_ads_optimizations: {
         Args: { _company_id: string; _min_spend?: number }
         Returns: Json
@@ -13905,6 +14101,15 @@ export type Database = {
         }
         Returns: Json
       }
+      reserve_invoice_checkout: {
+        Args: {
+          _account: string
+          _company_id: string
+          _invoice_id: string
+          _origin: string
+        }
+        Returns: Json
+      }
       reserve_mission_budget: {
         Args: {
           _amount: number
@@ -14079,6 +14284,7 @@ export type Database = {
           objection_answers: Json
           price_note: string | null
           price_unit: string | null
+          public_listed: boolean
           required_needs: string[]
           requires_meeting: boolean
           status: string
@@ -14190,6 +14396,22 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_portal_profile: {
+        Args: {
+          _category: string
+          _city: string
+          _contact_email: string
+          _cvr_number?: string
+          _description: string
+          _display_name: string
+          _origin: string
+          _postal_address?: string
+          _privacy_approved?: boolean
+          _privacy_url: string
+          _published: boolean
+        }
+        Returns: string
+      }
       set_sales_autopilot: {
         Args: {
           _disabled_channels?: string[]
@@ -14212,6 +14434,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      settle_invoice_checkout: {
+        Args: { _session_id: string }
+        Returns: undefined
       }
       social_account_company: {
         Args: { _account_id: string; _platform: string }

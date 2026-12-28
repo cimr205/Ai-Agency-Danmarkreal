@@ -32,6 +32,7 @@ function paymentBackend(opts: { failRegister?: number; throwRegister?: number } 
       return { data: { payment_id: 'pay-1', idempotent_replay: replay } };
     },
     consume_invoice_payment_reference: () => { consumed = true; return { data: null }; },
+    settle_invoice_checkout: () => ({ data: null }),
   });
   db.tables.payments = [];
   db.tables.payment_merchant_accounts = [{ company_id: 'co-1', stripe_account_id: 'acct_co1', status: 'active', charges_enabled: true }];

@@ -59,6 +59,12 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     return { status: 202, body: { received: true, status: "unresolved" } };
   };
 
+  // Releases the invoice's payment link once the session's outcome is final.
+  const settleLink = async () => {
+    const { error } = await db.rpc("settle_invoice_checkout", { _session_id: session.id });
+    if (error) throw new Error(`Payment link could not be settled: ${error.message}`);
+  };
+
   const registerJourneyPayment = async (): Promise<WebhookResult> => {
     const meta = session.metadata!;
     companyId = meta.company_id;
@@ -90,6 +96,7 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     });
     if (error?.code === "22003") return await unresolved("Payment is larger than the invoice's remaining balance");
     if (error) throw new Error(`Payment registration failed: ${error.message}`);
+    await settleLink();
     await settleWebhookReceipt(db, claim, "processed", { companyId });
     return { status: 200, body: { received: true, status: "processed", result: data } };
   };
@@ -105,6 +112,7 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
           .eq("token_hash", await hashPaymentReference(reference)).eq("stripe_checkout_session_id", session.id);
         if (error) throw new Error(`Payment reference update failed: ${error.message}`);
       }
+      if (delayedFailed) await settleLink();
       return await unresolved("Checkout session is not paid");
     }
     // Links the sales journey sends carry the invoice instead of a reference token.
@@ -120,6 +128,7 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
         const { data: existing, error: existingError } = await db.from("payments").select("id,company_id").eq("idempotency_key", idempotencyKey).maybeSingle();
         if (existingError) throw new Error(`Payment lookup failed: ${existingError.message}`);
         if (existing) {
+          await settleLink();
           await settleWebhookReceipt(db, claim, "processed", { companyId: existing.company_id });
           return { status: 200, body: { received: true, status: "processed", result: { payment_id: existing.id, idempotent_replay: true } } };
         }
@@ -144,6 +153,7 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     if (error) throw new Error(`Payment registration failed: ${error.message}`);
     const { error: consumeError } = await db.rpc("consume_invoice_payment_reference", { p_reference_id: invoice.reference_id, p_company_id: invoice.company_id });
     if (consumeError) console.error("Payment reference consumption failed", consumeError);
+    await settleLink();
     await settleWebhookReceipt(db, claim, "processed", { companyId });
     return { status: 200, body: { received: true, status: "processed", result: data } };
 

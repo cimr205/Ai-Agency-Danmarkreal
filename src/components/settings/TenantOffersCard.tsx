@@ -16,10 +16,12 @@ import {
   type TenantOffer,
   type TenantOfferInput,
 } from '@/hooks/api/useTenantOffers';
+import { useSetOfferListed } from '@/hooks/api/usePortal';
+import { Switch } from '@/components/ui/switch';
 import { getErrorMessage } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
 
-const EMPTY: TenantOfferInput = { name: '', description: '', target_customers: '', not_included: '', price_note: null };
+const EMPTY: TenantOfferInput = { name: '', description: '', target_customers: '', not_included: '', price_note: null, unit_price: null, price_unit: null };
 
 /**
  * What the company sells. AI only uses approved offers, so call strategies
@@ -33,10 +35,12 @@ export function TenantOffersCard() {
   const save = useSaveTenantOffer();
   const setStatus = useSetTenantOfferStatus();
   const remove = useDeleteTenantOffer();
+  const setListed = useSetOfferListed();
+  const [price, setPrice] = useState('');
   const [editing, setEditing] = useState<{ id?: string; values: TenantOfferInput } | null>(null);
 
   const fail = (e: unknown) => toast.error(getErrorMessage(e));
-  const field = (key: keyof TenantOfferInput, label: string, long = false) => (
+  const field = (key: Exclude<keyof TenantOfferInput, 'unit_price'>, label: string, long = false) => (
     <div className="space-y-1">
       <Label htmlFor={`offer-${key}`}>{label}</Label>
       {long ? (
@@ -51,7 +55,9 @@ export function TenantOffersCard() {
 
   const submit = () => {
     if (!editing || !user?.company_id || !editing.values.name.trim()) return;
-    const values = { ...editing.values, price_note: editing.values.price_note?.trim() || null };
+    const unit = price.trim() ? Number(price.trim().replace(',', '.')) : null;
+    if (unit != null && !(unit >= 0)) { toast.error(t('offers.badPrice')); return; }
+    const values = { ...editing.values, price_note: editing.values.price_note?.trim() || null, unit_price: unit, price_unit: editing.values.price_unit?.trim() || null };
     save.mutate({ id: editing.id, companyId: user.company_id, values }, {
       onSuccess: () => { setEditing(null); toast.success(t('offers.saved')); },
       onError: fail,
@@ -83,10 +89,10 @@ export function TenantOffersCard() {
               <span className="font-semibold">{offer.name}</span>
               {statusBadge(offer)}
               <div className="ml-auto flex gap-1">
-                <Button size="sm" variant="ghost" aria-label={t('offers.edit')} onClick={() => setEditing({ id: offer.id, values: {
+                <Button size="sm" variant="ghost" aria-label={t('offers.edit')} onClick={() => { setPrice(offer.unit_price == null ? '' : String(offer.unit_price)); setEditing({ id: offer.id, values: {
                   name: offer.name, description: offer.description, target_customers: offer.target_customers,
-                  not_included: offer.not_included, price_note: offer.price_note,
-                } })}><Pencil className="h-3.5 w-3.5" /></Button>
+                  not_included: offer.not_included, price_note: offer.price_note, unit_price: offer.unit_price, price_unit: offer.price_unit,
+                } }); }}><Pencil className="h-3.5 w-3.5" /></Button>
                 {canApprove && offer.status !== 'approved' && (
                   <Button size="sm" variant="outline" disabled={setStatus.isPending}
                     onClick={() => setStatus.mutate({ id: offer.id, status: 'approved' }, { onSuccess: () => toast.success(t('offers.approved')), onError: fail })}>
@@ -107,6 +113,14 @@ export function TenantOffersCard() {
             {offer.target_customers && <p className="text-xs text-muted-foreground">{t('offers.targetCustomers')}: {offer.target_customers}</p>}
             {offer.not_included && <p className="text-xs text-muted-foreground">{t('offers.notIncluded')}: {offer.not_included}</p>}
             {offer.price_note && <p className="text-xs text-muted-foreground">{t('offers.priceNote')}: {offer.price_note}</p>}
+            {offer.unit_price != null && <p className="text-xs text-muted-foreground">{t('offers.unitPrice')}: {offer.unit_price} {offer.currency}{offer.price_unit ? ` / ${offer.price_unit}` : ''}</p>}
+            {canApprove && offer.status === 'approved' && (
+              <label className="flex items-center gap-2 text-xs text-foreground">
+                <Switch checked={offer.public_listed} disabled={setListed.isPending}
+                  onCheckedChange={(listed) => setListed.mutate({ id: offer.id, listed }, { onError: fail })} />
+                {t('offers.showOnPortal')}
+              </label>
+            )}
           </div>
         ))}
 
@@ -116,6 +130,11 @@ export function TenantOffersCard() {
             {field('description', t('offers.whatIsSold'), true)}
             {field('target_customers', t('offers.targetCustomers'), true)}
             {field('not_included', t('offers.notIncluded'), true)}
+            <div className="space-y-1">
+              <Label htmlFor="offer-unit-price">{t('offers.unitPrice')}</Label>
+              <Input id="offer-unit-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} />
+            </div>
+            {field('price_unit', t('offers.priceUnit'))}
             {field('price_note', t('offers.priceNote'))}
             {editing.id && offers.find((o) => o.id === editing.id)?.status === 'approved' && (
               <p className="text-xs text-warning">{t('offers.editResetsApproval')}</p>
@@ -128,7 +147,7 @@ export function TenantOffersCard() {
             </div>
           </div>
         ) : (
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing({ values: EMPTY })}>
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setPrice(''); setEditing({ values: EMPTY }); }}>
             <Plus className="h-3.5 w-3.5" />{t('offers.add')}
           </Button>
         )}

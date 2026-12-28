@@ -48,6 +48,9 @@ export function SeoManager() {
     // The contact page is fully translated, so each language is canonical to itself.
     const isContact = suffix === '/kontakt';
     const contactCopy = htmlLang === 'de' ? copy.de : localized;
+    // The offer portal is indexed once, in Danish: company texts are not translated.
+    // Each page sets its own title once its content has loaded.
+    const isPortal = /^\/tilbud(\/|$)/.test(suffix);
 
     let title: string = localized.homeTitle;
     let description: string = localized.homeDescription;
@@ -66,17 +69,20 @@ export function SeoManager() {
     } else if (isGuide) {
       title = guideCopy.guideTitle;
       description = guideCopy.guideDescription;
+    } else if (isPortal) {
+      title = 'Find priser og tilbud | AI Agency Danmark';
+      description = 'Se priser fra lokale virksomheder og send en forespørgsel direkte til den, du vælger.';
     } else if (suffix !== '/' && !isPrivate) {
       title = locale === 'da' ? 'Side ikke fundet | AI Agency Danmark' : htmlLang === 'de' ? 'Seite nicht gefunden | AI Agency Danmark' : 'Page not found | AI Agency Danmark';
       description = localized.homeDescription;
     }
 
-    const canonicalPath = isPrivate ? `/${locale}` : isGuide ? `/${htmlLang}${suffix.replace(/\/+$/, '')}` : `/${isContact ? htmlLang : locale}${suffix === '/' ? '' : suffix}`;
+    const canonicalPath = isPortal ? `/da${suffix.replace(/\/+$/, '')}` : isPrivate ? `/${locale}` : isGuide ? `/${htmlLang}${suffix.replace(/\/+$/, '')}` : `/${isContact ? htmlLang : locale}${suffix === '/' ? '' : suffix}`;
     const canonical = `${SITE_URL}${canonicalPath}`;
     document.title = title;
     document.documentElement.lang = htmlLang;
     setMeta('meta[name="description"]', 'name', 'description', description);
-    setMeta('meta[name="robots"]', 'name', 'robots', isGuide ? 'index, follow' : isPrivate || !PUBLIC_PAGES.includes(suffix) ? 'noindex, nofollow' : 'index, follow');
+    setMeta('meta[name="robots"]', 'name', 'robots', isGuide || isPortal ? 'index, follow' : isPrivate || !PUBLIC_PAGES.includes(suffix) ? 'noindex, nofollow' : 'index, follow');
     setMeta('meta[property="og:title"]', 'property', 'og:title', title);
     setMeta('meta[property="og:description"]', 'property', 'og:description', description);
     setMeta('meta[property="og:url"]', 'property', 'og:url', canonical);

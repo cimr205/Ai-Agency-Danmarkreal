@@ -61,7 +61,7 @@ jobs:
           echo "::add-mask::$CODE"
           HASH=$(printf '%s' "$CODE" | sha256sum | cut -d' ' -f1)
           echo "QA_ACCESS_CODE=$CODE" >> "$GITHUB_ENV"
-          printf 'ACCESS_CODE_SHA256=%s\n' "$HASH" > "$RUNNER_TEMP/functions.env"
+          printf 'ACCESS_CODE_SHA256=%s\nINBOUND_IP_SALT=%s\n' "$HASH" "$(openssl rand -hex 16)" > "$RUNNER_TEMP/functions.env"
 
       - name: Serve edge functions locally
         run: |
