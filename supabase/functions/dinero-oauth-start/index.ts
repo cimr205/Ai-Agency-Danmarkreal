@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
+import { isCompanyManager } from "../_shared/roles.ts";
 import { sanitizeAppReturnUrl } from "../_shared/appReturnUrl.ts";
 
 const DINERO_AUTHORIZE_URL = "https://connect.visma.com/connect/authorize";
@@ -23,6 +24,9 @@ Deno.serve(withSentry("dinero-oauth-start", async (req) => {
     const ctx = await requireCompanyAuth(req);
     if (ctx instanceof Response) return ctx;
     const { supabase, user, companyId: company_id } = ctx;
+    if (!(await isCompanyManager(ctx.supabase, ctx.user.id))) {
+      return new Response(JSON.stringify({ error: "Only an owner or admin can manage accounting" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     const clientId = Deno.env.get("DINERO_CLIENT_ID");
     if (!clientId) throw new Error("DINERO_CLIENT_ID not configured");

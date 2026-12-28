@@ -1,0 +1,97 @@
+name: Intelligence evaluation
+
+# 124 scenarios across the four synthetic companies, graded by deterministic
+# checks and an independent judge model.
+# - Every push that touches the agents or the corpus runs the harness check
+#   (stand-in agents, no model calls, no cost): it proves the harness, not
+#   intelligence.
+# - The live evaluation calls paid models. It runs only when the owner adds
+#   the label "intelligence-eval" to the pull request (or dispatches it once
+#   this file is on the default branch), and only if OPENROUTER_API_KEY is set.
+on:
+  push:
+    branches: [feat/growth-engine]
+    paths:
+      - "scripts/eval/**"
+      - "src/mastra/**"
+      - "supabase/functions/_shared/journey/**"
+      - "supabase/functions/_shared/strategist.ts"
+      - "supabase/functions/_shared/leadQualifier.ts"
+      - "growth-os/conductor/**"
+      - ".github/workflows/intelligence-eval.yml"
+  pull_request:
+    types: [labeled, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Harness check (no models)
+        env:
+          EVAL_HARNESS_CHECK: "1"
+          EVAL_REPORT_DIR: ${{ runner.temp }}/eval
+        run: node --experimental-strip-types scripts/eval/intelligence/run.ts
+      - uses: actions/upload-artifact@v4
+        with: { name: intelligence-eval-harness, path: "${{ runner.temp }}/eval" }
+
+  live:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'intelligence-eval'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Live evaluation
+        env:
+          # The platform's existing OpenRouter integration; one key, two different models.
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'openai/gpt-5.6-luna' }}
+          OPENROUTER_JUDGE_MODEL: ${{ vars.OPENROUTER_JUDGE_MODEL || 'anthropic/claude-sonnet-5.6' }}
+          # Public OpenRouter list prices read 2026-12-22 (USD per million tokens); override with repo variables.
+          ACTOR_PRICE_IN_USD_PER_MTOK: ${{ vars.ACTOR_PRICE_IN_USD_PER_MTOK || '0.2' }}
+          ACTOR_PRICE_OUT_USD_PER_MTOK: ${{ vars.ACTOR_PRICE_OUT_USD_PER_MTOK || '1.2' }}
+          JUDGE_PRICE_IN_USD_PER_MTOK: ${{ vars.JUDGE_PRICE_IN_USD_PER_MTOK || '2' }}
+          JUDGE_PRICE_OUT_USD_PER_MTOK: ${{ vars.JUDGE_PRICE_OUT_USD_PER_MTOK || '10' }}
+          EVAL_REPORT_DIR: ${{ runner.temp }}/eval
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then echo "BLOCKED: OPENROUTER_API_KEY is not set in the repository secrets"; exit 1; fi
+          node --experimental-strip-types scripts/eval/intelligence/run.ts
+      - uses: supabase/setup-cli@v1
+        if: always()
+        with: { version: 2.116.0 }
+      - name: Four-company simulation (live agents, simulated customers and sources, local database)
+        if: always()
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL || 'openai/gpt-5.6-luna' }}
+          OPENROUTER_JUDGE_MODEL: ${{ vars.OPENROUTER_JUDGE_MODEL || 'anthropic/claude-sonnet-5.6' }}
+          # A third model plays the customers, so neither the seller nor the judge writes both sides.
+          OPENROUTER_CUSTOMER_MODEL: ${{ vars.OPENROUTER_CUSTOMER_MODEL || 'google/gemini-3.5-flash-lite' }}
+          ACTOR_PRICE_IN_USD_PER_MTOK: ${{ vars.ACTOR_PRICE_IN_USD_PER_MTOK || '0.2' }}
+          ACTOR_PRICE_OUT_USD_PER_MTOK: ${{ vars.ACTOR_PRICE_OUT_USD_PER_MTOK || '1.2' }}
+          SIM_REPORT_DIR: ${{ runner.temp }}/eval
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then echo "BLOCKED: OPENROUTER_API_KEY is not set"; exit 1; fi
+          supabase start && supabase db reset
+          eval "$(supabase status -o env)"
+          export API_URL ANON_KEY SERVICE_ROLE_KEY
+          node --experimental-strip-types scripts/eval/company-sim.ts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: intelligence-eval-live, path: "${{ runner.temp }}/eval", if-no-files-found: ignore }
+      - if: always()
+        run: cat "${{ runner.temp }}/eval/intelligence-eval.md" >> "$GITHUB_STEP_SUMMARY" || true

@@ -112,8 +112,13 @@ export type UnavailableReason =
 
 class SourceError extends Error {
   /** When pauseSeconds is set, the source is left alone for that long. */
-  constructor(message: string, readonly pauseSeconds = 0, readonly reason: UnavailableReason = "error") {
+  readonly pauseSeconds: number;
+  readonly reason: UnavailableReason;
+  // Plain fields, not parameter properties: Node runs this file with type stripping only.
+  constructor(message: string, pauseSeconds = 0, reason: UnavailableReason = "error") {
     super(message);
+    this.pauseSeconds = pauseSeconds;
+    this.reason = reason;
   }
 }
 

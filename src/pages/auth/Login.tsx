@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, Link, Navigate, useLocation, type Location } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useAuth } from '@/hooks/useAuth';
 import { isLocale, useI18n } from '@/lib/i18n';
 import AuthLayout from '@/components/auth/AuthLayout';
@@ -114,11 +115,13 @@ export default function LoginPage() {
 
           <form className="space-y-4" onSubmit={handleSubmit} noValidate>
             <div>
-              <Input placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required aria-invalid={!!errors.email} className="h-11" />
+              <Label htmlFor="email">{t('auth.email')}</Label>
+              <Input id="email" autoComplete="email" placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required aria-invalid={!!errors.email} className="h-11" />
               {errors.email && <p className="text-xs text-destructive mt-1">{errors.email}</p>}
             </div>
             <div>
-              <PasswordInput placeholder={t('auth.password')} value={password} onChange={e => setPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.password} className="h-11" />
+              <Label htmlFor="password">{t('auth.password')}</Label>
+              <PasswordInput id="password" autoComplete="current-password" placeholder={t('auth.password')} value={password} onChange={e => setPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.password} className="h-11" />
               {errors.password && <p className="text-xs text-destructive mt-1">{errors.password}</p>}
             </div>
             <div className="flex items-center justify-between">

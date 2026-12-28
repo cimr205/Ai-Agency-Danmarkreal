@@ -11,7 +11,7 @@ const DE: Record<string, string> = {
   'All-in-one workspace': 'All-in-one-Workspace',
   'About': 'Über uns',
   'Your business.\nOne system.': 'Dein Unternehmen.\nEin System.',
-  'CRM, HR, invoicing, marketing, AI, tasks,\ncalendar and email in one platform.': 'CRM, HR, Rechnungen, Marketing, KI, Aufgaben,\nKalender und E-Mail auf einer Plattform.',
+  'CRM, quotes, invoicing, HR, AI, tasks,\ncalendar and email in one platform.': 'CRM, Angebote, Rechnungen, HR, KI, Aufgaben,\nKalender und E-Mail auf einer Plattform.',
   'The Problem': 'Das Problem',
   'The Solution': 'Die Lösung',
   'Everything Included': 'Alles inklusive',

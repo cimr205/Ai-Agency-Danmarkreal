@@ -1,0 +1,37 @@
+name: AI Closer evaluation
+
+# Runs the closer against 56 sales situations with a real model. Manual only:
+# it calls a paid model endpoint, so the owner starts it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Evaluate
+        env:
+          MASTRA_STANDARD_LLM_BASE_URL: ${{ secrets.MASTRA_STANDARD_LLM_BASE_URL }}
+          MASTRA_STANDARD_LLM_MODEL: ${{ secrets.MASTRA_STANDARD_LLM_MODEL }}
+          MASTRA_STANDARD_LLM_API_KEY: ${{ secrets.MASTRA_STANDARD_LLM_API_KEY }}
+          MASTRA_ADVANCED_LLM_BASE_URL: ${{ secrets.MASTRA_ADVANCED_LLM_BASE_URL }}
+          MASTRA_ADVANCED_LLM_MODEL: ${{ secrets.MASTRA_ADVANCED_LLM_MODEL }}
+          MASTRA_ADVANCED_LLM_API_KEY: ${{ secrets.MASTRA_ADVANCED_LLM_API_KEY }}
+          CLOSER_EVAL_REPORT: ${{ runner.temp }}/closer-eval.json
+        run: node --experimental-strip-types scripts/eval/closer-eval.ts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: closer-eval-report
+          path: ${{ runner.temp }}/closer-eval.json
+          if-no-files-found: ignore

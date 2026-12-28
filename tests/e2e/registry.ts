@@ -51,6 +51,7 @@ export const APP_ROUTES: RouteEntry[] = [
   { module: "workspace", label: "Workflow Studio", path: "app/workspace/studio", access: "auth" },
   { module: "workspace", label: "Workflow Chat", path: "app/workspace/workflow-chat", access: "auth" },
   { module: "workspace", label: "Operating Manager", path: "app/workspace/operating-manager", access: "auth" },
+  { module: "workspace", label: "Sales engine", path: "app/workspace/sales-engine", access: "auth" },
   { module: "workspace", label: "Connected Apps", path: "app/workspace/connected-apps", access: "auth" },
   { module: "workspace", label: "Documents", path: "app/workspace/documents", access: "auth" },
   { module: "workspace", label: "Intelligence", path: "app/workspace/intelligence", access: "auth" },

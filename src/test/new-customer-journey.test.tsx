@@ -265,3 +265,19 @@ describe('company settings', () => {
     expect(container.querySelector('a[href="/da/app/subscription"]')).toBeNull();
   });
 });
+
+
+it('sign-up fields retain labels after input and password visibility is keyboard reachable', () => {
+  h.isAuthenticated = false;
+  show(<SignupPage />, '/da/auth/signup');
+  for (const name of ['Fornavn', 'Efternavn', 'Email', 'Adgangskode', 'Bekræft adgangskode']) {
+    const input = screen.getByLabelText(name, { exact: true });
+    fireEvent.change(input, { target: { value: 'Test12345' } });
+    expect(screen.getByLabelText(name, { exact: true })).toBe(input);
+  }
+  const toggle = screen.getAllByRole('button', { name: 'Vis adgangskode' })[0];
+  expect(toggle.tabIndex).toBe(0);
+  fireEvent.click(toggle);
+  expect(screen.getByLabelText('Adgangskode', { exact: true })).toHaveAttribute('type', 'text');
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+});

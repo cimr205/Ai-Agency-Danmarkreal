@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { openCookieSettings } from '@/lib/consent';
 import logo from '@/assets/logo.png';
 import { useI18n } from '@/lib/i18n';
@@ -11,6 +11,8 @@ const DATE_LOCALES: Record<string, string> = { da: 'da-DK', en: 'en-GB', de: 'de
 
 export function Footer() {
   const { t, locale } = useI18n();
+  const { pathname } = useLocation();
+  const home = pathname.replace(/\/+$/, '') === `/${locale}` ? '' : `/${locale}`;
   const buildDate = new Date(__BUILD_TIME__);
   const buildLabel = new Intl.DateTimeFormat(DATE_LOCALES[locale] ?? 'en-GB', {
     dateStyle: 'medium',
@@ -46,6 +48,9 @@ export function Footer() {
             <p className="mt-4 text-[12.5px] text-muted-foreground/80 leading-[1.5]">
               {t('landing.footerCtaNote')}
             </p>
+            <Link to={`/${locale}/kontakt`} className="mt-4 self-start text-[13.5px] font-medium text-foreground border-b border-foreground/20 hover:border-foreground transition-colors pb-px">
+              {t('landing.contactCta')}
+            </Link>
           </div>
         </ScrollReveal>
 
@@ -68,9 +73,9 @@ export function Footer() {
               {t('landing.footerProductLabel')}
             </span>
             <ul className="space-y-2.5 text-[13px] text-muted-foreground">
-              <li><a href="#features" className="hover:text-foreground transition-colors">{t('landing.features')}</a></li>
-              <li><a href="#pricing" className="hover:text-foreground transition-colors">{t('landing.pricing')}</a></li>
-              <li><a href="#faq" className="hover:text-foreground transition-colors">FAQ</a></li>
+              <li><a href={`${home}#features`} className="hover:text-foreground transition-colors">{t('landing.features')}</a></li>
+              <li><a href={`${home}#pricing`} className="hover:text-foreground transition-colors">{t('landing.pricing')}</a></li>
+              <li><a href={`${home}#faq`} className="hover:text-foreground transition-colors">FAQ</a></li>
               <li><Link to={`/${locale}/guide`} className="hover:text-foreground transition-colors">{t('guide.footerLink')}</Link></li>
             </ul>
           </div>
@@ -80,6 +85,11 @@ export function Footer() {
               {t('landing.footerCompanyLabel')}
             </span>
             <ul className="space-y-2.5 text-[13px] text-muted-foreground">
+              <li>
+                <Link to={`/${locale}/kontakt`} className="hover:text-foreground transition-colors">
+                  {t('landing.contactLink')}
+                </Link>
+              </li>
               <li>
                 <Link to={`/${locale}/privacy`} className="hover:text-foreground transition-colors">
                   {t('landing.footerPrivacy')}

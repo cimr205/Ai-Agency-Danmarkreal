@@ -51,6 +51,9 @@ import {
 } from "@/hooks/api/useLeadGen";
 import { LeadCvrCell } from "@/components/leadgen/LeadCvrCell";
 import { useLeadFolders, useCreateLeadFolder } from "@/hooks/api/useLeads";
+import { useGrowthMissions } from "@/hooks/api/useGrowthPlan";
+import { useQualifyLeads } from "@/hooks/api/useSalesEngine";
+import { Label } from "@/components/ui/label";
 import type { Tables } from "@/integrations/supabase/types";
 import { WorkspaceFrame, WorkspaceGradientSurface, WorkspacePillButton } from "@/components/workspace/WorkspacePanel";
 import { dateLocaleTag } from '@/lib/inlineI18n';
@@ -141,6 +144,7 @@ export default function LeadGenerationPage() {
   const [saveName, setSaveName] = useState("");
   const [importFolderDialogOpen, setImportFolderDialogOpen] = useState(false);
   const [importFolderId, setImportFolderId] = useState<string>("none");
+  const [importMissionId, setImportMissionId] = useState<string>("none");
   const [importMode, setImportMode] = useState<"selected" | "all">("selected");
   const [newFolderName, setNewFolderName] = useState("");
 
@@ -153,6 +157,9 @@ export default function LeadGenerationPage() {
   const createSession = useCreateSession();
   const cancelSession = useCancelSession();
   const importResults = useImportResults();
+  const qualifyLeads = useQualifyLeads();
+  const { data: missions = [] } = useGrowthMissions();
+  const activeMissions = missions.filter((m) => m.status === "active");
   const startCvrLookup = useStartCvrLookup();
   const saveSearch = useSaveSearch();
   const deleteSaved = useDeleteSavedSearch();
@@ -212,6 +219,7 @@ export default function LeadGenerationPage() {
     if (!activeSessionId || selectedIds.size === 0) return;
     setImportMode("selected");
     setImportFolderId("none");
+    setImportMissionId("none");
     setImportFolderDialogOpen(true);
   };
 
@@ -221,6 +229,7 @@ export default function LeadGenerationPage() {
     if (importable.length === 0) { toast.info(t("leadGen.allImported") || "All leads already imported"); return; }
     setImportMode("all");
     setImportFolderId("none");
+    setImportMissionId("none");
     setImportFolderDialogOpen(true);
   };
 
@@ -231,6 +240,7 @@ export default function LeadGenerationPage() {
       : Array.from(selectedIds);
     if (idsToImport.length === 0) return;
     const folderId = importFolderId !== "none" ? importFolderId : undefined;
+    const missionId = importMissionId !== "none" ? importMissionId : undefined;
     importResults.mutate(
       { sessionId: activeSessionId, resultIds: idsToImport, folderId },
       {
@@ -241,6 +251,15 @@ export default function LeadGenerationPage() {
           if (duplicates > 0) toast.info(t("leadGen.importDuplicates").replace("{count}", String(duplicates)));
           const failed = data.failed?.length ?? 0;
           if (failed > 0) toast.error(t("leadGen.importPartlyFailed").replace("{count}", String(failed)));
+          // An imported lead keeps the id of its search result.
+          const left = new Set([...(data.failed ?? []), ...(data.duplicates ?? [])]);
+          const imported = idsToImport.filter((id) => !left.has(id));
+          if (missionId && imported.length > 0) {
+            qualifyLeads.mutate({ customerIds: imported, missionId }, {
+              onSuccess: (q) => toast.success(t("leadGen.missionAdded").replace("{count}", String(q.added_to_mission))),
+              onError: () => toast.error(t("leadGen.missionFailed")),
+            });
+          }
           setSelectedIds(new Set());
           setImportFolderDialogOpen(false);
         },
@@ -779,6 +798,20 @@ export default function LeadGenerationPage() {
                 <FolderPlus className="h-3.5 w-3.5" />{t("common.create") || "Add"}
               </Button>
             </div>
+
+            {activeMissions.length > 0 && (
+              <div className="space-y-1">
+                <Label htmlFor="import-mission">{t("leadGen.mission")}</Label>
+                <Select value={importMissionId} onValueChange={setImportMissionId}>
+                  <SelectTrigger id="import-mission"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">{t("leadGen.noMission")}</SelectItem>
+                    {activeMissions.map((m) => <SelectItem key={m.id} value={m.id}>{m.title}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">{t("leadGen.missionHint")}</p>
+              </div>
+            )}
 
             <div className="flex gap-2 pt-2">
               <Button variant="outline" className="flex-1" onClick={() => setImportFolderDialogOpen(false)}>{t("common.cancel")}</Button>

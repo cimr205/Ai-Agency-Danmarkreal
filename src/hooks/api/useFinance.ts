@@ -247,6 +247,10 @@ export function useCreateInvoiceCheckout() {
   });
 }
 
+/** Money actually received: completed payments that have not been reversed. */
+export const sumReceived = (payments: { amount: number | string; status: string | null; reversed_at?: string | null }[]) =>
+  payments.filter((p) => p.status === 'completed' && !p.reversed_at).reduce((sum, p) => sum + Number(p.amount), 0);
+
 export function useUpdateInvoiceStatus() {
   const qc = useQueryClient();
   return useMutation({
@@ -254,15 +258,16 @@ export function useUpdateInvoiceStatus() {
       if (status === 'paid') {
         const [{ data: invoice, error: invoiceError }, { data: payments, error: paymentsError }] = await Promise.all([
           supabase.from('invoices').select('amount').eq('id', id).single(),
-          supabase.from('payments').select('amount').eq('invoice_id', id).eq('status', 'completed'),
+          supabase.from('payments').select('amount, status, reversed_at').eq('invoice_id', id),
         ]);
         if (invoiceError || paymentsError) throw invoiceError || paymentsError;
-        const alreadyPaid = (payments ?? []).reduce((sum, payment) => sum + Number(payment.amount), 0);
+        const alreadyPaid = sumReceived(payments ?? []);
         const remaining = Number(invoice.amount) - alreadyPaid;
         if (remaining <= 0) return invoice;
         const { data, error } = await supabase.rpc('register_invoice_payment', {
           p_invoice_id: id, p_amount: remaining, p_payment_method: 'manual',
-          p_idempotency_key: `manual-paid:${id}`,
+          // Stable across retries of this settlement, new after a reversal.
+          p_idempotency_key: `manual-paid:${id}:${payments?.length ?? 0}`,
         });
         if (error) throw error;
         return data;
@@ -274,12 +279,10 @@ export function useUpdateInvoiceStatus() {
         if (error) throw error;
         return data;
       }
-      const { data, error } = await supabase
-        .from('invoices')
-        .update({ status: status as Enums<'invoice_status'> })
-        .eq('id', id)
-        .select()
-        .single();
+      let update = supabase.from('invoices').update({ status: status as Enums<'invoice_status'> }).eq('id', id);
+      // Sending never moves a paid or cancelled invoice back, even from a stale screen.
+      if (status === 'sent') update = update.not('status', 'in', '(paid,cancelled)');
+      const { data, error } = await update.select().maybeSingle();
       if (error) throw error;
       return data;
     },

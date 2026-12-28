@@ -8,7 +8,7 @@ import seo from '@/lib/seo/seo-copy.json';
 const SITE_URL = seo.siteUrl;
 const SOCIAL_IMAGE = `${SITE_URL}/social-card.png`;
 const copy = seo.copy;
-const PUBLIC_PAGES = ['/', '/privacy', '/terms', '/dpa'];
+const PUBLIC_PAGES = ['/', '/kontakt', '/privacy', '/terms', '/dpa'];
 
 function setMeta(selector: string, attribute: 'name' | 'property', key: string, content: string) {
   let element = document.head.querySelector<HTMLMetaElement>(selector);
@@ -45,6 +45,10 @@ export function SeoManager() {
     const guideCopy = htmlLang === 'de' ? copy.de : localized;
     const isGuide = /^\/guide(\/|$)/.test(suffix);
 
+    // The contact page is fully translated, so each language is canonical to itself.
+    const isContact = suffix === '/kontakt';
+    const contactCopy = htmlLang === 'de' ? copy.de : localized;
+
     let title: string = localized.homeTitle;
     let description: string = localized.homeDescription;
     if (suffix === '/privacy') {
@@ -56,6 +60,9 @@ export function SeoManager() {
     } else if (suffix === '/dpa') {
       title = localized.dpaTitle;
       description = localized.dpaDescription;
+    } else if (isContact) {
+      title = contactCopy.contactTitle;
+      description = contactCopy.contactDescription;
     } else if (isGuide) {
       title = guideCopy.guideTitle;
       description = guideCopy.guideDescription;
@@ -64,12 +71,12 @@ export function SeoManager() {
       description = localized.homeDescription;
     }
 
-    const canonicalPath = isPrivate ? `/${locale}` : isGuide ? `/${htmlLang}${suffix.replace(/\/+$/, '')}` : `/${locale}${suffix === '/' ? '' : suffix}`;
+    const canonicalPath = isPrivate ? `/${locale}` : isGuide ? `/${htmlLang}${suffix.replace(/\/+$/, '')}` : `/${isContact ? htmlLang : locale}${suffix === '/' ? '' : suffix}`;
     const canonical = `${SITE_URL}${canonicalPath}`;
     document.title = title;
     document.documentElement.lang = htmlLang;
     setMeta('meta[name="description"]', 'name', 'description', description);
-    setMeta('meta[name="robots"]', 'name', 'robots', isGuide ? 'index, follow' : isPrivate || (suffix !== '/' && !['/privacy', '/terms', '/dpa'].includes(suffix)) ? 'noindex, nofollow' : 'index, follow');
+    setMeta('meta[name="robots"]', 'name', 'robots', isGuide ? 'index, follow' : isPrivate || !PUBLIC_PAGES.includes(suffix) ? 'noindex, nofollow' : 'index, follow');
     setMeta('meta[property="og:title"]', 'property', 'og:title', title);
     setMeta('meta[property="og:description"]', 'property', 'og:description', description);
     setMeta('meta[property="og:url"]', 'property', 'og:url', canonical);

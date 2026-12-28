@@ -41,6 +41,10 @@ async function createTenant(baseURL: string, key: string, company: string) {
     await page.locator('form button[type="submit"]').click();
     await page.waitForURL(/\/app\/onboarding/, { timeout: 30_000 });
 
+    // The optional website analysis precedes the company form. Use the real
+    // skip action: isolated QA must not call external AI or crawl a website.
+    await page.getByRole("button", { name: "Skip this step", exact: true }).click();
+
     // Step 1 — company
     await page.locator("#full-name").fill(`QA Owner ${key}`);
     await page.locator("#company-name").fill(company);

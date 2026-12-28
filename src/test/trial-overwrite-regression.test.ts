@@ -27,7 +27,9 @@ describe('create-checkout no longer grants/extends a trial on its own (regressio
   });
 
   it('only offers a Stripe trial period when the company has never had one', () => {
-    expect(CHECKOUT_SRC).toMatch(/company\.trial_ends_at\s*\?\s*\{\}\s*:\s*\{\s*trial_period_days:\s*3\s*\}/);
+    // hasHadTrial itself is covered in subscription-billing.test.ts.
+    expect(CHECKOUT_SRC).toMatch(/hadTrial = hasHadTrial\(company\.trial_ends_at, earlierSubscriptions\)/);
+    expect(CHECKOUT_SRC).toMatch(/hadTrial\s*\?\s*\{\}\s*:\s*\{\s*trial_period_days:\s*3\s*\}/);
   });
 });
 

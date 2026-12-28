@@ -26,7 +26,7 @@ export default function PrivacyPolicy() {
                 : 'AI Agency Danmark (CVR: 45949923) is the data controller responsible for processing your personal data in connection with the use of the platform.'}
             </p>
             <p>
-              {isDa ? 'Kontakt: Aiagencydanmark@gmail.com' : 'Contact: Aiagencydanmark@gmail.com'}
+              {isDa ? 'Kontakt: info@aiagencydanmark.dk' : 'Contact: info@aiagencydanmark.dk'}
             </p>
           </section>
 
@@ -75,8 +75,8 @@ export default function PrivacyPolicy() {
             </ul>
             <p>
               {isDa
-                ? 'Du kan udøve disse rettigheder direkte i systemet under Indstillinger → Profil → GDPR & Datarettigheder, eller ved at kontakte os på Aiagencydanmark@gmail.com.'
-                : 'You can exercise these rights directly in the system under Settings → Profile → GDPR & Data Rights, or by contacting us at Aiagencydanmark@gmail.com.'}
+                ? 'Du kan udøve disse rettigheder direkte i systemet under Indstillinger → Profil → GDPR & Datarettigheder, eller ved at kontakte os på info@aiagencydanmark.dk.'
+                : 'You can exercise these rights directly in the system under Settings → Profile → GDPR & Data Rights, or by contacting us at info@aiagencydanmark.dk.'}
             </p>
           </section>
 
@@ -137,8 +137,8 @@ export default function PrivacyPolicy() {
             <h2>{isDa ? '9. Klageadgang' : '9. Complaints'}</h2>
             <p>
               {isDa
-                ? 'Spørgsmål om databeskyttelse kan rettes til: Aiagencydanmark@gmail.com. Du kan også indgive klage til Datatilsynet (datatilsynet.dk).'
-                : 'Questions about data protection can be directed to: Aiagencydanmark@gmail.com. You can also file a complaint with the Danish Data Protection Agency (datatilsynet.dk).'}
+                ? 'Spørgsmål om databeskyttelse kan rettes til: info@aiagencydanmark.dk. Du kan også indgive klage til Datatilsynet (datatilsynet.dk).'
+                : 'Questions about data protection can be directed to: info@aiagencydanmark.dk. You can also file a complaint with the Danish Data Protection Agency (datatilsynet.dk).'}
             </p>
           </section>
         </div>

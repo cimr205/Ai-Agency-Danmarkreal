@@ -1,3 +1,4 @@
+import { Label } from '@/components/ui/label';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -108,7 +109,8 @@ export default function ResetPasswordPage() {
               </div>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <PasswordInput placeholder={t('auth.newPasswordPlaceholder')} value={password} onChange={e => setPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.password} />
+                  <Label htmlFor="password">{t('auth.newPassword')}</Label>
+              <PasswordInput id="password" autoComplete="new-password" placeholder={t('auth.newPasswordPlaceholder')} value={password} onChange={e => setPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.password} />
                   <PasswordStrength password={password} />
                   {errors.password ? (
                     <p className="text-xs text-destructive mt-1">{errors.password}</p>
@@ -117,7 +119,8 @@ export default function ResetPasswordPage() {
                   )}
                 </div>
                 <div>
-                  <PasswordInput placeholder={t('auth.confirmPassword')} value={confirm} onChange={e => setConfirm(e.target.value)} required minLength={8} aria-invalid={!!errors.confirmPassword} />
+                  <Label htmlFor="confirm-password">{t('auth.confirmPassword')}</Label>
+              <PasswordInput id="confirm-password" autoComplete="new-password" placeholder={t('auth.confirmPassword')} value={confirm} onChange={e => setConfirm(e.target.value)} required minLength={8} aria-invalid={!!errors.confirmPassword} />
                   {errors.confirmPassword && <p className="text-xs text-destructive mt-1">{errors.confirmPassword}</p>}
                 </div>
                 <Button type="submit" className="w-full" disabled={loading || linkState === 'checking'}>

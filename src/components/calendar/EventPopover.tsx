@@ -21,7 +21,7 @@ interface Props {
   onAttendeesChange: (ids: string[]) => void;
 }
 
-const WIDTH = 188;
+const WIDTH = 232;
 const MARGIN = 8;
 
 export function EventPopover({ item, anchor, members, memberMap, dateLabel, timeLabel, customerName, t, onClose, onTitleCommit, onKindChange, onAttendeesChange }: Props) {
@@ -44,12 +44,14 @@ export function EventPopover({ item, anchor, members, memberMap, dateLabel, time
     l.onClose();
   }, []);
 
-  // Right of the event when it fits, otherwise left; clamped to the viewport.
+  // Right of the event when it fits, otherwise left; clamped to the viewport on
+  // every side, because the anchor itself can be scrolled out of view.
   useLayoutEffect(() => {
     const h = ref.current?.offsetHeight ?? 240;
     const fitsRight = anchor.right + MARGIN + WIDTH <= window.innerWidth - MARGIN;
-    const left = fitsRight ? anchor.right + MARGIN : Math.max(MARGIN, anchor.left - MARGIN - WIDTH);
-    const top = Math.min(Math.max(MARGIN, anchor.top), window.innerHeight - h - MARGIN);
+    const clamp = (value: number, size: number, viewport: number) => Math.max(MARGIN, Math.min(value, viewport - size - MARGIN));
+    const left = clamp(fitsRight ? anchor.right + MARGIN : anchor.left - MARGIN - WIDTH, WIDTH, window.innerWidth);
+    const top = clamp(anchor.top, h, window.innerHeight);
     setPos({ left, top, origin: `${fitsRight ? 'left' : 'right'} ${Math.max(0, anchor.top - top) + 16}px` });
   }, [anchor, picking]);
 
@@ -99,7 +101,7 @@ export function EventPopover({ item, anchor, members, memberMap, dateLabel, time
         className="mt-3 w-full bg-transparent text-[16px] font-semibold text-[#111] caret-[#111] outline-none placeholder:text-[#C4C4C8]"
       />
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid grid-cols-[auto_auto] justify-start gap-1">
         {EVENT_KINDS.map(kind => {
           const active = item.kind === kind;
           return (
@@ -108,7 +110,7 @@ export function EventPopover({ item, anchor, members, memberMap, dateLabel, time
               type="button"
               disabled={!editable}
               onClick={() => onKindChange(kind)}
-              className="relative px-2.5 py-1.5 text-left text-[11.5px] font-medium disabled:cursor-default"
+              className="relative whitespace-nowrap px-2.5 py-1.5 text-left text-[11.5px] font-medium disabled:cursor-default"
               style={{ color: active ? '#C752C9' : '#555' }}
             >
               {active && (

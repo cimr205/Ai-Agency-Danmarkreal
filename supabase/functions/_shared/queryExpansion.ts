@@ -13,6 +13,8 @@ const TIMEOUT_MS = 8_000;
 const MAX_VARIANT_LENGTH = 100;
 /** Far more than max_tokens allows. Keeps reading a strange answer fast. */
 const MAX_ANSWER_LENGTH = 8_000;
+// Search variants are a flat list. Reject pathological nesting before rescanning it.
+const MAX_NESTING_DEPTH = 64;
 
 /**
  * What happened, in codes that are safe to log: never the search, the prompt,
@@ -77,7 +79,10 @@ function readList(answer: string): { items: unknown[]; complete: boolean } | nul
         if (depth === 1 && /[[,]/.test(previous) && (next === undefined || next === "," || next === "]")) {
           strings.push(answer.slice(from, i + 1));
         }
-      } else if (char === "[" || char === "{") depth++;
+      } else if (char === "[" || char === "{") {
+        depth++;
+        if (depth > MAX_NESTING_DEPTH) return null;
+      }
       else if ((char === "]" || char === "}") && --depth === 0) end = i;
       previous = char;
     }

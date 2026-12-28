@@ -42,6 +42,9 @@ export interface OperatingAction {
   attempt_count: number;
   created_at: string;
   executed_at: string | null;
+  executed_by_policy?: boolean;
+  policy_version?: number | null;
+  policy_decision?: { decision?: string; reason?: string } | null;
 }
 
 export interface OperatingBrief {

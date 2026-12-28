@@ -33,7 +33,7 @@ export default function MarketingDashboard() {
   const top = [...campaigns].sort((a, b) => b.spend - a.spend).slice(0, 6);
 
   const channels = [
-    { icon: PhoneCall, label: tr('nav.coldCaller'), text: tr('sec.mkt.chDialer'), href: `${base}/marketing/cold-caller` },
+    { icon: PhoneCall, label: tr('nav.coldCaller'), text: tr('sec.mkt.chDialer'), href: `${base}/crm/power-dialer` },
     { icon: Send, label: tr('nav.bulkEmail'), text: tr('sec.mkt.chEmail'), href: `${base}/email/bulk` },
     { icon: Mic, label: tr('nav.voiceAgent'), text: tr('sec.mkt.chVoice'), href: `${base}/marketing/voice-agent` },
     { icon: Sparkles, label: tr('nav.studio'), text: tr('sec.mkt.chMedia'), href: `${base}/marketing/studio` },
@@ -47,7 +47,7 @@ export default function MarketingDashboard() {
         lead={tr('sec.mkt.lead')}
         accent={tr('sec.mkt.accent')}
         intro={tr(firstName ? 'sec.mkt.introNamed' : 'sec.mkt.intro', { name: firstName })}
-        primary={{ label: tr('sec.mkt.primary'), href: `${base}/marketing/cold-caller` }}
+        primary={{ label: tr('sec.mkt.primary'), href: `${base}/crm/power-dialer` }}
         actions={[
           { icon: Megaphone, label: tr('nav.metaAds'), href: `${base}/marketing/meta-ads` },
           { icon: Send, label: tr('nav.bulkEmail'), href: `${base}/email/bulk` },

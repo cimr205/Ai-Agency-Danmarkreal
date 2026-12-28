@@ -23,7 +23,7 @@ import { DayHeaderStrip } from '@/components/calendar/DayHeaderStrip';
 import { TimeGrid, type TimeGridHandle } from '@/components/calendar/TimeGrid';
 import { MonthGrid } from '@/components/calendar/MonthGrid';
 import { EventPopover } from '@/components/calendar/EventPopover';
-import { GUTTER, weekColumnWidth } from '@/components/calendar/geometry';
+import { GUTTER, revealOffset, weekColumnWidth } from '@/components/calendar/geometry';
 import { DEMO_AVATAR_IDS, demoEvents, isDemoMode } from '@/components/calendar/demoEvents';
 import {
   CATEGORIES,
@@ -38,6 +38,7 @@ import {
   type EventColor,
   type EventKind,
 } from '@/components/calendar/model';
+import { HOUR_HEIGHT } from '@/lib/calendar/layout';
 import { cn } from '@/lib/utils';
 
 const LOCALES = { da, de, en: enUS };
@@ -245,6 +246,23 @@ export default function CalendarPage() {
     );
   };
 
+  // Below 1024px the week is wider than the screen, so the slot of a new event
+  // can be scrolled away (Sunday on a phone). Bring it into view first.
+  const revealSlot = (col: HTMLElement, minutes: number) => {
+    const across = area.ref.current;
+    if (across) {
+      const a = across.getBoundingClientRect();
+      const c = col.getBoundingClientRect();
+      across.scrollLeft += revealOffset(c.left, c.right, a.left, a.right);
+    }
+    const down = col.closest<HTMLElement>('.overflow-y-auto');
+    if (down) {
+      const d = down.getBoundingClientRect();
+      const top = col.getBoundingClientRect().top + (minutes / 60) * HOUR_HEIGHT;
+      down.scrollTop += revealOffset(top, top + HOUR_HEIGHT, d.top, d.bottom);
+    }
+  };
+
   const onSlotClick = (day: Date, minutes: number, customerId?: string) => {
     const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes);
     const draft: CalendarItem = {
@@ -253,15 +271,16 @@ export default function CalendarPage() {
     };
     // Anchor the popover to the slot that was clicked.
     const col = document.querySelector<HTMLElement>(`[data-day="${day.toDateString()}"]`);
+    if (col) revealSlot(col, minutes);
     const rect = col?.getBoundingClientRect();
-    const top = rect ? rect.top + (minutes / 60) * 76 : window.innerHeight / 3;
+    const top = rect ? rect.top + (minutes / 60) * HOUR_HEIGHT : window.innerHeight / 3;
     setPopover({ item: draft, anchor: new DOMRect(rect?.left ?? 0, top, rect?.width ?? 0, 38) });
   };
 
   // A draft at the next full hour today, or 9:00 on another selected day.
   const newEvent = (customerId?: string) => {
     const now = new Date();
-    const base = view === 'day' || isSameDay(selected, now) ? now : selected;
+    const base = isSameDay(selected, now) ? now : selected;
     const day = new Date(base.getFullYear(), base.getMonth(), base.getDate());
     const minutes = isSameDay(base, now) ? Math.min(23, now.getHours() + 1) * 60 : 9 * 60;
     onSlotClick(day, minutes, customerId);
@@ -395,16 +414,16 @@ export default function CalendarPage() {
         style={{ background: 'var(--cal-panel-gradient)', paddingLeft: PANEL_PAD_LEFT }}
       >
         {/* Row 1 */}
-        <div className="flex h-11 shrink-0 items-center" style={{ paddingRight: PANEL_PAD_RIGHT }}>
+        <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-y-2" style={{ paddingRight: PANEL_PAD_RIGHT }}>
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label={t('pages.calendar.toggleSidebar')}
-            className="mr-3 grid h-9 w-9 place-items-center rounded-[12px] bg-[#0A0A0A] text-white lg:hidden"
+            className="mr-3 grid h-9 w-9 shrink-0 place-items-center rounded-[12px] bg-[#0A0A0A] text-white lg:hidden"
           >
             <PanelLeft className="h-4 w-4" />
           </button>
-          <h1 className="text-[26px] font-bold capitalize tracking-[-0.02em] text-[#0A0A0A]">
+          <h1 className="whitespace-nowrap text-[20px] font-bold capitalize tracking-[-0.02em] text-[#0A0A0A] sm:text-[26px]">
             {format(selected, 'MMMM yyyy', { locale: dfLocale })}
           </h1>
           <button type="button" onClick={() => goTo(today)} className="ml-3 rounded-full bg-[#0A0A0A] px-3 py-[5px] text-[12px] font-semibold text-white">
@@ -424,7 +443,7 @@ export default function CalendarPage() {
           <button
             type="button"
             onClick={() => newEvent()}
-            className="ml-auto h-10 rounded-[12px] border border-[#0A0A0A]/15 bg-white px-3 text-[14px] font-semibold text-[#0A0A0A]"
+            className="ml-auto h-10 whitespace-nowrap rounded-[12px] border border-[#0A0A0A]/15 bg-white px-3 text-[14px] font-semibold text-[#0A0A0A]"
           >
             + {t('pages.calendar.newEvent')}
           </button>

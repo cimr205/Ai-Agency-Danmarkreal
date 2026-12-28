@@ -35,10 +35,17 @@ const MarketingDashboardPage = lazy(() => import("@/pages/app/marketing/Marketin
 const FinanceDashboardPage = lazy(() => import("@/pages/app/finance/FinanceDashboard"));
 const HrDashboardPage = lazy(() => import("@/pages/app/hr/HrDashboard"));
 const ControlRoomDashboardPage = lazy(() => import("@/pages/app/workspace/ControlRoomDashboard"));
+const ActionPermissionsPage = lazy(() => import("@/pages/app/workspace/ActionPermissionsPage"));
+const BusinessMemoryPage = lazy(() => import("@/pages/app/workspace/BusinessMemoryPage"));
+const GrowthPlanPage = lazy(() => import("@/pages/app/workspace/GrowthPlanPage"));
+const SalesEnginePage = lazy(() => import("@/pages/app/workspace/SalesEnginePage"));
+const InboundFormsPage = lazy(() => import("@/pages/app/workspace/InboundFormsPage"));
 const LeadsPage = lazy(() => import("@/pages/app/crm/LeadsPage"));
 const DealsPage = lazy(() => import("@/pages/app/crm/DealsPage"));
 const ColdCallerPage = lazy(() => import("@/pages/app/marketing/ColdCallerPage"));
+const ContactPage = lazy(() => import("@/pages/public/ContactPage"));
 const PhoneCompanionPage = lazy(() => import("@/pages/PhoneCompanionPage"));
+const QuoteAcceptPage = lazy(() => import("@/pages/public/QuoteAcceptPage"));
 const VoiceAgentPage = lazy(() => import("@/pages/app/marketing/VoiceAgentPage"));
 const LeadGenerationPage = lazy(() => import("@/pages/app/crm/LeadGenerationPage"));
 const IcpPage = lazy(() => import("@/pages/app/crm/IcpPage"));
@@ -200,6 +207,13 @@ const LocaleLayout = () => {
 // Gates direct URL navigation the same way the sidebar is gated — hiding a
 // nav item is cosmetic on its own; a restricted user could otherwise still
 // reach the page by typing/bookmarking the URL.
+// Redirect that keeps ?query and #hash, so old links (e.g. phone pairing
+// QR codes with ?connectPhone=1) still work after a route moves.
+const KeepQueryRedirect = ({ to }: { to: string }) => {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
+};
+
 const ModuleAccessGuard = ({ children }: { children: ReactNode }) => {
   const params = useParams();
   const location = useLocation();
@@ -291,6 +305,7 @@ const App = () => (
                     <Route path="settings" element={<AdminSettingsPage />} />
                   </Route>
                 </Route>
+                <Route path="q/:token" element={<QuoteAcceptPage />} />
                 <Route path="auth/login" element={<LoginPage />} />
                 <Route path="auth/signup" element={<SignupPage />} />
                 <Route path="auth/callback" element={<OAuthCallbackPage />} />
@@ -301,6 +316,8 @@ const App = () => (
                 <Route path="auth/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="auth/reset-password" element={<ResetPasswordPage />} />
                 <Route path="invite" element={<AcceptInvitePage />} />
+                <Route path="kontakt" element={<ContactPage />} />
+                <Route path="contact" element={<Navigate to="../kontakt" replace />} />
                 <Route path="privacy" element={<PrivacyPolicyPage />} />
                 <Route path="terms" element={<TermsOfServicePage />} />
                 <Route path="dpa" element={<DataProcessingAgreementPage />} />
@@ -322,6 +339,11 @@ const App = () => (
                   <Route path="finance/dashboard" element={<ErrorBoundary><FinanceDashboardPage /></ErrorBoundary>} />
                   <Route path="hr/dashboard" element={<ErrorBoundary><HrDashboardPage /></ErrorBoundary>} />
                   <Route path="workspace/control-room" element={<ErrorBoundary><ControlRoomDashboardPage /></ErrorBoundary>} />
+                  <Route path="workspace/permissions" element={<ErrorBoundary><ActionPermissionsPage /></ErrorBoundary>} />
+                  <Route path="workspace/memory" element={<ErrorBoundary><BusinessMemoryPage /></ErrorBoundary>} />
+                  <Route path="workspace/growth-plan" element={<ErrorBoundary><GrowthPlanPage /></ErrorBoundary>} />
+                  <Route path="workspace/sales-engine" element={<ErrorBoundary><SalesEnginePage /></ErrorBoundary>} />
+                  <Route path="workspace/inbound-forms" element={<ErrorBoundary><InboundFormsPage /></ErrorBoundary>} />
                   <Route path="crm/leads" element={<ErrorBoundary><LeadsPage /></ErrorBoundary>} />
                   <Route path="crm/pipeline" element={<Navigate to="../crm/deals?view=board" replace />} />
                   <Route path="crm/deals" element={<ErrorBoundary><DealsPage /></ErrorBoundary>} />
@@ -355,7 +377,8 @@ const App = () => (
                   <Route path="marketing/studio" element={<ErrorBoundary><StudioPage /></ErrorBoundary>} />
                   <Route path="marketing/social" element={<ErrorBoundary><SocialPublishingPage /></ErrorBoundary>} />
                   <Route path="marketing/video-studio" element={<Navigate to="../marketing/studio" replace />} />
-                  <Route path="marketing/cold-caller" element={<ErrorBoundary><ColdCallerPage /></ErrorBoundary>} />
+                  <Route path="crm/power-dialer" element={<ErrorBoundary><ColdCallerPage /></ErrorBoundary>} />
+                  <Route path="marketing/cold-caller" element={<KeepQueryRedirect to="../crm/power-dialer" />} />
                   <Route path="marketing/voice-agent" element={<ErrorBoundary><VoiceAgentPage /></ErrorBoundary>} />
                   <Route path="ai/media" element={<Navigate to="../marketing/studio" replace />} />
                   <Route path="pa" element={<ErrorBoundary><ClowdBotPage /></ErrorBoundary>} />
@@ -380,6 +403,8 @@ const App = () => (
                   <Route path="subscription" element={<ErrorBoundary><SubscriptionPage /></ErrorBoundary>} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
+                {/* Inside the locale, so /en/unknown is not answered in Danish. */}
+                <Route path="*" element={<NotFound />} />
               </Route>
               <Route path="*" element={<Suspense fallback={<PageLoader />}><NotFound /></Suspense>} />
             </SentryRoutes>

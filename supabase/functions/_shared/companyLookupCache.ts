@@ -20,7 +20,7 @@ function remember(key: string, value: unknown, expiresAt: number) {
  * reached, lookups keep working with the in-memory level.
  */
 // deno-lint-ignore no-explicit-any
-function createCache(supabase: SupabaseClient<any, any, any>): LookupCache {
+export function createCache(supabase: SupabaseClient<any, any, any>): LookupCache {
   return {
     async get(key) {
       const hit = memory.get(key);

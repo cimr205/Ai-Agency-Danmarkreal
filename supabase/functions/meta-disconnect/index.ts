@@ -1,4 +1,5 @@
 import { withSentry } from "../_shared/sentry.ts";
+import { isCompanyManager } from "../_shared/roles.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 
 const corsHeaders = {
@@ -50,6 +51,13 @@ Deno.serve(withSentry("meta-disconnect", async (req) => {
     if (!company_id) {
       return new Response(JSON.stringify({ error: "No company" }), {
         status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (!(await isCompanyManager(supabase, user.id))) {
+      return new Response(JSON.stringify({ error: "Only an owner or admin can disconnect Meta" }), {
+        status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

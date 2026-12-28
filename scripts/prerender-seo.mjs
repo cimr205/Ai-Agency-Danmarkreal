@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LOCALES, PAGES, pageMeta, renderHead, injectRoot, homeBody, legalHeadings, legalBody, navLinks, GUIDE_PATH_RE, articleBody, articleLang, guideIndexBody, guideSitemapEntries, addToSitemap, articleJsonLd, llmsGuideSection, addToLlmsTxt } from '../src/lib/seo/prerender.mjs';
+import { LOCALES, PAGES, pageMeta, renderHead, injectRoot, homeBody, contactBody, legalHeadings, legalBody, navLinks, GUIDE_PATH_RE, articleBody, articleLang, guideIndexBody, guideSitemapEntries, addToSitemap, articleJsonLd, llmsGuideSection, addToLlmsTxt } from '../src/lib/seo/prerender.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -27,7 +27,7 @@ function heroCopy(messages) {
     },
   };
 }
-const SECTION_SRC = { Hero: 'heroHeadlineLine1', Features: 'featuresHeadlinePre', Pricing: 'pricingHeadlinePre', FAQ: 'faqHeadlinePre' };
+const SECTION_SRC = { Hero: 'heroHeadlineLine1', Features: 'featuresHeadlinePre', Pricing: 'pricingHeadlinePre', Industries: 'industriesHeadlinePre', FAQ: 'faqHeadlinePre' };
 for (const [file, key] of Object.entries(SECTION_SRC)) {
   if (!read(`src/components/landing/${file}.tsx`).includes(`landing.${key}`)) throw new Error(`prerender: ${file}.tsx no longer renders landing.${key}; update heroCopy in scripts/prerender-seo.mjs`);
 }
@@ -41,11 +41,13 @@ let count = 0;
 for (const locale of LOCALES) {
   const messages = JSON.parse(read(`src/messages/${locale}.json`));
   const isDa = locale === 'da';
-  const nav = navLinks(locale, LABELS[isDa ? 'da' : 'en']);
+  const nav = navLinks(locale, { ...LABELS[isDa ? 'da' : 'en'], contact: messages.landing.contactLink });
   for (const page of PAGES) {
     const { title, description } = pageMeta(seo, locale, page);
     const body = page === '/'
       ? homeBody(messages, heroCopy(messages), nav)
+      : page === '/kontakt'
+      ? contactBody(messages, nav)
       : legalBody(legalHeadings(read(`src/pages/legal/${LEGAL_SRC[page]}.tsx`), isDa), nav);
     const html = injectRoot(renderHead(template, { siteUrl: seo.siteUrl, locale, page, title, description }), body);
     const out = join(root, 'dist', `${locale}${page === '/' ? '' : page}.html`);

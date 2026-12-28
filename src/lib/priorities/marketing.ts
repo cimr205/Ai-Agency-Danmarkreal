@@ -29,7 +29,7 @@ export function marketingPriorities(
   if (unread > 0) items.push({ id: 'unread', tier: 2, score: unread, title: tr('sec.mkt.unread', { n: unread }), detail: tr('sec.mkt.unreadDetail'), href: `${base}/email/emails`, cta: tr('sec.cta.openInbox') });
 
   const newLeads = d?.leads?.new ?? 0;
-  if (newLeads > 0) items.push({ id: 'new-leads', tier: 2, score: newLeads, title: tr('sec.mkt.newLeads', { n: newLeads }), detail: tr('sec.mkt.newLeadsDetail'), href: `${base}/marketing/cold-caller`, cta: tr('sec.cta.startDialer') });
+  if (newLeads > 0) items.push({ id: 'new-leads', tier: 2, score: newLeads, title: tr('sec.mkt.newLeads', { n: newLeads }), detail: tr('sec.mkt.newLeadsDetail'), href: `${base}/crm/power-dialer`, cta: tr('sec.cta.startDialer') });
 
   if (active.length === 0) items.push({ id: 'no-campaigns', tier: 3, score: 2, title: tr('sec.mkt.noCampaigns'), detail: tr('sec.mkt.noCampaignsDetail'), href: adsHref, cta: tr('sec.cta.openMetaAds') });
   if ((d?.leads?.newThisMonth ?? 0) === 0) items.push({ id: 'no-leads-month', tier: 3, score: 1, title: tr('sec.mkt.noLeadsMonth'), detail: tr('sec.mkt.noLeadsMonthDetail'), href: `${base}/ai/media`, cta: tr('sec.cta.createContent') });

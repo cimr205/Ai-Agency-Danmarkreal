@@ -430,7 +430,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                     <div key={mod} className="flex items-center justify-between gap-3">
                       <Label htmlFor={`seats-${mod}`} className="flex-1">
                         {t(`wizard.module${mod[0].toUpperCase()}${mod.slice(1)}`)}
-                        <span className="text-muted-foreground font-normal"> — {MODULE_PRICES_DKK[mod]} kr.</span>
+                        <span className="text-muted-foreground font-normal"> — {MODULE_PRICES_DKK[mod]} {t('wizard.currency')}</span>
                       </Label>
                       <Input
                         id={`seats-${mod}`}
@@ -445,7 +445,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                   ))}
                   <div className="flex items-center justify-between pt-3 border-t text-sm font-medium">
                     <span>{t('wizard.moduleTotalLabel')}</span>
-                    <span>{moduleTotal.toLocaleString(dateLocaleTag())} kr./md.</span>
+                    <span>{moduleTotal.toLocaleString(dateLocaleTag())} {t('wizard.currency')}</span>
                   </div>
                 </div>
               )}
