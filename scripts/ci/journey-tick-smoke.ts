@@ -58,5 +58,8 @@ assert(journey.blocked_reason === "awaiting_owner", "without permission it waits
 const sent = await must(db.from("emails").select("id").eq("company_id", company.id).eq("direction", "outbound"));
 assert(sent.length === 0, "nothing was sent", sent);
 
+const calendar = await tick(process.env.TICK_SECRET!, "calendar");
+assert(calendar.status === 200, "calendar sync answers on its own", await calendar.json());
+
 const maintain = await tick(process.env.TICK_SECRET!, "maintain");
 assert(maintain.status === 200, "the hourly cycles run", await maintain.json());

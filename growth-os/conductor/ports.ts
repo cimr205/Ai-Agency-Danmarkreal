@@ -16,6 +16,9 @@ import { closerBrainFromEnv } from "../../src/mastra/agents/sales/closer-agent.t
 import { outreachBrainFromEnv } from "../../src/mastra/agents/sales/outreach-agent.ts";
 import { budgetGate, usageRecorder } from "./usage.ts";
 
+/** A provider that never answers must fail while the journey is still leased to us. */
+const bounded: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(30_000) });
+
 export function buildPorts(db: SupabaseClient, vars: Record<string, string | undefined>, worker: string) {
   const env = (k: string) => vars[k] || undefined;
   let email: EmailProvider; let payments: PaymentProvider; let social: SocialProvider | null = null;
@@ -26,11 +29,11 @@ export function buildPorts(db: SupabaseClient, vars: Record<string, string | und
     social = new SimulatedSocialProvider(db);
     console.warn("[conductor] SIMULATED providers: QA only, nothing reaches real customers");
   } else {
-    email = new GmailEmailProvider(db, { clientId: env("GOOGLE_CLIENT_ID") ?? "", clientSecret: env("GOOGLE_CLIENT_SECRET") ?? "" });
+    email = new GmailEmailProvider(db, { clientId: env("GOOGLE_CLIENT_ID") ?? "", clientSecret: env("GOOGLE_CLIENT_SECRET") ?? "" }, bounded);
     const stripe = new StripeConnectPaymentProvider(env("STRIPE_SECRET_KEY") ?? "", async (companyId) => {
       const { data } = await db.from("payment_merchant_accounts").select("stripe_account_id").eq("company_id", companyId).eq("status", "active").maybeSingle();
       return data?.stripe_account_id ?? null;
-    }, { success: `${env("APP_URL")}/da/betalt`, cancel: `${env("APP_URL")}/da/betaling-afbrudt` });
+    }, { success: `${env("APP_URL")}/da/betalt`, cancel: `${env("APP_URL")}/da/betaling-afbrudt` }, bounded);
     stripe.openSessions = async (companyId, invoiceId) => {
       const { data, error } = await db.from("invoice_payment_references").select("stripe_checkout_session_id")
         .eq("company_id", companyId).eq("invoice_id", invoiceId).is("consumed_at", null)
@@ -47,7 +50,7 @@ export function buildPorts(db: SupabaseClient, vars: Record<string, string | und
       // Instagram goes through the Page it is linked to; with several Pages we cannot tell which.
       if (!data || data.length !== 1 || !data[0].page_access_token_ciphertext || !data[0].page_token_iv) throw new Error(`no single connected Page for ${platform}`);
       return { pageId: data[0].page_id, token: await decryptMetaToken(data[0].page_access_token_ciphertext, data[0].page_token_iv, metaKey) };
-    }, env("META_GRAPH_VERSION") ?? "v26.0");
+    }, env("META_GRAPH_VERSION") ?? "v26.0", bounded);
   }
   console.log(`[conductor] social replies: ${social ? social.name : "not connected"}`);
   // The closer is led by a language model when one is configured; otherwise

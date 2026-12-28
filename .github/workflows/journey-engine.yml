@@ -11,7 +11,7 @@ on:
     inputs:
       task:
         type: choice
-        options: [journeys, maintain]
+        options: [journeys, calendar, maintain]
         default: journeys
 
 concurrency:
@@ -28,12 +28,10 @@ jobs:
         env:
           WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
           TASK: ${{ inputs.task || (github.event.schedule == '17 * * * *' && 'maintain') || 'journeys' }}
-        run: |
-          PROJECT_REF=$(bash scripts/supabase-project-ref.sh)
-          test -n "$WORKFLOW_DRAIN_SECRET"
-          curl --fail-with-body --silent --show-error \
-            --connect-timeout 10 --max-time 150 \
-            -H "Authorization: Bearer $WORKFLOW_DRAIN_SECRET" \
-            -H "Content-Type: application/json" \
-            --data "{\"task\":\"$TASK\"}" \
-            "https://${PROJECT_REF}.supabase.co/functions/v1/journey-tick"
+        run: bash scripts/journey-tick.sh "$TASK"
+      # Its own request, so a long journey queue can never starve the calendar.
+      - name: Sync calendars
+        if: ${{ !cancelled() && github.event_name == 'schedule' && github.event.schedule != '17 * * * *' }}
+        env:
+          WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
+        run: bash scripts/journey-tick.sh calendar
