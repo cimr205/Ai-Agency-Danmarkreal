@@ -55,3 +55,14 @@ export function setPageMeta(title: string, description: string) {
   document.title = title;
   document.head.querySelector<HTMLMetaElement>('meta[name="description"]')?.setAttribute('content', description.slice(0, 160));
 }
+
+/** The campaign parameters, carried from page to page until the request is sent. */
+export function utmQuery(search: string): string {
+  const utm = Object.entries(utmFrom(search));
+  return utm.length ? `?${new URLSearchParams(utm.map(([k, v]) => [`utm_${k}`, v]))}` : '';
+}
+
+/** A page whose company or offer is gone must not stay in search results. */
+export function setNoIndex() {
+  document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')?.setAttribute('content', 'noindex, nofollow');
+}

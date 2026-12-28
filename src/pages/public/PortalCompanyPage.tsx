@@ -4,17 +4,18 @@ import { Loader2 } from 'lucide-react';
 import { PortalOfferCard } from '@/components/portal/PortalOfferCard';
 import { usePortalListings } from '@/hooks/api/usePortal';
 import { useI18n } from '@/lib/i18n';
-import { setPageMeta } from '@/lib/portal';
+import { setNoIndex, setPageMeta } from '@/lib/portal';
 
 /** A company's own page on our website: the link it can share. */
 export default function PortalCompanyPage() {
   const { slug = '' } = useParams();
   const { t, locale } = useI18n();
-  const { data: rows = [], isLoading, error } = usePortalListings(slug);
+  const { data: rows = [], isLoading, isSuccess, error } = usePortalListings(slug);
   const company = rows[0];
   useEffect(() => {
     if (company) setPageMeta(`${company.company_name} · ${company.city} | AI Agency Danmark`, company.company_description || `${company.category} i ${company.city}`);
   }, [company]);
+  useEffect(() => { if (isSuccess && !company) setNoIndex(); }, [isSuccess, company]);
 
   return (
     <div className="mx-auto min-h-screen max-w-5xl space-y-6 bg-background p-4 md:p-10">

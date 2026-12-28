@@ -5359,7 +5359,8 @@
       "copy": "Kopiér link",
       "copied": "Linket er kopieret",
       "copyFailed": "Kunne ikke kopiere. Markér linket og kopiér selv.",
-      "shareHint": "Del det på Facebook, i SMS, i mailsignaturen eller på bilen. Siden viser de ydelser, I har slået til."
+      "shareHint": "Del det på Facebook, i SMS, i mailsignaturen eller på bilen. Siden viser de ydelser, I har slået til.",
+      "noOffers": "Slå mindst én godkendt ydelse til under \"Det sælger vi\". Så får I et link, I kan dele."
     },
     "privacyPage": {
       "who": "{company} er dataansvarlig for din forespørgsel. Kontakt: {email}. AI Agency Danmark driver portalen og behandler oplysningerne på vegne af virksomheden.",

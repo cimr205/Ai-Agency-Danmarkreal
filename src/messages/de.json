@@ -5359,7 +5359,8 @@
       "copy": "Link kopieren",
       "copied": "Link kopiert",
       "copyFailed": "Kopieren nicht möglich. Markieren Sie den Link und kopieren Sie ihn selbst.",
-      "shareHint": "Teilen Sie ihn auf Facebook, per SMS, in der E-Mail-Signatur oder auf dem Fahrzeug. Die Seite zeigt die freigeschalteten Leistungen."
+      "shareHint": "Teilen Sie ihn auf Facebook, per SMS, in der E-Mail-Signatur oder auf dem Fahrzeug. Die Seite zeigt die freigeschalteten Leistungen.",
+      "noOffers": "Schalten Sie mindestens eine freigegebene Leistung unter „Was wir verkaufen\" frei. Dann erhalten Sie einen Link zum Teilen."
     },
     "privacyPage": {
       "who": "{company} ist für Ihre Anfrage verantwortlich. Kontakt: {email}. AI Agency Danmark betreibt das Portal und verarbeitet die Daten im Auftrag des Unternehmens.",

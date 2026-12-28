@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { usePortalListings, useSendPortalRequest } from '@/hooks/api/usePortal';
 import { getErrorMessage } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
-import { estimateTotal, formatMoney, privacyLink, setPageMeta, utmFrom, validQuantity } from '@/lib/portal';
+import { estimateTotal, formatMoney, privacyLink, setNoIndex, setPageMeta, utmFrom, utmQuery, validQuantity } from '@/lib/portal';
 
 export default function PortalOfferPage() {
   const { slug = '', offerId = '' } = useParams();
@@ -33,6 +33,7 @@ export default function PortalOfferPage() {
   useEffect(() => {
     if (row) setPageMeta(`${row.offer_name} · ${row.company_name} | AI Agency Danmark`, row.offer_description || `${row.offer_name} i ${row.city}`);
   }, [row]);
+  useEffect(() => { if (listing.isSuccess && !row) setNoIndex(); }, [listing.isSuccess, row]);
   const field = (key: keyof typeof fields, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <div className="space-y-1">
       <Label htmlFor={`portal-${key}`}>{label}</Label>
@@ -63,7 +64,7 @@ export default function PortalOfferPage() {
           <>
             <CardHeader>
               <Link className="text-sm text-primary underline" to={`/${locale}/tilbud`}>{t('portal.back')}</Link>
-              <CardDescription><Link className="underline" to={`/${locale}/tilbud/${slug}`}>{row.company_name}</Link> · {row.city}</CardDescription>
+              <CardDescription><Link className="underline" to={`/${locale}/tilbud/${slug}${utmQuery(search)}`}>{row.company_name}</Link> · {row.city}</CardDescription>
               <CardTitle>{row.offer_name}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">

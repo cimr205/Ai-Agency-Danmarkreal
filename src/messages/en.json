@@ -5359,7 +5359,8 @@
       "copy": "Copy link",
       "copied": "Link copied",
       "copyFailed": "Could not copy. Select the link and copy it yourself.",
-      "shareHint": "Share it on Facebook, by text message, in your email signature or on your van. The page shows the offers you have switched on."
+      "shareHint": "Share it on Facebook, by text message, in your email signature or on your van. The page shows the offers you have switched on.",
+      "noOffers": "Switch on at least one approved offer under \"What we sell\". Then you get a link to share."
     },
     "privacyPage": {
       "who": "{company} is the data controller for your request. Contact: {email}. AI Agency Danmark runs the portal and processes the data on the company's behalf.",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { estimateTotal, filterListings, portalShareUrl, privacyLink, utmFrom, type PortalListing } from '@/lib/portal';
+import { estimateTotal, filterListings, portalShareUrl, privacyLink, utmFrom, utmQuery, type PortalListing } from '@/lib/portal';
+import { allRows } from '../../supabase/functions/_shared/portalPaging';
 import { portalSitemap } from '../../supabase/functions/_shared/portalSitemap';
 import { parseSubmission, publicResponse } from '../../supabase/functions/_shared/inboundForm';
 
@@ -27,6 +28,15 @@ describe('offer portal', () => {
     const xml = portalSitemap('https://www.aiagencydanmark.dk/', [{ slug: 'a-1', offer_id: 'o1' }, { slug: 'a-1', offer_id: 'o2' }]);
     expect(xml.match(/<loc>/g)).toHaveLength(4);
     expect(xml).toContain('<loc>https://www.aiagencydanmark.dk/da/tilbud/a-1/o2</loc>');
+  });
+  it('reads every page of listings, not just the first', async () => {
+    const all = [1, 2, 3, 4, 5];
+    expect(await allRows(async (from, to) => ({ data: all.slice(from, to + 1), error: null }), 2)).toEqual(all);
+    await expect(allRows(async () => ({ data: null, error: new Error('down') }))).rejects.toThrow('down');
+  });
+  it('carries only campaign parameters to the next page', () => {
+    expect(utmQuery('?utm_source=facebook&x=1')).toBe('?utm_source=facebook');
+    expect(utmQuery('?x=1')).toBe('');
   });
   it('keeps only campaign parameters from the address', () => {
     expect(utmFrom('?utm_source=google&utm_campaign=x&email=a@b.dk')).toEqual({ source: 'google', campaign: 'x' });

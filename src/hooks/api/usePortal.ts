@@ -3,16 +3,14 @@ import { supabase } from '@/integrations/supabase/client';
 import { invokeFunction } from '@/lib/functions';
 import type { Tables } from '@/integrations/supabase/types';
 import type { PortalListing } from '@/lib/portal';
+import { allRows } from '../../../supabase/functions/_shared/portalPaging';
 
 /** What visitors can see: published companies and their listed, approved offers. */
-export function usePortalListings(slug?: string, offerId?: string) {
+export function usePortalListings(slug?: string, offerId?: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['portal-listings', slug ?? null, offerId ?? null],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('portal_listings', { _slug: slug, _offer_id: offerId });
-      if (error) throw error;
-      return (data ?? []) as PortalListing[];
-    },
+    queryFn: () => allRows<PortalListing>((from, to) => supabase.rpc('portal_listings', { _slug: slug, _offer_id: offerId }).range(from, to)),
   });
 }
 

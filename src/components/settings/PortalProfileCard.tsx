@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { usePortalProfile, useSavePortalProfile, type PortalProfileInput } from '@/hooks/api/usePortal';
+import { usePortalListings, usePortalProfile, useSavePortalProfile, type PortalProfileInput } from '@/hooks/api/usePortal';
 import { useAuth } from '@/hooks/useAuth';
 import { getErrorMessage } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
@@ -22,6 +22,9 @@ export function PortalProfileCard() {
   const canPublish = roles.some((r) => r.role === 'owner' || r.role === 'company_admin' || r.role === 'system_admin');
   const { data: profile, isLoading } = usePortalProfile();
   const save = useSavePortalProfile();
+  // The page is empty until an approved offer is switched on; do not hand out its link before that.
+  const listed = usePortalListings(profile?.slug, undefined, !!profile?.published);
+  const shareable = !!profile?.published && !!listed.data?.length;
   const [values, setValues] = useState<PortalProfileInput>(EMPTY);
   useEffect(() => { if (profile) setValues(profile); }, [profile]);
   if (!canPublish) return null;
@@ -60,9 +63,12 @@ export function PortalProfileCard() {
               <Button size="sm" type="submit" disabled={save.isPending}>
                 {save.isPending && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}{t('portal.profile.save')}
               </Button>
-              {profile?.published && <Link className="text-sm text-primary underline" to={`/${locale}/tilbud/${profile.slug}`}>{t('portal.profile.view')}</Link>}
+              {shareable && <Link className="text-sm text-primary underline" to={`/${locale}/tilbud/${profile.slug}`}>{t('portal.profile.view')}</Link>}
             </div>
-            {profile?.published && (
+            {profile?.published && listed.isSuccess && !shareable && (
+              <p className="text-xs text-warning">{t('portal.profile.noOffers')}</p>
+            )}
+            {shareable && (
               <div className="space-y-1">
                 <Label htmlFor="portal-share">{t('portal.profile.share')}</Label>
                 <div className="flex gap-2">

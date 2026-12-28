@@ -102,8 +102,7 @@ language sql stable security definer set search_path = public as $$
     join public.inbound_forms f on f.id = p.form_id and f.active
     join public.tenant_offers o on o.company_id = p.company_id and o.status = 'approved' and o.public_listed
    where p.published and (_slug is null or p.slug = _slug) and (_offer_id is null or o.id = _offer_id)
-   order by p.display_name, o.name
-   limit 500;
+   order by p.display_name, o.name, o.id;
 $$;
 revoke all on function public.portal_listings(text,uuid) from public;
 grant execute on function public.portal_listings(text,uuid) to anon, authenticated, service_role;
