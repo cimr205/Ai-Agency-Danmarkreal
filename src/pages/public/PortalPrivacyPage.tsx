@@ -19,7 +19,10 @@ export default function PortalPrivacyPage() {
       {company && (
         <>
           <h1 className="text-2xl font-semibold">{t('portal.privacy')}: {company.company_name}</h1>
-          <PortalPrivacyText company={company} />
+          {/* A company with its own policy never approved ours: show only the link to theirs. */}
+          {company.privacy_url
+            ? <a className="break-all text-sm text-primary underline" href={company.privacy_url} rel="noopener noreferrer">{company.privacy_url}</a>
+            : <PortalPrivacyText company={company} />}
         </>
       )}
     </div>

@@ -113,8 +113,10 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   // After a rewrite the function sees either the visited path or the query we set.
   const [, pathSlug, pathOffer] = url.pathname.match(/^\/(?:da|en|de)\/tilbud(?:\/([^/]+))?(?:\/([^/]+))?\/?$/) ?? [];
-  const slug = pathSlug ?? url.searchParams.get('slug') ?? undefined;
-  const offer = pathOffer ?? url.searchParams.get('offer') ?? undefined;
+  // A visited path decides alone: a visitor's ?slug= must not swap the page.
+  const visited = /^\/(?:da|en|de)\/tilbud/.test(url.pathname);
+  const slug = (visited ? pathSlug : url.searchParams.get('slug')) ?? undefined;
+  const offer = (visited ? pathOffer : url.searchParams.get('offer')) ?? undefined;
 
   let page: Page;
   const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -131,5 +133,11 @@ export async function GET(request: Request) {
       headers['Retry-After'] = '120';
     }
   }
-  return new Response(renderPage(await template(url.origin), page), { status: page.status, headers });
+  try {
+    return new Response(renderPage(await template(url.origin), page), { status: page.status, headers });
+  } catch (e) {
+    console.error('portal-page', e instanceof Error ? e.message : e);
+    return new Response('<!doctype html><meta name="robots" content="noindex"><p>Siden kan ikke vises lige nu. Prøv igen om lidt.</p>',
+      { status: 503, headers: { ...headers, 'Retry-After': '120' } });
+  }
 }

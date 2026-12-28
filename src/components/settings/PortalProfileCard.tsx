@@ -17,6 +17,8 @@ import { portalShareUrl } from '@/lib/portal';
 
 const EMPTY: PortalProfileInput = { display_name: '', description: '', city: '', category: '', privacy_url: '', contact_email: '', cvr_number: '', postal_address: '', published: false, privacy_approved: false };
 
+const IN_PRIVACY_TEXT = ['display_name', 'contact_email', 'cvr_number', 'postal_address', 'privacy_url'];
+
 /** The company's opt-in to the public offer portal. */
 export function PortalProfileCard() {
   const { t, locale } = useI18n();
@@ -36,7 +38,9 @@ export function PortalProfileCard() {
     <div className="space-y-1">
       <Label htmlFor={`portal-profile-${key}`}>{t(`portal.profile.${key}`)}</Label>
       <Input id={`portal-profile-${key}`} type={type} required={required} value={values[key]}
-        onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))} />
+        onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value,
+          // The approval was for the text as it read before this change.
+          ...(IN_PRIVACY_TEXT.includes(key) ? { privacy_approved: false } : {}) }))} />
     </div>
   );
 

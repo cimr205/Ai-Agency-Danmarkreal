@@ -51,6 +51,13 @@ describe('portal pages for crawlers', () => {
     expect(JSON.parse(init.body as string)).toEqual({ _slug: row.slug, _offer_id: OFFER });
   });
 
+  it('ignores a slug in the query of a visited page', async () => {
+    const fetcher = answer([row]);
+    configure(fetcher);
+    await get('/da/tilbud?slug=anden-abc123');
+    expect(fetcher.mock.calls.every(([input]) => !String(input).includes('/rest/v1/'))).toBe(true);
+  });
+
   it('answers 404 and noindex for a page that is gone', async () => {
     configure(answer([]));
     const res = await get('/api/portal-page?slug=vaek-abc123');

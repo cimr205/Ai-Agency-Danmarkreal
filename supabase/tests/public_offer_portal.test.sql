@@ -79,6 +79,11 @@ begin
   if exists (select 1 from public.sales_journeys where company_id = v_a and offer_id is not null) then raise exception 'A known contact''s journey was changed'; end if;
   if (select (consent->>'marketing')::boolean from public.inbound_submissions where id = (r->>'submission_id')::uuid) then raise exception 'Marketing consent was invented'; end if;
 
+  update public.portal_profiles set privacy_url = 'https://a.test/p' where company_id = v_a;
+  if exists (select 1 from public.portal_listings(v_slug) where cvr_number <> '' or postal_address <> '') then
+    raise exception 'Identity for the hosted text was public with an own policy';
+  end if;
+
   update public.tenant_offers set status = 'withdrawn' where id = v_offer;
   if exists (select 1 from public.portal_listings(v_slug)) then raise exception 'A withdrawn offer stayed public'; end if;
 

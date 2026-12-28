@@ -63,6 +63,9 @@ test("publish on the portal and receive a request from a visitor", async ({ brow
     approved_at: new Date().toISOString(), unit_price: 40, price_unit: "vindue", currency: "DKK",
   }).select("id").single(), "offer");
 
+  // New each run: an earlier viewport already left this tenant published.
+  const description = `Vi pudser vinduer for private og erhverv i og omkring Roskilde. Nr. ${stamp}`;
+
   // The owner, in the settings page.
   const ownerContext = await browser.newContext({ storageState: "tests/e2e/.auth/tenantB.json", viewport: info.project.use.viewport });
   const owner = await ownerContext.newPage();
@@ -71,14 +74,14 @@ test("publish on the portal and receive a request from a visitor", async ({ brow
   await owner.locator("#portal-profile-display_name").fill("QA Vinduer og Ejendomsservice ApS");
   await owner.locator("#portal-profile-city").fill("Roskilde");
   await owner.locator("#portal-profile-category").fill("Rengøring");
-  await owner.locator("#portal-profile-description").fill("Vi pudser vinduer for private og erhverv i og omkring Roskilde.");
+  await owner.locator("#portal-profile-description").fill(description);
   await owner.locator("#portal-profile-contact_email").fill("kontakt@qa.test");
   await owner.locator("#portal-profile-cvr_number").fill("12345678");
   await owner.locator("#portal-profile-postal_address").fill("Algade 1, 4000 Roskilde");
   await owner.getByRole("checkbox").and(owner.locator("#portal-privacy-approved")).check();
   await switchOn(owner, owner.locator("#portal-profile-published"));
   await owner.locator("form:has(#portal-profile-display_name) button[type=submit]").click();
-  await expect.poll(async () => (await svc.from("portal_profiles").select("published").eq("company_id", companyId).maybeSingle()).data?.published).toBe(true);
+  await expect.poll(async () => (await svc.from("portal_profiles").select("published,description").eq("company_id", companyId).maybeSingle()).data).toEqual({ published: true, description });
   const listSwitch = owner.locator("div.p-3", { hasText: offerName }).getByRole("switch");
   await switchOn(owner, listSwitch);
   await expect.poll(async () => (await svc.from("tenant_offers").select("public_listed").eq("id", offer.id).single()).data?.public_listed).toBe(true);
@@ -130,7 +133,10 @@ test("publish on the portal and receive a request from a visitor", async ({ brow
   await expect(page.getByRole("status")).toContainText("QA Vinduer");
   await visible(page, info, "sent");
 
-  const customer = await must(svc.from("customers").select("id").eq("company_id", companyId).eq("email", `portal-${stamp}@qa.test`).single(), "customer");
+  // Across all companies: exactly one received it, the one asked.
+  const received = await must(svc.from("customers").select("id,company_id").eq("email", `portal-${stamp}@qa.test`), "customers");
+  expect(received.map((c) => c.company_id)).toEqual([companyId]);
+  const customer = received[0];
   const journey = await must(svc.from("sales_journeys").select("offer_id").eq("customer_id", customer.id).single(), "journey");
   expect(journey.offer_id).toBe(offer.id);
   const receipt = await must(svc.from("inbound_submissions").select("fields,status").eq("customer_id", customer.id).single(), "receipt");

@@ -113,7 +113,9 @@ language sql stable security definer set search_path = public as $$
   select p.slug, p.display_name, p.description, p.city, p.category, p.privacy_url, p.contact_email, f.consent_text,
          o.id, o.name, o.description, o.not_included, o.price_note, o.price_unit, o.currency,
          round(o.unit_price + round(o.unit_price * o.vat_rate / 100, 2), 2), o.unit_price, o.vat_rate,
-         p.cvr_number, p.postal_address
+         -- Only shown with the hosted privacy text, which the company approved.
+         case when p.privacy_url = '' then p.cvr_number else '' end,
+         case when p.privacy_url = '' then p.postal_address else '' end
     from public.portal_profiles p
     join public.inbound_forms f on f.id = p.form_id and f.active
     join public.tenant_offers o on o.company_id = p.company_id and o.status = 'approved' and o.public_listed
