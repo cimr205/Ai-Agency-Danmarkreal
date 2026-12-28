@@ -25,7 +25,7 @@ insert into public.meta_campaigns(company_id, ad_account_id, meta_campaign_id, n
   ('ad000000-0000-0000-0000-0000000000a1', 'ad000000-0000-0000-0000-0000000000d1', 'c-win', 'Vinder', 'ACTIVE', 'ACTIVE', 300),
   ('ad000000-0000-0000-0000-0000000000a1', 'ad000000-0000-0000-0000-0000000000d1', 'c-stale', 'Gammel', 'ACTIVE', 'ACTIVE', 100);
 insert into public.meta_daily_insights(company_id, ad_account_id, insight_date, level, external_object_id, campaign_id, spend, conversions, synced_at)
-select 'ad000000-0000-0000-0000-0000000000a1', 'ad000000-0000-0000-0000-0000000000d1', current_date - d, 'campaign', c, c, s, v, t
+select 'ad000000-0000-0000-0000-0000000000a1', 'ad000000-0000-0000-0000-0000000000d1', current_date - d, 'ad', 'ad-' || c, c, s, v, t
   from (values ('c-lose', 100::numeric, 0::numeric, now()), ('c-win', 150, 3, now()), ('c-stale', 50, 1, now() - interval '3 days')) x(c, s, v, t),
        generate_series(1, 4) d;
 

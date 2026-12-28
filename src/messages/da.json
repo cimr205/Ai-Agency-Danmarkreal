@@ -5510,5 +5510,118 @@
       },
       "voiceConsent": "Det er min egen stemme, og jeg giver lov til, at den bruges i denne video."
     }
+  },
+  "metaStrategies": {
+    "tab": "Strategier",
+    "loading": "Henter…",
+    "saved": "Gemt",
+    "on": "Slået til",
+    "off": "Slået fra",
+    "limits": "Dine lofter",
+    "daily": "Højeste dagsbudget i alt (kr.)",
+    "monthly": "Højeste forbrug pr. måned (kr.)",
+    "step": "Højeste ændring ad gangen (kr.)",
+    "auto": "Ændr budgettet automatisk uden at spørge mig",
+    "consent": "Jeg giver lov til, at systemet bruger mine annoncepenge inden for lofterne ovenfor.",
+    "limitsNote": "Lofterne gælder kampagner med regler her. Metas tal er forsinkede, så sæt også en forbrugsgrænse på annoncekontoen hos Meta.",
+    "saveAndStart": "Gem og slå til",
+    "stop": "Stop alt",
+    "choose": "Vælg strategi for en kampagne",
+    "campaign": "Kampagne",
+    "pickCampaign": "Vælg kampagne",
+    "adviceOnly": "Kun råd",
+    "source": "Kilde",
+    "result": "Hvad tæller som et resultat",
+    "pickResult": "Vælg",
+    "target": "Højeste pris pr. resultat (kr.)",
+    "tracking": "Jeg har tjekket, at sporingen virker. Ellers sætter systemet aldrig en kampagne på pause.",
+    "saveRules": "Gem regler",
+    "results": "Hvad virker hos dig",
+    "best": "Laveste målte pris pr. resultat",
+    "tooEarly": "For tidligt at sige. Der skal mindst to kampagner med mindst 10 resultater af samme slags.",
+    "honest": "Tallene er fra 14 dage, der slutter for 3 dage siden. Kampagnerne har forskellige annoncer og målgrupper, så de viser ikke sikkert, hvilken strategi der er bedst. Det kræver en kontrolleret test.",
+    "truncated": "Der er flere data, end siden kan vise, så tallene her er ufuldstændige.",
+    "changes": "Ændringer",
+    "noChanges": "Ingen forslag endnu.",
+    "pause": "Sæt på pause",
+    "resultsWord": "resultater",
+    "approve": "Godkend",
+    "reject": "Afvis",
+    "evidence": {
+      "test": "Testet i forsøg",
+      "platform": "Metas vejledning",
+      "practitioner": "Erfaring fra annoncefolk"
+    },
+    "status": {
+      "proposed": "Forslag",
+      "approved": "Godkendt",
+      "sending": "Sendes",
+      "applied": "Udført",
+      "failed": "Fejlede",
+      "unknown": "Tjekkes hos Meta",
+      "rejected": "Afvist",
+      "expired": "Udløbet"
+    },
+    "note": {
+      "stopped": "Alt er stoppet",
+      "rules_changed": "Reglerne er ændret",
+      "cooldown": "Venter: budgettet er lige ændret",
+      "stale_data": "Venter: tallene er for gamle",
+      "step_too_large": "Ændringen er større, end du tillader",
+      "daily_ceiling": "Stoppet af dit dagsloft",
+      "monthly_ceiling": "Stoppet af dit månedsloft",
+      "budget_changed_at_meta": "Budgettet er ændret hos Meta",
+      "not_active": "Kampagnen er ikke aktiv",
+      "reconnect_meta": "Forbind Meta igen",
+      "meta_unreadable": "Meta kunne ikke læses",
+      "meta_no_answer": "Meta svarede ikke",
+      "not_applied": "Ændringen nåede ikke frem"
+    },
+    "error": {
+      "ads_forbidden": "Kun ejer eller administrator kan ændre dette.",
+      "ads_consent_missing": "Sæt kryds ved samtykket først.",
+      "ads_ceiling_missing": "Sæt både dagsloft og månedsloft.",
+      "ads_campaign_unsupported": "Kun kampagner på en annoncekonto i danske kroner kan styres.",
+      "ads_changed_meanwhile": "Forslaget er ikke længere aktuelt.",
+      "generic": "Noget gik galt."
+    },
+    "strategy": {
+      "scale_winner": {
+        "name": "Skru op for vinderen",
+        "text": "Hæver budgettet 10 %, når prisen pr. resultat er mindst 20 % under dit mål, og budgettet bliver brugt."
+      },
+      "stop_loss": {
+        "name": "Stop tabet",
+        "text": "Sætter kampagnen på pause, når den har brugt 3 gange din pris uden et eneste resultat."
+      },
+      "protect_efficiency": {
+        "name": "Skru ned, når det bliver dyrt",
+        "text": "Sænker budgettet 10 %, når prisen pr. resultat er mere end 25 % over dit mål."
+      },
+      "consolidation": {
+        "name": "Saml annoncesæt",
+        "text": "Få annoncesæt med flere data hver i stedet for mange små."
+      },
+      "creative_diversification": {
+        "name": "Test flere slags annoncer",
+        "text": "Lav tydeligt forskellige videoer og billeder, og sammenlign prisen pr. resultat."
+      },
+      "advantage_plus": {
+        "name": "Lad Meta finde målgruppen",
+        "text": "Sammenlign Advantage+ med din nuværende kampagne i en A/B-test."
+      },
+      "retargeting": {
+        "name": "Ram dem, der har besøgt dig",
+        "text": "Vis annoncer til nye besøgende, udeluk købere, og hold en kontrolgruppe."
+      },
+      "dayparting": {
+        "name": "Annoncér på bestemte tider",
+        "text": "Sammenlign din åbningstid med døgnet rundt."
+      },
+      "revenue_scaling": {
+        "name": "Skalér efter indtjening",
+        "text": "Styr efter salget minus dine omkostninger. Kræver købsværdier og dækningsgrad."
+      }
+    }
   }
 }

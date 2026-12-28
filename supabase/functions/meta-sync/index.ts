@@ -38,10 +38,16 @@ async function graphAll(path: string, accessToken: string): Promise<Record<strin
     next = body.paging?.next ?? null
     pageCount++
   }
+  // half the data is worse than none: rules would act on it
+  if (next) throw new Error('Meta returned more pages than can be synced')
   return rows
 }
 
 const numeric = (value: unknown) => value == null || value === '' ? 0 : Number(value)
+// Meta sends conversions as a list of { action_type, value }
+const total = (value: unknown): number => Array.isArray(value)
+  ? value.reduce((sum: number, row) => sum + (Number((row as { value?: unknown })?.value) || 0), 0)
+  : Number(value) || 0
 
 Deno.serve(withSentry("meta-sync", async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
@@ -177,7 +183,7 @@ Deno.serve(withSentry("meta-sync", async (req) => {
           adset_id: item.adset_id ?? null, ad_id: item.ad_id ?? null,
           spend: numeric(item.spend), impressions: numeric(item.impressions), reach: numeric(item.reach),
           clicks: numeric(item.clicks), ctr: numeric(item.ctr), cpc: numeric(item.cpc), cpm: numeric(item.cpm),
-          actions: item.actions ?? [], conversions: numeric(item.conversions), raw: item,
+          actions: item.actions ?? [], conversions: total(item.conversions), raw: item,
           synced_at: new Date().toISOString(),
         })), { onConflict: 'company_id,level,external_object_id,insight_date' })
         if (error) throw error

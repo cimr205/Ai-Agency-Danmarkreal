@@ -5510,5 +5510,118 @@
       },
       "voiceConsent": "This is my own voice, and I allow it to be used in this video."
     }
+  },
+  "metaStrategies": {
+    "tab": "Strategies",
+    "loading": "Loading…",
+    "saved": "Saved",
+    "on": "On",
+    "off": "Off",
+    "limits": "Your ceilings",
+    "daily": "Highest total daily budget (DKK)",
+    "monthly": "Highest spend per month (DKK)",
+    "step": "Largest change at a time (DKK)",
+    "auto": "Change budgets automatically without asking me",
+    "consent": "I allow the system to spend my ad money within the ceilings above.",
+    "limitsNote": "The ceilings cover campaigns with rules here. Meta reports late, so also set a spending limit on the ad account at Meta.",
+    "saveAndStart": "Save and switch on",
+    "stop": "Stop everything",
+    "choose": "Choose a strategy for a campaign",
+    "campaign": "Campaign",
+    "pickCampaign": "Choose campaign",
+    "adviceOnly": "Advice only",
+    "source": "Source",
+    "result": "What counts as a result",
+    "pickResult": "Choose",
+    "target": "Highest cost per result (DKK)",
+    "tracking": "I have checked that tracking works. Otherwise the system never pauses a campaign.",
+    "saveRules": "Save rules",
+    "results": "What works for you",
+    "best": "Lowest measured cost per result",
+    "tooEarly": "Too early to say. It takes at least two campaigns with at least 10 results of the same kind.",
+    "honest": "The numbers cover 14 days ending 3 days ago. Campaigns differ in ads and audiences, so they do not show for certain which strategy is best. That takes a controlled test.",
+    "truncated": "There is more data than this page can show, so these numbers are incomplete.",
+    "changes": "Changes",
+    "noChanges": "No proposals yet.",
+    "pause": "Pause",
+    "resultsWord": "results",
+    "approve": "Approve",
+    "reject": "Reject",
+    "evidence": {
+      "test": "Tested in experiments",
+      "platform": "Meta guidance",
+      "practitioner": "Advertiser experience"
+    },
+    "status": {
+      "proposed": "Proposal",
+      "approved": "Approved",
+      "sending": "Sending",
+      "applied": "Done",
+      "failed": "Failed",
+      "unknown": "Checking with Meta",
+      "rejected": "Rejected",
+      "expired": "Expired"
+    },
+    "note": {
+      "stopped": "Everything is stopped",
+      "rules_changed": "The rules changed",
+      "cooldown": "Waiting: the budget was just changed",
+      "stale_data": "Waiting: the numbers are too old",
+      "step_too_large": "The change is larger than you allow",
+      "daily_ceiling": "Stopped by your daily ceiling",
+      "monthly_ceiling": "Stopped by your monthly ceiling",
+      "budget_changed_at_meta": "The budget was changed at Meta",
+      "not_active": "The campaign is not active",
+      "reconnect_meta": "Reconnect Meta",
+      "meta_unreadable": "Meta could not be read",
+      "meta_no_answer": "Meta did not answer",
+      "not_applied": "The change did not arrive"
+    },
+    "error": {
+      "ads_forbidden": "Only the owner or an administrator can change this.",
+      "ads_consent_missing": "Tick the consent box first.",
+      "ads_ceiling_missing": "Set both a daily and a monthly ceiling.",
+      "ads_campaign_unsupported": "Only campaigns on an ad account in Danish kroner can be managed.",
+      "ads_changed_meanwhile": "This proposal is no longer current.",
+      "generic": "Something went wrong."
+    },
+    "strategy": {
+      "scale_winner": {
+        "name": "Scale the winner",
+        "text": "Raises the budget 10 % when cost per result is at least 20 % under your target and the budget is being used."
+      },
+      "stop_loss": {
+        "name": "Stop the loss",
+        "text": "Pauses the campaign when it has spent 3 times your cost without a single result."
+      },
+      "protect_efficiency": {
+        "name": "Lower when it gets expensive",
+        "text": "Lowers the budget 10 % when cost per result is more than 25 % over your target."
+      },
+      "consolidation": {
+        "name": "Consolidate ad sets",
+        "text": "Few ad sets with more data each instead of many small ones."
+      },
+      "creative_diversification": {
+        "name": "Test more kinds of ads",
+        "text": "Make clearly different videos and images and compare cost per result."
+      },
+      "advantage_plus": {
+        "name": "Let Meta find the audience",
+        "text": "Compare Advantage+ with your current campaign in an A/B test."
+      },
+      "retargeting": {
+        "name": "Reach your visitors",
+        "text": "Show ads to recent visitors, exclude buyers and keep a control group."
+      },
+      "dayparting": {
+        "name": "Advertise at set hours",
+        "text": "Compare your opening hours with around the clock."
+      },
+      "revenue_scaling": {
+        "name": "Scale by profit",
+        "text": "Steer by sales minus your costs. Needs purchase values and margins."
+      }
+    }
   }
 }

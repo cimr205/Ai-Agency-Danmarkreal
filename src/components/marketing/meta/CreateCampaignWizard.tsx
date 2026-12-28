@@ -293,13 +293,13 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
   const handlePublish = async () => {
     setPublishing(true);
     try {
-      const budgetCents = parseFloat(data.dailyBudget) * 100;
+      const budgetCents = Math.round(parseFloat(data.dailyBudget) * 100);
 
       // Publish each variant as a separate ad under the same campaign
       const payload: Record<string, unknown> = {
         campaign_name: data.name,
         objective: data.objective,
-        status: data.scheduleEnabled ? "PAUSED" : "ACTIVE",
+        status: "PAUSED",
         start_time: data.startDate || undefined,
         end_time: data.endDate || undefined,
         budget_level: data.budgetLevel,
@@ -367,10 +367,8 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
 
       const variantCount = variants.length > 1 ? ` med ${variants.length} A/B varianter` : "";
       toast({
-        title: data.scheduleEnabled ? "Kampagne planlagt!" : "Kampagne offentliggjort!",
-        description: data.scheduleEnabled
-          ? `Din kampagne vil blive aktiveret ${data.scheduledPublishDate} kl. ${data.scheduledPublishTime}${variantCount}`
-          : `"${data.name}" er nu live på Meta Ads${variantCount}`,
+        title: "Kampagne oprettet på pause",
+        description: `"${data.name}" bruger ingen penge, før du starter den i Meta Ads Manager${variantCount}`,
       });
       handleClose();
     } catch (err) {

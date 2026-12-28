@@ -39,3 +39,9 @@ Deno.test("ads: pause is sent as PAUSED and a provider refusal is an error", asy
   assertEquals(seen[0].includes("status=PAUSED"), true);
   await assertRejects(() => executeAdsAction(fakeDb({}), "co", "ads.campaign.pause", { campaign_id: "c1" }, deps(false)));
 });
+
+Deno.test("ads: a fifth change within the hour never reaches Meta", async () => {
+  const seen: string[] = [];
+  await assertRejects(() => executeAdsAction(fakeDb({ allowed: false, reason: "meta_change_rate" }), "co", "ads.budget.change", { campaign_id: "c1", daily_budget: 120 }, deps(true, seen)));
+  assertEquals(seen.length, 0);
+});

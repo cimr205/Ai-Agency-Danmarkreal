@@ -202,3 +202,7 @@ verify_jwt = false
 # Called by the scheduler with WORKFLOW_DRAIN_SECRET, not a user JWT.
 [functions.journey-tick]
 verify_jwt = false
+
+[functions.meta-strategies]
+# checks the scheduler secret itself
+verify_jwt = false

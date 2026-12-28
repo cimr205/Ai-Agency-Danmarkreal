@@ -5510,5 +5510,118 @@
       },
       "voiceConsent": "Das ist meine eigene Stimme, und ich erlaube ihre Verwendung in diesem Video."
     }
+  },
+  "metaStrategies": {
+    "tab": "Strategien",
+    "loading": "Wird geladen…",
+    "saved": "Gespeichert",
+    "on": "An",
+    "off": "Aus",
+    "limits": "Deine Obergrenzen",
+    "daily": "Höchstes Tagesbudget insgesamt (DKK)",
+    "monthly": "Höchste Ausgaben pro Monat (DKK)",
+    "step": "Größte Änderung auf einmal (DKK)",
+    "auto": "Budgets automatisch ohne Rückfrage ändern",
+    "consent": "Ich erlaube dem System, mein Werbegeld innerhalb der Obergrenzen auszugeben.",
+    "limitsNote": "Die Grenzen gelten für Kampagnen mit Regeln hier. Meta meldet verzögert, setze daher auch ein Ausgabenlimit im Werbekonto bei Meta.",
+    "saveAndStart": "Speichern und einschalten",
+    "stop": "Alles stoppen",
+    "choose": "Strategie für eine Kampagne wählen",
+    "campaign": "Kampagne",
+    "pickCampaign": "Kampagne wählen",
+    "adviceOnly": "Nur Rat",
+    "source": "Quelle",
+    "result": "Was zählt als Ergebnis",
+    "pickResult": "Wählen",
+    "target": "Höchste Kosten pro Ergebnis (DKK)",
+    "tracking": "Ich habe geprüft, dass das Tracking funktioniert. Sonst pausiert das System nie eine Kampagne.",
+    "saveRules": "Regeln speichern",
+    "results": "Was bei dir funktioniert",
+    "best": "Niedrigste gemessene Kosten pro Ergebnis",
+    "tooEarly": "Noch zu früh. Nötig sind mindestens zwei Kampagnen mit je 10 Ergebnissen derselben Art.",
+    "honest": "Die Zahlen umfassen 14 Tage bis vor 3 Tagen. Kampagnen unterscheiden sich in Anzeigen und Zielgruppen und zeigen daher nicht sicher, welche Strategie die beste ist. Dafür braucht es einen kontrollierten Test.",
+    "truncated": "Es gibt mehr Daten, als diese Seite zeigen kann. Die Zahlen sind unvollständig.",
+    "changes": "Änderungen",
+    "noChanges": "Noch keine Vorschläge.",
+    "pause": "Pausieren",
+    "resultsWord": "Ergebnisse",
+    "approve": "Freigeben",
+    "reject": "Ablehnen",
+    "evidence": {
+      "test": "In Experimenten getestet",
+      "platform": "Leitfaden von Meta",
+      "practitioner": "Erfahrung von Werbetreibenden"
+    },
+    "status": {
+      "proposed": "Vorschlag",
+      "approved": "Freigegeben",
+      "sending": "Wird gesendet",
+      "applied": "Ausgeführt",
+      "failed": "Fehlgeschlagen",
+      "unknown": "Wird bei Meta geprüft",
+      "rejected": "Abgelehnt",
+      "expired": "Abgelaufen"
+    },
+    "note": {
+      "stopped": "Alles ist gestoppt",
+      "rules_changed": "Die Regeln wurden geändert",
+      "cooldown": "Wartet: Budget wurde gerade geändert",
+      "stale_data": "Wartet: Zahlen sind zu alt",
+      "step_too_large": "Die Änderung ist größer als erlaubt",
+      "daily_ceiling": "Durch dein Tageslimit gestoppt",
+      "monthly_ceiling": "Durch dein Monatslimit gestoppt",
+      "budget_changed_at_meta": "Budget wurde bei Meta geändert",
+      "not_active": "Kampagne ist nicht aktiv",
+      "reconnect_meta": "Meta neu verbinden",
+      "meta_unreadable": "Meta nicht lesbar",
+      "meta_no_answer": "Meta antwortete nicht",
+      "not_applied": "Änderung kam nicht an"
+    },
+    "error": {
+      "ads_forbidden": "Nur Inhaber oder Administrator dürfen das ändern.",
+      "ads_consent_missing": "Bitte zuerst zustimmen.",
+      "ads_ceiling_missing": "Setze Tages- und Monatslimit.",
+      "ads_campaign_unsupported": "Nur Kampagnen auf einem Werbekonto in dänischen Kronen.",
+      "ads_changed_meanwhile": "Dieser Vorschlag ist nicht mehr aktuell.",
+      "generic": "Etwas ist schiefgelaufen."
+    },
+    "strategy": {
+      "scale_winner": {
+        "name": "Gewinner skalieren",
+        "text": "Erhöht das Budget um 10 %, wenn die Kosten pro Ergebnis mindestens 20 % unter dem Ziel liegen und das Budget genutzt wird."
+      },
+      "stop_loss": {
+        "name": "Verlust stoppen",
+        "text": "Pausiert die Kampagne nach dem 3-Fachen deiner Kosten ohne ein Ergebnis."
+      },
+      "protect_efficiency": {
+        "name": "Senken, wenn es teuer wird",
+        "text": "Senkt das Budget um 10 %, wenn die Kosten über 25 % über dem Ziel liegen."
+      },
+      "consolidation": {
+        "name": "Anzeigengruppen bündeln",
+        "text": "Wenige Gruppen mit mehr Daten statt vieler kleiner."
+      },
+      "creative_diversification": {
+        "name": "Mehr Anzeigenarten testen",
+        "text": "Deutlich verschiedene Videos und Bilder erstellen und Kosten vergleichen."
+      },
+      "advantage_plus": {
+        "name": "Meta die Zielgruppe finden lassen",
+        "text": "Advantage+ im A/B-Test mit deiner Kampagne vergleichen."
+      },
+      "retargeting": {
+        "name": "Besucher erreichen",
+        "text": "Neuen Besuchern Anzeigen zeigen, Käufer ausschließen, Kontrollgruppe behalten."
+      },
+      "dayparting": {
+        "name": "Zu festen Zeiten werben",
+        "text": "Öffnungszeiten mit rund um die Uhr vergleichen."
+      },
+      "revenue_scaling": {
+        "name": "Nach Gewinn skalieren",
+        "text": "Nach Umsatz minus Kosten steuern. Braucht Kaufwerte und Margen."
+      }
+    }
   }
 }
