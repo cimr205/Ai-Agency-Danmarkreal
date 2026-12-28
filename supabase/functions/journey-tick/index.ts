@@ -19,6 +19,7 @@ import { runLearningCycle } from "../../../growth-os/conductor/learning.ts";
 import { runStrategyCycle } from "../../../growth-os/conductor/strategy.ts";
 import { strategyBrainFromEnv } from "../../../src/mastra/agents/sales/strategist-agent.ts";
 import { runCalendarSync } from "../_shared/googleCalendar.ts";
+import { closeStripeSession, drainCheckoutClosures } from "../_shared/invoiceCheckout.ts";
 
 // The platform ends a request after 150 s, so the lease outlives any run of ours.
 const LEASE_SECONDS = 200;
@@ -67,6 +68,14 @@ Deno.serve(async (req) => {
       return json({ task, worker, configured: true, companies: r.companies, synced: r.synced, failed: r.failed, errors, ms: Date.now() - started });
     }
 
+    // Payment links whose invoice was paid or changed by another route are closed first.
+    let checkouts: { claimed: number; closed: number; failed: number } | null = null;
+    if (vars.STRIPE_SECRET_KEY) {
+      try {
+        checkouts = await drainCheckoutClosures(db, { close: (account, session) => closeStripeSession(fetch, vars.STRIPE_SECRET_KEY, account, session) });
+      } catch (e) { fail("checkout_closure_failed", e); }
+    }
+
     const status = newStatus(worker);
     while (status.processed < MAX_JOURNEYS && Date.now() - started < BUDGET_MS) {
       const before = status.processed;
@@ -77,7 +86,7 @@ Deno.serve(async (req) => {
     const health = await db.rpc("journey_queue_health");
     if (health.error) fail("queue_health_failed", health.error.message);
     return json({
-      task, worker, processed: status.processed, outcomes: status.outcomes, health: health.data,
+      task, worker, checkouts, processed: status.processed, outcomes: status.outcomes, health: health.data,
       models: { closer: closer.brain ? "model" : "rules_only", outreach: outreach.brain ? "model" : "rules_only" },
       errors, ms: Date.now() - started,
     }, errors.length ? 500 : 200);

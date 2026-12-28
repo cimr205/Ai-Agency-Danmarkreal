@@ -129,6 +129,28 @@ describe('payment webhook: verified tenant link, amount and idempotency', () => 
   });
 });
 
+/** The checkout ledger as the SQL functions behave; the SQL itself is tested with pgTAP. */
+function ledger() {
+  const rows: Array<Record<string, any>> = [];
+  const rpc = async (name: string, a: Record<string, any>) => {
+    const active = () => rows.find((r) => r.invoice === a._invoice_id && r.state !== 'closed');
+    if (name === 'reserve_invoice_checkout') {
+      const row = active();
+      if (row?.state === 'open' && row.origin === a._origin) return { data: { status: 'reuse', id: row.id, session_id: row.session_id, url: row.url, account: row.account, amount: row.amount }, error: null };
+      if (row) { row.state = 'closing'; return { data: { status: 'close', id: row.id, session_id: row.session_id, account: row.account }, error: null }; }
+      const made = { id: `co_${rows.length}`, invoice: a._invoice_id, origin: a._origin, account: a._account, amount: amounts[a._invoice_id], state: 'creating' } as Record<string, any>;
+      rows.push(made);
+      return { data: { status: 'create', id: made.id, amount: made.amount, account: made.account, expires_at: '2030-01-01T00:00:00Z' }, error: null };
+    }
+    const row = rows.find((r) => r.id === a._id);
+    if (name === 'attach_invoice_checkout') { Object.assign(row!, { state: 'open', session_id: a._session_id, url: a._url }); return { data: true, error: null }; }
+    if (name === 'finish_checkout_closure') { if (a._closed) row!.state = 'closed'; return { data: null, error: null }; }
+    throw new Error(name);
+  };
+  return { rows, db: { rpc } };
+}
+const amounts: Record<string, number> = { 'inv-a': 1250, 'inv-b': 9900, inv: 10 };
+
 describe('connected-account payment links from the sales journey', () => {
   function fakeStripe(session: Record<string, unknown>) {
     const calls: Array<{ url: string; account: string | null; body: string }> = [];
@@ -140,21 +162,41 @@ describe('connected-account payment links from the sales journey', () => {
     return { calls, fetchFn };
   }
   const accounts: Record<string, string> = { 'co-a': 'acct_A', 'co-b': 'acct_B' };
+  const provider = (fetchFn: typeof fetch, db: unknown) => {
+    const p = new StripeConnectPaymentProvider('sk_test_x', async (c) => accounts[c] ?? null, { success: 's', cancel: 'c' }, fetchFn);
+    p.checkouts = db as never;
+    return p;
+  };
+  const req = (invoiceId: string, amount: number, companyId = 'co-a') => ({ companyId, invoiceId, amount, currency: 'DKK', idempotencyKey: 'k' });
+
   it('creates each link on the company’s own account', async () => {
     const s = fakeStripe({ id: 'cs_1', url: 'https://checkout.stripe.test/x' });
-    const p = new StripeConnectPaymentProvider('sk_test_x', async (c) => accounts[c] ?? null, { success: 's', cancel: 'c' }, s.fetchFn);
-    await p.createLink({ companyId: 'co-a', invoiceId: 'inv-a', amount: 1250, currency: 'DKK', idempotencyKey: 'k1' });
-    await p.createLink({ companyId: 'co-b', invoiceId: 'inv-b', amount: 9900, currency: 'DKK', idempotencyKey: 'k2' });
+    const p = provider(s.fetchFn, ledger().db);
+    await p.createLink(req('inv-a', 1250));
+    await p.createLink(req('inv-b', 9900, 'co-b'));
     expect(s.calls.map((c) => c.account)).toEqual(['acct_A', 'acct_B']);
-    await expect(p.createLink({ companyId: 'co-c', invoiceId: 'x', amount: 1, currency: 'DKK', idempotencyKey: 'k3' })).rejects.toThrow(/no connected Stripe account/);
+    await expect(p.createLink(req('x', 1, 'co-c'))).rejects.toThrow(/no connected Stripe account/);
   });
-  it('makes no new link while an earlier one cannot be closed', async () => {
-    const s = fakeStripe({ status: 'complete', id: 'cs_2', url: 'https://checkout.stripe.test/y' });
-    const failingExpire = (async (url: string, init?: RequestInit) =>
-      url.endsWith('/expire') ? new Response('{}', { status: 400 }) : s.fetchFn(url, init)) as typeof fetch;
-    const p = new StripeConnectPaymentProvider('sk', async () => 'acct_A', { success: 's', cancel: 'c' }, failingExpire);
-    p.openSessions = async () => ['cs_old'];
-    await expect(p.createLink({ companyId: 'co-a', invoiceId: 'inv', amount: 10, currency: 'DKK', idempotencyKey: 'k' })).rejects.toThrow(/still open or paid/);
+  it('hands out the same link again instead of making a second one', async () => {
+    const s = fakeStripe({ id: 'cs_1', url: 'https://checkout.stripe.test/x' });
+    const p = provider(s.fetchFn, ledger().db);
+    expect(await p.createLink(req('inv-a', 1250))).toEqual(await p.createLink(req('inv-a', 1250)));
+    expect(s.calls).toHaveLength(1);
+  });
+  it('closes the app’s link before making its own, and makes none while that fails', async () => {
+    const l = ledger();
+    l.rows.push({ id: 'co_app', invoice: 'inv', origin: 'app', account: 'acct_A', session_id: 'cs_old', state: 'open', amount: 10 });
+    const s = fakeStripe({ status: 'complete', payment_status: 'unpaid', id: 'cs_new', url: 'https://checkout.stripe.test/y' });
+    let expireOk = false;
+    const fetchFn = (async (url: string, init?: RequestInit) =>
+      url.endsWith('/expire') && !expireOk ? new Response('{}', { status: 400 }) : s.fetchFn(url, init)) as typeof fetch;
+    const p = provider(fetchFn, l.db);
+    // Complete but unpaid: a bank debit is on its way.
+    await expect(p.createLink(req('inv', 10))).rejects.toThrow(/still open or paid/);
+    expect(l.rows).toHaveLength(1);
+    expireOk = true;
+    expect((await p.createLink(req('inv', 10))).ref).toBe('acct_A:cs_new');
+    expect(l.rows.map((r) => r.state)).toEqual(['closed', 'open']);
   });
   it('reconciliation reports a mismatch instead of paid when the amount differs', async () => {
     const paidRight = new StripeConnectPaymentProvider('sk', async () => 'acct_A', { success: 's', cancel: 'c' }, fakeStripe({ payment_status: 'paid', amount_total: 125_000, currency: 'dkk' }).fetchFn);

@@ -34,13 +34,7 @@ export function buildPorts(db: SupabaseClient, vars: Record<string, string | und
       const { data } = await db.from("payment_merchant_accounts").select("stripe_account_id").eq("company_id", companyId).eq("status", "active").maybeSingle();
       return data?.stripe_account_id ?? null;
     }, { success: `${env("APP_URL")}/da/betalt`, cancel: `${env("APP_URL")}/da/betaling-afbrudt` }, bounded);
-    stripe.openSessions = async (companyId, invoiceId) => {
-      const { data, error } = await db.from("invoice_payment_references").select("stripe_checkout_session_id")
-        .eq("company_id", companyId).eq("invoice_id", invoiceId).is("consumed_at", null)
-        .gt("expires_at", new Date().toISOString()).not("stripe_checkout_session_id", "is", null);
-      if (error) throw new Error(`open checkout lookup: ${error.message}`);
-      return (data ?? []).map((r) => r.stripe_checkout_session_id as string);
-    };
+    stripe.checkouts = db;
     payments = stripe;
     const metaKey = env("META_TOKEN_ENCRYPTION_KEY");
     // Facebook/Instagram replies need the Page token, stored encrypted per Page.

@@ -35,6 +35,16 @@ async function getProfileWithCompany() {
 }
 
 // Customers
+/**
+ * Closes a Stripe link that no longer matches the invoice. The database has
+ * already queued it and the scheduler retries, so a failure here is not the
+ * user's action failing.
+ */
+function closePaymentLink(invoiceId: string) {
+  return invokeFunction('create-invoice-checkout', { body: { invoice_id: invoiceId, action: 'close' } })
+    .catch(() => undefined);
+}
+
 export function useCustomers() {
   return useQuery({
     queryKey: ['customers'],
@@ -289,7 +299,8 @@ export function useUpdateInvoiceStatus() {
     // Marking paid registers a payment row, so the Payments page (and the
     // finance dashboards) must refetch too — they used to keep showing the
     // stale list until a full page reload.
-    onSuccess: () => {
+    onSuccess: (_data, { id, status }) => {
+      if (status === 'paid' || status === 'cancelled') void closePaymentLink(id);
       qc.invalidateQueries({ queryKey: ['invoices'] });
       qc.invalidateQueries({ queryKey: ['payments'] });
     },
@@ -342,7 +353,8 @@ export function useCreatePayment() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (_data, { invoice_id }) => {
+      void closePaymentLink(invoice_id);
       qc.invalidateQueries({ queryKey: ['payments'] });
       qc.invalidateQueries({ queryKey: ['invoices'] });
     },

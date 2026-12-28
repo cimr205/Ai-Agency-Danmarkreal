@@ -393,7 +393,7 @@ function needValue<T = unknown>(j: JourneyRow, key: string): T | undefined {
 /** The agent, or a stand-in that declines when the AI budget is used up (recorded as the fallback reason). */
 async function withinBudget<T extends { id: string }>(p: ConductorPorts, ctx: JourneyContext, agent: T | null | undefined): Promise<T | null> {
   if (!agent) return null;
-  if (!p.aiAllowed || await p.aiAllowed(ctx.j.company_id).catch(() => true)) return agent;
+  if (!p.aiAllowed || await p.aiAllowed(ctx.j.company_id).catch(() => false)) return agent;
   const refuse = () => Promise.reject(new Error("ai_budget_exhausted"));
   return { id: agent.id, decide: refuse, write: refuse } as unknown as T;
 }

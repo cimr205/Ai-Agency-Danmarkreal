@@ -27,7 +27,8 @@ export function budgetGate(db: Db, ttlMs = 60_000) {
     const hit = cache.get(companyId);
     if (hit && Date.now() - hit.at < ttlMs) return hit.ok;
     const { data, error } = await db.rpc("ai_budget_status", { _company_id: companyId });
-    const ok = error ? true : (data as { allowed?: boolean } | null)?.allowed !== false;
+    // Unknown budget means no model: the rules answer instead of spending blind.
+    const ok = !error && (data as { allowed?: boolean } | null)?.allowed !== false;
     cache.set(companyId, { ok, at: Date.now() });
     return ok;
   };
