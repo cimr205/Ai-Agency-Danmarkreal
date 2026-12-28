@@ -5583,7 +5583,8 @@
       "ads_ceiling_missing": "Sæt både dagsloft og månedsloft.",
       "ads_campaign_unsupported": "Kun kampagner på en annoncekonto i danske kroner kan styres.",
       "ads_changed_meanwhile": "Forslaget er ikke længere aktuelt.",
-      "generic": "Noget gik galt."
+      "generic": "Noget gik galt.",
+      "ads_owner_required": "Kun ejeren kan slå automatiske ændringer til."
     },
     "strategy": {
       "scale_winner": {
@@ -5592,7 +5593,7 @@
       },
       "stop_loss": {
         "name": "Stop tabet",
-        "text": "Sætter kampagnen på pause, når den har brugt 3 gange din pris uden et eneste resultat."
+        "text": "Sætter kampagnen på pause, når den har brugt 3 gange din pris uden et eneste resultat. Kræver at samme slags resultat er registreret på kontoen i perioden."
       },
       "protect_efficiency": {
         "name": "Skru ned, når det bliver dyrt",

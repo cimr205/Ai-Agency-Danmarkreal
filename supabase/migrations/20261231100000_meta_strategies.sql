@@ -6,6 +6,9 @@
 -- Rollback: drop the tables and functions below and restore
 -- ads_campaign_performance / ads_budget_guard from 2026122315/19.
 
+-- Set only by a sync of every account over the whole period.
+alter table public.meta_connections add column if not exists full_sync_at timestamptz;
+
 create table public.meta_strategy_settings (
   company_id uuid primary key references public.companies(id) on delete cascade,
   enabled boolean not null default false,
@@ -26,6 +29,7 @@ create table public.meta_strategy_configs (
   result_action text not null check (result_action ~ '^[a-z0-9_.]{1,100}$'),
   target_cpa numeric not null check (target_cpa > 0),
   tracking_confirmed boolean not null default false,
+  version integer not null default 1,
   updated_at timestamptz not null default now(),
   unique (company_id, meta_campaign_id),
   unique (id, company_id),
@@ -46,6 +50,8 @@ create table public.meta_strategy_actions (
     check (status in ('proposed','approved','sending','applied','failed','unknown','rejected','expired')),
   note text,
   window_end date not null,
+  -- the version of the rules the proposal was made under
+  rules_version integer not null,
   approved_by uuid references auth.users(id) on delete set null,
   sent_at timestamptz,
   created_at timestamptz not null default now(),
@@ -87,6 +93,9 @@ create or replace function public.meta_strategy_save_settings(
 returns void language plpgsql security definer set search_path = public as $$
 declare v_company uuid := public.meta_strategy_company();
 begin
+  if p_auto and not exists (select 1 from public.user_roles r where r.user_id = auth.uid() and r.company_id = v_company and r.role = 'owner') then
+    raise exception 'ads_owner_required' using errcode = '42501';
+  end if;
   if p_auto and not coalesce(p_consent, false) then raise exception 'ads_consent_missing'; end if;
   if p_enabled and (coalesce(p_daily, 0) <= 0 or coalesce(p_monthly, 0) <= 0) then raise exception 'ads_ceiling_missing'; end if;
   insert into public.meta_strategy_settings (company_id, enabled, auto_apply, daily_ceiling, monthly_ceiling, max_step, auto_consent_at, auto_consent_by)
@@ -118,7 +127,8 @@ begin
   values (v_company, p_meta_campaign_id, coalesce(p_strategies, '{}'), p_result_action, p_target_cpa, coalesce(p_tracking_confirmed, false))
   on conflict (company_id, meta_campaign_id) do update set strategies = excluded.strategies,
     result_action = excluded.result_action, target_cpa = excluded.target_cpa,
-    tracking_confirmed = excluded.tracking_confirmed, updated_at = now();
+    tracking_confirmed = excluded.tracking_confirmed,
+    version = meta_strategy_configs.version + 1, updated_at = now();
 end $$;
 
 create or replace function public.meta_strategy_decide(p_id uuid, p_approve boolean)
@@ -161,15 +171,15 @@ begin
 
     if not s.enabled then
       v_why := 'stopped';
-    elsif not exists (select 1 from public.meta_strategy_configs c where c.id = a.config_id and a.strategy = any (c.strategies)) then
+    elsif not exists (select 1 from public.meta_strategy_configs c where c.id = a.config_id and c.version = a.rules_version and a.strategy = any (c.strategies)) then
       v_why := 'rules_changed';
     elsif a.kind = 'budget' and exists (select 1 from public.meta_strategy_actions o
         where o.company_id = a.company_id and o.meta_campaign_id = a.meta_campaign_id and o.id <> a.id
-          and o.status in ('sending','applied','unknown') and o.sent_at > now() - interval '72 hours') then
+          and (o.status in ('sending','unknown') or (o.status = 'applied' and o.sent_at > now() - interval '72 hours'))) then
       v_why := 'cooldown';
     elsif a.kind = 'budget' and a.new_budget > a.old_budget then
       if not exists (select 1 from public.meta_connections m where m.company_id = a.company_id and m.status = 'connected'
-           and m.sync_status = 'completed' and m.last_sync_at > now() - interval '26 hours') then
+           and m.sync_status = 'completed' and m.full_sync_at > now() - interval '26 hours') then
         v_why := 'stale_data';
       elsif a.new_budget - a.old_budget > s.max_step or a.new_budget > a.old_budget * 1.2 then
         v_why := 'step_too_large';
@@ -208,6 +218,40 @@ begin
   end loop;
 end $$;
 
+-- Asked again just before writing: the stop button works on queued changes too.
+create or replace function public.meta_strategy_may_send(p_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.meta_strategy_actions a
+    join public.meta_strategy_settings s on s.company_id = a.company_id
+    join public.meta_strategy_configs c on c.id = a.config_id
+    where a.id = p_id and a.status = 'sending' and s.enabled and c.version = a.rules_version
+      and (a.approved_by is not null or s.auto_apply))
+$$;
+
+-- The action and the budget it changed move together, so no ceiling check can
+-- see one without the other.
+create or replace function public.meta_strategy_finish(p_id uuid, p_status text, p_note text)
+returns void language plpgsql security definer set search_path = public as $$
+declare a public.meta_strategy_actions%rowtype;
+begin
+  if p_status not in ('applied','failed','unknown') then raise exception 'ads_bad_status'; end if;
+  select * into a from public.meta_strategy_actions where id = p_id and status in ('sending','unknown');
+  if not found then return; end if;
+  perform pg_advisory_xact_lock(hashtextextended('meta_strategy:' || a.company_id::text, 0));
+  update public.meta_strategy_actions set status = p_status, note = p_note, updated_at = now() where id = p_id;
+  if p_status = 'applied' then
+    update public.meta_campaigns set
+      daily_budget = case when a.kind = 'budget' then a.new_budget else daily_budget end,
+      status = case when a.kind = 'pause' then 'PAUSED' else status end,
+      effective_status = case when a.kind = 'pause' then 'PAUSED' else effective_status end
+    where company_id = a.company_id and meta_campaign_id = a.meta_campaign_id;
+  end if;
+end $$;
+
+revoke all on function public.meta_strategy_may_send(uuid) from public, anon, authenticated;
+revoke all on function public.meta_strategy_finish(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.meta_strategy_may_send(uuid) to service_role;
+grant execute on function public.meta_strategy_finish(uuid, text, text) to service_role;
 revoke all on function public.meta_strategy_company() from public, anon, authenticated;
 revoke all on function public.meta_strategy_claim(integer) from public, anon, authenticated;
 grant execute on function public.meta_strategy_claim(integer) to service_role;
@@ -259,6 +303,11 @@ begin
   end if;
 
   if _new_daily_budget > coalesce(v_c.daily_budget, 0) then
+    -- a campaign under rules is only raised through them and their ceilings
+    if exists (select 1 from public.meta_strategy_configs c where c.company_id = _company_id
+         and c.meta_campaign_id = _meta_campaign_id and cardinality(c.strategies) > 0) then
+      return jsonb_build_object('allowed', false, 'reason', 'managed_by_strategy');
+    end if;
     select extract(epoch from _at - max(synced_at)) / 3600.0 into v_age
       from public.meta_daily_insights where company_id = _company_id and level = 'ad' and campaign_id = _meta_campaign_id;
     -- No increase on stale or missing spend data.

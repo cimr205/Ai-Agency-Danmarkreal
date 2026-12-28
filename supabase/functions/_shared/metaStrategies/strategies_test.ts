@@ -4,11 +4,11 @@ import { type Change, type Store, tick } from "./engine.ts";
 
 const TODAY = "2026-03-20";
 const day = (n: number) => new Date(Date.parse(`${TODAY}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
-const rows = (spend: number, results: number, n = 10) =>
+const rows = (spend: number, results: number, n = 14) =>
   Array.from({ length: n }, (_, i) => ({ insight_date: day(i + 4), spend, actions: [{ action_type: "lead", value: String(results) }, { action_type: "link_click", value: "99" }] }));
 const base: Input = {
   strategies: ["scale_winner", "protect_efficiency", "stop_loss"], resultAction: "lead", targetCpa: 100,
-  trackingConfirmed: true, dailyBudget: 200, maxStep: 50, crmLeads: 0, rows: rows(190, 3), today: TODAY,
+  trackingConfirmed: true, dailyBudget: 200, maxStep: 50, leadDays: [], eventDays: [day(5)], rows: rows(190, 3), today: TODAY,
 };
 
 Deno.test("a cheap campaign that uses its budget is raised one small step", () => {
@@ -17,6 +17,7 @@ Deno.test("a cheap campaign that uses its budget is raised one small step", () =
   assert.equal(p.newBudget, 220);
   assert.equal(evaluate({ ...base, dailyBudget: 1000, rows: rows(900, 20) })!.newBudget, 1050);
   assert.equal(evaluate({ ...base, rows: rows(50, 3) }), null, "a budget that is not used is not raised");
+  assert.equal(evaluate({ ...base, rows: rows(200, 12, 1) }), null, "one good day is not sustained use");
   assert.equal(evaluate({ ...base, strategies: ["stop_loss"] }), null, "only chosen strategies act");
 });
 
@@ -34,7 +35,9 @@ Deno.test("expensive results lower the budget; no results pauses only with trust
   const nothing = { ...base, rows: rows(100, 0) };
   assert.equal(evaluate(nothing)!.kind, "pause");
   assert.equal(evaluate({ ...nothing, trackingConfirmed: false }), null);
-  assert.equal(evaluate({ ...nothing, crmLeads: 1 }), null);
+  assert.equal(evaluate({ ...nothing, leadDays: [day(5)] }), null);
+  assert.equal(evaluate({ ...nothing, leadDays: [day(25)] })!.kind, "pause", "a lead before the period does not count");
+  assert.equal(evaluate({ ...nothing, eventDays: [day(25)] }), null, "silent tracking pauses nothing");
 });
 
 const change: Change = { id: "a", company_id: "c", meta_campaign_id: "m", kind: "budget", old_budget: 200, new_budget: 220 };
@@ -42,9 +45,10 @@ const change: Change = { id: "a", company_id: "c", meta_campaign_id: "m", kind: 
 function run(handler: (init?: RequestInit) => Response, execute = true, over: Partial<Store> = {}) {
   const done: Array<[string, string | null]> = [];
   const writes: string[] = [];
+  const queue = [change];
   const store: Store = {
     refresh: async () => {}, candidates: async () => [], propose: async () => {},
-    claim: async () => [change], unknown: async () => [], token: async () => "t",
+    claim: async () => queue.splice(0, 1), maySend: async () => true, unknown: async () => [], token: async () => "t",
     finish: async (_c, status, note) => void done.push([status, note]),
     ...over,
   };
@@ -78,4 +82,10 @@ Deno.test("a lost reply is never repeated, only looked up", async () => {
   const later = await run(() => json({ daily_budget: "22000", status: "ACTIVE" }), true, { claim: async () => [], unknown: async () => [change] });
   assert.equal(later.writes.length, 0);
   assert.deepEqual(later.done, [["applied", null]]);
+});
+
+Deno.test("the stop button also stops a change already taken from the queue", async () => {
+  const r = await run(() => current(), true, { maySend: async () => false });
+  assert.equal(r.writes.length, 0);
+  assert.deepEqual(r.done, [["failed", "stopped"]]);
 });

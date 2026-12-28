@@ -12,7 +12,9 @@ export interface Candidate {
   trackingConfirmed: boolean;
   dailyBudget: number;
   maxStep: number;
-  crmLeads: number;
+  rulesVersion: number;
+  leadDays: string[];
+  eventDays: string[];
   rows: DayRow[];
 }
 
@@ -32,6 +34,8 @@ export interface Store {
   candidates(): Promise<Candidate[]>;
   propose(c: Candidate, p: Proposal): Promise<void>;
   claim(limit: number): Promise<Change[]>;
+  /** Still switched on, approved and under the same rules? */
+  maySend(change: Change): Promise<boolean>;
   unknown(limit: number): Promise<Change[]>;
   token(companyId: string): Promise<string | null>;
   finish(change: Change, status: "applied" | "failed" | "unknown", note: string | null): Promise<void>;
@@ -73,6 +77,7 @@ async function send(deps: Deps, change: Change) {
       return await store.finish(change, "failed", "budget_changed_at_meta");
     }
     if (current.status !== "ACTIVE") return await store.finish(change, "failed", "not_active");
+    if (!(await store.maySend(change))) return await store.finish(change, "failed", "stopped");
   } catch (e) {
     // nothing was written yet
     deps.log(`ads ${change.id}: ${e instanceof Error ? e.message : "error"}`);
@@ -117,5 +122,10 @@ export async function tick(deps: Deps): Promise<void> {
   }
   if (!deps.execute) return;
   for (const change of await store.unknown(10)) await reconcile(deps, change);
-  for (const change of await store.claim(20)) await send(deps, change);
+  // one at a time: a crash leaves one change to look up, not a batch
+  for (let sent = 0; sent < 20; sent++) {
+    const [change] = await store.claim(1);
+    if (!change) break;
+    await send(deps, change);
+  }
 }

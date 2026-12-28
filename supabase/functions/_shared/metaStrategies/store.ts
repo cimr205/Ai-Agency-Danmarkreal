@@ -21,11 +21,11 @@ export function createStore(db: Db, sync: (companyId: string) => Promise<void>, 
   return {
     async refresh() {
       for (const { company_id } of await enabled()) {
-        const c = must<{ last_sync_at: string | null; status: string } | null>(
-          await db.from("meta_connections").select("last_sync_at,status").eq("company_id", company_id).maybeSingle(),
+        const c = must<{ full_sync_at: string | null; status: string } | null>(
+          await db.from("meta_connections").select("full_sync_at,status").eq("company_id", company_id).maybeSingle(),
         );
         if (c?.status !== "connected") continue;
-        if (c.last_sync_at && Date.now() - Date.parse(c.last_sync_at) < 6 * HOUR) continue;
+        if (c.full_sync_at && Date.now() - Date.parse(c.full_sync_at) < 6 * HOUR) continue;
         try {
           await sync(company_id);
         } catch (e) {
@@ -37,10 +37,10 @@ export function createStore(db: Db, sync: (companyId: string) => Promise<void>, 
     async candidates() {
       const out: Candidate[] = [];
       for (const { company_id, max_step } of await enabled()) {
-        const c = must<{ last_sync_at: string | null; sync_status: string } | null>(
-          await db.from("meta_connections").select("last_sync_at,sync_status").eq("company_id", company_id).maybeSingle(),
+        const c = must<{ full_sync_at: string | null; sync_status: string } | null>(
+          await db.from("meta_connections").select("full_sync_at,sync_status").eq("company_id", company_id).maybeSingle(),
         );
-        if (c?.sync_status !== "completed" || !c.last_sync_at || Date.now() - Date.parse(c.last_sync_at) > 26 * HOUR) continue;
+        if (c?.sync_status !== "completed" || !c.full_sync_at || Date.now() - Date.parse(c.full_sync_at) > 26 * HOUR) continue;
         const configs = must<Array<Record<string, any>>>( // eslint-disable-line @typescript-eslint/no-explicit-any
           await db.from("meta_strategy_configs").select("*").eq("company_id", company_id),
         );
@@ -64,14 +64,21 @@ export function createStore(db: Db, sync: (companyId: string) => Promise<void>, 
             rows.push(...page);
             if (page.length < 1000) break;
           }
-          const leads = await db.from("customers").select("id", { count: "exact", head: true })
-            .eq("company_id", company_id).eq("attribution->>meta_campaign_id", cfg.meta_campaign_id)
-            .gte("created_at", `${since}T00:00:00Z`);
-          if (leads.error) throw new Error(leads.error.message);
+          const leads = must<Array<{ created_at: string }>>(
+            await db.from("customers").select("created_at").eq("company_id", company_id)
+              .eq("attribution->>meta_campaign_id", cfg.meta_campaign_id).gte("created_at", `${since}T00:00:00Z`)
+              .order("created_at", { ascending: false }).limit(100),
+          );
+          const seen = must<Array<{ insight_date: string }>>(
+            await db.from("meta_daily_insights").select("insight_date").eq("company_id", company_id).eq("level", "ad")
+              .contains("actions", JSON.stringify([{ action_type: cfg.result_action }]))
+              .order("insight_date", { ascending: false }).limit(1),
+          );
           out.push({
             company_id, config_id: cfg.id, meta_campaign_id: cfg.meta_campaign_id, strategies: cfg.strategies,
             resultAction: cfg.result_action, targetCpa: Number(cfg.target_cpa), trackingConfirmed: cfg.tracking_confirmed,
-            dailyBudget: Number(campaign.daily_budget), maxStep: Number(max_step), crmLeads: leads.count ?? 0, rows,
+            dailyBudget: Number(campaign.daily_budget), maxStep: Number(max_step), rulesVersion: cfg.version, rows,
+            leadDays: leads.map((l) => l.created_at.slice(0, 10)), eventDays: seen.map((s) => s.insight_date),
           });
         }
       }
@@ -81,7 +88,7 @@ export function createStore(db: Db, sync: (companyId: string) => Promise<void>, 
     async propose(c, p) {
       const { error } = await db.from("meta_strategy_actions").upsert({
         company_id: c.company_id, config_id: c.config_id, meta_campaign_id: c.meta_campaign_id, strategy: p.strategy,
-        kind: p.kind, old_budget: c.dailyBudget, new_budget: p.newBudget, metrics: p.metrics, window_end: p.windowEnd,
+        kind: p.kind, old_budget: c.dailyBudget, new_budget: p.newBudget, metrics: p.metrics, window_end: p.windowEnd, rules_version: c.rulesVersion,
       }, { onConflict: "company_id,meta_campaign_id,window_end", ignoreDuplicates: true });
       if (error) throw new Error(error.message);
     },
@@ -108,13 +115,12 @@ export function createStore(db: Db, sync: (companyId: string) => Promise<void>, 
       return await decryptMetaToken(c.access_token_ciphertext, c.token_iv);
     },
 
+    async maySend(change) {
+      return must<boolean>(await db.rpc("meta_strategy_may_send", { p_id: change.id })) === true;
+    },
+
     async finish(change, status, note) {
-      must(await db.from("meta_strategy_actions").update({ status, note, updated_at: new Date().toISOString() })
-        .eq("id", change.id).in("status", ["sending", "unknown"]));
-      if (status !== "applied") return;
-      must(await db.from("meta_campaigns")
-        .update(change.kind === "pause" ? { status: "PAUSED", effective_status: "PAUSED" } : { daily_budget: change.new_budget })
-        .eq("company_id", change.company_id).eq("meta_campaign_id", change.meta_campaign_id));
+      must(await db.rpc("meta_strategy_finish", { p_id: change.id, p_status: status, p_note: note }));
     },
   };
 }

@@ -5583,7 +5583,8 @@
       "ads_ceiling_missing": "Set both a daily and a monthly ceiling.",
       "ads_campaign_unsupported": "Only campaigns on an ad account in Danish kroner can be managed.",
       "ads_changed_meanwhile": "This proposal is no longer current.",
-      "generic": "Something went wrong."
+      "generic": "Something went wrong.",
+      "ads_owner_required": "Only the owner can switch on automatic changes."
     },
     "strategy": {
       "scale_winner": {
@@ -5592,7 +5593,7 @@
       },
       "stop_loss": {
         "name": "Stop the loss",
-        "text": "Pauses the campaign when it has spent 3 times your cost without a single result."
+        "text": "Pauses the campaign when it has spent 3 times your cost without a single result. Requires that the same kind of result was recorded on the account in the period."
       },
       "protect_efficiency": {
         "name": "Lower when it gets expensive",

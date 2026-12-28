@@ -12,7 +12,7 @@ import { AD_STRATEGIES } from '@/lib/adStrategies';
 import { type DayRow, measure, MIN_RESULTS } from '../../../../supabase/functions/_shared/metaStrategies/rules';
 
 const KEY = ['meta-strategies'];
-const ERRORS = ['ads_forbidden', 'ads_consent_missing', 'ads_ceiling_missing', 'ads_campaign_unsupported', 'ads_changed_meanwhile'];
+const ERRORS = ['ads_owner_required', 'ads_forbidden', 'ads_consent_missing', 'ads_ceiling_missing', 'ads_campaign_unsupported', 'ads_changed_meanwhile'];
 const money = (n: number) => `${new Intl.NumberFormat('da-DK', { maximumFractionDigits: 2 }).format(n)} kr.`;
 
 async function load() {

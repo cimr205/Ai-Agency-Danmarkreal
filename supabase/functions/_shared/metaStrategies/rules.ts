@@ -12,8 +12,10 @@ export interface Input {
   trackingConfirmed: boolean;
   dailyBudget: number;
   maxStep: number;
-  /** Leads the CRM itself attributed to the campaign in the window. */
-  crmLeads: number;
+  /** Days ("YYYY-MM-DD") of leads the CRM itself attributed to the campaign. */
+  leadDays: string[];
+  /** Days on which any campaign of the company recorded this kind of result. */
+  eventDays: string[];
   rows: DayRow[];
   /** "YYYY-MM-DD" */
   today: string;
@@ -56,14 +58,16 @@ export function measure(rows: DayRow[], resultAction: string, today: string) {
 /** At most one proposal; stopping or lowering always goes before raising. */
 export function evaluate(input: Input): Proposal | null {
   const metrics = measure(input.rows, input.resultAction, input.today);
-  const { spend, results, cpa, days } = metrics;
+  const { spend, results, cpa, from } = metrics;
   const has = (s: Strategy) => input.strategies.includes(s);
   const out = (strategy: Strategy, kind: "budget" | "pause", newBudget: number | null): Proposal =>
     ({ strategy, kind, newBudget, windowEnd: metrics.to, metrics });
   if (!(input.dailyBudget > 0) || !(input.targetCpa > 0)) return null;
 
   // Without tracking the customer has confirmed, "no results" means nothing.
-  if (has("stop_loss") && input.trackingConfirmed && spend >= 3 * input.targetCpa && results === 0 && input.crmLeads === 0) {
+  // Tracking that recorded nothing anywhere lately may simply be broken.
+  if (has("stop_loss") && input.trackingConfirmed && input.eventDays.some((d) => d >= from) &&
+      spend >= 3 * input.targetCpa && results === 0 && !input.leadDays.some((d) => d >= from)) {
     return out("stop_loss", "pause", null);
   }
   if (results < MIN_RESULTS || cpa === null) return null;
@@ -73,7 +77,7 @@ export function evaluate(input: Input): Proposal | null {
     return out("protect_efficiency", "budget", round(input.dailyBudget - step));
   }
   // Raise only when the campaign actually uses what it already has.
-  if (has("scale_winner") && cpa <= input.targetCpa * 0.8 && days > 0 && spend / days >= input.dailyBudget * 0.8) {
+  if (has("scale_winner") && cpa <= input.targetCpa * 0.8 && spend / WINDOW_DAYS >= input.dailyBudget * 0.8) {
     return out("scale_winner", "budget", round(input.dailyBudget + step));
   }
   return null;

@@ -5583,7 +5583,8 @@
       "ads_ceiling_missing": "Setze Tages- und Monatslimit.",
       "ads_campaign_unsupported": "Nur Kampagnen auf einem Werbekonto in dänischen Kronen.",
       "ads_changed_meanwhile": "Dieser Vorschlag ist nicht mehr aktuell.",
-      "generic": "Etwas ist schiefgelaufen."
+      "generic": "Etwas ist schiefgelaufen.",
+      "ads_owner_required": "Nur der Inhaber kann automatische Änderungen einschalten."
     },
     "strategy": {
       "scale_winner": {
@@ -5592,7 +5593,7 @@
       },
       "stop_loss": {
         "name": "Verlust stoppen",
-        "text": "Pausiert die Kampagne nach dem 3-Fachen deiner Kosten ohne ein Ergebnis."
+        "text": "Pausiert die Kampagne nach dem 3-Fachen deiner Kosten ohne ein Ergebnis. Setzt voraus, dass dieselbe Ergebnisart im Zeitraum im Konto erfasst wurde."
       },
       "protect_efficiency": {
         "name": "Senken, wenn es teuer wird",

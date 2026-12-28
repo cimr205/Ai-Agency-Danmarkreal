@@ -44,9 +44,10 @@ async function graphAll(path: string, accessToken: string): Promise<Record<strin
 }
 
 const numeric = (value: unknown) => value == null || value === '' ? 0 : Number(value)
-// Meta sends conversions as a list of { action_type, value }
+// Meta sends conversions as a list of { action_type, value } whose categories
+// overlap, so they are never added up: the largest one is reported.
 const total = (value: unknown): number => Array.isArray(value)
-  ? value.reduce((sum: number, row) => sum + (Number((row as { value?: unknown })?.value) || 0), 0)
+  ? value.reduce((max: number, row) => Math.max(max, Number((row as { value?: unknown })?.value) || 0), 0)
   : Number(value) || 0
 
 Deno.serve(withSentry("meta-sync", async (req) => {
@@ -226,6 +227,7 @@ Deno.serve(withSentry("meta-sync", async (req) => {
 
     await supabase.from('meta_connections').update({
       last_sync_at: new Date().toISOString(), sync_status: 'completed', sync_error: null,
+      ...(!request.account_id && !request.since && !request.until ? { full_sync_at: new Date().toISOString() } : {}),
     }).eq('company_id', companyId)
     await supabase.from('meta_sync_jobs').update({
       status: 'completed', records_synced: recordsSynced, completed_at: new Date().toISOString(),

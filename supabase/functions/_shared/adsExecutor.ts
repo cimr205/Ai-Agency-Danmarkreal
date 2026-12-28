@@ -10,7 +10,7 @@ export interface AdsDeps {
   graphBase: string;
 }
 
-const HARD_STOPS = new Set(["stale_spend", "step_too_large", "unknown_campaign", "invalid_amount", "meta_change_rate"]);
+const HARD_STOPS = new Set(["stale_spend", "step_too_large", "unknown_campaign", "invalid_amount", "meta_change_rate", "managed_by_strategy"]);
 
 export async function executeAdsAction(db: Db, companyId: string, name: "ads.campaign.pause" | "ads.budget.change",
   input: { campaign_id: string; daily_budget?: number }, deps: AdsDeps) {
