@@ -59,6 +59,13 @@ export class SupabaseStore implements Store {
     if (error) throw new Error(error.message);
   }
 
+  async claimRetry(companyId: string, postId: string, seenAttempts: number): Promise<boolean> {
+    const { data, error } = await this.db.from("social_posts").update({ attempt_count: seenAttempts + 1 })
+      .eq("id", postId).eq("company_id", companyId).eq("attempt_count", seenAttempts).select("id").maybeSingle();
+    if (error) throw new Error(error.message);
+    return !!data;
+  }
+
   async logEvent(companyId: string, postId: string, e: PostEvent): Promise<void> {
     const { error } = await this.db.from("social_post_events").insert({
       company_id: companyId, post_id: postId, event: e.event, from_status: e.from_status ?? null, to_status: e.to_status ?? null,

@@ -35,6 +35,8 @@ export interface Store {
   getPost(companyId: string, postId: string): Promise<SocialPost | null>;
   claimForPublish(companyId: string, postId: string): Promise<ClaimResult>;
   updatePost(companyId: string, postId: string, patch: Partial<SocialPost>): Promise<void>;
+  /** Atomically takes the next attempt; false when another run already took it. */
+  claimRetry(companyId: string, postId: string, seenAttempts: number): Promise<boolean>;
   logEvent(companyId: string, postId: string, e: PostEvent): Promise<void>;
   workspaceId(companyId: string): Promise<string | null>;
   accountExternalId(companyId: string, accountId: string): Promise<string | null>;
@@ -210,7 +212,7 @@ export async function syncPostStatus(companyId: string, postId: string, deps: Wo
       const due = outcome.retryAt ? Date.parse(outcome.retryAt) : 0;
       if (due > deps.now().getTime()) return { outcome: "pending", post_id: postId };
       // Fresh read above shows failed + not published → safe to ask once.
-      await store.updatePost(companyId, postId, { attempt_count: post.attempt_count + 1 });
+      if (!(await store.claimRetry(companyId, postId, post.attempt_count))) return { outcome: "pending", post_id: postId };
       await publisher.retryRendition(post.openpost_publication_id, accountExt);
       await store.logEvent(companyId, postId, { event: "openpost.rendition_retry", actor_kind: "system", detail: { code: outcome.code, attempt: post.attempt_count + 1 } });
       return { outcome: "pending", post_id: postId };

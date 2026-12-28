@@ -175,6 +175,8 @@ export class MemStore implements Store {
     if (a.policy.paused) return { ok: false, reason: REASONS.account_paused, status: p.status };
     const others = [...this.posts.values()].filter((o) => o.social_account_id === a.id && o.id !== p.id && ["scheduling", "scheduled", "published"].includes(o.status));
     if (others.length >= a.policy.max_posts_per_day) return { ok: false, reason: REASONS.daily_limit, status: p.status };
+    // Approved by AUTO (no person) and the account has since left AUTO.
+    if (!p.approval_required && p.approved_at && !(p as { approved_by?: string }).approved_by && a.policy.mode !== "auto") return { ok: false, reason: REASONS.first_publish_needs_approval, status: p.status };
     p.status = "scheduling";
     p.attempt_count += 1;
     p.next_attempt_at = null;
@@ -186,6 +188,13 @@ export class MemStore implements Store {
     const p = this.posts.get(postId);
     if (!p || p.company_id !== companyId) throw new Error("cross-tenant or missing post");
     Object.assign(p, patch, { updated_at: this.clock() });
+  }
+
+  async claimRetry(companyId: string, postId: string, seenAttempts: number) {
+    const p = this.posts.get(postId);
+    if (!p || p.company_id !== companyId || p.attempt_count !== seenAttempts) return false;
+    p.attempt_count += 1;
+    return true;
   }
 
   async logEvent(companyId: string, postId: string, e: PostEvent) {
