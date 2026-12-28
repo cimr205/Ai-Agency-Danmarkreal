@@ -3,6 +3,7 @@
 import { env, type Db } from "../socialEdge.ts";
 import { keyRingFromEnv, unseal } from "../social/crypto.ts";
 import { draftScript, modelsFor } from "./draft.ts";
+import { renderPlan } from "./media.ts";
 import { type AutoItem, type Job, type Language, type Publication, type Store, withDisclosure } from "./engine.ts";
 
 const BUCKET = "ugc";
@@ -65,6 +66,7 @@ export function supabaseStore(db: Db): Store {
         { fetch, now: Date.now, log: (m) => console.warn(m) },
       );
       if (!draft.ok) return false;
+      renderPlan(draft.script, false); // a script too long to film is not saved
       const updated = must<{ id: string } | null>(
         await db.from("ugc_items").update({
           topic: draft.topic, script: draft.script, status: "approved", approved_at: new Date().toISOString(),

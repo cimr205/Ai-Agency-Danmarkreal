@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { type Job, type Publication, type Store, tick, withDisclosure } from "./engine.ts";
-import { pollVideo, renderPlan, SPEAKING_MODEL, VOICE_MODEL } from "./media.ts";
+import { pollVideo, renderPlan, SPEAKING_MODEL, VOICE_MODEL, wavSeconds } from "./media.ts";
 import { authorizeUrl, connect } from "./instagram.ts";
 
 const job: Job = { id: "j", company_id: "c", item_id: "i", item_version: 1, presenter_id: "p", spend_id: "s", model: SPEAKING_MODEL, seconds: 10, polling_url: "https://openrouter.ai/api/v1/videos/x" };
@@ -46,11 +46,14 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const run = (store: Store, fetcher: typeof fetch) =>
   tick({ store, media: { fetch: fetcher, apiKey: "secret" }, fetch: fetcher, now: () => NOW, log: () => {} });
 
-const post: Publication = { id: "u", company_id: "c", job_id: "j", caption: "x", scheduled_for: new Date(NOW - 1000).toISOString(), status: "processing", container_id: "box" };
+const post: Publication = { id: "u", company_id: "c", job_id: "j", caption: "x", scheduled_for: new Date(NOW - 1000).toISOString(), status: "processing", container_id: "box", ig_user_id: "17" };
 
 Deno.test("a recorded voice picks the lip-sync model and books the longest length", () => {
   assert.equal(renderPlan("Hej med jer", false).model, SPEAKING_MODEL);
   assert.deepEqual(renderPlan("Hej", true), { model: VOICE_MODEL, seconds: 60, cents: 300 });
+  // 5 s of reference video plus the reference image
+  assert.equal(renderPlan("Hej", false).cents, 44);
+  assert.throws(() => renderPlan("ord ".repeat(70), false), /ugc_script_too_long/);
 });
 
 Deno.test("every caption says AI, once", () => {
@@ -128,4 +131,30 @@ Deno.test("connecting requires the publishing permission", async () => {
   const app = { appId: "1", appSecret: "s", redirectUri: "https://app.test/cb" };
   assert.ok(authorizeUrl(app, "abc").includes("instagram_business_content_publish"));
   await assert.rejects(connect(http(() => json({ data: [{ access_token: "a", user_id: "1", permissions: "instagram_business_basic" }] })).fetcher, app, "code"), /permission/);
+});
+
+function wav(seconds: number, rate = 8000): Uint8Array {
+  const data = seconds * rate;
+  const out = new Uint8Array(44 + data);
+  const view = new DataView(out.buffer);
+  const put = (at: number, s: string) => out.set([...s].map((c) => c.charCodeAt(0)), at);
+  put(0, "RIFF"); put(8, "WAVE"); put(12, "fmt "); view.setUint32(16, 16, true); view.setUint32(28, rate, true);
+  put(36, "data"); view.setUint32(40, 10, true); // a header that understates the length
+  return out;
+}
+
+Deno.test("a recording is measured by what is in the file, and a long one is never sent", async () => {
+  assert.equal(wavSeconds(wav(12)), 12);
+  assert.equal(wavSeconds(new Uint8Array(100)), null);
+  const { store, log } = memory({ claimRenders: async () => [job], renderInput: async () => ({ script: "Hej", language: "da", portraitPath: "f", voicePath: "v" }) });
+  const { fetcher, seen } = http(() => new Response(wav(90) as unknown as BodyInit));
+  await run(store, fetcher);
+  assert.equal(seen.length, 1);
+  assert.equal((log[0][1] as { status: string }).status, "failed");
+});
+
+Deno.test("a post released to another Instagram account stays put", async () => {
+  const { fetcher, seen } = http(() => json({ id: "x" }));
+  await run(memory({ claimPublications: async () => [{ ...post, ig_user_id: "99" }] }).store, fetcher);
+  assert.equal(seen.length, 0);
 });

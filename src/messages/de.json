@@ -5503,8 +5503,12 @@
         "ugc_changed_meanwhile": "Inzwischen geändert. Erneut versuchen.",
         "ugc_video_not_ready": "Das Video ist nicht fertig.",
         "provider_not_configured": "Die Video-Engine ist nicht aktiviert.",
-        "generic": "Das hat nicht geklappt. Erneut versuchen."
-      }
+        "generic": "Das hat nicht geklappt. Erneut versuchen.",
+        "ugc_script_too_long": "Das Skript ist zu lang für ein Video. Höchstens etwa 65 Wörter.",
+        "ugc_instagram_missing": "Erst Instagram verbinden.",
+        "recording_too_long": "Die Aufnahme darf höchstens 60 Sekunden lang sein."
+      },
+      "voiceConsent": "Das ist meine eigene Stimme, und ich erlaube ihre Verwendung in diesem Video."
     }
   }
 }

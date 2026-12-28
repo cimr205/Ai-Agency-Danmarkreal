@@ -1,7 +1,7 @@
 // One scheduler tick: order videos that may be made automatically, send queued
 // renders, collect finished ones, and publish what is due. Portable.
 
-import { downloadMedia, type MediaDeps, MediaError, pollVideo, renderPlan, submitVideo, videoPrompt } from "./media.ts";
+import { downloadMedia, MAX_VOICE_SECONDS, type MediaDeps, MediaError, pollVideo, renderPlan, submitVideo, videoPrompt, wavSeconds } from "./media.ts";
 import { createReel, InstagramError, publishReel, reelStatus } from "./instagram.ts";
 
 export type Language = "da" | "en" | "de";
@@ -26,6 +26,7 @@ export interface Publication {
   scheduled_for: string;
   status: "scheduled" | "processing";
   container_id: string | null;
+  ig_user_id: string;
 }
 
 export interface RenderInput { script: string; language: Language; portraitPath: string; voicePath: string | null }
@@ -111,6 +112,11 @@ async function submitRenders(deps: EngineDeps, media: MediaDeps) {
     try {
       const input = await store.renderInput(job);
       if (!input) throw new MediaError("input_missing", true);
+      if (input.voicePath) {
+        const length = wavSeconds(await downloadMedia(media, await store.signedUrl(input.voicePath), 4 * 1024 * 1024));
+        // a longer recording would cost more than what was booked
+        if (length === null || length > MAX_VOICE_SECONDS) throw new MediaError("recording_too_long", true);
+      }
       const request = {
         model: job.model,
         seconds: job.seconds,
@@ -160,7 +166,8 @@ async function publish(deps: EngineDeps) {
     let publishing = false;
     try {
       const account = await store.instagram(post.company_id);
-      if (!account) continue;
+      // never to another account than the one it was released to
+      if (!account || account.userId !== post.ig_user_id) continue;
       if (!post.container_id) {
         const path = await store.videoPath(post.job_id);
         if (!path) {

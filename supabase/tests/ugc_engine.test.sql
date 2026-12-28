@@ -1,6 +1,6 @@
 -- Video engine: consent, spend cap, queue, publication gates and tenant isolation.
 begin;
-select plan(27);
+select plan(31);
 
 insert into auth.users (id, email) values
   ('88000000-0000-0000-0000-0000000000a1', 'eng-owner-a@test.local'),
@@ -40,6 +40,13 @@ select set_config('request.jwt.claim.sub', '88000000-0000-0000-0000-0000000000a2
 select throws_ok($$select public.ugc_add_own_presenter('Mig', '88000000-0000-0000-0000-00000000000a/uploads/88000000-0000-0000-0000-0000000000a2/me.jpg', ' ')$$, 'P0001', 'ugc_consent_missing', 'no face without consent');
 select lives_ok($$select public.ugc_add_own_presenter('Mig', '88000000-0000-0000-0000-00000000000a/uploads/88000000-0000-0000-0000-0000000000a2/me.jpg', 'Det er mig')$$, 'a person registers their own face');
 select throws_ok($$select public.ugc_set_options(true, '')$$, '42501', null, 'an employee cannot switch on automatic posting');
+select throws_ok($$select public.ugc_set_item_voice('88000000-0000-0000-0000-0000000000c2', 1, '88000000-0000-0000-0000-00000000000a/uploads/88000000-0000-0000-0000-0000000000a2/me.jpg', '')$$, 'P0001', 'ugc_consent_missing', 'no voice without consent');
+reset role;
+insert into public.ugc_presenters (id, company_id, name, portrait_path, source) values ('88000000-0000-0000-0000-0000000000d9', '88000000-0000-0000-0000-00000000000a', 'AI', 'x', 'generated');
+set local role authenticated;
+select throws_ok($$select public.ugc_revoke_presenter('88000000-0000-0000-0000-0000000000d9')$$, '42501', null, 'an employee cannot remove the company''s AI person');
+reset role;
+delete from public.ugc_presenters where id = '88000000-0000-0000-0000-0000000000d9';
 reset role;
 
 -- money: nothing without a cap
@@ -80,7 +87,18 @@ update public.social_settings set emergency_stop = false;
 select is((select count(*)::int from public.ugc_claim_publications(10)), 1, 'a due post is claimed');
 reset role;
 
+select set_config('request.jwt.claim.sub', '88000000-0000-0000-0000-0000000000a2', true);
+set local role authenticated;
+select lives_ok($$select public.ugc_set_item_voice('88000000-0000-0000-0000-0000000000c2', 1, '88000000-0000-0000-0000-00000000000a/uploads/88000000-0000-0000-0000-0000000000a2/me.jpg', 'min stemme')$$, 'a person adds their own recording');
+reset role;
+select is((select status from public.ugc_items where id = '88000000-0000-0000-0000-0000000000c2'), 'scripted', 'a new recording needs a new approval');
+set local role authenticated;
+select public.ugc_update_item('88000000-0000-0000-0000-0000000000c2', 2, '', 'Anden tekst', now() + interval '2 day');
+select is((select voice_path from public.ugc_items where id = '88000000-0000-0000-0000-0000000000c2'), null, 'a new text drops the old recording');
+reset role;
+
 -- changing the text withdraws the scheduled post
+select set_config('request.jwt.claim.sub', '88000000-0000-0000-0000-0000000000a1', true);
 set local role authenticated;
 select lives_ok($$select public.ugc_update_item('88000000-0000-0000-0000-0000000000c1', 1, 'x', 'Ny tekst', now() + interval '1 day')$$, 'the text is changed');
 select is((select status from public.ugc_publications), 'cancelled', 'the old video is no longer scheduled');

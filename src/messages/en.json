@@ -5503,8 +5503,12 @@
         "ugc_changed_meanwhile": "It changed in the meantime. Try again.",
         "ugc_video_not_ready": "The video is not ready.",
         "provider_not_configured": "The video engine is not switched on.",
-        "generic": "That did not work. Try again."
-      }
+        "generic": "That did not work. Try again.",
+        "ugc_script_too_long": "The script is too long to film. Keep it under about 65 words.",
+        "ugc_instagram_missing": "Connect Instagram first.",
+        "recording_too_long": "The recording may be at most 60 seconds."
+      },
+      "voiceConsent": "This is my own voice, and I allow it to be used in this video."
     }
   }
 }

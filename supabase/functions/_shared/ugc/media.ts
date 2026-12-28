@@ -14,20 +14,42 @@ export const IMAGE_MODEL = "bytedance-seed/seedream-4.5";
 
 // US cents per second, from the public model list. Used to book money up front;
 // the provider's reported cost replaces the estimate when the video is done.
-const CENTS_PER_SECOND: Record<string, number> = { [SPEAKING_MODEL]: 7.5, [VOICE_MODEL]: 5 };
+const CENTS_PER_SECOND: Record<string, number> = { [SPEAKING_MODEL]: 8, [VOICE_MODEL]: 5 };
+const REFERENCE_IMAGE_CENTS = 4;
+/** The speaking model makes 5 to 30 seconds. */
+const MAX_SPOKEN_SECONDS = 30;
+export const MAX_VOICE_SECONDS = 60;
 export const IMAGE_CENTS = 10;
 
-/** Spoken length of a script, at about 2.3 words a second, inside the models' limits. */
+/** Spoken length of a script at about 2.3 words a second. */
 export function speakingSeconds(script: string): number {
   const words = script.trim().split(/\s+/).filter(Boolean).length;
-  return Math.min(60, Math.max(5, Math.ceil(words / 2.3)));
+  return Math.max(5, Math.ceil(words / 2.3));
 }
 
 export function renderPlan(script: string, hasVoice: boolean) {
   const model = hasVoice ? VOICE_MODEL : SPEAKING_MODEL;
-  // A recording's length is not known here, so book the longest it may be.
-  const seconds = hasVoice ? 60 : speakingSeconds(script);
-  return { model, seconds, cents: Math.ceil(seconds * CENTS_PER_SECOND[model]) };
+  // A recording's length is checked before it is sent; book the longest allowed.
+  const seconds = hasVoice ? MAX_VOICE_SECONDS : speakingSeconds(script);
+  if (!hasVoice && seconds > MAX_SPOKEN_SECONDS) throw new Error("ugc_script_too_long");
+  const image = hasVoice ? 0 : REFERENCE_IMAGE_CENTS;
+  return { model, seconds, cents: Math.ceil(seconds * CENTS_PER_SECOND[model]) + image };
+}
+
+/** Length of a WAV file from its header, or null if it is not one. */
+export function wavSeconds(bytes: Uint8Array): number | null {
+  const text = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  if (bytes.length < 44 || text(0) !== "RIFF" || text(8) !== "WAVE") return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let rate = 0;
+  for (let at = 12; at + 8 <= bytes.length;) {
+    const size = view.getUint32(at + 4, true);
+    if (text(at) === "fmt " && at + 20 <= bytes.length) rate = view.getUint32(at + 16, true);
+    // what is really in the file counts, not only what the header claims
+    if (text(at) === "data") return rate ? Math.max(Math.min(size, bytes.length - at - 8), bytes.length - at - 8) / rate : null;
+    at += 8 + size + (size % 2);
+  }
+  return null;
 }
 
 const LANGUAGE = { da: "Danish", en: "English", de: "German" } as const;

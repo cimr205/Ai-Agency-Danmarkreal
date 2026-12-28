@@ -14,12 +14,13 @@ import {
 } from '@/hooks/api/useUgcEngine';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/lib/i18n';
+import { toWav } from '@/lib/toWav';
 
 const ADMIN = ['owner', 'company_admin', 'system_admin'];
 const APPROVER = [...ADMIN, 'manager'];
 const KNOWN = [
   'ugc_forbidden', 'ugc_consent_missing', 'ugc_file_missing', 'ugc_upload_failed', 'ugc_over_budget', 'ugc_presenter_missing',
-  'ugc_already_queued', 'ugc_not_approved', 'ugc_time_in_past', 'ugc_changed_meanwhile', 'ugc_video_not_ready', 'provider_not_configured',
+  'ugc_already_queued', 'ugc_not_approved', 'ugc_script_too_long', 'ugc_instagram_missing', 'recording_too_long', 'ugc_time_in_past', 'ugc_changed_meanwhile', 'ugc_video_not_ready', 'provider_not_configured',
 ];
 
 function useFail() {
@@ -198,6 +199,7 @@ export function ItemVideo({ item }: { item: UgcItem }) {
   const fail = useFail();
   const [presenter, setPresenter] = useState('');
   const [caption, setCaption] = useState<string | null>(null);
+  const [voiceConsent, setVoiceConsent] = useState(false);
   const canApprove = roles.some((r) => APPROVER.includes(r.role));
   if (!engine.data) return null;
   const { presenters, jobs, posts } = engine.data;
@@ -207,8 +209,8 @@ export function ItemVideo({ item }: { item: UgcItem }) {
 
   const addVoice = async (file: File) => {
     try {
-      const path = await uploadOwnFile(file);
-      await action.mutateAsync({ rpc: 'ugc_set_item_voice', args: { p_id: item.id, p_version: item.version, p_path: path } });
+      const path = await uploadOwnFile(await toWav(file));
+      await action.mutateAsync({ rpc: 'ugc_set_item_voice', args: { p_id: item.id, p_version: item.version, p_path: path, p_consent_text: t('ugc.engine.voiceConsent') } });
     } catch (e) {
       fail(e);
     }
@@ -218,9 +220,10 @@ export function ItemVideo({ item }: { item: UgcItem }) {
     <div className="mt-3 space-y-2 border-t border-border pt-3">
       {(!job || job.status === 'failed') && (
         <div className="flex flex-wrap items-center gap-2">
+          <label className="flex w-full gap-2 text-xs"><input type="checkbox" checked={voiceConsent} onChange={(e) => setVoiceConsent(e.target.checked)} />{t('ugc.engine.voiceConsent')}</label>
           <Label className="text-xs">
             {t(item.voice_path ? 'ugc.engine.voiceAdded' : 'ugc.engine.voice')}
-            <Input type="file" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/wav" className="mt-1 w-64" onChange={(e) => e.target.files?.[0] && addVoice(e.target.files[0])} />
+            <Input type="file" accept="audio/*" disabled={!voiceConsent} className="mt-1 w-64" onChange={(e) => e.target.files?.[0] && addVoice(e.target.files[0])} />
           </Label>
           {canApprove && item.status === 'approved' && (
             <>

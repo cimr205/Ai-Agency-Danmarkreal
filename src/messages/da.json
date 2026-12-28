@@ -5503,8 +5503,12 @@
         "ugc_changed_meanwhile": "Den er ændret i mellemtiden. Prøv igen.",
         "ugc_video_not_ready": "Videoen er ikke klar.",
         "provider_not_configured": "Videomotoren er ikke slået til.",
-        "generic": "Det lykkedes ikke. Prøv igen."
-      }
+        "generic": "Det lykkedes ikke. Prøv igen.",
+        "ugc_script_too_long": "Manuskriptet er for langt til video. Hold det under ca. 65 ord.",
+        "ugc_instagram_missing": "Forbind Instagram først.",
+        "recording_too_long": "Lydfilen må højst være 60 sekunder."
+      },
+      "voiceConsent": "Det er min egen stemme, og jeg giver lov til, at den bruges i denne video."
     }
   }
 }

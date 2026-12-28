@@ -100,7 +100,12 @@ Deno.serve(withSentry("ugc-engine", async (req) => {
       const { data: item } = await db.from("ugc_items").select("id,version,script,voice_path")
         .eq("id", String(body.item_id ?? "")).eq("company_id", companyId).maybeSingle();
       if (!item) return json({ error: "not_found" }, 404);
-      const plan = renderPlan(item.script, !!item.voice_path);
+      let plan;
+      try {
+        plan = renderPlan(item.script, !!item.voice_path);
+      } catch {
+        return json({ error: "ugc_script_too_long" }, 409);
+      }
       const { error } = await db.rpc("ugc_queue_render", {
         p_company: companyId, p_item: item.id, p_version: item.version, p_presenter: String(body.presenter_id ?? ""),
         p_model: plan.model, p_seconds: plan.seconds, p_cents: plan.cents,
@@ -174,6 +179,9 @@ Deno.serve(withSentry("ugc-engine", async (req) => {
       expires_at: new Date(Date.now() + account.expiresIn * 1000).toISOString(), connected_by: userId, updated_at: new Date().toISOString(),
     });
     if (error) throw new Error(error.message);
+    // videos released to a previous account need a new release
+    await db.from("ugc_publications").update({ status: "cancelled", error: "instagram_changed" })
+      .eq("company_id", companyId).neq("ig_user_id", account.userId).in("status", ["scheduled", "processing"]);
     return json({ ok: true, username: account.username });
   } catch (e) {
     if (!(e instanceof InstagramError)) throw e;

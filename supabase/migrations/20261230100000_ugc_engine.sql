@@ -26,6 +26,7 @@ create policy "ugc members read company files" on storage.objects
 alter table public.ugc_plans add column if not exists auto_publish boolean not null default false;
 alter table public.ugc_plans add column if not exists trend_notes text not null default '' check (char_length(trend_notes) <= 2000);
 alter table public.ugc_items add column if not exists voice_path text;
+alter table public.ugc_items add column if not exists voice_consented_at timestamptz;
 alter table public.ugc_items add constraint ugc_items_id_company unique (id, company_id);
 
 create table public.ugc_presenters (
@@ -98,6 +99,8 @@ create table public.ugc_publications (
   error text,
   locked_until timestamptz not null default now(),
   approved_by uuid references auth.users(id) on delete set null,
+  -- the account the video was released to; another account needs a new release
+  ig_user_id text not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   foreign key (job_id, company_id) references public.ugc_render_jobs(id, company_id) on delete cascade
@@ -164,7 +167,7 @@ returns text language plpgsql security definer set search_path = public as $$
 declare v_company uuid := public.get_user_company_id(auth.uid()); p public.ugc_presenters%rowtype;
 begin
   select * into p from public.ugc_presenters where id = p_id and company_id = v_company for update;
-  if not found or not (p.owner_user_id = auth.uid() or public.ugc_caller_has(array['owner','company_admin','system_admin'])) then
+  if not found or not (coalesce(p.owner_user_id = auth.uid(), false) or public.ugc_caller_has(array['owner','company_admin','system_admin'])) then
     raise exception 'ugc_forbidden' using errcode = '42501';
   end if;
   update public.ugc_presenters set revoked_at = coalesce(revoked_at, now()) where id = p_id;
@@ -176,22 +179,38 @@ begin
   return p.portrait_path;
 end $$;
 
-create or replace function public.ugc_set_item_voice(p_id uuid, p_version integer, p_path text)
+create or replace function public.ugc_set_item_voice(p_id uuid, p_version integer, p_path text, p_consent_text text)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_company uuid := public.get_user_company_id(auth.uid());
 begin
   if v_company is null or not public.ugc_caller_has(array['owner','company_admin','manager','employee','system_admin']) then
     raise exception 'ugc_forbidden' using errcode = '42501';
   end if;
+  if p_path is not null and coalesce(p_consent_text, '') !~ '\S' then raise exception 'ugc_consent_missing'; end if;
   -- a voice is personal: only a recording the caller uploaded
   if p_path is not null and (p_path not like v_company::text || '/uploads/' || auth.uid()::text || '/%'
      or not exists (select 1 from storage.objects o where o.bucket_id = 'ugc' and o.name = p_path)) then
     raise exception 'ugc_file_missing';
   end if;
-  update public.ugc_items set voice_path = p_path, edited = true, version = version + 1, updated_at = now()
+  -- a different sound is a different video: it needs approval again
+  update public.ugc_items set voice_path = p_path, voice_consented_at = case when p_path is not null then now() end,
+    status = case when script ~ '\S' then 'scripted' else 'planned' end, approved_at = null, approved_by = null,
+    edited = true, version = version + 1, updated_at = now()
   where id = p_id and company_id = v_company and version = p_version and status <> 'cancelled';
   if not found then raise exception 'ugc_changed_meanwhile'; end if;
 end $$;
+
+create or replace function public.ugc_drop_stale_voice()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.script is distinct from old.script then
+    new.voice_path := null;
+    new.voice_consented_at := null;
+  end if;
+  return new;
+end $$;
+create trigger ugc_drop_stale_voice before update of script on public.ugc_items
+  for each row execute function public.ugc_drop_stale_voice();
 
 -- A changed or removed video never keeps its old render queued or its post scheduled.
 create or replace function public.ugc_item_changed()
@@ -238,6 +257,10 @@ begin
   end if;
   update public.ugc_plans set auto_publish = p_auto_publish, trend_notes = coalesce(p_trend_notes, ''), updated_at = now()
   where company_id = v_company;
+  if not p_auto_publish then
+    update public.ugc_publications set status = 'cancelled', error = 'automation_off', updated_at = now()
+    where company_id = v_company and approved_by is null and status in ('scheduled','processing');
+  end if;
 end $$;
 
 -- ------------------------------------------------------------- money and queue
@@ -296,6 +319,10 @@ returns setof public.ugc_render_jobs language plpgsql security definer set searc
 begin
   update public.ugc_render_jobs set status = 'unknown', error = 'submit_interrupted', updated_at = now()
     where status = 'submitting' and updated_at < now() - interval '10 minutes';
+  -- money booked in an earlier month does not count against this one's cap
+  update public.ugc_render_jobs j set status = 'cancelled', error = 'month_changed', updated_at = now()
+    from public.ugc_spend s
+    where s.id = j.spend_id and j.status = 'queued' and s.created_at < date_trunc('month', now());
   return query
   update public.ugc_render_jobs set status = 'submitting', updated_at = now()
   where id in (
@@ -311,8 +338,10 @@ end $$;
 -- ------------------------------------------------------------- publishing
 create or replace function public.ugc_create_publication(p_company uuid, p_job uuid, p_caption text, p_user uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
-declare j public.ugc_render_jobs%rowtype; it public.ugc_items%rowtype; v_id uuid;
+declare j public.ugc_render_jobs%rowtype; it public.ugc_items%rowtype; v_id uuid; v_account text;
 begin
+  select ig_user_id into v_account from public.ugc_instagram where company_id = p_company;
+  if v_account is null then raise exception 'ugc_instagram_missing'; end if;
   select * into j from public.ugc_render_jobs where id = p_job and company_id = p_company;
   if not found or j.status <> 'done' then raise exception 'ugc_video_not_ready'; end if;
   select * into it from public.ugc_items where id = j.item_id for update;
@@ -321,10 +350,18 @@ begin
   if exists (select 1 from public.ugc_presenters where id = j.presenter_id and revoked_at is not null) then
     raise exception 'ugc_presenter_missing';
   end if;
-  insert into public.ugc_publications (company_id, job_id, caption, scheduled_for, approved_by)
-  values (p_company, p_job, p_caption, it.scheduled_for, p_user)
+  if p_user is null then
+    -- automatic: only ever a first post, never one a person has cancelled
+    insert into public.ugc_publications (company_id, job_id, caption, scheduled_for, ig_user_id)
+    values (p_company, p_job, p_caption, it.scheduled_for, v_account)
+    on conflict (job_id) do nothing returning id into v_id;
+    return v_id;
+  end if;
+  insert into public.ugc_publications (company_id, job_id, caption, scheduled_for, approved_by, ig_user_id)
+  values (p_company, p_job, p_caption, it.scheduled_for, p_user, v_account)
   on conflict (job_id) do update set caption = excluded.caption, scheduled_for = excluded.scheduled_for,
-    status = 'scheduled', container_id = null, error = null, approved_by = excluded.approved_by, updated_at = now()
+    status = 'scheduled', container_id = null, error = null, approved_by = excluded.approved_by,
+    ig_user_id = excluded.ig_user_id, updated_at = now()
     where public.ugc_publications.status in ('scheduled','failed','cancelled')
   returning id into v_id;
   if v_id is null then raise exception 'ugc_changed_meanwhile'; end if;
@@ -367,8 +404,9 @@ begin
   update public.ugc_publications set locked_until = now() + interval '3 minutes', updated_at = now()
   where id in (
     select u.id from public.ugc_publications u
-    join public.ugc_instagram i on i.company_id = u.company_id
+    join public.ugc_instagram i on i.company_id = u.company_id and i.ig_user_id = u.ig_user_id
     where u.status in ('scheduled','processing') and u.locked_until <= now()
+      and (u.approved_by is not null or exists (select 1 from public.ugc_plans p where p.company_id = u.company_id and p.auto_publish))
       and u.scheduled_for <= now() + interval '10 minutes'
       and not exists (select 1 from public.social_settings s where s.company_id = u.company_id and s.emergency_stop)
     order by u.scheduled_for limit p_limit
@@ -385,7 +423,7 @@ begin
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;
-  foreach f in array array['ugc_add_own_presenter(text, text, text)','ugc_revoke_presenter(uuid)','ugc_set_item_voice(uuid, integer, text)',
+  foreach f in array array['ugc_add_own_presenter(text, text, text)','ugc_revoke_presenter(uuid)','ugc_set_item_voice(uuid, integer, text, text)',
     'ugc_set_budget(integer)','ugc_set_options(boolean, text)','ugc_approve_video(uuid, text)','ugc_cancel_publication(uuid)'] loop
     execute format('revoke all on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
