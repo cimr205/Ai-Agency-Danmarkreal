@@ -5360,14 +5360,20 @@
       "copied": "Linket er kopieret",
       "copyFailed": "Kunne ikke kopiere. Markér linket og kopiér selv.",
       "shareHint": "Del det på Facebook, i SMS, i mailsignaturen eller på bilen. Siden viser de ydelser, I har slået til.",
-      "noOffers": "Slå mindst én godkendt ydelse til under \"Det sælger vi\". Så får I et link, I kan dele."
+      "noOffers": "Slå mindst én godkendt ydelse til under \"Det sælger vi\". Så får I et link, I kan dele.",
+      "cvr_number": "CVR-nummer (8 cifre)",
+      "postal_address": "Postadresse",
+      "readPrivacy": "Læs privatlivsteksten, der vises i jeres navn",
+      "approvePrivacy": "Vi har læst teksten, den passer på os, og vi står inde for den."
     },
     "privacyPage": {
-      "who": "{company} er dataansvarlig for din forespørgsel. Kontakt: {email}. AI Agency Danmark driver portalen og behandler oplysningerne på vegne af virksomheden.",
-      "what": "Vi behandler de oplysninger, du selv skriver i formularen (navn, e-mail, telefon, besked, ønsket tidspunkt og antal), samt hvilken side og kampagne du kom fra.",
-      "why": "Oplysningerne bruges til at besvare din forespørgsel og give dig et tilbud. De bruges ikke til markedsføring og videregives ikke til andre virksomheder på portalen.",
-      "keep": "Oplysningerne gemmes, så længe det er nødvendigt for at behandle forespørgslen og opfylde lovkrav.",
-      "rights": "Du kan bede om indsigt, rettelse eller sletning ved at skrive til {email}. Du kan klage til Datatilsynet."
+      "who": "{company} (CVR {cvr}, {address}) er dataansvarlig for din forespørgsel. Kontakt: {email}. AI Agency Danmark leverer portalen og systemet bag den og behandler oplysningerne på vegne af virksomheden.",
+      "what": "Vi behandler det, du selv skriver (navn, e-mail, telefon, besked, ønsket tidspunkt og antal), den valgte ydelse og pris, hvilken side og kampagne du kom fra, og teksten du sagde ja til. Din IP-adresse gemmes kun som en krypteret kontrolværdi for at bremse misbrug. Forespørgslen gemmes i virksomhedens kundesystem. Uden navn og e-mail kan virksomheden ikke svare dig.",
+      "why": "Formålet er at besvare din forespørgsel og give dig et tilbud. Grundlaget er databeskyttelsesforordningens artikel 6, stk. 1, litra b (skridt inden en aftale, du selv er part i) eller litra f (virksomhedens interesse i at svare, når du skriver på vegne af andre). Portalen registrerer ikke samtykke til markedsføring, og din forespørgsel sendes ikke til andre virksomheder på portalen.",
+      "automation": "Virksomheden kan bruge automatisering og kunstig intelligens til at vurdere og besvare din forespørgsel, foreslå møder og lave tilbud. Du kan altid bede om at tale med et menneske.",
+      "recipients": "Oplysningerne kan blive behandlet af leverandører af drift, database og hosting samt, hvis virksomheden bruger dem, e-mail, SMS og kunstig intelligens. Nogle leverandører kan behandle oplysninger uden for EU/EØS. Skriv til {email} for at få oplyst hvilke, og på hvilket grundlag.",
+      "keep": "Oplysningerne gemmes, så længe det er nødvendigt for at behandle forespørgslen og et eventuelt kundeforhold, og så længe loven kræver det, for eksempel bogføringsloven for fakturaer.",
+      "rights": "Du kan bede om indsigt, rettelse, sletning eller begrænsning, gøre indsigelse og få dine oplysninger udleveret ved at skrive til {email}. Du kan klage til Datatilsynet (datatilsynet.dk)."
     }
   }
 }

@@ -5360,14 +5360,20 @@
       "copied": "Link kopiert",
       "copyFailed": "Kopieren nicht möglich. Markieren Sie den Link und kopieren Sie ihn selbst.",
       "shareHint": "Teilen Sie ihn auf Facebook, per SMS, in der E-Mail-Signatur oder auf dem Fahrzeug. Die Seite zeigt die freigeschalteten Leistungen.",
-      "noOffers": "Schalten Sie mindestens eine freigegebene Leistung unter „Was wir verkaufen\" frei. Dann erhalten Sie einen Link zum Teilen."
+      "noOffers": "Schalten Sie mindestens eine freigegebene Leistung unter „Was wir verkaufen\" frei. Dann erhalten Sie einen Link zum Teilen.",
+      "cvr_number": "CVR-Nummer (8 Ziffern)",
+      "postal_address": "Postanschrift",
+      "readPrivacy": "Datenschutztext lesen, der in Ihrem Namen angezeigt wird",
+      "approvePrivacy": "Wir haben den Text gelesen, er trifft auf uns zu und wir stehen dafür ein."
     },
     "privacyPage": {
-      "who": "{company} ist für Ihre Anfrage verantwortlich. Kontakt: {email}. AI Agency Danmark betreibt das Portal und verarbeitet die Daten im Auftrag des Unternehmens.",
-      "what": "Verarbeitet werden Ihre Angaben im Formular (Name, E-Mail, Telefon, Nachricht, Wunschtermin und Menge) sowie die Seite und Kampagne, über die Sie kamen.",
-      "why": "Die Daten dienen dazu, Ihre Anfrage zu beantworten und ein Angebot zu erstellen. Sie werden nicht für Werbung genutzt und nicht an andere Unternehmen im Portal weitergegeben.",
-      "keep": "Die Daten werden so lange gespeichert, wie es für die Anfrage und gesetzliche Pflichten nötig ist.",
-      "rights": "Sie können Auskunft, Berichtigung oder Löschung unter {email} verlangen und sich bei der dänischen Datenschutzbehörde beschweren."
+      "who": "{company} (CVR {cvr}, {address}) ist für Ihre Anfrage verantwortlich. Kontakt: {email}. AI Agency Danmark stellt das Portal und das System dahinter bereit und verarbeitet die Daten im Auftrag des Unternehmens.",
+      "what": "Verarbeitet werden Ihre Angaben (Name, E-Mail, Telefon, Nachricht, Wunschtermin und Anzahl), die gewählte Leistung und der Preis, die Seite und Kampagne, über die Sie kamen, und der Text, dem Sie zugestimmt haben. Ihre IP-Adresse wird nur als verschlüsselter Prüfwert gegen Missbrauch gespeichert. Die Anfrage wird im Kundensystem des Unternehmens gespeichert. Ohne Name und E-Mail kann das Unternehmen nicht antworten.",
+      "why": "Zweck ist, Ihre Anfrage zu beantworten und Ihnen ein Angebot zu machen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (vorvertragliche Maßnahmen, wenn Sie selbst Vertragspartei werden) oder lit. f (Interesse des Unternehmens zu antworten, wenn Sie für andere schreiben). Das Portal erfasst keine Werbeeinwilligung, und Ihre Anfrage geht nicht an andere Unternehmen auf dem Portal.",
+      "automation": "Das Unternehmen kann Automatisierung und künstliche Intelligenz einsetzen, um Ihre Anfrage zu bewerten und zu beantworten, Termine vorzuschlagen und Angebote zu erstellen. Sie können jederzeit verlangen, mit einem Menschen zu sprechen.",
+      "recipients": "Die Daten können von Anbietern für Betrieb, Datenbank und Hosting verarbeitet werden sowie, falls das Unternehmen sie nutzt, für E-Mail, SMS und künstliche Intelligenz. Einige Anbieter können Daten außerhalb der EU/des EWR verarbeiten. Schreiben Sie an {email}, um zu erfahren, welche und auf welcher Grundlage.",
+      "keep": "Die Daten werden so lange gespeichert, wie es für die Anfrage und eine etwaige Kundenbeziehung nötig ist und wie das Gesetz es verlangt, etwa Buchführungsvorschriften für Rechnungen.",
+      "rights": "Sie können Auskunft, Berichtigung, Löschung oder Einschränkung verlangen, widersprechen und Ihre Daten erhalten, indem Sie an {email} schreiben. Sie können sich bei der dänischen Datenschutzbehörde beschweren (datatilsynet.dk)."
     }
   }
 }

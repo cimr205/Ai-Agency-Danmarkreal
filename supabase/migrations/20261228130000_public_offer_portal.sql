@@ -35,6 +35,11 @@ create table if not exists public.portal_profiles (
   privacy_url text not null default '' check (privacy_url = '' or (privacy_url ~ '^https://' and char_length(privacy_url) <= 500)),
   -- Public: where a visitor writes about their data.
   contact_email text not null check (contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(contact_email) <= 254),
+  -- Who is responsible for a visitor's data, as shown on the hosted privacy page.
+  cvr_number text not null default '' check (cvr_number = '' or cvr_number ~ '^[0-9]{8}$'),
+  postal_address text not null default '' check (char_length(postal_address) <= 200),
+  -- When an owner or admin said the hosted privacy text is true for the company.
+  privacy_approved_at timestamptz,
   form_id uuid not null references public.inbound_forms(id) on delete cascade,
   published boolean not null default false,
   published_by uuid references auth.users(id) on delete set null,
@@ -47,7 +52,8 @@ revoke insert, update, delete on public.portal_profiles from anon, authenticated
 revoke all on public.portal_profiles from anon;
 
 create or replace function public.set_portal_profile(
-  _display_name text, _description text, _city text, _category text, _privacy_url text, _published boolean, _origin text, _contact_email text
+  _display_name text, _description text, _city text, _category text, _privacy_url text, _published boolean, _origin text, _contact_email text,
+  _cvr_number text default '', _postal_address text default '', _privacy_approved boolean default false
 ) returns text language plpgsql security definer set search_path = public as $$
 declare
   v_company uuid := public.get_user_company_id(auth.uid());
@@ -57,9 +63,17 @@ declare
   v_form uuid;
   v_origins text[];
   v_consent text;
+  v_privacy_url text := btrim(coalesce(_privacy_url, ''));
+  v_cvr text := regexp_replace(coalesce(_cvr_number, ''), '\s', '', 'g');
+  v_address text := btrim(coalesce(_postal_address, ''));
+  v_approved_at timestamptz := case when coalesce(_privacy_approved, false) then now() end;
 begin
   if v_company is null or not public.can_approve_tenant_offers(v_company) then
     raise exception 'Only an owner or company admin can change what is public' using errcode = '42501';
+  end if;
+  -- Without a policy of its own, the company must be identified on ours and stand behind the text.
+  if _published and v_privacy_url = '' and (v_cvr = '' or v_address = '' or v_approved_at is null) then
+    raise exception 'To publish without your own privacy policy, fill in CVR number and address and approve the privacy text' using errcode = '22023';
   end if;
   v_origins := array['https://www.aiagencydanmark.dk', 'https://aiagencydanmark.dk'];
   if lower(coalesce(_origin, '')) ~ '^https://[a-z0-9.-]+(:[0-9]+)?$' and not (lower(_origin) = any(v_origins)) then
@@ -74,30 +88,32 @@ begin
     insert into public.inbound_forms(company_id, public_key, name, allowed_origins, consent_version, consent_text, created_by)
       values (v_company, 'frm_' || replace(gen_random_uuid()::text, '-', ''), 'Tilbudsportal', v_origins, 'portal-1', v_consent, auth.uid())
       returning id into v_form;
-    insert into public.portal_profiles(company_id, slug, display_name, description, city, category, privacy_url, contact_email, form_id, published, published_by)
-      values (v_company, v_slug, v_name, btrim(coalesce(_description, '')), btrim(_city), btrim(_category), btrim(coalesce(_privacy_url, '')), lower(btrim(_contact_email)), v_form, _published, auth.uid());
+    insert into public.portal_profiles(company_id, slug, display_name, description, city, category, privacy_url, contact_email, cvr_number, postal_address, privacy_approved_at, form_id, published, published_by)
+      values (v_company, v_slug, v_name, btrim(coalesce(_description, '')), btrim(_city), btrim(_category), v_privacy_url, lower(btrim(_contact_email)), v_cvr, v_address, v_approved_at, v_form, _published, auth.uid());
     return v_slug;
   end if;
 
   update public.inbound_forms set allowed_origins = v_origins, consent_text = v_consent, active = true, updated_at = now() where id = v_row.form_id;
   update public.portal_profiles set display_name = v_name, description = btrim(coalesce(_description, '')), city = btrim(_city),
-    category = btrim(_category), privacy_url = btrim(coalesce(_privacy_url, '')), contact_email = lower(btrim(_contact_email)), published = _published, published_by = auth.uid(), updated_at = now()
+    category = btrim(_category), privacy_url = v_privacy_url,
+    cvr_number = v_cvr, postal_address = v_address, privacy_approved_at = v_approved_at, contact_email = lower(btrim(_contact_email)), published = _published, published_by = auth.uid(), updated_at = now()
    where company_id = v_company;
   return v_row.slug;
 end; $$;
-revoke all on function public.set_portal_profile(text,text,text,text,text,boolean,text,text) from public, anon;
-grant execute on function public.set_portal_profile(text,text,text,text,text,boolean,text,text) to authenticated;
+revoke all on function public.set_portal_profile(text,text,text,text,text,boolean,text,text,text,text,boolean) from public, anon;
+grant execute on function public.set_portal_profile(text,text,text,text,text,boolean,text,text,text,text,boolean) to authenticated;
 
 -- Everything the public sees. Only published companies and listed, approved
 -- offers; never the price floor, ids of people, or anything about customers.
 create or replace function public.portal_listings(_slug text default null, _offer_id uuid default null)
 returns table (slug text, company_name text, company_description text, city text, category text, privacy_url text, contact_email text, consent_text text,
   offer_id uuid, offer_name text, offer_description text, not_included text, price_note text, price_unit text, currency text,
-  unit_price_incl_vat numeric, unit_price numeric, vat_rate numeric)
+  unit_price_incl_vat numeric, unit_price numeric, vat_rate numeric, cvr_number text, postal_address text)
 language sql stable security definer set search_path = public as $$
   select p.slug, p.display_name, p.description, p.city, p.category, p.privacy_url, p.contact_email, f.consent_text,
          o.id, o.name, o.description, o.not_included, o.price_note, o.price_unit, o.currency,
-         round(o.unit_price + round(o.unit_price * o.vat_rate / 100, 2), 2), o.unit_price, o.vat_rate
+         round(o.unit_price + round(o.unit_price * o.vat_rate / 100, 2), 2), o.unit_price, o.vat_rate,
+         p.cvr_number, p.postal_address
     from public.portal_profiles p
     join public.inbound_forms f on f.id = p.form_id and f.active
     join public.tenant_offers o on o.company_id = p.company_id and o.status = 'approved' and o.public_listed

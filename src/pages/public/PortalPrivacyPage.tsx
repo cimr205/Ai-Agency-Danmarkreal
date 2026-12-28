@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { PortalPrivacyText } from '@/components/portal/PortalPrivacyText';
 import { usePortalListings } from '@/hooks/api/usePortal';
 import { useI18n } from '@/lib/i18n';
 
@@ -9,8 +10,6 @@ export default function PortalPrivacyPage() {
   const { t, locale } = useI18n();
   const { data: rows = [], isLoading } = usePortalListings(slug);
   const company = rows[0];
-  const fill = (key: string) => t(`portal.privacyPage.${key}`)
-    .replace(/\{company\}/g, company?.company_name ?? '').replace(/\{email\}/g, company?.contact_email ?? '');
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl space-y-4 bg-background p-4 text-foreground md:p-10">
@@ -20,7 +19,7 @@ export default function PortalPrivacyPage() {
       {company && (
         <>
           <h1 className="text-2xl font-semibold">{t('portal.privacy')}: {company.company_name}</h1>
-          {['who', 'what', 'why', 'keep', 'rights'].map((key) => <p key={key} className="text-sm">{fill(key)}</p>)}
+          <PortalPrivacyText company={company} />
         </>
       )}
     </div>

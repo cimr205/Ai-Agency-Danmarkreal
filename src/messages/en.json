@@ -5360,14 +5360,20 @@
       "copied": "Link copied",
       "copyFailed": "Could not copy. Select the link and copy it yourself.",
       "shareHint": "Share it on Facebook, by text message, in your email signature or on your van. The page shows the offers you have switched on.",
-      "noOffers": "Switch on at least one approved offer under \"What we sell\". Then you get a link to share."
+      "noOffers": "Switch on at least one approved offer under \"What we sell\". Then you get a link to share.",
+      "cvr_number": "CVR number (8 digits)",
+      "postal_address": "Postal address",
+      "readPrivacy": "Read the privacy text shown in your name",
+      "approvePrivacy": "We have read the text, it fits us, and we stand behind it."
     },
     "privacyPage": {
-      "who": "{company} is the data controller for your request. Contact: {email}. AI Agency Danmark runs the portal and processes the data on the company's behalf.",
-      "what": "We process what you write in the form (name, email, phone, message, preferred time and quantity), and which page and campaign you came from.",
-      "why": "The data is used to answer your request and give you a quote. It is not used for marketing and is not passed to other companies on the portal.",
-      "keep": "The data is kept as long as needed to handle the request and meet legal duties.",
-      "rights": "You can ask for access, correction or deletion by writing to {email}. You can complain to the Danish Data Protection Agency."
+      "who": "{company} (CVR {cvr}, {address}) is the controller of your request. Contact: {email}. AI Agency Danmark provides the portal and the system behind it and processes the data on the company's behalf.",
+      "what": "We process what you write yourself (name, email, phone, message, preferred time and quantity), the chosen service and price, the page and campaign you came from, and the text you agreed to. Your IP address is kept only as an encrypted check value to limit abuse. The request is stored in the company's customer system. Without a name and email the company cannot reply.",
+      "why": "The purpose is to answer your request and give you a quote. The legal basis is GDPR article 6(1)(b) (steps before a contract you are a party to) or (f) (the company's interest in answering when you write on behalf of others). The portal records no marketing consent, and your request is not sent to other companies on the portal.",
+      "automation": "The company may use automation and artificial intelligence to assess and answer your request, suggest meetings and prepare quotes. You can always ask to speak to a person.",
+      "recipients": "The data may be processed by suppliers of operations, database and hosting and, if the company uses them, email, SMS and artificial intelligence. Some suppliers may process data outside the EU/EEA. Write to {email} to learn which, and on what basis.",
+      "keep": "The data is kept for as long as needed to handle the request and any customer relationship, and as long as the law requires, for example bookkeeping rules for invoices.",
+      "rights": "You can ask for access, correction, erasure or restriction, object, and receive your data by writing to {email}. You can complain to the Danish Data Protection Agency (datatilsynet.dk)."
     }
   }
 }

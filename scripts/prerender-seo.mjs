@@ -11,6 +11,10 @@ const read = (p) => readFileSync(join(root, p), 'utf8');
 const seo = JSON.parse(read('src/lib/seo/seo-copy.json'));
 const template = read('dist/index.html');
 
+// api/portal-page.ts fills this in per company; it needs the built asset names.
+mkdirSync(join(root, '.portal-template'), { recursive: true });
+writeFileSync(join(root, '.portal-template', 'index.html'), template);
+
 // The landing page's hero and section headings come from messages/<locale>.json
 // (landing.*), joined the same way Hero.tsx, Features.tsx, Pricing.tsx and FAQ.tsx
 // render them, so the prerendered HTML always matches what visitors see.

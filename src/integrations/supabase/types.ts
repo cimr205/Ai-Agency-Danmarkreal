@@ -8698,9 +8698,12 @@ export type Database = {
           city: string
           company_id: string
           contact_email: string
+          cvr_number: string
           description: string
           display_name: string
           form_id: string
+          postal_address: string
+          privacy_approved_at: string | null
           privacy_url: string
           published: boolean
           published_by: string | null
@@ -8712,9 +8715,12 @@ export type Database = {
           city: string
           company_id: string
           contact_email: string
+          cvr_number?: string
           description?: string
           display_name: string
           form_id: string
+          postal_address?: string
+          privacy_approved_at?: string | null
           privacy_url?: string
           published?: boolean
           published_by?: string | null
@@ -8726,9 +8732,12 @@ export type Database = {
           city?: string
           company_id?: string
           contact_email?: string
+          cvr_number?: string
           description?: string
           display_name?: string
           form_id?: string
+          postal_address?: string
+          privacy_approved_at?: string | null
           privacy_url?: string
           published?: boolean
           published_by?: string | null
@@ -13717,10 +13726,12 @@ export type Database = {
           consent_text: string
           contact_email: string
           currency: string
+          cvr_number: string
           not_included: string
           offer_description: string
           offer_id: string
           offer_name: string
+          postal_address: string
           price_note: string
           price_unit: string
           privacy_url: string
@@ -14299,9 +14310,12 @@ export type Database = {
           _category: string
           _city: string
           _contact_email: string
+          _cvr_number?: string
           _description: string
           _display_name: string
           _origin: string
+          _postal_address?: string
+          _privacy_approved?: boolean
           _privacy_url: string
           _published: boolean
         }

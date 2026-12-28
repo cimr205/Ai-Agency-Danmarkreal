@@ -5,6 +5,7 @@ export interface PortalListing {
   privacy_url: string; contact_email: string; consent_text: string; offer_id: string; offer_name: string; offer_description: string;
   not_included: string; price_note: string | null; price_unit: string | null; currency: string;
   unit_price_incl_vat: number | null; unit_price: number | null; vat_rate: number;
+  cvr_number: string; postal_address: string;
 }
 
 export const MAX_QUANTITY = 10_000;

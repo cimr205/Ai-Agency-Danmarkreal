@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, Store } from 'lucide-react';
 import { toast } from 'sonner';
+import { PortalPrivacyText } from '@/components/portal/PortalPrivacyText';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -13,7 +15,7 @@ import { getErrorMessage } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
 import { portalShareUrl } from '@/lib/portal';
 
-const EMPTY: PortalProfileInput = { display_name: '', description: '', city: '', category: '', privacy_url: '', contact_email: '', published: false };
+const EMPTY: PortalProfileInput = { display_name: '', description: '', city: '', category: '', privacy_url: '', contact_email: '', cvr_number: '', postal_address: '', published: false, privacy_approved: false };
 
 /** The company's opt-in to the public offer portal. */
 export function PortalProfileCard() {
@@ -26,10 +28,11 @@ export function PortalProfileCard() {
   const listed = usePortalListings(profile?.slug, undefined, !!profile?.published);
   const shareable = !!profile?.published && !!listed.data?.length;
   const [values, setValues] = useState<PortalProfileInput>(EMPTY);
-  useEffect(() => { if (profile) setValues(profile); }, [profile]);
+  useEffect(() => { if (profile) setValues({ ...profile, privacy_approved: !!profile.privacy_approved_at }); }, [profile]);
   if (!canPublish) return null;
+  const hosted = !values.privacy_url.trim();
 
-  const field = (key: 'display_name' | 'city' | 'category' | 'description' | 'privacy_url' | 'contact_email', required = true, type = 'text') => (
+  const field = (key: 'display_name' | 'city' | 'category' | 'description' | 'privacy_url' | 'contact_email' | 'cvr_number' | 'postal_address', required = true, type = 'text') => (
     <div className="space-y-1">
       <Label htmlFor={`portal-profile-${key}`}>{t(`portal.profile.${key}`)}</Label>
       <Input id={`portal-profile-${key}`} type={type} required={required} value={values[key]}
@@ -55,8 +58,25 @@ export function PortalProfileCard() {
             {field('description', false)}
             {field('contact_email', true, 'email')}
             {field('privacy_url', false, 'url')}
+            {/* Without an own policy visitors read ours, in the company's name: show it and ask. */}
+            {hosted && (
+              <div className="space-y-3 rounded-lg border border-border p-3">
+                {field('cvr_number', values.published)}
+                {field('postal_address', values.published)}
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-primary">{t('portal.profile.readPrivacy')}</summary>
+                  <div className="mt-2 space-y-2 text-muted-foreground">
+                    <PortalPrivacyText company={{ company_name: values.display_name, cvr_number: values.cvr_number, postal_address: values.postal_address, contact_email: values.contact_email }} />
+                  </div>
+                </details>
+                <label className="flex items-start gap-2 text-sm text-foreground">
+                  <Checkbox id="portal-privacy-approved" required={values.published} checked={values.privacy_approved} onCheckedChange={(v) => setValues((c) => ({ ...c, privacy_approved: v === true }))} />
+                  <span>{t('portal.profile.approvePrivacy')}</span>
+                </label>
+              </div>
+            )}
             <label className="flex items-center gap-2 text-sm text-foreground">
-              <Switch checked={values.published} onCheckedChange={(v) => setValues((c) => ({ ...c, published: v }))} />
+              <Switch id="portal-profile-published" checked={values.published} onCheckedChange={(v) => setValues((c) => ({ ...c, published: v }))} />
               {t('portal.profile.published')}
             </label>
             <div className="flex flex-wrap items-center gap-3">

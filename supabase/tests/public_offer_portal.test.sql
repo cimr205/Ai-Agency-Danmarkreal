@@ -39,7 +39,14 @@ begin
   if not rejected then raise exception 'An employee made an offer public'; end if;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
-  v_slug := public.set_portal_profile('Ærø Vinduer', 'Vi pudser', 'Roskilde', 'Rengøring', '', true, v_origin, 'kontakt@a.test');
+  -- Without an own policy: identity and approval of the hosted text are required.
+  rejected := false;
+  begin
+    perform public.set_portal_profile('Ærø Vinduer', 'Vi pudser', 'Roskilde', 'Rengøring', '', true, v_origin, 'kontakt@a.test', '12345678', 'Vej 1, 4000 Roskilde', false);
+  exception when invalid_parameter_value then rejected := true;
+  end;
+  if not rejected then raise exception 'Published with a privacy text nobody approved'; end if;
+  v_slug := public.set_portal_profile('Ærø Vinduer', 'Vi pudser', 'Roskilde', 'Rengøring', '', true, v_origin, 'kontakt@a.test', '12 34 56 78', 'Vej 1, 4000 Roskilde', true);
   if v_slug not like 'aeroe-vinduer-%' then raise exception 'slug %', v_slug; end if;
   if exists (select 1 from public.portal_listings(v_slug)) then raise exception 'An unlisted offer was public'; end if;
   update public.tenant_offers set public_listed = true where id = v_offer;

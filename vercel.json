@@ -3,11 +3,17 @@
   "outputDirectory": "dist",
   "framework": "vite",
   "cleanUrls": true,
+  "functions": {
+    "api/portal-page.ts": { "includeFiles": ".portal-template/**" }
+  },
   "redirects": [
     { "source": "/", "destination": "/da", "permanent": true }
   ],
   "rewrites": [
     { "source": "/sitemap-portal.xml", "destination": "https://wzprtuffudjphuisfqnt.supabase.co/functions/v1/portal-sitemap" },
+    { "source": "/:locale(da|en|de)/tilbud", "destination": "/api/portal-page" },
+    { "source": "/:locale(da|en|de)/tilbud/:slug", "destination": "/api/portal-page?slug=:slug" },
+    { "source": "/:locale(da|en|de)/tilbud/:slug/:offer([0-9a-fA-F-]{36})", "destination": "/api/portal-page?slug=:slug&offer=:offer" },
     { "source": "/:locale(da|en|de)", "destination": "/" },
     { "source": "/:locale(da|en|de)/:path*", "destination": "/" },
     { "source": "/auth/meta/callback", "destination": "/" },

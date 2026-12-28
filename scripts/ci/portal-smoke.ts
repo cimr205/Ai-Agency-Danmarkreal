@@ -36,7 +36,8 @@ await must(owner.auth.signInWithPassword({ email, password }));
 
 const offer = await must(owner.from("tenant_offers").insert({ company_id: company.id, name: `Vinduespudsning ${run}`, status: "approved", unit_price: 40, price_unit: "vindue" }).select("id").single());
 const slug = await must(owner.rpc("set_portal_profile", { _display_name: `E2E Vinduer ${run}`, _description: "", _city: "Roskilde",
-  _category: "Rengøring", _privacy_url: "", _published: true, _origin: ORIGIN, _contact_email: email }));
+  _category: "Rengøring", _privacy_url: "", _published: true, _origin: ORIGIN, _contact_email: email,
+  _cvr_number: "12345678", _postal_address: "Vej 1, 4000 Roskilde", _privacy_approved: true }));
 assert((await must(visitor.rpc("portal_listings", { _slug: slug }))).length === 0, "an approved offer is private until listed");
 await must(owner.from("tenant_offers").update({ public_listed: true }).eq("id", offer.id).select("id"));
 const listed = await must(visitor.rpc("portal_listings", { _slug: slug }));
