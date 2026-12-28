@@ -341,10 +341,10 @@ create or replace function public.ugc_create_publication(p_company uuid, p_job u
 returns uuid language plpgsql security definer set search_path = public as $$
 declare j public.ugc_render_jobs%rowtype; it public.ugc_items%rowtype; v_id uuid; v_account text;
 begin
-  select ig_user_id into v_account from public.ugc_instagram where company_id = p_company;
-  if v_account is null then raise exception 'ugc_instagram_missing'; end if;
   select * into j from public.ugc_render_jobs where id = p_job and company_id = p_company;
   if not found or j.status <> 'done' then raise exception 'ugc_video_not_ready'; end if;
+  select ig_user_id into v_account from public.ugc_instagram where company_id = p_company;
+  if v_account is null then raise exception 'ugc_instagram_missing'; end if;
   select * into it from public.ugc_items where id = j.item_id for update;
   if it.version <> j.item_version or it.status <> 'approved' then raise exception 'ugc_changed_meanwhile'; end if;
   if it.scheduled_for <= now() then raise exception 'ugc_time_in_past'; end if;
