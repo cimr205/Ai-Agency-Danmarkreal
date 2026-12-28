@@ -169,9 +169,9 @@ export function supabaseStore(db: Db): Store {
       return { userId: row.ig_user_id, token };
     },
 
-    async movePublication(id, from, patch) {
+    async movePublication(post, from, patch) {
       const row = must<{ id: string } | null>(
-        await db.from("ugc_publications").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).eq("status", from).select("id").maybeSingle(),
+        await db.from("ugc_publications").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", post.id).eq("revision", post.revision).eq("status", from).select("id").maybeSingle(),
       );
       return !!row;
     },

@@ -101,6 +101,7 @@ create table public.ugc_publications (
   approved_by uuid references auth.users(id) on delete set null,
   -- the account the video was released to; another account needs a new release
   ig_user_id text not null,
+  revision uuid not null default gen_random_uuid(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   foreign key (job_id, company_id) references public.ugc_render_jobs(id, company_id) on delete cascade
@@ -361,7 +362,7 @@ begin
   values (p_company, p_job, p_caption, it.scheduled_for, p_user, v_account)
   on conflict (job_id) do update set caption = excluded.caption, scheduled_for = excluded.scheduled_for,
     status = 'scheduled', container_id = null, error = null, approved_by = excluded.approved_by,
-    ig_user_id = excluded.ig_user_id, updated_at = now()
+    ig_user_id = excluded.ig_user_id, revision = gen_random_uuid(), updated_at = now()
     where public.ugc_publications.status in ('scheduled','failed','cancelled')
   returning id into v_id;
   if v_id is null then raise exception 'ugc_changed_meanwhile'; end if;

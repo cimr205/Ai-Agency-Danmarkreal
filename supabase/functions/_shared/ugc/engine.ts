@@ -16,6 +16,7 @@ export interface Job {
   model: string;
   seconds: number;
   polling_url: string | null;
+  created_at: string;
 }
 
 export interface Publication {
@@ -27,6 +28,8 @@ export interface Publication {
   status: "scheduled" | "processing";
   container_id: string | null;
   ig_user_id: string;
+  /** New on every release; a worker holding an older one can change nothing. */
+  revision: string;
 }
 
 export interface RenderInput { script: string; language: Language; portraitPath: string; voicePath: string | null }
@@ -65,7 +68,7 @@ export interface Store {
   videoPath(jobId: string): Promise<string | null>;
   instagram(companyId: string): Promise<{ userId: string; token: string } | null>;
   /** Changes the post only while it still has the expected status. */
-  movePublication(id: string, from: Publication["status"] | "publishing", patch: Record<string, unknown>): Promise<boolean>;
+  movePublication(post: Publication, from: Publication["status"] | "publishing", patch: Record<string, unknown>): Promise<boolean>;
 }
 
 export interface EngineDeps {
@@ -124,6 +127,8 @@ async function submitRenders(deps: EngineDeps, media: MediaDeps) {
         portraitUrl: await store.signedUrl(input.portraitPath),
         audioUrl: input.voicePath ? await store.signedUrl(input.voicePath) : undefined,
       };
+      // the cap it was booked against is last month's; checked last, after the slow work
+      if (job.created_at.slice(0, 7) !== new Date(deps.now()).toISOString().slice(0, 7)) throw new MediaError("month_changed", true);
       sent = true;
       const out = await submitVideo(media, request);
       await store.updateJob(job.id, { status: "submitted", provider_job_id: out.id, polling_url: out.pollingUrl });
@@ -146,7 +151,7 @@ async function collectRenders(deps: EngineDeps, media: MediaDeps) {
       }
       if (state.state === "failed") {
         await store.updateJob(job.id, { status: "failed", error: state.error });
-        await store.setSpend(job.spend_id, state.cents);
+        if (state.cents !== null) await store.setSpend(job.spend_id, state.cents);
         continue;
       }
       const path = await store.saveVideo(job, await downloadMedia(media, state.url));
@@ -171,36 +176,36 @@ async function publish(deps: EngineDeps) {
       if (!post.container_id) {
         const path = await store.videoPath(post.job_id);
         if (!path) {
-          await store.movePublication(post.id, post.status, { status: "failed", error: "video_missing" });
+          await store.movePublication(post, post.status, { status: "failed", error: "video_missing" });
           continue;
         }
         const id = await createReel(deps.fetch, account.token, account.userId, await store.signedUrl(path), withDisclosure(post.caption, await store.language(post.company_id)));
-        await store.movePublication(post.id, post.status, { status: "processing", container_id: id, locked_until: new Date(deps.now()).toISOString() });
+        await store.movePublication(post, post.status, { status: "processing", container_id: id, locked_until: new Date(deps.now()).toISOString() });
         continue;
       }
       const state = await reelStatus(deps.fetch, account.token, post.container_id);
       if (state === "EXPIRED") {
-        await store.movePublication(post.id, post.status, { status: "scheduled", container_id: null });
+        await store.movePublication(post, post.status, { status: "scheduled", container_id: null });
       } else if (state === "ERROR") {
-        await store.movePublication(post.id, post.status, { status: "failed", error: "instagram_rejected_video" });
+        await store.movePublication(post, post.status, { status: "failed", error: "instagram_rejected_video" });
       } else if (state === "PUBLISHED") {
-        await store.movePublication(post.id, post.status, { status: "published" });
+        await store.movePublication(post, post.status, { status: "published" });
       } else if (state === "FINISHED" && Date.parse(post.scheduled_for) <= deps.now()) {
         // lock it first: a post cancelled a moment ago must not go out
-        if (!(await store.movePublication(post.id, post.status, { status: "publishing" }))) continue;
+        if (!(await store.movePublication(post, post.status, { status: "publishing" }))) continue;
         publishing = true;
         const mediaId = await publishReel(deps.fetch, account.token, account.userId, post.container_id);
-        await store.movePublication(post.id, "publishing", { status: "published", media_id: mediaId, error: null });
+        await store.movePublication(post, "publishing", { status: "published", media_id: mediaId, error: null });
       } else {
-        await store.movePublication(post.id, post.status, { locked_until: new Date(deps.now()).toISOString() });
+        await store.movePublication(post, post.status, { locked_until: new Date(deps.now()).toISOString() });
       }
     } catch (e) {
       deps.log(`publish ${post.id}: ${reason(e)}`);
       if (publishing) {
         const refused = e instanceof InstagramError && e.rejected;
-        await store.movePublication(post.id, "publishing", { status: refused ? "failed" : "unknown", error: reason(e) });
+        await store.movePublication(post, "publishing", { status: refused ? "failed" : "unknown", error: reason(e) });
       } else if (e instanceof InstagramError && e.rejected) {
-        await store.movePublication(post.id, post.status, { status: "failed", error: reason(e) });
+        await store.movePublication(post, post.status, { status: "failed", error: reason(e) });
       }
       // otherwise it stays as it is and is tried again when the lock runs out
     }

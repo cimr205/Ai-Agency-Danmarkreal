@@ -3,7 +3,7 @@ import { type Job, type Publication, type Store, tick, withDisclosure } from "./
 import { pollVideo, renderPlan, SPEAKING_MODEL, VOICE_MODEL, wavSeconds } from "./media.ts";
 import { authorizeUrl, connect } from "./instagram.ts";
 
-const job: Job = { id: "j", company_id: "c", item_id: "i", item_version: 1, presenter_id: "p", spend_id: "s", model: SPEAKING_MODEL, seconds: 10, polling_url: "https://openrouter.ai/api/v1/videos/x" };
+const job: Job = { id: "j", company_id: "c", item_id: "i", item_version: 1, presenter_id: "p", spend_id: "s", model: SPEAKING_MODEL, seconds: 10, polling_url: "https://openrouter.ai/api/v1/videos/x", created_at: "" };
 const NOW = Date.parse("2027-01-04T10:00:00Z");
 
 function memory(over: Partial<Store> = {}) {
@@ -43,10 +43,11 @@ function http(handler: (url: string, init?: RequestInit) => Response) {
   return { fetcher, seen };
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+job.created_at = new Date(NOW).toISOString();
 const run = (store: Store, fetcher: typeof fetch) =>
   tick({ store, media: { fetch: fetcher, apiKey: "secret" }, fetch: fetcher, now: () => NOW, log: () => {} });
 
-const post: Publication = { id: "u", company_id: "c", job_id: "j", caption: "x", scheduled_for: new Date(NOW - 1000).toISOString(), status: "processing", container_id: "box", ig_user_id: "17" };
+const post: Publication = { id: "u", company_id: "c", job_id: "j", caption: "x", scheduled_for: new Date(NOW - 1000).toISOString(), status: "processing", container_id: "box", ig_user_id: "17", revision: "r1" };
 
 Deno.test("a recorded voice picks the lip-sync model and books the longest length", () => {
   assert.equal(renderPlan("Hej med jer", false).model, SPEAKING_MODEL);
@@ -133,18 +134,23 @@ Deno.test("connecting requires the publishing permission", async () => {
   await assert.rejects(connect(http(() => json({ data: [{ access_token: "a", user_id: "1", permissions: "instagram_business_basic" }] })).fetcher, app, "code"), /permission/);
 });
 
-function wav(seconds: number, rate = 8000): Uint8Array {
+function wav(seconds: number, rate = 32000): Uint8Array {
   const data = seconds * rate;
   const out = new Uint8Array(44 + data);
   const view = new DataView(out.buffer);
   const put = (at: number, s: string) => out.set([...s].map((c) => c.charCodeAt(0)), at);
   put(0, "RIFF"); put(8, "WAVE"); put(12, "fmt "); view.setUint32(16, 16, true); view.setUint32(28, rate, true);
   put(36, "data"); view.setUint32(40, 10, true); // a header that understates the length
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate / 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
   return out;
 }
 
 Deno.test("a recording is measured by what is in the file, and a long one is never sent", async () => {
   assert.equal(wavSeconds(wav(12)), 12);
+  const inflated = wav(90);
+  new DataView(inflated.buffer).setUint32(28, 10_000_000, true);
+  assert.equal(wavSeconds(inflated), null);
   assert.equal(wavSeconds(new Uint8Array(100)), null);
   const { store, log } = memory({ claimRenders: async () => [job], renderInput: async () => ({ script: "Hej", language: "da", portraitPath: "f", voicePath: "v" }) });
   const { fetcher, seen } = http(() => new Response(wav(90) as unknown as BodyInit));
@@ -157,4 +163,19 @@ Deno.test("a post released to another Instagram account stays put", async () => 
   const { fetcher, seen } = http(() => json({ id: "x" }));
   await run(memory({ claimPublications: async () => [{ ...post, ig_user_id: "99" }] }).store, fetcher);
   assert.equal(seen.length, 0);
+});
+
+Deno.test("a job booked last month is not sent", async () => {
+  const old = { ...job, created_at: new Date(NOW - 40 * 86_400_000).toISOString() };
+  const { store, log } = memory({ claimRenders: async () => [old] });
+  const { fetcher, seen } = http(() => json({ id: "v" }));
+  await run(store, fetcher);
+  assert.equal(seen.length, 0);
+  assert.equal((log.find(([k]) => k === "job")![1] as { error: string }).error, "month_changed");
+});
+
+Deno.test("a finished job without video or price keeps its booking", async () => {
+  const { store, log } = memory({ submittedRenders: async () => [job] });
+  await run(store, http(() => json({ status: "completed" })).fetcher);
+  assert.equal(log.some(([k]) => k === "spend"), false);
 });

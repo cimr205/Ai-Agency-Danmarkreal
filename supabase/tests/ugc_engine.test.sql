@@ -1,6 +1,6 @@
 -- Video engine: consent, spend cap, queue, publication gates and tenant isolation.
 begin;
-select plan(31);
+select plan(32);
 
 insert into auth.users (id, email) values
   ('88000000-0000-0000-0000-0000000000a1', 'eng-owner-a@test.local'),
@@ -76,6 +76,12 @@ select is((select count(*)::int from public.ugc_render_jobs) + (select count(*):
 
 select set_config('request.jwt.claim.sub', '88000000-0000-0000-0000-0000000000a1', true);
 select lives_ok($$select public.ugc_approve_video((select id from public.ugc_render_jobs), 'Se med')$$, 'the owner releases the video');
+reset role;
+create temp table first_release as select revision from public.ugc_publications;
+set local role authenticated;
+select public.ugc_approve_video((select id from public.ugc_render_jobs), 'Ny billedtekst');
+reset role;
+select isnt((select revision from public.ugc_publications), (select revision from first_release), 'a new release outdates what a worker already holds');
 reset role;
 
 set local role service_role;

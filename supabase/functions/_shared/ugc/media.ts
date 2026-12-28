@@ -36,20 +36,18 @@ export function renderPlan(script: string, hasVoice: boolean) {
   return { model, seconds, cents: Math.ceil(seconds * CENTS_PER_SECOND[model]) + image };
 }
 
-/** Length of a WAV file from its header, or null if it is not one. */
+/**
+ * Length of a recording in exactly the format the app uploads (16 kHz, mono,
+ * 16 bit PCM), or null. A header is a claim; only this layout cannot understate.
+ */
 export function wavSeconds(bytes: Uint8Array): number | null {
   const text = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
-  if (bytes.length < 44 || text(0) !== "RIFF" || text(8) !== "WAVE") return null;
+  if (bytes.length < 44 || text(0) !== "RIFF" || text(8) !== "WAVE" || text(12) !== "fmt " || text(36) !== "data") return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let rate = 0;
-  for (let at = 12; at + 8 <= bytes.length;) {
-    const size = view.getUint32(at + 4, true);
-    if (text(at) === "fmt " && at + 20 <= bytes.length) rate = view.getUint32(at + 16, true);
-    // what is really in the file counts, not only what the header claims
-    if (text(at) === "data") return rate ? Math.max(Math.min(size, bytes.length - at - 8), bytes.length - at - 8) / rate : null;
-    at += 8 + size + (size % 2);
-  }
-  return null;
+  const canonical = view.getUint32(16, true) === 16 && view.getUint16(20, true) === 1 && view.getUint16(22, true) === 1 &&
+    view.getUint32(24, true) === 16000 && view.getUint32(28, true) === 32000 &&
+    view.getUint16(32, true) === 2 && view.getUint16(34, true) === 16;
+  return canonical ? (bytes.length - 44) / 32000 : null;
 }
 
 const LANGUAGE = { da: "Danish", en: "English", de: "German" } as const;
@@ -119,7 +117,7 @@ const isProviderUrl = (url: string) => {
 
 export type VideoState =
   | { state: "working" }
-  | { state: "failed"; error: string; cents: number }
+  | { state: "failed"; error: string; cents: number | null }
   | { state: "done"; url: string; cents: number | null };
 
 export async function pollVideo(deps: MediaDeps, pollingUrl: string): Promise<VideoState> {
@@ -130,7 +128,7 @@ export async function pollVideo(deps: MediaDeps, pollingUrl: string): Promise<Vi
   if (["failed", "cancelled", "expired"].includes(body.status)) return { state: "failed", error: `video_${body.status}`, cents: cost ?? 0 };
   if (body.status !== "completed") return { state: "working" };
   const out = body.unsigned_urls?.[0] ?? body.urls?.[0];
-  return typeof out === "string" ? { state: "done", url: out, cents: cost } : { state: "failed", error: "video_missing", cents: cost ?? 0 };
+  return typeof out === "string" ? { state: "done", url: out, cents: cost } : { state: "failed", error: "video_missing", cents: cost }; // made, so maybe billed
 }
 
 export async function downloadMedia(deps: MediaDeps, url: string, maxBytes = 100 * 1024 * 1024): Promise<Uint8Array> {
