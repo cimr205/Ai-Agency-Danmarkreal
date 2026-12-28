@@ -8732,7 +8732,22 @@ export type Database = {
           slug?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "portal_profiles_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_profiles_form_id_fkey"
+            columns: ["form_id"]
+            isOneToOne: false
+            referencedRelation: "inbound_forms"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       power_dialer_calls: {
         Row: {
@@ -14163,6 +14178,7 @@ export type Database = {
           objection_answers: Json
           price_note: string | null
           price_unit: string | null
+          public_listed: boolean
           required_needs: string[]
           requires_meeting: boolean
           status: string
