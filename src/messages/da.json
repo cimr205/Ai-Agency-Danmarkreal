@@ -5419,10 +5419,16 @@
       "ugc_time_in_past": "Vælg et tidspunkt i fremtiden.",
       "ugc_changed_meanwhile": "Videoen er ændret i mellemtiden. Prøv igen.",
       "ugc_script_missing": "Skriv et manuskript før godkendelse.",
-      "generic": "Det kunne ikke gemmes. Prøv igen."
+      "generic": "Det kunne ikke gemmes. Prøv igen.",
+      "ugc_time_taken": "Der ligger allerede en video på det tidspunkt."
     },
     "draft": "Skriv udkast med AI",
-    "draftNote": "AI-udkast skrives af gratis modeller, som kan gemme det, de får sendt. Skriv ikke personoplysninger. Læs udkastet, før du gemmer.",
-    "draftFailed": "AI kunne ikke skrive et udkast lige nu. Prøv igen om lidt."
+    "draftNote": "AI-udkast skrives af gratis modeller, som kan gemme det, de får sendt. Vi sender virksomhedens navn, planens beskrivelse og de seneste 10 emner. Skriv ikke personoplysninger. Læs udkastet, før du gemmer.",
+    "draftFailed": "AI kunne ikke skrive et udkast lige nu. Prøv igen om lidt.",
+    "duplicateTimes": "Samme tidspunkt står to gange.",
+    "planConflict": "Planen er ændret af en anden. Hent den nye, før du gemmer.",
+    "reload": "Hent den nye plan",
+    "itemConflict": "Videoen er ændret af en anden. Luk og åbn den igen.",
+    "draftLimit": "Månedens grænse for AI-udkast er brugt."
   }
 }

@@ -11267,6 +11267,7 @@ export type Database = {
           timezone: string
           updated_at: string
           updated_by: string | null
+          version: number
           videos_per_week: number
         }
         Insert: {
@@ -11279,6 +11280,7 @@ export type Database = {
           timezone?: string
           updated_at?: string
           updated_by?: string | null
+          version?: number
           videos_per_week?: number
         }
         Update: {
@@ -11291,6 +11293,7 @@ export type Database = {
           timezone?: string
           updated_at?: string
           updated_by?: string | null
+          version?: number
           videos_per_week?: number
         }
         Relationships: [
@@ -14627,6 +14630,7 @@ export type Database = {
           p_paused: boolean
           p_post_days: number[]
           p_post_times: string[]
+          p_version: number
           p_videos_per_week: number
         }
         Returns: undefined

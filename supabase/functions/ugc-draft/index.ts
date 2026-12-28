@@ -20,16 +20,21 @@ Deno.serve(withSentry("ugc-draft", async (req) => {
 
   const body = await req.json().catch(() => ({}));
   const { data: item } = await ctx.db.from("ugc_items").select("id,topic")
-    .eq("id", String(body.item_id ?? "")).eq("company_id", ctx.companyId).maybeSingle();
+    .eq("id", String(body.item_id ?? "")).eq("company_id", ctx.companyId).neq("status", "cancelled").maybeSingle();
   if (!item) return json({ error: "not_found" }, 404);
 
   const apiKey = env("OPENROUTER_API_KEY");
   if (!apiKey) return json({ error: "ai_not_configured" }, 503);
 
+  // Shared free quota: one company must not use it up for the others.
+  const { data: withinQuota, error: quotaError } = await ctx.db.rpc("increment_usage_quota", { _company_id: ctx.companyId, _quota_type: "ugc_drafts" });
+  if (quotaError) return json({ error: "quota_unavailable" }, 503);
+  if (withinQuota === false) return json({ error: "ai_limit" }, 429);
+
   const [{ data: plan }, { data: company }, { data: others }] = await Promise.all([
     ctx.db.from("ugc_plans").select("brief,language").eq("company_id", ctx.companyId).maybeSingle(),
     ctx.db.from("companies").select("name").eq("id", ctx.companyId).maybeSingle(),
-    ctx.db.from("ugc_items").select("topic").eq("company_id", ctx.companyId).neq("id", item.id).neq("topic", "")
+    ctx.db.from("ugc_items").select("topic").eq("company_id", ctx.companyId).neq("id", item.id).neq("topic", "").neq("status", "cancelled")
       .order("updated_at", { ascending: false }).limit(10),
   ]);
 

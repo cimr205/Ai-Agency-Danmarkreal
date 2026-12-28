@@ -5419,10 +5419,16 @@
       "ugc_time_in_past": "Choose a time in the future.",
       "ugc_changed_meanwhile": "The video changed in the meantime. Try again.",
       "ugc_script_missing": "Write a script before approving.",
-      "generic": "It could not be saved. Try again."
+      "generic": "It could not be saved. Try again.",
+      "ugc_time_taken": "There is already a video at that time."
     },
     "draft": "Draft with AI",
-    "draftNote": "AI drafts are written by free models, which may keep what they are sent. Do not include personal data. Read the draft before saving.",
-    "draftFailed": "AI could not write a draft right now. Try again shortly."
+    "draftNote": "AI drafts are written by free models, which may keep what they are sent. We send the company name, the plan description and the last 10 topics. Do not include personal data. Read the draft before saving.",
+    "draftFailed": "AI could not write a draft right now. Try again shortly.",
+    "duplicateTimes": "The same time is listed twice.",
+    "planConflict": "Someone else changed the plan. Load the new one before saving.",
+    "reload": "Load the new plan",
+    "itemConflict": "Someone else changed this video. Close and open it again.",
+    "draftLimit": "This month’s limit for AI drafts is used up."
   }
 }

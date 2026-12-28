@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Check, Info, Loader2, Minus, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -12,17 +12,18 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { type UgcItem, type UgcPlan, useUgcAction, useUgcCalendar, useUgcDraft } from '@/hooks/api/useUgcCalendar';
 import { fromCopenhagenInput, toCopenhagenInput } from '@/lib/copenhagenTime';
+import { AppError } from '@/lib/functions';
 import { useI18n } from '@/lib/i18n';
 
 const MANAGE = ['owner', 'company_admin', 'manager', 'system_admin'];
 const COMPOSE = [...MANAGE, 'employee'];
-const DEFAULT_PLAN: UgcPlan = { videos_per_week: 3, post_days: [1, 2, 3, 4, 5, 6, 7], post_times: ['11:00', '17:00'], language: 'da', brief: '', paused: false };
+const DEFAULT_PLAN: UgcPlan = { version: 0, videos_per_week: 3, post_days: [1, 2, 3, 4, 5, 6, 7], post_times: ['11:00', '17:00'], language: 'da', brief: '', paused: false };
 
 function useSaveError() {
   const { t } = useI18n();
   return (e: unknown) => {
     const code = e instanceof Error ? e.message : '';
-    const known = ['ugc_forbidden', 'ugc_time_in_past', 'ugc_changed_meanwhile', 'ugc_script_missing'];
+    const known = ['ugc_forbidden', 'ugc_time_in_past', 'ugc_changed_meanwhile', 'ugc_script_missing', 'ugc_time_taken'];
     toast.error(t(`ugc.error.${known.includes(code) ? code : 'generic'}`));
   };
 }
@@ -31,13 +32,16 @@ function PlanEditor({ saved, canEdit }: { saved: UgcPlan | null; canEdit: boolea
   const { t, locale } = useI18n();
   const action = useUgcAction();
   const onError = useSaveError();
-  const [plan, setPlan] = useState<UgcPlan>(saved ?? DEFAULT_PLAN);
-  const savedKey = JSON.stringify(saved);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the stored plan changes
-  useEffect(() => setPlan(saved ?? DEFAULT_PLAN), [savedKey]);
+  const stored = saved ?? DEFAULT_PLAN;
+  // null = not edited, so the form follows the stored plan. A draft remembers the version it began from.
+  const [edited, setEdited] = useState<UgcPlan | null>(null);
+  const plan = edited ?? stored;
+  const conflict = edited !== null && edited.version !== stored.version;
 
-  const max = Math.min(14, plan.post_days.length * plan.post_times.length);
-  const set = (patch: Partial<UgcPlan>) => setPlan((p) => ({ ...p, ...patch }));
+  const times = new Set(plan.post_times);
+  const duplicateTimes = times.size !== plan.post_times.length;
+  const max = Math.min(14, plan.post_days.length * times.size);
+  const set = (patch: Partial<UgcPlan>) => setEdited((p) => ({ ...(p ?? stored), ...patch }));
   // 2024-01-01 was a Monday.
   const dayName = (d: number) => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, d)));
 
@@ -95,8 +99,16 @@ function PlanEditor({ saved, canEdit }: { saved: UgcPlan | null; canEdit: boolea
           <Label htmlFor="ugc-paused">{t('ugc.paused')}</Label>
         </div>
 
+        {duplicateTimes && <p role="alert" className="text-xs text-destructive">{t('ugc.duplicateTimes')}</p>}
+        {conflict && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-destructive">
+            <span>{t('ugc.planConflict')}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => setEdited(null)}>{t('ugc.reload')}</Button>
+          </div>
+        )}
+
         {canEdit
-          ? <Button disabled={action.isPending || plan.post_times.some((x) => !x)} onClick={() => action.mutate({ type: 'save_plan', plan }, { onSuccess: () => toast.success(t('ugc.saved')), onError })}>{t('ugc.save')}</Button>
+          ? <Button disabled={action.isPending || conflict || duplicateTimes || plan.post_times.some((x) => !x)} onClick={() => action.mutate({ type: 'save_plan', plan }, { onSuccess: () => { setEdited(null); toast.success(t('ugc.saved')); }, onError })}>{t('ugc.save')}</Button>
           : <p className="text-muted-foreground">{t('ugc.planReadOnly')}</p>}
       </CardContent>
     </Card>
@@ -108,15 +120,19 @@ function ItemRow({ item, canEdit, canApprove }: { item: UgcItem; canEdit: boolea
   const action = useUgcAction();
   const onError = useSaveError();
   const [open, setOpen] = useState(false);
+  // The version the editor was opened on; saving over a newer one is refused.
+  const [openedVersion, setOpenedVersion] = useState(item.version);
+  const stale = open && openedVersion !== item.version;
   const [topic, setTopic] = useState('');
   const [script, setScript] = useState('');
   const [when, setWhen] = useState('');
   const draft = useUgcDraft();
   const write = () => draft.mutate({ item_id: item.id, topic }, {
     onSuccess: (d) => { setTopic(d.topic); setScript(d.script); },
-    onError: () => toast.error(t('ugc.draftFailed')),
+    onError: (e) => toast.error(t(e instanceof AppError && e.serverMessage === 'ai_limit' ? 'ugc.draftLimit' : 'ugc.draftFailed')),
   });
   const toggle = () => {
+    setOpenedVersion(item.version);
     setTopic(item.topic);
     setScript(item.script);
     setWhen(toCopenhagenInput(item.scheduled_for));
@@ -126,7 +142,7 @@ function ItemRow({ item, canEdit, canApprove }: { item: UgcItem; canEdit: boolea
   const save = () => {
     const scheduled_for = fromCopenhagenInput(when);
     if (!scheduled_for) return onError(new Error('ugc_time_in_past'));
-    action.mutate({ type: 'update_item', id: item.id, version: item.version, topic, script, scheduled_for }, { onSuccess: () => setOpen(false), onError });
+    action.mutate({ type: 'update_item', id: item.id, version: openedVersion, topic, script, scheduled_for }, { onSuccess: () => setOpen(false), onError });
   };
   return (
     <li className="rounded-md border border-border p-3 text-sm">
@@ -134,8 +150,8 @@ function ItemRow({ item, canEdit, canApprove }: { item: UgcItem; canEdit: boolea
         <span className="font-medium tabular-nums">{date}</span>
         <Badge variant={item.status === 'approved' ? 'default' : 'outline'}>{t(`ugc.status.${item.status}`)}</Badge>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{item.topic || t('ugc.noTopic')}</span>
-        {canEdit && <Button variant="outline" size="sm" aria-expanded={open} onClick={toggle}>{t(open ? 'ugc.close' : 'ugc.edit')}</Button>}
-        {canApprove && item.status === 'scripted' && (
+        {canEdit && <Button variant="outline" size="sm" aria-expanded={open} disabled={draft.isPending} onClick={toggle}>{t(open ? 'ugc.close' : 'ugc.edit')}</Button>}
+        {canApprove && !open && item.status === 'scripted' && (
           <Button size="sm" disabled={action.isPending} onClick={() => action.mutate({ type: 'set_status', id: item.id, version: item.version, status: 'approved' }, { onError })}><Check className="mr-1 h-4 w-4" />{t('ugc.approve')}</Button>
         )}
         {canApprove && (
@@ -150,18 +166,19 @@ function ItemRow({ item, canEdit, canApprove }: { item: UgcItem; canEdit: boolea
           </div>
           <div className="space-y-1">
             <Label htmlFor={`topic-${item.id}`}>{t('ugc.topic')}</Label>
-            <Input id={`topic-${item.id}`} maxLength={200} value={topic} onChange={(e) => setTopic(e.target.value)} />
+            <Input id={`topic-${item.id}`} maxLength={200} value={topic} disabled={draft.isPending} onChange={(e) => setTopic(e.target.value)} />
           </div>
           <div className="space-y-1">
             <Label htmlFor={`script-${item.id}`}>{t('ugc.script')}</Label>
-            <Textarea id={`script-${item.id}`} rows={5} maxLength={4000} value={script} onChange={(e) => setScript(e.target.value)} />
+            <Textarea id={`script-${item.id}`} rows={5} maxLength={4000} value={script} disabled={draft.isPending} onChange={(e) => setScript(e.target.value)} />
           </div>
+          {stale && <p role="alert" className="text-xs text-destructive">{t('ugc.itemConflict')}</p>}
           <p className="text-xs text-muted-foreground">{t('ugc.draftNote')}</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={draft.isPending} onClick={write}>
               {draft.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1 h-4 w-4" />}{t('ugc.draft')}
             </Button>
-            <Button size="sm" disabled={action.isPending} onClick={save}>{t('ugc.saveVideo')}</Button>
+            <Button size="sm" disabled={action.isPending || draft.isPending || stale} onClick={save}>{t('ugc.saveVideo')}</Button>
           </div>
         </div>
       )}

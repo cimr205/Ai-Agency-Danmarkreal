@@ -5419,10 +5419,16 @@
       "ugc_time_in_past": "Wählen Sie eine Zeit in der Zukunft.",
       "ugc_changed_meanwhile": "Das Video wurde inzwischen geändert. Versuchen Sie es erneut.",
       "ugc_script_missing": "Schreiben Sie vor der Genehmigung ein Skript.",
-      "generic": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
+      "generic": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
+      "ugc_time_taken": "Zu dieser Zeit gibt es bereits ein Video."
     },
     "draft": "Entwurf mit KI",
-    "draftNote": "KI-Entwürfe stammen von kostenlosen Modellen, die Eingaben speichern können. Keine personenbezogenen Daten eingeben. Entwurf vor dem Speichern prüfen.",
-    "draftFailed": "Die KI konnte gerade keinen Entwurf erstellen. Versuchen Sie es gleich noch einmal."
+    "draftNote": "KI-Entwürfe stammen von kostenlosen Modellen, die Eingaben speichern können. Gesendet werden Firmenname, Planbeschreibung und die letzten 10 Themen. Keine personenbezogenen Daten eingeben. Entwurf vor dem Speichern prüfen.",
+    "draftFailed": "Die KI konnte gerade keinen Entwurf erstellen. Versuchen Sie es gleich noch einmal.",
+    "duplicateTimes": "Dieselbe Uhrzeit ist doppelt angegeben.",
+    "planConflict": "Jemand anderes hat den Plan geändert. Vor dem Speichern neu laden.",
+    "reload": "Neuen Plan laden",
+    "itemConflict": "Jemand anderes hat dieses Video geändert. Schließen und erneut öffnen.",
+    "draftLimit": "Das Monatslimit für KI-Entwürfe ist erreicht."
   }
 }

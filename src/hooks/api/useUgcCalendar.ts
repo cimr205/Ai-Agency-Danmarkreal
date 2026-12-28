@@ -9,6 +9,8 @@ const db = supabase as unknown as SupabaseClient;
 const KEY = ['ugc-calendar'];
 
 export interface UgcPlan {
+  /** 0 until the plan has been saved once. */
+  version: number;
   videos_per_week: number;
   post_days: number[];
   post_times: string[];
@@ -37,7 +39,7 @@ export function useUgcCalendar(canRefresh: boolean) {
     queryFn: async (): Promise<{ plan: UgcPlan | null; items: UgcItem[] }> => {
       // Keeps the 28-day window rolling forward.
       if (canRefresh) await rpc('ugc_refresh_calendar');
-      const plan = await db.from('ugc_plans').select('videos_per_week, post_days, post_times, language, brief, paused').maybeSingle();
+      const plan = await db.from('ugc_plans').select('version, videos_per_week, post_days, post_times, language, brief, paused').maybeSingle();
       if (plan.error) throw new Error(plan.error.message);
       const items = await db.from('ugc_items').select('id, scheduled_for, topic, script, status, version')
         .neq('status', 'cancelled')
@@ -65,7 +67,7 @@ export function useUgcAction() {
       if (a.type === 'save_plan') {
         const p = a.plan;
         return rpc('ugc_save_plan', {
-          p_videos_per_week: p.videos_per_week, p_post_days: p.post_days, p_post_times: p.post_times,
+          p_version: p.version, p_videos_per_week: p.videos_per_week, p_post_days: p.post_days, p_post_times: p.post_times,
           p_language: p.language, p_brief: p.brief, p_paused: p.paused,
         });
       }

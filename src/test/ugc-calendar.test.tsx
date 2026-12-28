@@ -10,7 +10,7 @@ const { rpc, state } = vi.hoisted(() => ({
   state: { role: 'owner', items: [] as unknown[] },
 }));
 
-vi.mock('@/lib/functions', () => ({ invokeFunction: vi.fn(async () => ({ topic: 'Bad', script: 'Hej fra murerne.', model: 'x:free' })) }));
+vi.mock('@/lib/functions', () => ({ AppError: class extends Error {}, invokeFunction: vi.fn(async () => ({ topic: 'Bad', script: 'Hej fra murerne.', model: 'x:free' })) }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ roles: [{ role: state.role }] }) }));
 vi.mock('@/integrations/supabase/client', () => {
   const query = (result: () => unknown) => {
@@ -41,7 +41,7 @@ describe('video calendar', () => {
     expect(await screen.findByText(/ikke er tilsluttet en videomotor/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Flere videoer' }));
     fireEvent.click(screen.getByRole('button', { name: 'Gem plan' }));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith('ugc_save_plan', expect.objectContaining({ p_videos_per_week: 4 })));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('ugc_save_plan', expect.objectContaining({ p_version: 0, p_videos_per_week: 4 })));
   });
 
   it('lets an employee read the plan but not change or approve', async () => {
@@ -60,6 +60,13 @@ describe('video calendar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skriv udkast med AI' }));
     expect(await screen.findByDisplayValue('Hej fra murerne.')).toBeInTheDocument();
     expect(rpc).not.toHaveBeenCalledWith('ugc_update_item', expect.anything());
+  });
+
+  it('cannot approve a text while it is being edited', async () => {
+    state.items = [{ id: 'i1', scheduled_for: '2027-01-04T10:00:00Z', topic: 'Tag', script: 'Hej', status: 'scripted', version: 2 }];
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Redigér' }));
+    expect(screen.queryByRole('button', { name: 'Godkend' })).not.toBeInTheDocument();
   });
 
   it('keeps Danish wall time through summer and winter time', () => {
