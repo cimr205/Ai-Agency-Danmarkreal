@@ -33,7 +33,7 @@ type StudioTab = 'editor' | 'generate' | 'calendar';
  * squeeze it under extra padding. */
 export default function StudioPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<StudioTab>('editor');
+  const [tab, setTab] = useState<StudioTab>(() => (new URLSearchParams(window.location.search).has('state') ? 'calendar' : 'editor'));
   const [editorOpen, setEditorOpen] = useState(false);
 
   if (editorOpen) {

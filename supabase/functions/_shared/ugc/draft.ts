@@ -25,6 +25,8 @@ export interface DraftInput {
   topic: string;
   language: "da" | "en" | "de";
   recentTopics: string[];
+  /** What the company has noticed is popular right now, in its own words. */
+  trendNotes?: string;
 }
 
 const LANGUAGE = { da: "Danish", en: "English", de: "German" } as const;
@@ -41,6 +43,7 @@ Answer with JSON only: {"topic": "...", "script": "..."}. "script" holds only th
     company_information: input.brief,
     requested_topic: input.topic || "choose one that fits the company",
     do_not_repeat: input.recentTopics,
+    ...(input.trendNotes ? { current_trends_to_consider: input.trendNotes } : {}),
   });
   return [{ role: "system", content: system }, { role: "user", content: user }];
 }

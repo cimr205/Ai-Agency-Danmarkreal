@@ -26,6 +26,8 @@ export interface UgcItem {
   script: string;
   status: 'planned' | 'scripted' | 'approved' | 'cancelled';
   version: number;
+  /** Recording of the person's own voice, if they added one. */
+  voice_path: string | null;
 }
 
 async function rpc(name: string, args?: Record<string, unknown>) {
@@ -41,7 +43,7 @@ export function useUgcCalendar(canRefresh: boolean) {
       if (canRefresh) await rpc('ugc_refresh_calendar');
       const plan = await db.from('ugc_plans').select('version, videos_per_week, post_days, post_times, language, brief, paused').maybeSingle();
       if (plan.error) throw new Error(plan.error.message);
-      const items = await db.from('ugc_items').select('id, scheduled_for, topic, script, status, version')
+      const items = await db.from('ugc_items').select('id, scheduled_for, topic, script, status, version, voice_path')
         .neq('status', 'cancelled')
         .gte('scheduled_for', new Date(Date.now() - 7 * 86400_000).toISOString())
         .order('scheduled_for');

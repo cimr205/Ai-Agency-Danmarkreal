@@ -32,7 +32,7 @@ Deno.serve(withSentry("ugc-draft", async (req) => {
   if (withinQuota === false) return json({ error: "ai_limit" }, 429);
 
   const [{ data: plan }, { data: company }, { data: others }] = await Promise.all([
-    ctx.db.from("ugc_plans").select("brief,language").eq("company_id", ctx.companyId).maybeSingle(),
+    ctx.db.from("ugc_plans").select("brief,language,trend_notes").eq("company_id", ctx.companyId).maybeSingle(),
     ctx.db.from("companies").select("name").eq("id", ctx.companyId).maybeSingle(),
     ctx.db.from("ugc_items").select("topic").eq("company_id", ctx.companyId).neq("id", item.id).neq("topic", "").neq("status", "cancelled")
       .order("updated_at", { ascending: false }).limit(10),
@@ -44,6 +44,7 @@ Deno.serve(withSentry("ugc-draft", async (req) => {
       brief: plan?.brief ?? "",
       topic: typeof body.topic === "string" && body.topic.trim() ? body.topic.trim().slice(0, 200) : item.topic,
       language: plan?.language ?? "da",
+      trendNotes: plan?.trend_notes ?? "",
       recentTopics: (others ?? []).map((r: { topic: string }) => r.topic),
     },
     { apiKey, models: modelsFor("script", env("UGC_SCRIPT_MODELS")) },

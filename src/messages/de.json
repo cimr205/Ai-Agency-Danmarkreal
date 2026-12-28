@@ -5378,7 +5378,7 @@
     }
   },
   "ugc": {
-    "notGeneratingYet": "Hier planen und genehmigen Sie Videos. Es wird noch kein Video erzeugt oder veröffentlicht, weil keine Video-Engine angebunden ist.",
+    "notGeneratingYet": "Hier planen Sie Videos, genehmigen Text und Video und bestimmen, wann sie erscheinen. Die neuen Funktionen arbeiten, sobald Video-Engine und Instagram eingerichtet sind.",
     "planTitle": "Ihr Plan",
     "videosPerWeek": "Videos pro Woche",
     "fewer": "Weniger Videos",
@@ -5429,6 +5429,82 @@
     "planConflict": "Jemand anderes hat den Plan geändert. Vor dem Speichern neu laden.",
     "reload": "Neuen Plan laden",
     "itemConflict": "Jemand anderes hat dieses Video geändert. Schließen und erneut öffnen.",
-    "draftLimit": "Das Monatslimit für KI-Entwürfe ist erreicht."
+    "draftLimit": "Das Monatslimit für KI-Entwürfe ist erreicht.",
+    "engine": {
+      "presenters": "Person im Video",
+      "noPresenters": "Noch keine Person hinzugefügt.",
+      "source": {
+        "own": "Eigenes Gesicht",
+        "generated": "KI-Person (existiert nicht)"
+      },
+      "withdraw": "Zurückziehen und Bild löschen",
+      "ownFace": "Eigenes Gesicht verwenden",
+      "presenterName": "Name",
+      "photo": "Bild Ihres Gesichts",
+      "consent": "Dies ist ein Bild von mir, und ich erlaube, dass KI mein Gesicht in Videos für mein Unternehmen verwendet. Ich kann das jederzeit widerrufen.",
+      "addOwn": "Mein Gesicht hinzufügen",
+      "aiFace": "Oder eine KI-Person erstellen",
+      "aiDescription": "Z. B. Frau Mitte 40 in Arbeitskleidung",
+      "makeFace": "KI-Person erstellen (ca. $0,10)",
+      "settings": "Video-Engine und Veröffentlichung",
+      "loading": "Lädt …",
+      "unavailable": "Die Video-Engine ist auf dem Server noch nicht eingerichtet.",
+      "ready": "Die Video-Engine ist bereit.",
+      "notReady": "Die Video-Engine ist aus. Es wird kein Video erzeugt und kein Geld ausgegeben.",
+      "budget": "Diesen Monat verbraucht: {used} von {cap}.",
+      "newCap": "Neues Limit in $",
+      "setCap": "Limit speichern",
+      "notConnected": "Nicht verbunden",
+      "instagramMissing": "Instagram ist auf dem Server noch nicht eingerichtet.",
+      "connect": "Instagram verbinden",
+      "disconnect": "Trennen",
+      "connected": "Instagram ist verbunden",
+      "connectFailed": "Instagram konnte nicht verbunden werden",
+      "auto": "Automatisch ohne meine Freigabe veröffentlichen",
+      "autoNote": "Das System schreibt das Skript, erstellt das Video und veröffentlicht es zur Zeit. Niemand sieht es vorher. Das Limit gilt weiter.",
+      "trends": "Was ist gerade angesagt?",
+      "trendsPlaceholder": "Trends, Saison oder Nachrichten, die in die Skripte dürfen.",
+      "saveTrends": "Speichern",
+      "voice": "Eigene Stimme (optional). Skript einsprechen und Audio hochladen:",
+      "voiceAdded": "Ihre Aufnahme ist hinzugefügt. Zum Ersetzen neu wählen:",
+      "makeVideo": "Video erstellen",
+      "video": "Video",
+      "caption": "Beitragstext („KI-generiertes Video“ wird immer ergänzt)",
+      "release": "Video freigeben und planen",
+      "cancelPost": "Veröffentlichung abbrechen",
+      "job": {
+        "queued": "Video in der Warteschlange",
+        "submitting": "Video wird bestellt",
+        "submitted": "Video wird erstellt",
+        "done": "Video ist fertig",
+        "failed": "Video konnte nicht erstellt werden",
+        "unknown": "Unklar, ob die Bestellung ankam. Sie wird nicht automatisch wiederholt.",
+        "cancelled": "Abgebrochen"
+      },
+      "post": {
+        "scheduled": "Geplant",
+        "processing": "Instagram verarbeitet das Video",
+        "publishing": "Wird veröffentlicht",
+        "published": "Auf Instagram veröffentlicht",
+        "failed": "Veröffentlichung fehlgeschlagen",
+        "cancelled": "Veröffentlichung abgebrochen",
+        "unknown": "Unklar, ob veröffentlicht. Bitte auf Instagram prüfen."
+      },
+      "error": {
+        "ugc_forbidden": "Ihre Rolle darf diese Aktion nicht ausführen.",
+        "ugc_consent_missing": "Erst zustimmen.",
+        "ugc_file_missing": "Datei erneut hochladen.",
+        "ugc_upload_failed": "Upload fehlgeschlagen. Typ und Größe prüfen.",
+        "ugc_over_budget": "Das Monatslimit ist erreicht.",
+        "ugc_presenter_missing": "Person wählen.",
+        "ugc_already_queued": "Das Video ist bereits bestellt.",
+        "ugc_not_approved": "Erst das Skript genehmigen.",
+        "ugc_time_in_past": "Der Zeitpunkt ist vorbei.",
+        "ugc_changed_meanwhile": "Inzwischen geändert. Erneut versuchen.",
+        "ugc_video_not_ready": "Das Video ist nicht fertig.",
+        "provider_not_configured": "Die Video-Engine ist nicht aktiviert.",
+        "generic": "Das hat nicht geklappt. Erneut versuchen."
+      }
+    }
   }
 }

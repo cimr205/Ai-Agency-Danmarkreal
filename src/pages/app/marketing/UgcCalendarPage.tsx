@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Check, Info, Loader2, Minus, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -9,6 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
+import { EngineSettingsCard, ItemVideo, PresentersCard } from '@/components/marketing/UgcEngine';
+import { errorCode, useEngineAction } from '@/hooks/api/useUgcEngine';
 import { useAuth } from '@/hooks/useAuth';
 import { type UgcItem, type UgcPlan, useUgcAction, useUgcCalendar, useUgcDraft } from '@/hooks/api/useUgcCalendar';
 import { fromCopenhagenInput, toCopenhagenInput } from '@/lib/copenhagenTime';
@@ -182,8 +184,28 @@ function ItemRow({ item, canEdit, canApprove }: { item: UgcItem; canEdit: boolea
           </div>
         </div>
       )}
+      {(item.status === 'approved' || item.status === 'scripted') && <ItemVideo item={item} />}
     </li>
   );
+}
+
+/** Instagram sends the person back here with ?code&state after they allow access. */
+function useInstagramReturn() {
+  const { t } = useI18n();
+  const action = useEngineAction();
+  const done = useRef(false);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const code = query.get('code');
+    const state = query.get('state');
+    if (!state || !code || done.current) return;
+    done.current = true;
+    window.history.replaceState({}, '', window.location.pathname);
+    action.mutate({ action: 'connect_finish', body: { code, state } }, {
+      onSuccess: () => toast.success(t('ugc.engine.connected')),
+      onError: (e) => toast.error(`${t('ugc.engine.connectFailed')} (${errorCode(e)})`),
+    });
+  }, [action, t]);
 }
 
 export default function UgcCalendarPage() {
@@ -192,6 +214,7 @@ export default function UgcCalendarPage() {
   const canManage = roles.some((r) => MANAGE.includes(r.role));
   const canCompose = roles.some((r) => COMPOSE.includes(r.role));
   const calendar = useUgcCalendar(canCompose);
+  useInstagramReturn();
 
   if (calendar.isLoading) return <Skeleton className="h-64 w-full rounded-2xl" />;
   if (calendar.isError || !calendar.data) {
@@ -209,6 +232,8 @@ export default function UgcCalendarPage() {
         <Info className="mt-0.5 h-4 w-4 shrink-0" />{t('ugc.notGeneratingYet')}
       </p>
       <PlanEditor saved={plan} canEdit={canManage} />
+      <PresentersCard />
+      <EngineSettingsCard />
       <section aria-labelledby="ugc-calendar-title" className="space-y-3">
         <h2 id="ugc-calendar-title" className="text-base font-semibold">{t('ugc.calendarTitle')}</h2>
         {items.length === 0

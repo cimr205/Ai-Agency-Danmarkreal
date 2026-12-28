@@ -5378,7 +5378,7 @@
     }
   },
   "ugc": {
-    "notGeneratingYet": "Her planlægger og godkender du videoer. Der bliver ikke lavet eller udgivet video endnu, fordi der ikke er tilsluttet en videomotor.",
+    "notGeneratingYet": "Her planlægger du videoer, godkender tekst og video og bestemmer, hvornår de går ud. Nye funktioner virker først, når videomotor og Instagram er sat op.",
     "planTitle": "Din plan",
     "videosPerWeek": "Videoer om ugen",
     "fewer": "Færre videoer",
@@ -5429,6 +5429,82 @@
     "planConflict": "Planen er ændret af en anden. Hent den nye, før du gemmer.",
     "reload": "Hent den nye plan",
     "itemConflict": "Videoen er ændret af en anden. Luk og åbn den igen.",
-    "draftLimit": "Månedens grænse for AI-udkast er brugt."
+    "draftLimit": "Månedens grænse for AI-udkast er brugt.",
+    "engine": {
+      "presenters": "Person i videoen",
+      "noPresenters": "Ingen person tilføjet endnu.",
+      "source": {
+        "own": "Eget ansigt",
+        "generated": "AI-person (findes ikke)"
+      },
+      "withdraw": "Træk tilbage og slet billede",
+      "ownFace": "Brug dit eget ansigt",
+      "presenterName": "Navn",
+      "photo": "Billede af dit ansigt",
+      "consent": "Det er et billede af mig selv, og jeg giver lov til, at AI bruger mit ansigt i videoer for min virksomhed. Jeg kan trække det tilbage når som helst.",
+      "addOwn": "Tilføj mit ansigt",
+      "aiFace": "Eller lav en AI-person",
+      "aiDescription": "Fx kvinde i 40’erne i arbejdstøj",
+      "makeFace": "Lav AI-person (koster ca. $0,10)",
+      "settings": "Videomotor og udgivelse",
+      "loading": "Henter …",
+      "unavailable": "Videomotoren er ikke sat op på serveren endnu.",
+      "ready": "Videomotoren er klar.",
+      "notReady": "Videomotoren er slået fra. Der bliver ikke lavet video og ikke brugt penge.",
+      "budget": "Brugt i denne måned: {used} af loftet {cap}.",
+      "newCap": "Nyt loft i $",
+      "setCap": "Gem loft",
+      "notConnected": "Ikke forbundet",
+      "instagramMissing": "Instagram er ikke sat op på serveren endnu.",
+      "connect": "Forbind Instagram",
+      "disconnect": "Afbryd",
+      "connected": "Instagram er forbundet",
+      "connectFailed": "Instagram kunne ikke forbindes",
+      "auto": "Udgiv automatisk uden min godkendelse",
+      "autoNote": "Systemet skriver selv manuskriptet, laver videoen og udgiver den på tidspunktet. Ingen ser den først. Loftet gælder stadig.",
+      "trends": "Hvad er oppe i tiden?",
+      "trendsPlaceholder": "Skriv trends, sæson eller nyheder, som manuskripterne må tage med.",
+      "saveTrends": "Gem",
+      "voice": "Din egen stemme (valgfrit). Indtal manuskriptet og upload lyden:",
+      "voiceAdded": "Din lydfil er tilføjet. Vælg en ny for at skifte:",
+      "makeVideo": "Lav video",
+      "video": "Video",
+      "caption": "Tekst til opslaget (”AI-genereret video” tilføjes altid)",
+      "release": "Godkend video og planlæg",
+      "cancelPost": "Annullér udgivelsen",
+      "job": {
+        "queued": "Videoen står i kø",
+        "submitting": "Videoen bestilles",
+        "submitted": "Videoen laves",
+        "done": "Videoen er klar",
+        "failed": "Videoen kunne ikke laves",
+        "unknown": "Uklart om bestillingen gik igennem. Den bestilles ikke igen af sig selv.",
+        "cancelled": "Annulleret"
+      },
+      "post": {
+        "scheduled": "Planlagt til udgivelse",
+        "processing": "Instagram behandler videoen",
+        "publishing": "Udgives",
+        "published": "Udgivet på Instagram",
+        "failed": "Udgivelsen fejlede",
+        "cancelled": "Udgivelsen er annulleret",
+        "unknown": "Uklart om den blev udgivet. Tjek Instagram."
+      },
+      "error": {
+        "ugc_forbidden": "Din rolle må ikke udføre denne handling.",
+        "ugc_consent_missing": "Du skal give samtykke først.",
+        "ugc_file_missing": "Upload filen igen.",
+        "ugc_upload_failed": "Filen kunne ikke uploades. Tjek type og størrelse.",
+        "ugc_over_budget": "Månedens udgiftsloft er nået.",
+        "ugc_presenter_missing": "Vælg en person.",
+        "ugc_already_queued": "Videoen er allerede bestilt.",
+        "ugc_not_approved": "Godkend manuskriptet først.",
+        "ugc_time_in_past": "Tidspunktet er passeret.",
+        "ugc_changed_meanwhile": "Den er ændret i mellemtiden. Prøv igen.",
+        "ugc_video_not_ready": "Videoen er ikke klar.",
+        "provider_not_configured": "Videomotoren er ikke slået til.",
+        "generic": "Det lykkedes ikke. Prøv igen."
+      }
+    }
   }
 }
