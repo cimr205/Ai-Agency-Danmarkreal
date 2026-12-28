@@ -37,6 +37,8 @@ const user = await must(db.auth.admin.createUser({ email: `tick-${run}@e2e.test`
 const ownerId = user.user!.id;
 const company = await must(db.from("companies").insert({ name: `E2E tick ${run}` }).select("id").single());
 await must(db.from("profiles").update({ company_id: company.id }).eq("user_id", ownerId));
+await db.from("user_roles").delete().eq("user_id", ownerId);
+await must(db.from("user_roles").insert({ user_id: ownerId, role: "owner", company_id: company.id }));
 const account = await must(db.from("email_accounts").insert({ company_id: company.id, user_id: ownerId, email_address: `sales-${run}@e2e.test`,
   access_token: "not-a-real-token", provider: "gmail", status: "connected" }).select("id").single());
 const address = `kunde-${run}@kunde.test`;
@@ -50,9 +52,9 @@ const body = await res.json();
 console.log(JSON.stringify(body));
 assert(res.status === 200 && body.processed >= 1, "the tick ran the due journey", body);
 const journey = await must(db.from("sales_journeys").select("id,stage,blocked_reason").eq("customer_id", customer.id).single());
-const runs = await must(db.from("sales_journey_runs").select("worker,outcome").eq("journey_id", journey.id));
+const runs = await must(db.from("sales_journey_runs").select("worker,outcome,detail").eq("journey_id", journey.id));
 assert(runs.some((r) => String(r.worker).startsWith("tick-")), "the run is recorded under the tick's worker", runs);
-assert(journey.blocked_reason === "awaiting_owner", "without permission it waits for the owner", journey);
+assert(journey.blocked_reason === "awaiting_owner", "without permission it waits for the owner", { journey, runs });
 const sent = await must(db.from("emails").select("id").eq("company_id", company.id).eq("direction", "outbound"));
 assert(sent.length === 0, "nothing was sent", sent);
 
