@@ -36,11 +36,14 @@ await must(owner.auth.signInWithPassword({ email, password }));
 
 const offer = await must(owner.from("tenant_offers").insert({ company_id: company.id, name: `Vinduespudsning ${run}`, status: "approved", unit_price: 40, price_unit: "vindue" }).select("id").single());
 const slug = await must(owner.rpc("set_portal_profile", { _display_name: `E2E Vinduer ${run}`, _description: "", _city: "Roskilde",
-  _category: "Rengøring", _privacy_url: "https://e2e.test/privacy", _published: true, _origin: ORIGIN }));
+  _category: "Rengøring", _privacy_url: "", _published: true, _origin: ORIGIN, _contact_email: email }));
 assert((await must(visitor.rpc("portal_listings", { _slug: slug }))).length === 0, "an approved offer is private until listed");
 await must(owner.from("tenant_offers").update({ public_listed: true }).eq("id", offer.id).select("id"));
 const listed = await must(visitor.rpc("portal_listings", { _slug: slug }));
 assert(listed.length === 1 && Number(listed[0].unit_price_incl_vat) === 50 && !("min_unit_price" in listed[0]), "the visitor sees the listed offer, without internal fields", listed);
+
+const sitemap = await fetch(`${URL_}/functions/v1/portal-sitemap`);
+assert(sitemap.status === 200 && (await sitemap.text()).includes(`/da/tilbud/${slug}/${offer.id}`), "the sitemap lists the public offer", sitemap.status);
 
 const send = (expected: number, submission = randomUUID()) => fetch(`${URL_}/functions/v1/inbound-form`, {
   method: "POST", headers: { origin: ORIGIN, "content-type": "application/json" },

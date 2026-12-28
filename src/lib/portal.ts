@@ -1,7 +1,8 @@
-/** Pure rules for the public offer portal. */
+/** Rules for the public offer portal. */
+import seo from '@/lib/seo/seo-copy.json';
 export interface PortalListing {
   slug: string; company_name: string; company_description: string; city: string; category: string;
-  privacy_url: string; consent_text: string; offer_id: string; offer_name: string; offer_description: string;
+  privacy_url: string; contact_email: string; consent_text: string; offer_id: string; offer_name: string; offer_description: string;
   not_included: string; price_note: string | null; price_unit: string | null; currency: string;
   unit_price_incl_vat: number | null; unit_price: number | null; vat_rate: number;
 }
@@ -38,4 +39,19 @@ export function utmFrom(search: string): Record<string, string> {
     if (v) out[k] = v.slice(0, 120);
   }
   return out;
+}
+
+export const formatMoney = (value: number, currency: string, locale: string) =>
+  new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale === 'de' ? 'de-DE' : 'da-DK', { style: 'currency', currency }).format(value);
+
+/** The company's own policy, or the page we host when it has none. */
+export const privacyLink = (row: Pick<PortalListing, 'privacy_url' | 'slug'>, locale: string) =>
+  row.privacy_url || `/${locale}/tilbud/${row.slug}/privatliv`;
+
+/** The address a company shares. Always the public website, never a preview host. */
+export const portalShareUrl = (slug: string) => `${seo.siteUrl}/da/tilbud/${slug}`;
+
+export function setPageMeta(title: string, description: string) {
+  document.title = title;
+  document.head.querySelector<HTMLMetaElement>('meta[name="description"]')?.setAttribute('content', description.slice(0, 160));
 }

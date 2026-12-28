@@ -422,7 +422,8 @@
     "industryHospitalityTitle": "Restaurants und Hotels",
     "industryHospitalityBody": "Plane Schichten, schreibe offene Schichten aus, auf die sich Mitarbeiter bewerben können, und behalte Stunden und Abwesenheit im Blick. Tisch- und Zimmerbuchung ist nicht enthalten.",
     "industryHospitalityModules": "Dienstplan, Zeiterfassung, Abwesenheit, Aufgaben",
-    "industriesOther": "Deine Branche ist nicht dabei? Erzähl uns, wie ihr arbeitet, dann schauen wir gemeinsam, ob die Plattform passt."
+    "industriesOther": "Deine Branche ist nicht dabei? Erzähl uns, wie ihr arbeitet, dann schauen wir gemeinsam, ob die Plattform passt.",
+    "portalLink": "Angebote finden"
   },
   "leadAi": {
     "title": "KI-Beziehungsübersicht",
@@ -5348,11 +5349,24 @@
       "city": "Ort oder Region",
       "category": "Branche",
       "description": "Kurzbeschreibung (optional)",
-      "privacy_url": "Link zu Ihrer Datenschutzerklärung (https)",
+      "privacy_url": "Ihre Datenschutzerklärung (optional, sonst zeigen wir eine Seite für Sie)",
       "published": "Im Portal sichtbar",
       "save": "Speichern",
       "saved": "Gespeichert",
-      "view": "Portal öffnen"
+      "view": "Ihre Seite ansehen",
+      "contact_email": "Kontakt-E-Mail (öffentlich sichtbar)",
+      "share": "Ihre eigene Seite zum Teilen",
+      "copy": "Link kopieren",
+      "copied": "Link kopiert",
+      "copyFailed": "Kopieren nicht möglich. Markieren Sie den Link und kopieren Sie ihn selbst.",
+      "shareHint": "Teilen Sie ihn auf Facebook, per SMS, in der E-Mail-Signatur oder auf dem Fahrzeug. Die Seite zeigt die freigeschalteten Leistungen."
+    },
+    "privacyPage": {
+      "who": "{company} ist für Ihre Anfrage verantwortlich. Kontakt: {email}. AI Agency Danmark betreibt das Portal und verarbeitet die Daten im Auftrag des Unternehmens.",
+      "what": "Verarbeitet werden Ihre Angaben im Formular (Name, E-Mail, Telefon, Nachricht, Wunschtermin und Menge) sowie die Seite und Kampagne, über die Sie kamen.",
+      "why": "Die Daten dienen dazu, Ihre Anfrage zu beantworten und ein Angebot zu erstellen. Sie werden nicht für Werbung genutzt und nicht an andere Unternehmen im Portal weitergegeben.",
+      "keep": "Die Daten werden so lange gespeichert, wie es für die Anfrage und gesetzliche Pflichten nötig ist.",
+      "rights": "Sie können Auskunft, Berichtigung oder Löschung unter {email} verlangen und sich bei der dänischen Datenschutzbehörde beschweren."
     }
   }
 }

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { usePortalListings, useSendPortalRequest } from '@/hooks/api/usePortal';
 import { getErrorMessage } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
-import { estimateTotal, utmFrom, validQuantity } from '@/lib/portal';
+import { estimateTotal, formatMoney, privacyLink, setPageMeta, utmFrom, validQuantity } from '@/lib/portal';
 
 export default function PortalOfferPage() {
   const { slug = '', offerId = '' } = useParams();
@@ -29,7 +29,10 @@ export default function PortalOfferPage() {
   const row = listing.data?.[0];
   const n = Number(quantity.replace(',', '.'));
   const total = row ? estimateTotal(row.unit_price, row.vat_rate, n) : null;
-  const money = (v: number) => new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale === 'de' ? 'de-DE' : 'da-DK', { style: 'currency', currency: row?.currency ?? 'DKK' }).format(v);
+  const money = (v: number) => formatMoney(v, row?.currency ?? 'DKK', locale);
+  useEffect(() => {
+    if (row) setPageMeta(`${row.offer_name} · ${row.company_name} | AI Agency Danmark`, row.offer_description || `${row.offer_name} i ${row.city}`);
+  }, [row]);
   const field = (key: keyof typeof fields, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <div className="space-y-1">
       <Label htmlFor={`portal-${key}`}>{label}</Label>
@@ -60,7 +63,7 @@ export default function PortalOfferPage() {
           <>
             <CardHeader>
               <Link className="text-sm text-primary underline" to={`/${locale}/tilbud`}>{t('portal.back')}</Link>
-              <CardDescription>{row.company_name} · {row.city}</CardDescription>
+              <CardDescription><Link className="underline" to={`/${locale}/tilbud/${slug}`}>{row.company_name}</Link> · {row.city}</CardDescription>
               <CardTitle>{row.offer_name}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -94,7 +97,7 @@ export default function PortalOfferPage() {
                   <label className="flex items-start gap-2 text-sm text-foreground">
                     <Checkbox checked={agree} onCheckedChange={(v) => setAgree(v === true)} />
                     {/* Shown exactly as stored with the request. */}
-                    <span>{row.consent_text} <a className="text-primary underline" href={row.privacy_url} target="_blank" rel="noopener noreferrer">{t('portal.privacy')}</a></span>
+                    <span>{row.consent_text} <a className="text-primary underline" href={privacyLink(row, locale)} target="_blank" rel="noopener noreferrer">{t('portal.privacy')}</a></span>
                   </label>
                   {send.error && <p role="alert" className="text-sm text-destructive">{t('portal.sendFailed')} {getErrorMessage(send.error)}</p>}
                   <Button type="submit" disabled={!agree || !validQuantity(n) || send.isPending}>

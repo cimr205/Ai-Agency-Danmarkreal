@@ -422,7 +422,8 @@
     "industryHospitalityTitle": "Restaurants and hotels",
     "industryHospitalityBody": "Plan shifts, post open shifts that employees can apply for, and keep track of hours and absence. Table and room booking is not included.",
     "industryHospitalityModules": "Work schedule, time tracking, absence, tasks",
-    "industriesOther": "Don't see your industry? Tell us how you work, and we'll look at whether the platform fits."
+    "industriesOther": "Don't see your industry? Tell us how you work, and we'll look at whether the platform fits.",
+    "portalLink": "Find offers"
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -5348,11 +5349,24 @@
       "city": "City or area",
       "category": "Trade",
       "description": "Short description (optional)",
-      "privacy_url": "Link to your privacy policy (https)",
+      "privacy_url": "Your privacy policy (optional, otherwise we show a page for you)",
       "published": "Visible on the portal",
       "save": "Save",
       "saved": "Saved",
-      "view": "Open the portal"
+      "view": "View your page",
+      "contact_email": "Contact email (shown publicly)",
+      "share": "Your own page to share",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "Could not copy. Select the link and copy it yourself.",
+      "shareHint": "Share it on Facebook, by text message, in your email signature or on your van. The page shows the offers you have switched on."
+    },
+    "privacyPage": {
+      "who": "{company} is the data controller for your request. Contact: {email}. AI Agency Danmark runs the portal and processes the data on the company's behalf.",
+      "what": "We process what you write in the form (name, email, phone, message, preferred time and quantity), and which page and campaign you came from.",
+      "why": "The data is used to answer your request and give you a quote. It is not used for marketing and is not passed to other companies on the portal.",
+      "keep": "The data is kept as long as needed to handle the request and meet legal duties.",
+      "rights": "You can ask for access, correction or deletion by writing to {email}. You can complain to the Danish Data Protection Agency."
     }
   }
 }

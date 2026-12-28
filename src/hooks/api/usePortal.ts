@@ -34,7 +34,7 @@ export function useSendPortalRequest() {
 }
 
 export type PortalProfile = Tables<'portal_profiles'>;
-export type PortalProfileInput = Pick<PortalProfile, 'display_name' | 'description' | 'city' | 'category' | 'privacy_url' | 'published'>;
+export type PortalProfileInput = Pick<PortalProfile, 'display_name' | 'description' | 'city' | 'category' | 'privacy_url' | 'contact_email' | 'published'>;
 
 export function usePortalProfile() {
   return useQuery({
@@ -53,7 +53,7 @@ export function useSavePortalProfile() {
     mutationFn: async (v: PortalProfileInput) => {
       const { data, error } = await supabase.rpc('set_portal_profile', {
         _display_name: v.display_name, _description: v.description, _city: v.city, _category: v.category,
-        _privacy_url: v.privacy_url, _published: v.published, _origin: window.location.origin,
+        _privacy_url: v.privacy_url, _published: v.published, _origin: window.location.origin, _contact_email: v.contact_email,
       });
       if (error) throw error;
       return data as string;

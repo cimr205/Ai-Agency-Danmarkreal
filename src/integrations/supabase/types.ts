@@ -8697,6 +8697,7 @@ export type Database = {
           category: string
           city: string
           company_id: string
+          contact_email: string
           description: string
           display_name: string
           form_id: string
@@ -8710,10 +8711,11 @@ export type Database = {
           category: string
           city: string
           company_id: string
+          contact_email: string
           description?: string
           display_name: string
           form_id: string
-          privacy_url: string
+          privacy_url?: string
           published?: boolean
           published_by?: string | null
           slug: string
@@ -8723,6 +8725,7 @@ export type Database = {
           category?: string
           city?: string
           company_id?: string
+          contact_email?: string
           description?: string
           display_name?: string
           form_id?: string
@@ -13712,6 +13715,7 @@ export type Database = {
           company_description: string
           company_name: string
           consent_text: string
+          contact_email: string
           currency: string
           not_included: string
           offer_description: string
@@ -14294,6 +14298,7 @@ export type Database = {
         Args: {
           _category: string
           _city: string
+          _contact_email: string
           _description: string
           _display_name: string
           _origin: string

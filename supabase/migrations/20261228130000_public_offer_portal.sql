@@ -31,7 +31,10 @@ create table if not exists public.portal_profiles (
   description text not null default '' check (char_length(description) <= 600),
   city text not null check (char_length(btrim(city)) between 2 and 80),
   category text not null check (char_length(btrim(category)) between 2 and 60),
-  privacy_url text not null check (privacy_url ~ '^https://' and char_length(privacy_url) <= 500),
+  -- Empty means the company has no website; the portal then shows its own page.
+  privacy_url text not null default '' check (privacy_url = '' or (privacy_url ~ '^https://' and char_length(privacy_url) <= 500)),
+  -- Public: where a visitor writes about their data.
+  contact_email text not null check (contact_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' and char_length(contact_email) <= 254),
   form_id uuid not null references public.inbound_forms(id) on delete cascade,
   published boolean not null default false,
   published_by uuid references auth.users(id) on delete set null,
@@ -44,7 +47,7 @@ revoke insert, update, delete on public.portal_profiles from anon, authenticated
 revoke all on public.portal_profiles from anon;
 
 create or replace function public.set_portal_profile(
-  _display_name text, _description text, _city text, _category text, _privacy_url text, _published boolean, _origin text
+  _display_name text, _description text, _city text, _category text, _privacy_url text, _published boolean, _origin text, _contact_email text
 ) returns text language plpgsql security definer set search_path = public as $$
 declare
   v_company uuid := public.get_user_company_id(auth.uid());
@@ -71,28 +74,28 @@ begin
     insert into public.inbound_forms(company_id, public_key, name, allowed_origins, consent_version, consent_text, created_by)
       values (v_company, 'frm_' || replace(gen_random_uuid()::text, '-', ''), 'Tilbudsportal', v_origins, 'portal-1', v_consent, auth.uid())
       returning id into v_form;
-    insert into public.portal_profiles(company_id, slug, display_name, description, city, category, privacy_url, form_id, published, published_by)
-      values (v_company, v_slug, v_name, btrim(coalesce(_description, '')), btrim(_city), btrim(_category), btrim(_privacy_url), v_form, _published, auth.uid());
+    insert into public.portal_profiles(company_id, slug, display_name, description, city, category, privacy_url, contact_email, form_id, published, published_by)
+      values (v_company, v_slug, v_name, btrim(coalesce(_description, '')), btrim(_city), btrim(_category), btrim(coalesce(_privacy_url, '')), lower(btrim(_contact_email)), v_form, _published, auth.uid());
     return v_slug;
   end if;
 
   update public.inbound_forms set allowed_origins = v_origins, consent_text = v_consent, active = true, updated_at = now() where id = v_row.form_id;
   update public.portal_profiles set display_name = v_name, description = btrim(coalesce(_description, '')), city = btrim(_city),
-    category = btrim(_category), privacy_url = btrim(_privacy_url), published = _published, published_by = auth.uid(), updated_at = now()
+    category = btrim(_category), privacy_url = btrim(coalesce(_privacy_url, '')), contact_email = lower(btrim(_contact_email)), published = _published, published_by = auth.uid(), updated_at = now()
    where company_id = v_company;
   return v_row.slug;
 end; $$;
-revoke all on function public.set_portal_profile(text,text,text,text,text,boolean,text) from public, anon;
-grant execute on function public.set_portal_profile(text,text,text,text,text,boolean,text) to authenticated;
+revoke all on function public.set_portal_profile(text,text,text,text,text,boolean,text,text) from public, anon;
+grant execute on function public.set_portal_profile(text,text,text,text,text,boolean,text,text) to authenticated;
 
 -- Everything the public sees. Only published companies and listed, approved
 -- offers; never the price floor, ids of people, or anything about customers.
 create or replace function public.portal_listings(_slug text default null, _offer_id uuid default null)
-returns table (slug text, company_name text, company_description text, city text, category text, privacy_url text, consent_text text,
+returns table (slug text, company_name text, company_description text, city text, category text, privacy_url text, contact_email text, consent_text text,
   offer_id uuid, offer_name text, offer_description text, not_included text, price_note text, price_unit text, currency text,
   unit_price_incl_vat numeric, unit_price numeric, vat_rate numeric)
 language sql stable security definer set search_path = public as $$
-  select p.slug, p.display_name, p.description, p.city, p.category, p.privacy_url, f.consent_text,
+  select p.slug, p.display_name, p.description, p.city, p.category, p.privacy_url, p.contact_email, f.consent_text,
          o.id, o.name, o.description, o.not_included, o.price_note, o.price_unit, o.currency,
          round(o.unit_price + round(o.unit_price * o.vat_rate / 100, 2), 2), o.unit_price, o.vat_rate
     from public.portal_profiles p

@@ -422,7 +422,8 @@
     "industryHospitalityTitle": "Restaurant og hotel",
     "industryHospitalityBody": "Læg vagtplan, slå åbne vagter op, som medarbejderne kan melde sig på, og hold styr på timer og fravær. Bord- og værelsesbooking er ikke med.",
     "industryHospitalityModules": "Vagtplan, tidsregistrering, fravær, opgaver",
-    "industriesOther": "Er din branche ikke nævnt? Fortæl os, hvordan I arbejder, så ser vi sammen på, om platformen passer."
+    "industriesOther": "Er din branche ikke nævnt? Fortæl os, hvordan I arbejder, så ser vi sammen på, om platformen passer.",
+    "portalLink": "Find tilbud"
   },
   "leadAi": {
     "title": "AI Relations-resumé",
@@ -5348,11 +5349,24 @@
       "city": "By eller område",
       "category": "Branche",
       "description": "Kort beskrivelse (valgfri)",
-      "privacy_url": "Link til jeres privatlivspolitik (https)",
+      "privacy_url": "Jeres privatlivspolitik (valgfri, ellers viser vi en side for jer)",
       "published": "Synlig på portalen",
       "save": "Gem",
       "saved": "Gemt",
-      "view": "Åbn portalen"
+      "view": "Se jeres side",
+      "contact_email": "Kontakt-e-mail (vises offentligt)",
+      "share": "Jeres egen side, som I kan dele",
+      "copy": "Kopiér link",
+      "copied": "Linket er kopieret",
+      "copyFailed": "Kunne ikke kopiere. Markér linket og kopiér selv.",
+      "shareHint": "Del det på Facebook, i SMS, i mailsignaturen eller på bilen. Siden viser de ydelser, I har slået til."
+    },
+    "privacyPage": {
+      "who": "{company} er dataansvarlig for din forespørgsel. Kontakt: {email}. AI Agency Danmark driver portalen og behandler oplysningerne på vegne af virksomheden.",
+      "what": "Vi behandler de oplysninger, du selv skriver i formularen (navn, e-mail, telefon, besked, ønsket tidspunkt og antal), samt hvilken side og kampagne du kom fra.",
+      "why": "Oplysningerne bruges til at besvare din forespørgsel og give dig et tilbud. De bruges ikke til markedsføring og videregives ikke til andre virksomheder på portalen.",
+      "keep": "Oplysningerne gemmes, så længe det er nødvendigt for at behandle forespørgslen og opfylde lovkrav.",
+      "rights": "Du kan bede om indsigt, rettelse eller sletning ved at skrive til {email}. Du kan klage til Datatilsynet."
     }
   }
 }

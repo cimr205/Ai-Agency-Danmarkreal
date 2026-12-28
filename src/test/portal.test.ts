@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { estimateTotal, filterListings, utmFrom, type PortalListing } from '@/lib/portal';
+import { estimateTotal, filterListings, portalShareUrl, privacyLink, utmFrom, type PortalListing } from '@/lib/portal';
+import { portalSitemap } from '../../supabase/functions/_shared/portalSitemap';
 import { parseSubmission, publicResponse } from '../../supabase/functions/_shared/inboundForm';
 
 describe('offer portal', () => {
@@ -16,6 +17,16 @@ describe('offer portal', () => {
       { offer_name: 'Maling', offer_description: '', company_name: 'B', category: 'Maler', city: 'Køge' }] as PortalListing[];
     expect(filterListings(rows, 'rengør', '').map((r) => r.company_name)).toEqual(['A']);
     expect(filterListings(rows, '', 'Køge').map((r) => r.company_name)).toEqual(['B']);
+  });
+  it('gives every company a shareable page on our site, with a privacy page when it has none', () => {
+    expect(portalShareUrl('firma-abc123')).toBe('https://www.aiagencydanmark.dk/da/tilbud/firma-abc123');
+    expect(privacyLink({ slug: 'firma-abc123', privacy_url: '' }, 'da')).toBe('/da/tilbud/firma-abc123/privatliv');
+    expect(privacyLink({ slug: 'x', privacy_url: 'https://own.test/p' }, 'da')).toBe('https://own.test/p');
+  });
+  it('lists the portal, each company once and each offer in the sitemap', () => {
+    const xml = portalSitemap('https://www.aiagencydanmark.dk/', [{ slug: 'a-1', offer_id: 'o1' }, { slug: 'a-1', offer_id: 'o2' }]);
+    expect(xml.match(/<loc>/g)).toHaveLength(4);
+    expect(xml).toContain('<loc>https://www.aiagencydanmark.dk/da/tilbud/a-1/o2</loc>');
   });
   it('keeps only campaign parameters from the address', () => {
     expect(utmFrom('?utm_source=google&utm_campaign=x&email=a@b.dk')).toEqual({ source: 'google', campaign: 'x' });

@@ -11,8 +11,9 @@ import { usePortalProfile, useSavePortalProfile, type PortalProfileInput } from 
 import { useAuth } from '@/hooks/useAuth';
 import { getErrorMessage } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
+import { portalShareUrl } from '@/lib/portal';
 
-const EMPTY: PortalProfileInput = { display_name: '', description: '', city: '', category: '', privacy_url: '', published: false };
+const EMPTY: PortalProfileInput = { display_name: '', description: '', city: '', category: '', privacy_url: '', contact_email: '', published: false };
 
 /** The company's opt-in to the public offer portal. */
 export function PortalProfileCard() {
@@ -25,7 +26,7 @@ export function PortalProfileCard() {
   useEffect(() => { if (profile) setValues(profile); }, [profile]);
   if (!canPublish) return null;
 
-  const field = (key: 'display_name' | 'city' | 'category' | 'description' | 'privacy_url', required = true, type = 'text') => (
+  const field = (key: 'display_name' | 'city' | 'category' | 'description' | 'privacy_url' | 'contact_email', required = true, type = 'text') => (
     <div className="space-y-1">
       <Label htmlFor={`portal-profile-${key}`}>{t(`portal.profile.${key}`)}</Label>
       <Input id={`portal-profile-${key}`} type={type} required={required} value={values[key]}
@@ -49,7 +50,8 @@ export function PortalProfileCard() {
             {field('city')}
             {field('category')}
             {field('description', false)}
-            {field('privacy_url', true, 'url')}
+            {field('contact_email', true, 'email')}
+            {field('privacy_url', false, 'url')}
             <label className="flex items-center gap-2 text-sm text-foreground">
               <Switch checked={values.published} onCheckedChange={(v) => setValues((c) => ({ ...c, published: v }))} />
               {t('portal.profile.published')}
@@ -58,8 +60,22 @@ export function PortalProfileCard() {
               <Button size="sm" type="submit" disabled={save.isPending}>
                 {save.isPending && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}{t('portal.profile.save')}
               </Button>
-              {profile?.published && <Link className="text-sm text-primary underline" to={`/${locale}/tilbud`}>{t('portal.profile.view')}</Link>}
+              {profile?.published && <Link className="text-sm text-primary underline" to={`/${locale}/tilbud/${profile.slug}`}>{t('portal.profile.view')}</Link>}
             </div>
+            {profile?.published && (
+              <div className="space-y-1">
+                <Label htmlFor="portal-share">{t('portal.profile.share')}</Label>
+                <div className="flex gap-2">
+                  <Input id="portal-share" readOnly value={portalShareUrl(profile.slug)} onFocus={(e) => e.target.select()} />
+                  <Button type="button" size="sm" variant="outline" onClick={() => {
+                    // Without clipboard access the field stays selectable by hand.
+                    navigator.clipboard.writeText(portalShareUrl(profile.slug))
+                      .then(() => toast.success(t('portal.profile.copied')), () => toast.error(t('portal.profile.copyFailed')));
+                  }}>{t('portal.profile.copy')}</Button>
+                </div>
+                <p className="text-xs text-muted-foreground">{t('portal.profile.shareHint')}</p>
+              </div>
+            )}
           </form>
         )}
       </CardContent>

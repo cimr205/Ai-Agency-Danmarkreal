@@ -7,6 +7,7 @@
     { "source": "/", "destination": "/da", "permanent": true }
   ],
   "rewrites": [
+    { "source": "/sitemap-portal.xml", "destination": "https://wzprtuffudjphuisfqnt.supabase.co/functions/v1/portal-sitemap" },
     { "source": "/:locale(da|en|de)", "destination": "/" },
     { "source": "/:locale(da|en|de)/:path*", "destination": "/" },
     { "source": "/auth/meta/callback", "destination": "/" },
