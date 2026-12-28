@@ -11200,6 +11200,79 @@ export type Database = {
           },
         ]
       }
+      ugc_budgets: {
+        Row: {
+          company_id: string
+          monthly_cap_cents: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          company_id: string
+          monthly_cap_cents?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          company_id?: string
+          monthly_cap_cents?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ugc_budgets_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ugc_instagram: {
+        Row: {
+          company_id: string
+          connected_by: string | null
+          expires_at: string
+          ig_user_id: string
+          token_ciphertext: string
+          token_iv: string
+          token_key_version: number
+          updated_at: string
+          username: string | null
+        }
+        Insert: {
+          company_id: string
+          connected_by?: string | null
+          expires_at: string
+          ig_user_id: string
+          token_ciphertext: string
+          token_iv: string
+          token_key_version: number
+          updated_at?: string
+          username?: string | null
+        }
+        Update: {
+          company_id?: string
+          connected_by?: string | null
+          expires_at?: string
+          ig_user_id?: string
+          token_ciphertext?: string
+          token_iv?: string
+          token_key_version?: number
+          updated_at?: string
+          username?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ugc_instagram_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ugc_items: {
         Row: {
           approved_at: string | null
@@ -11215,6 +11288,8 @@ export type Database = {
           topic: string
           updated_at: string
           version: number
+          voice_consented_at: string | null
+          voice_path: string | null
         }
         Insert: {
           approved_at?: string | null
@@ -11230,6 +11305,8 @@ export type Database = {
           topic?: string
           updated_at?: string
           version?: number
+          voice_consented_at?: string | null
+          voice_path?: string | null
         }
         Update: {
           approved_at?: string | null
@@ -11245,6 +11322,8 @@ export type Database = {
           topic?: string
           updated_at?: string
           version?: number
+          voice_consented_at?: string | null
+          voice_path?: string | null
         }
         Relationships: [
           {
@@ -11256,8 +11335,38 @@ export type Database = {
           },
         ]
       }
+      ugc_oauth_states: {
+        Row: {
+          company_id: string
+          expires_at: string
+          state_hash: string
+          user_id: string
+        }
+        Insert: {
+          company_id: string
+          expires_at?: string
+          state_hash: string
+          user_id: string
+        }
+        Update: {
+          company_id?: string
+          expires_at?: string
+          state_hash?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ugc_oauth_states_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ugc_plans: {
         Row: {
+          auto_publish: boolean
           brief: string
           company_id: string
           language: string
@@ -11265,12 +11374,14 @@ export type Database = {
           post_days: number[]
           post_times: string[]
           timezone: string
+          trend_notes: string
           updated_at: string
           updated_by: string | null
           version: number
           videos_per_week: number
         }
         Insert: {
+          auto_publish?: boolean
           brief?: string
           company_id: string
           language?: string
@@ -11278,12 +11389,14 @@ export type Database = {
           post_days?: number[]
           post_times?: string[]
           timezone?: string
+          trend_notes?: string
           updated_at?: string
           updated_by?: string | null
           version?: number
           videos_per_week?: number
         }
         Update: {
+          auto_publish?: boolean
           brief?: string
           company_id?: string
           language?: string
@@ -11291,6 +11404,7 @@ export type Database = {
           post_days?: number[]
           post_times?: string[]
           timezone?: string
+          trend_notes?: string
           updated_at?: string
           updated_by?: string | null
           version?: number
@@ -11301,6 +11415,237 @@ export type Database = {
             foreignKeyName: "ugc_plans_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ugc_presenters: {
+        Row: {
+          company_id: string
+          consent_text: string | null
+          consented_at: string | null
+          created_at: string
+          id: string
+          name: string
+          owner_user_id: string | null
+          portrait_path: string
+          revoked_at: string | null
+          source: string
+        }
+        Insert: {
+          company_id: string
+          consent_text?: string | null
+          consented_at?: string | null
+          created_at?: string
+          id?: string
+          name: string
+          owner_user_id?: string | null
+          portrait_path: string
+          revoked_at?: string | null
+          source: string
+        }
+        Update: {
+          company_id?: string
+          consent_text?: string | null
+          consented_at?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+          owner_user_id?: string | null
+          portrait_path?: string
+          revoked_at?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ugc_presenters_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ugc_publications: {
+        Row: {
+          approved_by: string | null
+          caption: string
+          company_id: string
+          container_id: string | null
+          created_at: string
+          error: string | null
+          id: string
+          ig_user_id: string
+          job_id: string
+          locked_until: string
+          media_id: string | null
+          revision: string
+          scheduled_for: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          approved_by?: string | null
+          caption: string
+          company_id: string
+          container_id?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          ig_user_id: string
+          job_id: string
+          locked_until?: string
+          media_id?: string | null
+          revision?: string
+          scheduled_for: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_by?: string | null
+          caption?: string
+          company_id?: string
+          container_id?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          ig_user_id?: string
+          job_id?: string
+          locked_until?: string
+          media_id?: string | null
+          revision?: string
+          scheduled_for?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ugc_publications_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ugc_publications_job_id_company_id_fkey"
+            columns: ["job_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "ugc_render_jobs"
+            referencedColumns: ["id", "company_id"]
+          },
+        ]
+      }
+      ugc_render_jobs: {
+        Row: {
+          company_id: string
+          created_at: string
+          error: string | null
+          id: string
+          item_id: string
+          item_version: number
+          model: string
+          output_path: string | null
+          polling_url: string | null
+          presenter_id: string
+          provider_job_id: string | null
+          seconds: number
+          spend_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          item_id: string
+          item_version: number
+          model: string
+          output_path?: string | null
+          polling_url?: string | null
+          presenter_id: string
+          provider_job_id?: string | null
+          seconds: number
+          spend_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          item_id?: string
+          item_version?: number
+          model?: string
+          output_path?: string | null
+          polling_url?: string | null
+          presenter_id?: string
+          provider_job_id?: string | null
+          seconds?: number
+          spend_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ugc_render_jobs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ugc_render_jobs_item_id_company_id_fkey"
+            columns: ["item_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "ugc_items"
+            referencedColumns: ["id", "company_id"]
+          },
+          {
+            foreignKeyName: "ugc_render_jobs_presenter_id_company_id_fkey"
+            columns: ["presenter_id", "company_id"]
+            isOneToOne: false
+            referencedRelation: "ugc_presenters"
+            referencedColumns: ["id", "company_id"]
+          },
+          {
+            foreignKeyName: "ugc_render_jobs_spend_id_fkey"
+            columns: ["spend_id"]
+            isOneToOne: false
+            referencedRelation: "ugc_spend"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ugc_spend: {
+        Row: {
+          cents: number
+          company_id: string
+          created_at: string
+          id: string
+          kind: string
+        }
+        Insert: {
+          cents: number
+          company_id: string
+          created_at?: string
+          id?: string
+          kind: string
+        }
+        Update: {
+          cents?: number
+          company_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ugc_spend_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },
@@ -14620,9 +14965,96 @@ export type Database = {
         Args: { _n1: number; _n2: number; _s1: number; _s2: number }
         Returns: number
       }
+      ugc_add_own_presenter: {
+        Args: { p_consent_text: string; p_name: string; p_path: string }
+        Returns: string
+      }
+      ugc_approve_video: {
+        Args: { p_caption: string; p_job: string }
+        Returns: string
+      }
       ugc_caller_has: { Args: { p_roles: string[] }; Returns: boolean }
+      ugc_cancel_publication: { Args: { p_id: string }; Returns: undefined }
+      ugc_claim_publications: {
+        Args: { p_limit: number }
+        Returns: {
+          approved_by: string | null
+          caption: string
+          company_id: string
+          container_id: string | null
+          created_at: string
+          error: string | null
+          id: string
+          ig_user_id: string
+          job_id: string
+          locked_until: string
+          media_id: string | null
+          revision: string
+          scheduled_for: string
+          status: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "ugc_publications"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      ugc_claim_renders: {
+        Args: { p_limit: number }
+        Returns: {
+          company_id: string
+          created_at: string
+          error: string | null
+          id: string
+          item_id: string
+          item_version: number
+          model: string
+          output_path: string | null
+          polling_url: string | null
+          presenter_id: string
+          provider_job_id: string | null
+          seconds: number
+          spend_id: string
+          status: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "ugc_render_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      ugc_create_publication: {
+        Args: {
+          p_caption: string
+          p_company: string
+          p_job: string
+          p_user: string
+        }
+        Returns: string
+      }
       ugc_fill_calendar: { Args: { p_company: string }; Returns: undefined }
+      ugc_queue_render: {
+        Args: {
+          p_cents: number
+          p_company: string
+          p_item: string
+          p_model: string
+          p_presenter: string
+          p_seconds: number
+          p_version: number
+        }
+        Returns: string
+      }
       ugc_refresh_calendar: { Args: never; Returns: undefined }
+      ugc_reserve_spend: {
+        Args: { p_cents: number; p_company: string; p_kind: string }
+        Returns: string
+      }
+      ugc_revoke_presenter: { Args: { p_id: string }; Returns: string }
       ugc_save_plan: {
         Args: {
           p_brief: string
@@ -14635,8 +15067,22 @@ export type Database = {
         }
         Returns: undefined
       }
+      ugc_set_budget: { Args: { p_cents: number }; Returns: undefined }
       ugc_set_item_status: {
         Args: { p_id: string; p_status: string; p_version: number }
+        Returns: undefined
+      }
+      ugc_set_item_voice: {
+        Args: {
+          p_consent_text: string
+          p_id: string
+          p_path: string
+          p_version: number
+        }
+        Returns: undefined
+      }
+      ugc_set_options: {
+        Args: { p_auto_publish: boolean; p_trend_notes: string }
         Returns: undefined
       }
       ugc_update_item: {
