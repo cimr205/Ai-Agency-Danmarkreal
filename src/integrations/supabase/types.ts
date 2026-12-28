@@ -9507,6 +9507,176 @@ export type Database = {
           },
         ]
       }
+      seo_drafts: {
+        Row: {
+          content: Json
+          created_at: string
+          h1: string | null
+          id: string
+          kind: string
+          locale: string
+          meta_description: string | null
+          review_model: string | null
+          review_notes: string | null
+          review_score: number | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          run_id: string | null
+          slug: string | null
+          status: string
+          task_id: string | null
+          title: string
+          worker_model: string | null
+        }
+        Insert: {
+          content?: Json
+          created_at?: string
+          h1?: string | null
+          id?: string
+          kind: string
+          locale?: string
+          meta_description?: string | null
+          review_model?: string | null
+          review_notes?: string | null
+          review_score?: number | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          run_id?: string | null
+          slug?: string | null
+          status?: string
+          task_id?: string | null
+          title: string
+          worker_model?: string | null
+        }
+        Update: {
+          content?: Json
+          created_at?: string
+          h1?: string | null
+          id?: string
+          kind?: string
+          locale?: string
+          meta_description?: string | null
+          review_model?: string | null
+          review_notes?: string | null
+          review_score?: number | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          run_id?: string | null
+          slug?: string | null
+          status?: string
+          task_id?: string | null
+          title?: string
+          worker_model?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seo_drafts_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "seo_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "seo_drafts_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "seo_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      seo_runs: {
+        Row: {
+          completion_tokens: number
+          cost_usd: number
+          error: string | null
+          finished_at: string | null
+          id: string
+          log: Json
+          models_used: string[]
+          prompt_tokens: number
+          started_at: string
+          status: string
+          summary: string | null
+          trigger: string
+        }
+        Insert: {
+          completion_tokens?: number
+          cost_usd?: number
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          log?: Json
+          models_used?: string[]
+          prompt_tokens?: number
+          started_at?: string
+          status?: string
+          summary?: string | null
+          trigger?: string
+        }
+        Update: {
+          completion_tokens?: number
+          cost_usd?: number
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          log?: Json
+          models_used?: string[]
+          prompt_tokens?: number
+          started_at?: string
+          status?: string
+          summary?: string | null
+          trigger?: string
+        }
+        Relationships: []
+      }
+      seo_tasks: {
+        Row: {
+          created_at: string
+          id: string
+          payload: Json
+          priority: number
+          rationale: string | null
+          run_id: string | null
+          status: string
+          target: string | null
+          title: string
+          type: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          payload?: Json
+          priority?: number
+          rationale?: string | null
+          run_id?: string | null
+          status?: string
+          target?: string | null
+          title: string
+          type: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          payload?: Json
+          priority?: number
+          rationale?: string | null
+          run_id?: string | null
+          status?: string
+          target?: string | null
+          title?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seo_tasks_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "seo_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shift_applications: {
         Row: {
           applied_at: string
@@ -12878,6 +13048,18 @@ export type Database = {
         }[]
       }
       get_meta_connection_status: { Args: never; Returns: Json }
+      get_published_seo_pages: {
+        Args: never
+        Returns: {
+          content: Json
+          h1: string
+          locale: string
+          meta_description: string
+          published_at: string
+          slug: string
+          title: string
+        }[]
+      }
       get_quote_by_token: { Args: { _token_hash: string }; Returns: Json }
       get_seat_usage: {
         Args: never
@@ -13938,6 +14120,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      seo_autopilot_cron_secret_matches: {
+        Args: { candidate: string }
+        Returns: boolean
       }
       set_ai_budget: { Args: { _monthly_limit_dkk: number }; Returns: Json }
       set_company_mode: {
