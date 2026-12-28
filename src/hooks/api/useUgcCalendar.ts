@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { invokeFunction } from '@/lib/functions';
 
 // Video calendar. Reads use RLS-scoped tables; every write is a database
 // function that checks the caller's company and role.
@@ -74,5 +75,13 @@ export function useUgcAction() {
       return rpc('ugc_set_item_status', { p_id: a.id, p_version: a.version, p_status: a.status });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+}
+
+/** Asks a free AI model for a draft. Nothing is stored until the video is saved. */
+export function useUgcDraft() {
+  return useMutation({
+    mutationFn: (v: { item_id: string; topic: string }) =>
+      invokeFunction<{ topic: string; script: string; model: string }>('ugc-draft', { body: v }),
   });
 }

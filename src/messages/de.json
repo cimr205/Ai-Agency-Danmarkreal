@@ -5420,6 +5420,9 @@
       "ugc_changed_meanwhile": "Das Video wurde inzwischen geändert. Versuchen Sie es erneut.",
       "ugc_script_missing": "Schreiben Sie vor der Genehmigung ein Skript.",
       "generic": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
-    }
+    },
+    "draft": "Entwurf mit KI",
+    "draftNote": "KI-Entwürfe stammen von kostenlosen Modellen, die Eingaben speichern können. Keine personenbezogenen Daten eingeben. Entwurf vor dem Speichern prüfen.",
+    "draftFailed": "Die KI konnte gerade keinen Entwurf erstellen. Versuchen Sie es gleich noch einmal."
   }
 }

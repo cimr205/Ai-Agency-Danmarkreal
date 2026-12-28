@@ -5420,6 +5420,9 @@
       "ugc_changed_meanwhile": "Videoen er ændret i mellemtiden. Prøv igen.",
       "ugc_script_missing": "Skriv et manuskript før godkendelse.",
       "generic": "Det kunne ikke gemmes. Prøv igen."
-    }
+    },
+    "draft": "Skriv udkast med AI",
+    "draftNote": "AI-udkast skrives af gratis modeller, som kan gemme det, de får sendt. Skriv ikke personoplysninger. Læs udkastet, før du gemmer.",
+    "draftFailed": "AI kunne ikke skrive et udkast lige nu. Prøv igen om lidt."
   }
 }

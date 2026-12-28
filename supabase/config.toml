@@ -183,6 +183,9 @@ verify_jwt = false
 [functions.social-connect]
 verify_jwt = true
 
+[functions.ugc-draft]
+verify_jwt = true
+
 [functions.social-compose]
 verify_jwt = true
 

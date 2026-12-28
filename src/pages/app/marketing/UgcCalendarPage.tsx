@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Check, Info, Minus, Plus, Trash2 } from 'lucide-react';
+import { Check, Info, Loader2, Minus, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
-import { type UgcItem, type UgcPlan, useUgcAction, useUgcCalendar } from '@/hooks/api/useUgcCalendar';
+import { type UgcItem, type UgcPlan, useUgcAction, useUgcCalendar, useUgcDraft } from '@/hooks/api/useUgcCalendar';
 import { fromCopenhagenInput, toCopenhagenInput } from '@/lib/copenhagenTime';
 import { useI18n } from '@/lib/i18n';
 
@@ -111,6 +111,11 @@ function ItemRow({ item, canEdit, canApprove }: { item: UgcItem; canEdit: boolea
   const [topic, setTopic] = useState('');
   const [script, setScript] = useState('');
   const [when, setWhen] = useState('');
+  const draft = useUgcDraft();
+  const write = () => draft.mutate({ item_id: item.id, topic }, {
+    onSuccess: (d) => { setTopic(d.topic); setScript(d.script); },
+    onError: () => toast.error(t('ugc.draftFailed')),
+  });
   const toggle = () => {
     setTopic(item.topic);
     setScript(item.script);
@@ -151,7 +156,13 @@ function ItemRow({ item, canEdit, canApprove }: { item: UgcItem; canEdit: boolea
             <Label htmlFor={`script-${item.id}`}>{t('ugc.script')}</Label>
             <Textarea id={`script-${item.id}`} rows={5} maxLength={4000} value={script} onChange={(e) => setScript(e.target.value)} />
           </div>
-          <Button size="sm" disabled={action.isPending} onClick={save}>{t('ugc.saveVideo')}</Button>
+          <p className="text-xs text-muted-foreground">{t('ugc.draftNote')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={draft.isPending} onClick={write}>
+              {draft.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Sparkles className="mr-1 h-4 w-4" />}{t('ugc.draft')}
+            </Button>
+            <Button size="sm" disabled={action.isPending} onClick={save}>{t('ugc.saveVideo')}</Button>
+          </div>
         </div>
       )}
     </li>

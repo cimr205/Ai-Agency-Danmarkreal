@@ -10,6 +10,7 @@ const { rpc, state } = vi.hoisted(() => ({
   state: { role: 'owner', items: [] as unknown[] },
 }));
 
+vi.mock('@/lib/functions', () => ({ invokeFunction: vi.fn(async () => ({ topic: 'Bad', script: 'Hej fra murerne.', model: 'x:free' })) }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ roles: [{ role: state.role }] }) }));
 vi.mock('@/integrations/supabase/client', () => {
   const query = (result: () => unknown) => {
@@ -50,6 +51,15 @@ describe('video calendar', () => {
     expect(await screen.findByText('Manuskript klar')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Gem plan' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Godkend' })).not.toBeInTheDocument();
+  });
+
+  it('puts an AI draft in the editor without saving it', async () => {
+    state.items = [{ id: 'i1', scheduled_for: '2027-01-04T10:00:00Z', topic: '', script: '', status: 'planned', version: 1 }];
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Redigér' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skriv udkast med AI' }));
+    expect(await screen.findByDisplayValue('Hej fra murerne.')).toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalledWith('ugc_update_item', expect.anything());
   });
 
   it('keeps Danish wall time through summer and winter time', () => {

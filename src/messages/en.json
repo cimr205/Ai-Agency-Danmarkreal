@@ -5420,6 +5420,9 @@
       "ugc_changed_meanwhile": "The video changed in the meantime. Try again.",
       "ugc_script_missing": "Write a script before approving.",
       "generic": "It could not be saved. Try again."
-    }
+    },
+    "draft": "Draft with AI",
+    "draftNote": "AI drafts are written by free models, which may keep what they are sent. Do not include personal data. Read the draft before saving.",
+    "draftFailed": "AI could not write a draft right now. Try again shortly."
   }
 }
