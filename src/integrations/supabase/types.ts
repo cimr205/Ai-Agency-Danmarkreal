@@ -11200,6 +11200,109 @@ export type Database = {
           },
         ]
       }
+      ugc_items: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          company_id: string
+          created_at: string
+          edited: boolean
+          id: string
+          scheduled_for: string
+          script: string
+          slot_at: string
+          status: string
+          topic: string
+          updated_at: string
+          version: number
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id: string
+          created_at?: string
+          edited?: boolean
+          id?: string
+          scheduled_for: string
+          script?: string
+          slot_at: string
+          status?: string
+          topic?: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          company_id?: string
+          created_at?: string
+          edited?: boolean
+          id?: string
+          scheduled_for?: string
+          script?: string
+          slot_at?: string
+          status?: string
+          topic?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ugc_items_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "ugc_plans"
+            referencedColumns: ["company_id"]
+          },
+        ]
+      }
+      ugc_plans: {
+        Row: {
+          brief: string
+          company_id: string
+          language: string
+          paused: boolean
+          post_days: number[]
+          post_times: string[]
+          timezone: string
+          updated_at: string
+          updated_by: string | null
+          videos_per_week: number
+        }
+        Insert: {
+          brief?: string
+          company_id: string
+          language?: string
+          paused?: boolean
+          post_days?: number[]
+          post_times?: string[]
+          timezone?: string
+          updated_at?: string
+          updated_by?: string | null
+          videos_per_week?: number
+        }
+        Update: {
+          brief?: string
+          company_id?: string
+          language?: string
+          paused?: boolean
+          post_days?: number[]
+          post_times?: string[]
+          timezone?: string
+          updated_at?: string
+          updated_by?: string | null
+          videos_per_week?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ugc_plans_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       usage_quotas: {
         Row: {
           company_id: string
@@ -14513,6 +14616,34 @@ export type Database = {
       two_proportion_z: {
         Args: { _n1: number; _n2: number; _s1: number; _s2: number }
         Returns: number
+      }
+      ugc_caller_has: { Args: { p_roles: string[] }; Returns: boolean }
+      ugc_fill_calendar: { Args: { p_company: string }; Returns: undefined }
+      ugc_refresh_calendar: { Args: never; Returns: undefined }
+      ugc_save_plan: {
+        Args: {
+          p_brief: string
+          p_language: string
+          p_paused: boolean
+          p_post_days: number[]
+          p_post_times: string[]
+          p_videos_per_week: number
+        }
+        Returns: undefined
+      }
+      ugc_set_item_status: {
+        Args: { p_id: string; p_status: string; p_version: number }
+        Returns: undefined
+      }
+      ugc_update_item: {
+        Args: {
+          p_id: string
+          p_scheduled_for: string
+          p_script: string
+          p_topic: string
+          p_version: number
+        }
+        Returns: undefined
       }
       update_compliance_item: {
         Args: { _company_id: string; _item: string; _value: boolean }
