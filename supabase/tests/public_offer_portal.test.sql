@@ -16,6 +16,8 @@ begin
   delete from public.user_roles where user_id in (v_admin, v_member);
   insert into public.user_roles (user_id, company_id, role) values (v_admin, v_a, 'company_admin'), (v_member, v_a, 'employee');
 
+  -- Seeded as the server: the offer guard refuses approved rows from anyone else.
+  perform set_config('request.jwt.claim.role', 'service_role', true);
   insert into public.tenant_offers (company_id, name, status, approved_at, unit_price, min_unit_price, price_unit)
     values (v_a, 'Vinduespudsning', 'approved', now(), 40, 30, 'vindue') returning id into v_offer;
   insert into public.tenant_offers (company_id, name, status, approved_at, unit_price)
