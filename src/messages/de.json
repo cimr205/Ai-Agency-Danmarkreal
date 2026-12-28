@@ -4524,7 +4524,11 @@
     "statusApproved": "Freigegeben",
     "statusWithdrawn": "Zurückgezogen",
     "editResetsApproval": "Gespeicherte Änderungen machen das Angebot wieder zum Entwurf, bis es erneut freigegeben wird.",
-    "onlyAdminsApprove": "Nur Inhaber und Firmenadmins können Angebote freigeben."
+    "onlyAdminsApprove": "Nur Inhaber und Firmenadmins können Angebote freigeben.",
+    "unitPrice": "Preis pro Einheit, ohne MwSt. (optional)",
+    "priceUnit": "Einheit (z. B. Stunde, Fenster, m²)",
+    "showOnPortal": "Im Angebotsportal anzeigen",
+    "badPrice": "Der Preis muss eine Zahl sein"
   },
   "callStrategy": {
     "title": "Verkaufsstrategie",
@@ -5312,6 +5316,43 @@
       "save": "Einwilligung speichern",
       "saved": "Die Einwilligung ist gespeichert.",
       "needsEmail": "Fügen Sie dem Lead eine E-Mail-Adresse hinzu, bevor Sie eine Einwilligung erfassen."
+    }
+  },
+  "portal": {
+    "title": "Preis ansehen und anfragen",
+    "intro": "Wählen Sie ein Unternehmen. Ihre Anfrage geht nur an dieses.",
+    "search": "Leistungen suchen",
+    "city": "Ort",
+    "allCities": "Alle Orte",
+    "empty": "Noch keine Angebote.",
+    "loadFailed": "Die Angebote konnten nicht geladen werden. Bitte versuchen Sie es gleich erneut.",
+    "priceOnRequest": "Preis auf Anfrage",
+    "inclVat": "inkl. MwSt.",
+    "estimate": "Geschätzter Preis",
+    "gone": "Dieses Angebot ist nicht mehr verfügbar.",
+    "back": "Alle Angebote",
+    "quantity": "Menge",
+    "name": "Name",
+    "email": "E-Mail",
+    "phone": "Telefon (optional)",
+    "preferredTime": "Wunschtermin (optional)",
+    "message": "Nachricht (optional)",
+    "privacy": "Datenschutzerklärung",
+    "send": "Anfrage senden",
+    "sent": "Ihre Anfrage wurde an {company} gesendet.",
+    "sendFailed": "Die Anfrage wurde nicht gesendet.",
+    "profile": {
+      "title": "Angebotsportal",
+      "intro": "Veröffentlichen Sie Ihr Unternehmen, damit Besucher Sie finden und Ihre freigegebenen Leistungen anfragen können. Nichts ist öffentlich, bis Sie es einschalten und die Leistungen auswählen.",
+      "display_name": "Angezeigter Firmenname",
+      "city": "Ort oder Region",
+      "category": "Branche",
+      "description": "Kurzbeschreibung (optional)",
+      "privacy_url": "Link zu Ihrer Datenschutzerklärung (https)",
+      "published": "Im Portal sichtbar",
+      "save": "Speichern",
+      "saved": "Gespeichert",
+      "view": "Portal öffnen"
     }
   }
 }

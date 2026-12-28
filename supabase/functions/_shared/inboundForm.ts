@@ -8,6 +8,22 @@ export interface ParsedSubmission {
   consent: { contact: boolean; marketing: boolean };
   honeypot: string | null;
   elapsedMs: number | null;
+  /** Set for a request from the offer portal; then there is no form key. */
+  portal: PortalRequest | null;
+}
+
+export interface PortalRequest { slug: string; offerId: string; quantity: number; expectedTotal: number | null; preferredTime: string | null }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parsePortal(raw: unknown): PortalRequest | null {
+  const p = (raw && typeof raw === "object") ? raw as Record<string, unknown> : {};
+  if (typeof p.slug !== "string" || !/^[a-z0-9-]{3,80}$/.test(p.slug)) return null;
+  if (typeof p.offer_id !== "string" || !UUID.test(p.offer_id)) return null;
+  if (typeof p.quantity !== "number" || !(p.quantity > 0) || p.quantity > 100_000) return null;
+  const total = typeof p.expected_total === "number" && Number.isFinite(p.expected_total) ? p.expected_total : null;
+  const time = typeof p.preferred_time === "string" && p.preferred_time.trim() ? p.preferred_time.trim().slice(0, 200) : null;
+  return { slug: p.slug, offerId: p.offer_id, quantity: p.quantity, expectedTotal: total, preferredTime: time };
 }
 
 export type ParseResult = { ok: true; value: ParsedSubmission } | { ok: false; error: string };
@@ -26,7 +42,9 @@ export function bodyTooLarge(contentLength: string | null, rawLength: number) {
 export function parseSubmission(raw: unknown): ParseResult {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "invalid_body" };
   const b = raw as Record<string, unknown>;
-  if (typeof b.form !== "string" || !KEY.test(b.form)) return { ok: false, error: "invalid_form_key" };
+  const portal = b.portal === undefined ? null : parsePortal(b.portal);
+  if (b.portal !== undefined && !portal) return { ok: false, error: "invalid_portal" };
+  if (!portal && (typeof b.form !== "string" || !KEY.test(b.form))) return { ok: false, error: "invalid_form_key" };
   if (typeof b.submission_id !== "string" || !SUBMISSION_KEY.test(b.submission_id)) return { ok: false, error: "invalid_submission_id" };
   const input = (b.fields && typeof b.fields === "object" && !Array.isArray(b.fields)) ? b.fields as Record<string, unknown> : {};
   const fields: Record<string, unknown> = {};
@@ -48,7 +66,8 @@ export function parseSubmission(raw: unknown): ParseResult {
   return {
     ok: true,
     value: {
-      publicKey: b.form,
+      publicKey: portal ? "" : b.form as string,
+      portal,
       submissionKey: b.submission_id,
       fields,
       consent: { contact: consentRaw.contact === true, marketing: consentRaw.marketing === true },
@@ -68,6 +87,8 @@ export function publicResponse(status: string): { http: number; body: Record<str
       return { http: 429, body: { received: false, error: "rate_limited" } };
     case "invalid":
       return { http: 422, body: { received: false, error: "invalid" } };
+    case "price_changed":
+      return { http: 409, body: { received: false, error: "price_changed" } };
     case "unknown_form":
     case "origin_not_allowed":
       return { http: 403, body: { received: false, error: "forbidden" } };

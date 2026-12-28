@@ -4524,7 +4524,11 @@
     "statusApproved": "Godkendt",
     "statusWithdrawn": "Trukket tilbage",
     "editResetsApproval": "Når du gemmer ændringer, bliver ydelsen en kladde igen, indtil den er godkendt.",
-    "onlyAdminsApprove": "Kun ejere og administratorer kan godkende ydelser."
+    "onlyAdminsApprove": "Kun ejere og administratorer kan godkende ydelser.",
+    "unitPrice": "Pris pr. enhed, ekskl. moms (valgfri)",
+    "priceUnit": "Enhed (fx time, vindue, m²)",
+    "showOnPortal": "Vis på tilbudsportalen",
+    "badPrice": "Prisen skal være et tal"
   },
   "callStrategy": {
     "title": "Salgsstrategi",
@@ -5312,6 +5316,43 @@
       "save": "Gem samtykke",
       "saved": "Samtykket er gemt.",
       "needsEmail": "Tilføj en e-mailadresse på leadet, før du kan registrere samtykke."
+    }
+  },
+  "portal": {
+    "title": "Se prisen og send en forespørgsel",
+    "intro": "Vælg en virksomhed. Din forespørgsel går kun til den, du vælger.",
+    "search": "Søg efter ydelser",
+    "city": "By",
+    "allCities": "Alle byer",
+    "empty": "Der er ingen tilbud endnu.",
+    "loadFailed": "Tilbuddene kunne ikke hentes. Prøv igen om lidt.",
+    "priceOnRequest": "Pris efter aftale",
+    "inclVat": "inkl. moms",
+    "estimate": "Anslået pris",
+    "gone": "Tilbuddet findes ikke længere.",
+    "back": "Alle tilbud",
+    "quantity": "Antal",
+    "name": "Navn",
+    "email": "E-mail",
+    "phone": "Telefon (valgfri)",
+    "preferredTime": "Ønsket tidspunkt (valgfri)",
+    "message": "Besked (valgfri)",
+    "privacy": "Privatlivspolitik",
+    "send": "Send forespørgsel",
+    "sent": "Din forespørgsel er sendt til {company}.",
+    "sendFailed": "Forespørgslen blev ikke sendt.",
+    "profile": {
+      "title": "Tilbudsportal",
+      "intro": "Offentliggør virksomheden, så besøgende kan finde jer og forespørge på jeres godkendte ydelser. Intet er offentligt, før I slår det til og vælger, hvilke ydelser der vises.",
+      "display_name": "Firmanavn, der vises",
+      "city": "By eller område",
+      "category": "Branche",
+      "description": "Kort beskrivelse (valgfri)",
+      "privacy_url": "Link til jeres privatlivspolitik (https)",
+      "published": "Synlig på portalen",
+      "save": "Gem",
+      "saved": "Gemt",
+      "view": "Åbn portalen"
     }
   }
 }

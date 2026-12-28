@@ -4524,7 +4524,11 @@
     "statusApproved": "Approved",
     "statusWithdrawn": "Withdrawn",
     "editResetsApproval": "Saving changes sends the offer back to draft until it is approved again.",
-    "onlyAdminsApprove": "Only owners and company admins can approve offers."
+    "onlyAdminsApprove": "Only owners and company admins can approve offers.",
+    "unitPrice": "Price per unit, excl. VAT (optional)",
+    "priceUnit": "Unit (e.g. hour, window, m²)",
+    "showOnPortal": "Show on the offer portal",
+    "badPrice": "The price must be a number"
   },
   "callStrategy": {
     "title": "Call strategy",
@@ -5312,6 +5316,43 @@
       "save": "Save consent",
       "saved": "The consent is saved.",
       "needsEmail": "Add an email address to the lead before you can record consent."
+    }
+  },
+  "portal": {
+    "title": "Find a price and send a request",
+    "intro": "Pick a company. Your request goes only to the one you choose.",
+    "search": "Search services",
+    "city": "City",
+    "allCities": "All cities",
+    "empty": "No offers yet.",
+    "loadFailed": "Offers could not be loaded. Try again shortly.",
+    "priceOnRequest": "Price on request",
+    "inclVat": "incl. VAT",
+    "estimate": "Estimated price",
+    "gone": "This offer is no longer available.",
+    "back": "All offers",
+    "quantity": "Quantity",
+    "name": "Name",
+    "email": "Email",
+    "phone": "Phone (optional)",
+    "preferredTime": "Preferred time (optional)",
+    "message": "Message (optional)",
+    "privacy": "Privacy policy",
+    "send": "Send request",
+    "sent": "Your request has been sent to {company}.",
+    "sendFailed": "The request was not sent.",
+    "profile": {
+      "title": "Offer portal",
+      "intro": "Publish your company so visitors can find you and ask for your approved offers. Nothing is public until you switch it on and choose which offers to show.",
+      "display_name": "Company name shown",
+      "city": "City or area",
+      "category": "Trade",
+      "description": "Short description (optional)",
+      "privacy_url": "Link to your privacy policy (https)",
+      "published": "Visible on the portal",
+      "save": "Save",
+      "saved": "Saved",
+      "view": "Open the portal"
     }
   }
 }

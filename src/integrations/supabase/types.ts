@@ -8692,6 +8692,48 @@ export type Database = {
           },
         ]
       }
+      portal_profiles: {
+        Row: {
+          category: string
+          city: string
+          company_id: string
+          description: string
+          display_name: string
+          form_id: string
+          privacy_url: string
+          published: boolean
+          published_by: string | null
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          city: string
+          company_id: string
+          description?: string
+          display_name: string
+          form_id: string
+          privacy_url: string
+          published?: boolean
+          published_by?: string | null
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          city?: string
+          company_id?: string
+          description?: string
+          display_name?: string
+          form_id?: string
+          privacy_url?: string
+          published?: boolean
+          published_by?: string | null
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       power_dialer_calls: {
         Row: {
           callback_at: string | null
@@ -10943,6 +10985,7 @@ export type Database = {
           objection_answers: Json
           price_note: string | null
           price_unit: string | null
+          public_listed: boolean
           required_needs: string[]
           requires_meeting: boolean
           status: string
@@ -10966,6 +11009,7 @@ export type Database = {
           objection_answers?: Json
           price_note?: string | null
           price_unit?: string | null
+          public_listed?: boolean
           required_needs?: string[]
           requires_meeting?: boolean
           status?: string
@@ -10989,6 +11033,7 @@ export type Database = {
           objection_answers?: Json
           price_note?: string | null
           price_unit?: string | null
+          public_listed?: boolean
           required_needs?: string[]
           requires_meeting?: boolean
           status?: string
@@ -13644,6 +13689,45 @@ export type Database = {
         Args: { _company_id: string; _request: Json }
         Returns: string
       }
+      portal_listings: {
+        Args: { _offer_id?: string; _slug?: string }
+        Returns: {
+          category: string
+          city: string
+          company_description: string
+          company_name: string
+          consent_text: string
+          currency: string
+          not_included: string
+          offer_description: string
+          offer_id: string
+          offer_name: string
+          price_note: string
+          price_unit: string
+          privacy_url: string
+          slug: string
+          unit_price: number
+          unit_price_incl_vat: number
+          vat_rate: number
+        }[]
+      }
+      portal_request: {
+        Args: {
+          _consent: Json
+          _elapsed_ms?: number
+          _expected_total: number
+          _fields: Json
+          _honeypot?: string
+          _ip_hash: string
+          _offer_id: string
+          _origin: string
+          _preferred_time: string
+          _quantity: number
+          _slug: string
+          _submission_key: string
+        }
+        Returns: Json
+      }
       propose_ads_optimizations: {
         Args: { _company_id: string; _min_spend?: number }
         Returns: Json
@@ -14189,6 +14273,18 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_portal_profile: {
+        Args: {
+          _category: string
+          _city: string
+          _description: string
+          _display_name: string
+          _origin: string
+          _privacy_url: string
+          _published: boolean
+        }
+        Returns: string
       }
       set_sales_autopilot: {
         Args: {
