@@ -106,8 +106,10 @@ test("publish on the portal and receive a request from a visitor", async ({ brow
   await page.getByText(offerName).waitFor();
   await visible(page, info, "list");
   await page.getByText(offerName).click();
-  await page.getByRole("heading", { name: offerName }).or(page.getByText(offerName)).first().waitFor();
-  await page.getByRole("link", { name: "QA Vinduer og Ejendomsservice ApS" }).click();
+  // The list still shows the offer's name, so wait for the offer page itself. Exact name:
+  // other viewports' runs leave offers from the same company in the list.
+  await page.waitForURL(/\/tilbud\/[^/?]+\/[0-9a-f-]{36}/);
+  await page.getByRole("link", { name: "QA Vinduer og Ejendomsservice ApS", exact: true }).click();
   await page.getByRole("heading", { level: 1, name: "QA Vinduer og Ejendomsservice ApS" }).waitFor();
   await visible(page, info, "company");
   await page.getByText(offerName).click();
