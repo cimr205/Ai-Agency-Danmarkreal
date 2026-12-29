@@ -83,3 +83,31 @@ begin
 end; $$;
 revoke all on function public.ingest_meta_lead(uuid,uuid,text,text,text,text,text,text,text,text,timestamptz,jsonb) from public,anon,authenticated;
 grant execute on function public.ingest_meta_lead(uuid,uuid,text,text,text,text,text,text,text,text,timestamptz,jsonb) to service_role;
+
+-- A Page is claimed in both routing tables or in neither. Two workspaces that
+-- connect the same Page at once are serialised, and the second one gets false.
+create or replace function public.claim_meta_page(
+  p_company_id uuid, p_connection_id uuid, p_page_id text,
+  p_page_name text, p_token_ciphertext text, p_token_iv text
+) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.role() <> 'service_role' then raise exception 'Service role required' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('meta-page:' || p_page_id, 0));
+  if exists (select 1 from public.meta_pages where page_id = p_page_id and company_id <> p_company_id)
+     or exists (select 1 from public.meta_webhook_sources where page_id = p_page_id and company_id <> p_company_id) then
+    return false;
+  end if;
+  insert into public.meta_pages (company_id, meta_connection_id, page_id, page_name, page_access_token_ciphertext, page_token_iv)
+  values (p_company_id, p_connection_id, p_page_id, p_page_name, p_token_ciphertext, p_token_iv)
+  on conflict (page_id) do update set
+    meta_connection_id = excluded.meta_connection_id, page_name = excluded.page_name,
+    page_access_token_ciphertext = excluded.page_access_token_ciphertext, page_token_iv = excluded.page_token_iv,
+    leadgen_subscribed = false, updated_at = now();
+  insert into public.meta_webhook_sources (company_id, meta_connection_id, page_id)
+  values (p_company_id, p_connection_id, p_page_id)
+  on conflict (page_id) do update set meta_connection_id = excluded.meta_connection_id;
+  return true;
+end; $$;
+revoke all on function public.claim_meta_page(uuid,uuid,text,text,text,text) from public,anon,authenticated;
+grant execute on function public.claim_meta_page(uuid,uuid,text,text,text,text) to service_role;

@@ -70,7 +70,13 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
     const accessToken = longBody.access_token ?? shortBody.access_token
     const expiresIn = longBody.expires_in ?? shortBody.expires_in
     const me = await graph('me?fields=id,name', accessToken)
-    const accounts = await graph('me/adaccounts?fields=id,name,account_id,account_status,currency,business{id,name}&limit=100', accessToken)
+    // Someone who granted only Page permissions can still receive leads.
+    let accounts: { data?: Record<string, unknown>[] } = {}
+    try {
+      accounts = await graph('me/adaccounts?fields=id,name,account_id,account_status,currency,business{id,name}&limit=100', accessToken)
+    } catch (cause) {
+      console.error('Meta ad accounts could not be read', cause instanceof Error ? cause.message : String(cause))
+    }
     const encrypted = await encryptMetaToken(accessToken)
     // What the person actually granted; they can untick permissions in the dialog.
     const permissions = await graph('me/permissions', accessToken)

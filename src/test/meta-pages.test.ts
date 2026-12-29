@@ -3,7 +3,7 @@ import { connectPages, removePages, type Graph } from '../../supabase/functions/
 
 type Row = Record<string, unknown>;
 
-/** Just enough of the query builder, with the unique page_id of both tables. */
+/** Just enough of the query builder; claim_meta_page is covered for real in the database tests. */
 function fakeDb(seed: Record<string, Row[]> = {}) {
   const tables: Record<string, Row[]> = { meta_pages: [], meta_webhook_sources: [], ...seed };
   const from = (table: string) => {
@@ -17,11 +17,6 @@ function fakeDb(seed: Record<string, Row[]> = {}) {
       return { data: rows, error: null };
     };
     const chain = {
-      insert: async (row: Row) => {
-        if (tables[table].some((r) => r.page_id === row.page_id)) return { error: { code: '23505', message: 'duplicate' } };
-        tables[table].push({ id: `${table}-${row.page_id}`, ...row });
-        return { error: null };
-      },
       update: (values: Row) => { change = values; return chain; },
       delete: () => { remove = true; return chain; },
       select: () => chain,
@@ -30,13 +25,19 @@ function fakeDb(seed: Record<string, Row[]> = {}) {
     };
     return chain;
   };
-  return { tables, from };
+  const rpc = async (_name: string, args: Row) => {
+    if (tables.meta_pages.some((r) => r.page_id === args.p_page_id && r.company_id !== args.p_company_id)) return { data: false, error: null };
+    tables.meta_pages.push({ company_id: args.p_company_id, page_id: args.p_page_id, page_access_token_ciphertext: args.p_token_ciphertext, leadgen_subscribed: false });
+    tables.meta_webhook_sources.push({ company_id: args.p_company_id, page_id: args.p_page_id });
+    return { data: true, error: null };
+  };
+  return { tables, from, rpc };
 }
 
 const encrypt = async (token: string) => ({ ciphertext: `enc:${token}`, iv: 'iv' });
 const decrypt = async (ciphertext: string) => ciphertext.slice(4);
 const graph = (fields: string[] = []) => vi.fn<Graph>(async (path, _token, method = 'GET') =>
-  method === 'GET' && path.endsWith('/subscribed_apps') ? { data: [{ id: 'app', subscribed_fields: fields }] } : { success: true });
+  method === 'GET' && path.includes('/subscribed_apps?fields=') ? { data: [{ id: 'app', subscribed_fields: fields }] } : { success: true });
 
 describe('Meta page linking', () => {
   it('routes the page to the company and keeps the fields already subscribed', async () => {
@@ -75,5 +76,20 @@ describe('Meta page linking', () => {
     await removePages({ db, graph: call, appId: 'app', companyId: 'co-1' }, decrypt);
     expect(db.tables.meta_pages).toEqual([theirs]);
     expect(db.tables.meta_webhook_sources).toHaveLength(0);
+  });
+
+  it('unsubscribes before it releases the page, keeping the other fields', async () => {
+    const mine = { page_id: '1', company_id: 'co-1', page_access_token_ciphertext: 'enc:tok', page_token_iv: 'iv' };
+    const db = fakeDb({ meta_pages: [mine] });
+    const heldWhileCalling: number[] = [];
+    const inner = graph(['feed', 'leadgen']);
+    const call = vi.fn<Graph>(async (path, token, method) => {
+      heldWhileCalling.push(db.tables.meta_pages.length);
+      return inner(path, token, method);
+    });
+    await removePages({ db, graph: call, appId: 'app', companyId: 'co-1' }, decrypt);
+    expect(call).toHaveBeenCalledWith('1/subscribed_apps?subscribed_fields=feed', 'tok', 'POST');
+    expect(heldWhileCalling).toEqual([1, 1]);
+    expect(db.tables.meta_pages).toHaveLength(0);
   });
 });

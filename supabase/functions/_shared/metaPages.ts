@@ -43,20 +43,17 @@ export async function listPages(graph: Graph, userToken: string): Promise<MetaPa
 
 /** The fields this app already receives for a Page; a new subscription replaces the list. */
 async function subscribedFields(graph: Graph, pageId: string, token: string, appId: string): Promise<string[]> {
-  const body = await graph(`${pageId}/subscribed_apps`, token);
-  const own = ((body.data ?? []) as Array<{ id?: string; subscribed_fields?: string[] }>).find((app) => app.id === appId);
-  return own?.subscribed_fields ?? [];
-}
-
-/** Writes the company row for a Page. False when another workspace holds it. */
-async function claim(db: Db, table: 'meta_pages' | 'meta_webhook_sources', companyId: string, pageId: string, values: Record<string, unknown>): Promise<boolean> {
-  const { error } = await db.from(table).insert({ ...values, company_id: companyId, page_id: pageId });
-  if (!error) return true;
-  if (error.code !== '23505') throw new Error(`${table}: ${error.message}`);
-  const { data, error: updateError } = await db.from(table).update(values)
-    .eq('page_id', pageId).eq('company_id', companyId).select('id');
-  if (updateError) throw new Error(`${table}: ${updateError.message}`);
-  return Array.isArray(data) && data.length > 0;
+  let after = '';
+  for (let i = 0; i < 20; i++) {
+    const body = await graph(`${pageId}/subscribed_apps?fields=id,subscribed_fields&limit=100${after}`, token);
+    const own = ((body.data ?? []) as Array<{ id?: string; subscribed_fields?: string[] }>).find((app) => app.id === appId);
+    if (own) return own.subscribed_fields ?? [];
+    const paging = body.paging as { next?: string; cursors?: { after?: string } } | undefined;
+    if (!paging?.next || !paging.cursors?.after) return [];
+    after = `&after=${encodeURIComponent(paging.cursors.after)}`;
+  }
+  // Guessing an empty list here would overwrite or delete what is subscribed.
+  throw new Error('Meta subscription list is too long to read');
 }
 
 export async function connectPages(
@@ -70,13 +67,13 @@ export async function connectPages(
     if (!page.access_token) { result.failed++; continue; }
     try {
       const secret = await encrypt(page.access_token);
-      const owned = await claim(db, 'meta_pages', companyId, page.id, {
-        meta_connection_id: connectionId, page_name: page.name ?? null,
-        page_access_token_ciphertext: secret.ciphertext, page_token_iv: secret.iv,
-        leadgen_subscribed: false, updated_at: new Date().toISOString(),
+      // Claiming also creates the routing row, so no lead is unmatched once Meta starts sending.
+      const { data: owned, error: claimError } = await db.rpc('claim_meta_page', {
+        p_company_id: companyId, p_connection_id: connectionId, p_page_id: page.id, p_page_name: page.name ?? null,
+        p_token_ciphertext: secret.ciphertext, p_token_iv: secret.iv,
       });
-      // The routing row exists before Meta starts sending, so no lead is unmatched.
-      if (!owned || !await claim(db, 'meta_webhook_sources', companyId, page.id, { meta_connection_id: connectionId })) {
+      if (claimError) throw new Error(claimError.message);
+      if (!owned) {
         result.taken++;
         continue;
       }
@@ -95,8 +92,10 @@ export async function connectPages(
 }
 
 /**
- * Removes the workspace\'s Pages, except those in `keep`. Unsubscribing at Meta
- * is best effort: once the rows are gone no lead can reach the workspace.
+ * Removes the workspace\'s Pages, except those in `keep`. Meta is told first:
+ * while the rows exist no other workspace can claim the Page and have its new
+ * subscription removed by this one. Unsubscribing is best effort, and once the
+ * rows are gone no lead can reach the workspace.
  */
 export async function removePages(
   { db, graph, appId, companyId }: Deps,
@@ -108,18 +107,19 @@ export async function removePages(
   if (error) throw new Error(error.message);
   for (const page of (data ?? []) as Array<{ page_id: string; page_access_token_ciphertext: string | null; page_token_iv: string | null }>) {
     if (keep.includes(page.page_id)) continue;
+    if (page.page_access_token_ciphertext && page.page_token_iv) {
+      try {
+        const token = await decrypt(page.page_access_token_ciphertext, page.page_token_iv);
+        const rest = (await subscribedFields(graph, page.page_id, token, appId)).filter((field) => field !== 'leadgen');
+        if (rest.length) await graph(`${page.page_id}/subscribed_apps?subscribed_fields=${rest.join(',')}`, token, 'POST');
+        else await graph(`${page.page_id}/subscribed_apps`, token, 'DELETE');
+      } catch (cause) {
+        console.error('Meta page could not be unsubscribed', cause instanceof Error ? cause.message : String(cause));
+      }
+    }
     for (const table of ['meta_webhook_sources', 'meta_pages']) {
       const { error: deleteError } = await db.from(table).delete().eq('company_id', companyId).eq('page_id', page.page_id);
       if (deleteError) throw new Error(`${table}: ${deleteError.message}`);
-    }
-    if (!page.page_access_token_ciphertext || !page.page_token_iv) continue;
-    try {
-      const token = await decrypt(page.page_access_token_ciphertext, page.page_token_iv);
-      const rest = (await subscribedFields(graph, page.page_id, token, appId)).filter((field) => field !== 'leadgen');
-      if (rest.length) await graph(`${page.page_id}/subscribed_apps?subscribed_fields=${rest.join(',')}`, token, 'POST');
-      else await graph(`${page.page_id}/subscribed_apps`, token, 'DELETE');
-    } catch (cause) {
-      console.error('Meta page could not be unsubscribed', cause instanceof Error ? cause.message : String(cause));
     }
   }
 }
