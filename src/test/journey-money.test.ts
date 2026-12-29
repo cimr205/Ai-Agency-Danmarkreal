@@ -75,11 +75,15 @@ describe('quote mail (ARCH-1)', () => {
   const rpcs = { check_outreach: { allowed: true, reason: 'customer_request' }, journey_gate_action: { go: true, action_id: 'a1' } };
   const journey = { stage: 'quote_draft', next_action: 'quote.send' };
 
-  it('moves the journey only after the mail is accepted', async () => {
+  it('records delivery only through the action that completes the send', async () => {
     const w = world(tables, rpcs);
     const out = await run(w.ports, journey); expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'done' });
-    expect(w.names()).toContain('ai_send_quote');
-    expect(w.names()).toContain('journey_quote_delivered');
+    // Neither the quote nor the journey moves before the mail: no call that marks it sent.
+    expect(w.names()).toContain('ai_prepare_quote_delivery');
+    expect(w.names()).not.toContain('ai_send_quote');
+    expect(w.calls.find((c) => c[0] === 'journey_finish_action')?.[1]).toMatchObject({ _action_id: 'a1', _ok: true });
+    // A separate advancing call would be lost if the worker died after finishing the action.
+    expect(w.names()).not.toContain('journey_quote_delivered');
     expect(w.send).toHaveBeenCalledTimes(1);
   });
 
@@ -87,6 +91,6 @@ describe('quote mail (ARCH-1)', () => {
     const w = world(tables, rpcs);
     w.send.mockRejectedValueOnce(new Error('gmail 503'));
     expect((await run(w.ports, journey)).outcome).toBe('retry');
-    expect(w.names()).not.toContain('journey_quote_delivered');
+    expect(w.calls.find((c) => c[0] === 'journey_finish_action')?.[1]).toMatchObject({ _ok: false });
   });
 });

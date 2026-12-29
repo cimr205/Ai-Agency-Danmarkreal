@@ -615,20 +615,18 @@ const quoteSend: Handler = async (p, ctx) => {
   const r = await sendEmail(p, ctx, {
     ...preview, purpose: "service", gateKey: `quote.send.${q.id}`, title: `Send tilbud til ${ctx.customer.name}`, why: "Tilbuddet er klar",
     extraInput: { quote_id: q.id, total: q.total },
-    // Only after the gate: mark the quote sent and mint a fresh acceptance link.
+    // Only after the gate: mint a fresh acceptance link. The quote and the journey
+    // move when journey_finish_action records the delivery, in one transaction.
     prepare: async () => {
       const token = p.randomToken();
       const hash = await p.sha256Hex(token);
       const current = await one(p.db.from("quotes").select("status").eq("id", q.id).maybeSingle());
-      await call(p.db, current?.status === "draft" ? "ai_send_quote" : "ai_reissue_quote_link",
+      await call(p.db, current?.status === "draft" ? "ai_prepare_quote_delivery" : "ai_reissue_quote_link",
         { _company_id: ctx.j.company_id, _quote_id: q.id, _token_hash: hash, _actor: ctx.actor });
       return compose(`${p.appUrl.replace(/\/$/, "")}/da/q/${token}`).body;
     },
   });
-  if (!r.sent) return r.outcome;
-  // Only now that the mail is out does the journey move on to following it up.
-  await call(p.db, "journey_quote_delivered", { _company_id: ctx.j.company_id, _quote_id: q.id });
-  return { outcome: "done" };
+  return r.sent ? { outcome: "done" } : r.outcome;
 };
 
 const quoteFollowUp: Handler = async (p, ctx) => {
