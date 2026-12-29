@@ -1,5 +1,5 @@
 begin;
-select plan(9);
+select plan(12);
 
 -- Every table and column restriction the migrations declare.
 select is_empty($$
@@ -498,6 +498,16 @@ select is_empty($$
     and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
 $$, 'no unexpected function is callable without login');
 
+select is_empty($$
+  select p.oid::regprocedure::text from pg_proc p
+  where p.pronamespace = 'public'::regnamespace
+    and p.proname in ('bootstrap_company_profile','bootstrap_company_admin','get_active_webhooks_for_event',
+      'cleanup_old_sessions','company_has_access','increment_campaign_opens','increment_campaign_unsubs',
+      'log_activity','update_webhook_counters','resolve_mcp_token','strategy_arm_stats')
+    and (has_function_privilege('authenticated', p.oid, 'execute')
+         or not has_function_privilege('service_role', p.oid, 'execute'))
+$$, 'server-only functions are for the server alone');
+
 insert into auth.users(id, email) values
   ('84000000-0000-0000-0000-0000000000a1', 'boundary-admin-a@example.test'),
   ('84000000-0000-0000-0000-0000000000b1', 'boundary-user-b@example.test'),
@@ -517,6 +527,8 @@ insert into public.employee_profiles(user_id, company_id, employee_id, full_name
 select is(public.get_user_company_id('84000000-0000-0000-0000-0000000000b1'),
   '84000000-0000-0000-0000-00000000000b'::uuid, 'another company cannot lock a user out');
 
+insert into public.meta_connections(company_id, status) values ('84000000-0000-0000-0000-00000000000a', 'connected');
+
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"84000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
 select throws_ok($$
@@ -529,14 +541,16 @@ select throws_ok($$ select public.bootstrap_company_profile('84000000-0000-0000-
 set local request.jwt.claims to '{"sub":"84000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 select throws_ok($$ update public.profiles set company_id = '84000000-0000-0000-0000-00000000000b'
   where user_id = '84000000-0000-0000-0000-0000000000a1' $$, '42501', null, 'a user cannot move to another company');
-select lives_ok($$ update public.profiles set onboarding_goal = null
+select lives_ok($$ update public.profiles set onboarding_goal = 'crm'
   where user_id = '84000000-0000-0000-0000-0000000000a1' $$, 'onboarding can still save the goal');
+select is((select onboarding_goal from public.profiles where user_id = '84000000-0000-0000-0000-0000000000a1'),
+  'crm', 'the goal was stored');
 select throws_ok($$
   insert into public.user_roles(user_id, company_id, role)
   values ('84000000-0000-0000-0000-0000000000a1', '84000000-0000-0000-0000-00000000000b', 'manager')
 $$, '42501', null, 'an admin cannot write roles into another company');
-select lives_ok($$ select count(id) from public.meta_connections where status = 'connected' $$,
-  'the connection overview can still count Meta');
+select is((select count(id) from public.meta_connections where status = 'connected'),
+  1::bigint, 'the connection overview can still count Meta');
 
 select * from finish();
 rollback;
