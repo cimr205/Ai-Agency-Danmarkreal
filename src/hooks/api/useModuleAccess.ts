@@ -15,7 +15,9 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
 
 // Maps a route path (relative, e.g. "crm/leads") to its module key, for
 // gating direct URL navigation the same way the sidebar is gated.
-export function pathToModule(path: string): ModuleKey | null {
+export function pathToModule(rawPath: string): ModuleKey | null {
+  // The router ignores case and extra slashes, so this has to as well.
+  const path = rawPath.toLowerCase().replace(/\/{2,}/g, '/').replace(/^\/|\/$/g, '');
   // Every user needs their own profile and the help centre.
   if (path === 'settings/profile' || path === 'help') return null;
   if (path.startsWith('crm/')) return 'crm';

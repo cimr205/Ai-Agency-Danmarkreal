@@ -36,7 +36,7 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
     const onExternalOpen = (e: Event) => {
       const prompt = (e as CustomEvent<{ prompt?: string }>).detail?.prompt;
       setOpen(true);
-      if (prompt) setValue(prompt);
+      if (prompt) { setValue(prompt); setPendingConfirm(null); setReply(null); }
     };
     window.addEventListener(AMBIENT_AI_OPEN_EVENT, onExternalOpen);
     return () => window.removeEventListener(AMBIENT_AI_OPEN_EVENT, onExternalOpen);
@@ -45,7 +45,7 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
   useEffect(() => {
     if (!openSignal) return;
     setOpen(true);
-    if (openSignal.prompt) setValue(openSignal.prompt);
+    if (openSignal.prompt) { setValue(openSignal.prompt); setPendingConfirm(null); setReply(null); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openSignal?.nonce]);
 
@@ -102,14 +102,14 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
                 <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   {t("ambientAI.title")}
                 </span>
-                <button type="button" aria-label={tx('Luk', 'Close')} onClick={() => setOpen(false)} className="ml-auto text-muted-foreground hover:text-foreground">
+                <button type="button" aria-label={tx('Luk', 'Close')} onClick={() => { setOpen(false); setReply(null); setPendingConfirm(null); setValue(""); }} className="ml-auto text-muted-foreground hover:text-foreground">
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
               <form onSubmit={(e) => { e.preventDefault(); run(false); }} className="p-5 space-y-4">
                 <Input
-                  autoFocus value={value} onChange={(e) => setValue(e.target.value)}
+                  autoFocus value={value} onChange={(e) => { setValue(e.target.value); setPendingConfirm(null); }}
                   placeholder={t("ambientAI.placeholder")}
                   className="border-0 bg-transparent text-base focus-visible:ring-0 px-0 placeholder:text-muted-foreground/50"
                   disabled={ai.isPending}
@@ -127,7 +127,7 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
                   </span>
                   <div className="flex items-center gap-2">
                     {pendingConfirm && (
-                      <button type="button" onClick={() => run(true)}
+                      <button type="button" onClick={() => run(true)} disabled={ai.isPending}
                         className="h-8 rounded-md bg-foreground px-3 text-xs font-medium text-background hover:opacity-90">
                         {t("ambientAI.confirmAndExecute")}
                       </button>

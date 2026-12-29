@@ -47,6 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Whose session is current. Late responses for anyone else are dropped, and a
   // change of person empties the query cache (also when it happens in another tab).
   const activeUserIdRef = useRef<string | null>(null);
+  // One join/accept run at a time; the profile is read only after it.
+  const redeemingRef = useRef<Promise<boolean> | null>(null);
 
   const fetchProfile = async (userId: string): Promise<UserProfile | null> => {
     const { data, error } = await supabase
@@ -80,11 +82,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(!!userId);
   };
 
+  // Join/accept that was started before signing in. A coded database error is
+  // final; an error without a code (network) keeps the value for the next try.
+  const redeem = async (key: string, run: (value: string) => PromiseLike<{ error: { code?: string; message: string } | null }>, alsoClear?: string) => {
+    const value = localStorage.getItem(key);
+    if (!value) return false;
+    let error: { code?: string; message: string } | null = null;
+    try {
+      ({ error } = await run(value));
+    } catch (e) {
+      error = { message: String(e) };
+    }
+    if (error) {
+      reportError(error, { module: 'auth', action: key });
+      toast.error(tx('Vi kunne ikke tilslutte dig virksomheden. Bed om en ny invitation eller kode.', 'We could not add you to the company. Ask for a new invitation or code.'));
+      if (!error.code) return false;
+    }
+    localStorage.removeItem(key);
+    if (alsoClear) localStorage.removeItem(alsoClear);
+    return !error;
+  };
+
+  const redeemPending = () => {
+    redeemingRef.current ??= (async () => {
+      const joined = await redeem('pending_company_code', (code) => supabase.rpc('join_company_by_code', { _code: code }), 'pending_company_id');
+      const accepted = await redeem('pending_invite_token', (token) => supabase.rpc('accept_invitation', { invite_token: token }));
+      return joined || accepted;
+    })().finally(() => { redeemingRef.current = null; });
+    return redeemingRef.current;
+  };
+
   const loadUser = async (userId: string, force = false) => {
     if (!force && lastLoadedUserIdRef.current === userId) return;
     lastLoadedUserIdRef.current = userId;
     const isCurrent = () => mountedRef.current && activeUserIdRef.current === userId;
     try {
+      await redeemPending();
+      if (!isCurrent()) return;
       const load = () => Promise.all([fetchProfile(userId), fetchRoles(userId)]);
       const [profile, userRoles] = await load().catch(load);
       if (isCurrent()) {
@@ -105,7 +139,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!session?.user) return;
     const profile = await fetchProfile(session.user.id);
     const current = activeUserIdRef.current;
-    if (mountedRef.current && profile && (!current || current === session.user.id)) setUser(profile);
+    // Signed out or switched while we waited: the answer is for someone else.
+    if (mountedRef.current && profile && current === session.user.id) setUser(profile);
   };
 
   // Monitoring only: tag error reports with opaque user/company ids.
@@ -123,38 +158,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }, 8000);
 
-    // Join/accept that was started before signing in. A coded database error is
-    // final; an error without a code (network) keeps the value for the next try.
-    const redeem = async (key: string, run: (value: string) => PromiseLike<{ error: { code?: string; message: string } | null }>, alsoClear?: string) => {
-      const value = localStorage.getItem(key);
-      if (!value) return;
-      let error: { code?: string; message: string } | null = null;
-      try {
-        ({ error } = await run(value));
-      } catch (e) {
-        error = { message: String(e) };
-      }
-      if (error) {
-        reportError(error, { module: 'auth', action: key });
-        toast.error(tx('Vi kunne ikke tilslutte dig virksomheden. Bed om en ny invitation eller kode.', 'We could not add you to the company. Ask for a new invitation or code.'));
-        if (!error.code) return;
-      }
-      localStorage.removeItem(key);
-      if (alsoClear) localStorage.removeItem(alsoClear);
-    };
-
-    const handlePendingCode = async () => {
-      await redeem('pending_company_code', (code) => supabase.rpc('join_company_by_code', { _code: code }), 'pending_company_id');
-      await redeem('pending_invite_token', (token) => supabase.rpc('accept_invitation', { invite_token: token }));
-    };
-
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
         setActiveUser(session.user.id);
         // Use setTimeout to avoid potential Supabase deadlock inside the auth callback
         setTimeout(async () => {
-          if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') await handlePendingCode();
-          if (mountedRef.current && activeUserIdRef.current === session.user.id) loadUser(session.user.id);
+          const userId = session.user.id;
+          if (!mountedRef.current || activeUserIdRef.current !== userId) return;
+          const alreadyLoaded = lastLoadedUserIdRef.current === userId;
+          if (!alreadyLoaded) await loadUser(userId);
+          else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+            if (await redeemPending()) await loadUser(userId, true);
+          }
         }, 0);
       } else if (event === 'SIGNED_OUT') {
         setActiveUser(null);
@@ -174,7 +189,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (session?.user) {
         setActiveUser(session.user.id);
-        await handlePendingCode();
         await loadUser(session.user.id);
       } else {
         if (mountedRef.current) setIsLoading(false);

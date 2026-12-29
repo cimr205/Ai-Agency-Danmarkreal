@@ -23,8 +23,9 @@ export default function FinanceDashboard() {
   const { data: d, isLoading: dashLoading, isError: dashFailed, refetch: refetchDash } = useDashboard();
   const { data: allInvoicesData, isLoading: invLoading, isError: invFailed, refetch: refetchInvoices } = useInvoices();
   const allInvoices = useMemo(() => allInvoicesData ?? [], [allInvoicesData]);
-  const { data: payments = [], isLoading: payLoading } = usePayments();
-  const isLoading = dashLoading || invLoading;
+  const { data: paymentsData, isLoading: payLoading, isError: payFailed, refetch: refetchPayments } = usePayments();
+  const payments = useMemo(() => paymentsData ?? [], [paymentsData]);
+  const isLoading = dashLoading || invLoading || payLoading;
   // Open invoices count with what is still owed, not their original amount.
   const invoices = useMemo(() => allInvoices.map(i => isOpenInvoice(i.status)
     ? { ...i, amount: Math.max(0, Number(i.amount) - sumReceived(payments.filter(p => p.invoice_id === i.id))) }
@@ -45,8 +46,8 @@ export default function FinanceDashboard() {
   const delta = lastMonthValue > 0 ? Math.round(((monthValue - lastMonthValue) / lastMonthValue) * 100) : null;
   const revenue = d?.revenueByDay ?? [];
 
-  if ((dashFailed && !d) || (invFailed && !allInvoicesData)) {
-    return <ErrorState title={tx('Vi kunne ikke hente dine økonomital.', 'We could not load your finance figures.')} onRetry={() => { void refetchDash(); void refetchInvoices(); }} />;
+  if ((dashFailed && !d) || (invFailed && !allInvoicesData) || (payFailed && !paymentsData)) {
+    return <ErrorState title={tx('Vi kunne ikke hente dine økonomital.', 'We could not load your finance figures.')} onRetry={() => { void refetchDash(); void refetchInvoices(); void refetchPayments(); }} />;
   }
 
   return (

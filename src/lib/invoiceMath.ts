@@ -1,6 +1,12 @@
 // One place for invoice money so creating and editing a draft cannot disagree.
 
-export const roundOre = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+// The toFixed step undoes binary noise first: 4.02 × 25 % is 1.005, not 1.00499999.
+export const roundOre = (n: number) => Math.round(Number(((Number(n) || 0) * 100).toFixed(6))) / 100;
+
+/** Lines copied from a quote have no `total`; derive it from quantity × price. */
+export function withLineTotals<T extends { quantity?: number; unit_price?: number; total?: number }>(lines: T[]): (T & { total: number })[] {
+  return lines.map(l => ({ ...l, total: Number.isFinite(l.total) ? Number(l.total) : roundOre(Number(l.quantity) * Number(l.unit_price)) }));
+}
 
 /** Totals for invoice lines. With `inclusive`, the line totals already contain VAT. */
 export function invoiceTotals(lines: { total: number }[], vatRate: number, inclusive: boolean) {
@@ -17,6 +23,8 @@ export function invoiceTotals(lines: { total: number }[], vatRate: number, inclu
  */
 export function linesIncludeVat(invoice: { lines: { total: number }[]; subtotal: number | null; amount: number | null; vat_rate: number | null }): boolean {
   if (!invoice.vat_rate) return false;
-  const lineSum = roundOre(invoice.lines.reduce((s, l) => s + l.total, 0));
-  return Math.abs(lineSum - Number(invoice.amount)) <= 0.02 && Math.abs(lineSum - Number(invoice.subtotal)) > 0.02;
+  const lineSum = invoice.lines.reduce((s, l) => s + l.total, 0);
+  const ore = (n: number) => Math.abs(Math.round((lineSum - n) * 100));
+  const toTotal = ore(Number(invoice.amount));
+  return toTotal <= 2 && toTotal < ore(Number(invoice.subtotal));
 }

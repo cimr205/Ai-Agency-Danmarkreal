@@ -222,17 +222,21 @@ export default function LeadsPage() {
   }, []);
 
   // Open a specific lead's detail sheet if navigated with ?leadId=... (e.g. from the dashboard follow-up feed)
+  const deepLinkId = searchParams.get('leadId');
   useEffect(() => {
-    const deepLinkId = searchParams.get('leadId');
     if (!deepLinkId) return;
+    let stale = false;
     (async () => {
       const { data } = await supabase.from('customers').select('*').eq('id', deepLinkId).eq('record_type', 'lead').single();
+      if (stale) return;
       if (data) openLeadDetail(data as Lead);
-      searchParams.delete('leadId');
-      setSearchParams(searchParams, { replace: true });
+      const next = new URLSearchParams(searchParams);
+      next.delete('leadId');
+      setSearchParams(next, { replace: true });
     })();
+    return () => { stale = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [deepLinkId]);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearch(value);
@@ -331,7 +335,9 @@ export default function LeadsPage() {
   const callBlocked = selectedProtection?.state === 'protected' || selectedProtection?.state === 'checking';
   const relatedDeals = selectedLead ? (allDeals ?? []).filter((d: Deal) => d.customer_id === selectedLead.id || (!!selectedLead.converted_customer_id && d.customer_id === selectedLead.converted_customer_id)) : [];
 
+  const openedRef = useRef(0);
   const openLeadDetail = (lead: Lead) => {
+    openedRef.current += 1;
     setSelectedLead(lead);
     setEditNotes(lead.notes || '');
     setEditPhone(lead.phone || '');
@@ -1217,13 +1223,16 @@ export default function LeadsPage() {
           if (dirty) {
             // Keep the saved number, but don't lose the other edits.
             if (vatEditInvalid) toast.error(t('clients.invalidVat'));
+            const lead = selectedLead;
+            const opened = openedRef.current;
             updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: vatEditInvalid ? selectedLead.vat_number : editVat.trim() || null, tags: editTags, industry: editIndustry || null } })
               .then(() => toast.success(t('common.saved')))
               .catch(() => {
                 toast.error(t('common.error'));
-                // Reopen with what was typed, unless another lead is open by now.
-                const lead = selectedLead;
-                setSelectedLead(current => current ?? lead);
+                // Reopen with what was typed. If another lead has been opened since, the
+                // fields now belong to that one, so only name what was not saved.
+                if (openedRef.current === opened) setSelectedLead(lead);
+                else toast.error(`${tx('Ikke gemt', 'Not saved')}: ${lead.name}`);
               });
           }
         }

@@ -61,7 +61,7 @@ export function ComposeDialog({ open, onOpenChange, mode, initial, sending, onSe
   const handleSend = async () => {
     if (!canSend) return;
     const failed = await onSend({ to, cc, subject, body });
-    if (failed && failed.length > 0) setTo(failed.join(', '));
+    if (failed) setTo(failed.join(', '));
   };
 
   return (

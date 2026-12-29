@@ -21,6 +21,7 @@ export function parseDelimited(text: string): string[][] {
       rows.push(row); row = [];
     } else field += c;
   }
+  if (quoted) throw new Error('Unterminated quoted field in the CSV file');
   row.push(field.trim());
   rows.push(row);
   return rows.filter(r => r.some(v => v));

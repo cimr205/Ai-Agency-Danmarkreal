@@ -17,4 +17,8 @@ describe('csv', () => {
     const aliases = { name: ['name', 'navn'], email: ['email'], company_name: ['company', 'company_name'] };
     expect(mapCsvHeaders(['company_name', 'name', 'email'], aliases)).toEqual({ company_name: 'company_name', name: 'name', email: 'email' });
   });
+
+  it('refuses a file with an unclosed quote instead of swallowing the rows', () => {
+    expect(() => parseDelimited('name,email\n"Ada,a@example.test\nBo,b@example.test')).toThrow();
+  });
 });

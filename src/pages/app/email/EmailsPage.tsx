@@ -66,7 +66,8 @@ export default function EmailsPage() {
   const lastSynced = gmailAccount.data?.last_synced_at;
   const ownAddress = gmailAccount.data?.email_address;
 
-  const { data: emails = [], isLoading: emailsLoading, isError: emailsFailed, refetch: refetchEmails } = useEmails();
+  const { data: emailData, isLoading: emailsLoading, isError: emailsFailed, refetch: refetchEmails } = useEmails();
+  const emails = useMemo(() => emailData ?? [], [emailData]);
 
   useEffect(() => {
     if (searchParams.get('gmail_connected') === 'true') {
@@ -297,30 +298,36 @@ export default function EmailsPage() {
     setSendingCompose(true);
     let sent = 0;
     const failed: string[] = [];
+    const uncertain: string[] = [];
     for (const to of recipients) {
       try {
         await sendEmail.mutateAsync({
           to,
           subject: payload.subject,
           message: payload.body,
-          cc: payload.cc.trim() || undefined,
-          reply_to_message_id: replyContext ? (replyContext.thread_id || replyContext.gmail_id) : undefined,
+          // Copy recipients get one mail, not one per recipient.
+          cc: sent === 0 ? payload.cc.trim() || undefined : undefined,
+          reply_to_message_id: replyContext ? (replyContext.gmail_id || replyContext.id) : undefined,
         });
         sent++;
-      } catch {
-        failed.push(to);
+      } catch (err) {
+        const error = err as { kind?: string; body?: { message_id?: unknown } };
+        if (error.body?.message_id) sent++; // delivered, only saving it failed
+        else if (error.kind === 'network' || error.kind === 'relay') uncertain.push(to);
+        else failed.push(to);
       }
     }
     setSendingCompose(false);
-    if (failed.length === 0) {
+    if (failed.length === 0 && uncertain.length === 0) {
       toast.success(
         composeMode === 'new'
           ? (sent === 1 ? t('pages.email.emailSent') : t('pages.email.emailsSent').replace('{count}', String(sent)))
           : t('pages.email.replySent')
       );
     } else {
-      toast.warning(t('pages.email.sentWithErrors').replace('{sent}', String(sent)).replace('{errors}', String(failed.length)));
-      // Keep the draft open with only the recipients that still need it.
+      toast.warning(t('pages.email.sentWithErrors').replace('{sent}', String(sent)).replace('{errors}', String(failed.length + uncertain.length)));
+      if (uncertain.length > 0) toast.warning(`${tx('Kan være sendt – tjek Sendt, før du prøver igen', 'May have been sent – check Sent before retrying')}: ${uncertain.join(', ')}`, { duration: 15000 });
+      // Keep the draft open with only the recipients that are known to need it.
       return failed;
     }
     setComposeOpen(false);
@@ -342,7 +349,7 @@ export default function EmailsPage() {
     );
   }
 
-  if (gmailAccount.isError || emailsFailed) {
+  if ((gmailAccount.isError && !gmailAccount.data) || (emailsFailed && !emailData)) {
     return (
       <div className="workspace-theme space-y-6">
         <h1 className="text-2xl font-bold text-foreground">{t('pages.email.smartInbox')}</h1>

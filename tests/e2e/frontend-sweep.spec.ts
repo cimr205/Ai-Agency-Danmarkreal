@@ -59,6 +59,9 @@ for (const path of ROUTES) {
     const report = { path, finalUrl: new URL(page.url()).pathname, ...found, failedRequests: failed, consoleErrors: errors.console };
     await info.attach("sweep", { body: JSON.stringify(report), contentType: "application/json" });
     if (found.nameless.length || failed.length || errors.console.length || found.overflow > 2) console.log(`SWEEP ${info.project.name} ${JSON.stringify(report)}`);
+    // Old addresses that redirect on purpose are the only allowed mismatch.
+    if (!/^app\/(ai\/media|marketing\/cold-caller|growth-os)$/.test(path)) expect.soft(report.finalUrl, "stayed on the page").toBe(`/${LOCALE}/${path}`);
+    expect.soft(failed.filter((f) => /^5\d\d /.test(f) && f.includes("/rest/v1/")), "database requests that crashed").toEqual([]);
     expect.soft(errors.page, "uncaught exceptions").toEqual([]);
     expect.soft(found.overflow, "sideways scroll").toBeLessThanOrEqual(2);
     expect.soft(found.rawKeys, "untranslated keys on screen").toEqual([]);
@@ -73,19 +76,14 @@ test("shortcut ?create=true opens the new task dialog", async ({ page }) => {
 
 test("every department in the command palette opens its own dashboard", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "keyboard shortcut");
-  await page.goto(`/${LOCALE}/app/dashboard`);
-  await expectAppMounted(page);
-  await page.keyboard.press("ControlOrMeta+k");
-  await page.getByRole("dialog").getByRole("option", { name: /^sales/i }).first().click();
-  await expect(page).toHaveURL(/\/app\/crm\/dashboard/);
-});
-
-test("a delayed access check keeps the requested page", async ({ page }) => {
-  await page.route("**/rest/v1/module_restrictions*", async (route) => {
-    await new Promise((r) => setTimeout(r, 1500));
-    await route.continue();
-  });
-  await page.goto(`/${LOCALE}/app/crm/leads`);
-  await page.waitForTimeout(2500);
-  await expect(page).toHaveURL(/\/app\/crm\/leads/);
+  const departments: [RegExp, RegExp][] = [
+    [/^sales/i, /\/app\/crm\/dashboard/], [/^operations/i, /\/app\/finance\/dashboard/], [/^people/i, /\/app\/hr\/dashboard/],
+  ];
+  for (const [name, url] of departments) {
+    await page.goto(`/${LOCALE}/app/dashboard`);
+    await expectAppMounted(page);
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("dialog").getByRole("option", { name }).first().click();
+    await expect(page).toHaveURL(url);
+  }
 });

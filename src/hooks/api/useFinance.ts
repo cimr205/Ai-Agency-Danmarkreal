@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { roundOre } from '@/lib/invoiceMath';
 import { supabase } from '@/integrations/supabase/client';
 import { DuplicateCustomerError, normalizeVat } from '@/lib/companyLookup';
 import { invokeFunction } from '@/lib/functions';
@@ -273,7 +273,7 @@ export function useUpdateInvoiceStatus() {
         ]);
         if (invoiceError || paymentsError) throw invoiceError || paymentsError;
         const alreadyPaid = sumReceived(payments ?? []);
-        const remaining = Number(invoice.amount) - alreadyPaid;
+        const remaining = roundOre(Number(invoice.amount) - alreadyPaid);
         if (remaining <= 0) return invoice;
         const { data, error } = await supabase.rpc('register_invoice_payment', {
           p_invoice_id: id, p_amount: remaining, p_payment_method: 'manual',
@@ -319,12 +319,14 @@ export function useBulkMarkInvoicesSent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (ids: string[]) => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('invoices')
         .update({ status: 'sent' as Enums<'invoice_status'> })
         .in('id', ids)
-        .eq('status', 'draft');
+        .eq('status', 'draft')
+        .select('id');
       if (error) throw error;
+      if (!data?.length) throw new Error('No invoices were updated');
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['invoices'] }),
   });
@@ -345,25 +347,35 @@ export function usePayments() {
   });
 }
 
+// Same key for a repeat of an unanswered attempt, so it cannot be booked twice.
+// It expires, so an intentional equal part-payment later is a new one.
+function paymentAttemptKey(signature: string): string {
+  const storageKey = `payment_attempt:${signature}`;
+  const [key, at] = (localStorage.getItem(storageKey) ?? '').split('|');
+  if (key && Date.now() - Number(at) < 10 * 60 * 1000) return key;
+  const fresh = crypto.randomUUID();
+  localStorage.setItem(storageKey, `${fresh}|${Date.now()}`);
+  return fresh;
+}
+
 export function useCreatePayment() {
   const qc = useQueryClient();
-  // Same key for a repeat of the same attempt, so a lost answer cannot book it twice.
-  const attempt = useRef<{ signature: string; key: string } | null>(null);
   return useMutation({
     mutationFn: async (input: { invoice_id: string; amount: number; payment_method?: string; status?: string }) => {
       const signature = `${input.invoice_id}:${input.amount}:${input.payment_method || 'manual'}`;
-      if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
+      const key = paymentAttemptKey(signature);
       const { data, error } = await supabase.rpc('register_invoice_payment', {
         p_invoice_id: input.invoice_id,
         p_amount: input.amount,
         p_payment_method: input.payment_method || 'manual',
-        p_idempotency_key: attempt.current.key,
+        p_idempotency_key: key,
       });
       if (error) throw error;
       return data;
     },
-    onSuccess: (_data, { invoice_id }) => {
-      attempt.current = null;
+    onSuccess: (_data, input) => {
+      const { invoice_id } = input;
+      localStorage.removeItem(`payment_attempt:${input.invoice_id}:${input.amount}:${input.payment_method || 'manual'}`);
       void closePaymentLink(invoice_id);
       qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       qc.invalidateQueries({ queryKey: ['payments'] });

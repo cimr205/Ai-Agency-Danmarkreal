@@ -7,6 +7,7 @@ let emit: (event: string, session: Session) => void;
 const getSession = vi.fn();
 const signOut = vi.fn();
 const profile = vi.fn();
+const rpc = vi.fn();
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
@@ -21,7 +22,7 @@ vi.mock('@/integrations/supabase/client', () => ({
           table === 'profiles' ? { single: () => profile(id) } : Promise.resolve({ data: [], error: null }),
       }),
     }),
-    rpc: vi.fn(),
+    rpc: (...args: unknown[]) => rpc(...args),
   },
 }));
 vi.mock('@/lib/sentry', () => ({ reportError: vi.fn(), setSentryUser: vi.fn() }));
@@ -46,6 +47,7 @@ describe('session isolation', () => {
     signOut.mockReset();
     profile.mockReset();
     profile.mockImplementation(async (id: string) => row(id));
+    rpc.mockReset();
     localStorage.clear();
   });
 
@@ -92,5 +94,30 @@ describe('session isolation', () => {
     profile.mockResolvedValueOnce({ data: null, error: { code: '', message: 'network' } });
     setup();
     await screen.findByText('a@example.test');
+  });
+
+  it('does not restore a signed-out person when a profile refresh answers late', async () => {
+    setup();
+    await screen.findByText('a@example.test');
+    let finish: (v: unknown) => void = () => {};
+    profile.mockImplementationOnce(() => new Promise(r => { finish = r; }));
+    let refresh: Promise<void> = Promise.resolve();
+    await act(async () => { refresh = api.refreshProfile(); });
+    await act(async () => emit('SIGNED_OUT', null));
+    await act(async () => { finish(row('a')); await refresh; });
+    expect(screen.getByText('nobody')).toBeInTheDocument();
+    expect(api.isAuthenticated).toBe(false);
+  });
+
+  it('reads the profile only after a pending join has finished', async () => {
+    localStorage.setItem('pending_company_code', 'ABC');
+    let finishJoin: (v: unknown) => void = () => {};
+    rpc.mockImplementation(() => new Promise(r => { finishJoin = r; }));
+    setup();
+    await act(async () => { emit('INITIAL_SESSION', { user: { id: 'a' } }); await new Promise(r => setTimeout(r, 10)); });
+    expect(profile).not.toHaveBeenCalled();
+    await act(async () => finishJoin({ error: null }));
+    await screen.findByText('a@example.test');
+    expect(rpc).toHaveBeenCalledTimes(1);
   });
 });

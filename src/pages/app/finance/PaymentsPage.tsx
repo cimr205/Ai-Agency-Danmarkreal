@@ -128,7 +128,7 @@ export default function PaymentsPage() {
                   <Select value={selectedInvoiceId} onValueChange={(v) => {
                     setSelectedInvoiceId(v);
                     const inv = unpaidInvoices.find(i => i.id === v);
-                    if (inv) setAmount(String(remainingOn(inv)));
+                    if (inv) setAmount(payments ? String(remainingOn(inv)) : '');
                   }}>
                     <SelectTrigger><SelectValue placeholder={t('payments.selectInvoice')} /></SelectTrigger>
                     <SelectContent>
@@ -171,11 +171,11 @@ export default function PaymentsPage() {
                   <Label>{t('payments.amount')} *</Label>
                   <Input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="10000" />
                   {selectedInvoice && (
-                    <p className="text-xs text-muted-foreground">{t('payments.invoiceAmount')}: {formatCurrency(Number(selectedInvoice.amount))} · {tx('Udestående', 'Outstanding')}: {formatCurrency(remainingOn(selectedInvoice))}</p>
+                    <p className="text-xs text-muted-foreground">{t('payments.invoiceAmount')}: {formatCurrency(Number(selectedInvoice.amount))} {payments ? <> · {tx('Udestående', 'Outstanding')}: {formatCurrency(remainingOn(selectedInvoice))}</> : null}</p>
                   )}
                 </div>
 
-                <Button onClick={handleCreate} disabled={createPayment.isPending} className="w-full">
+                <Button onClick={handleCreate} disabled={createPayment.isPending || !payments} className="w-full">
                   {createPayment.isPending ? t('payments.registering') : t('payments.registerBtn')}
                 </Button>
               </div>

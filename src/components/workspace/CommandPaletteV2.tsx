@@ -42,7 +42,7 @@ export function CommandPaletteV2({ open, onOpenChange }: Props) {
   }, [open, onOpenChange]);
 
   // Entity search (lazy — only when there's a query)
-  const { data: entities } = useQuery({
+  const { data: allEntities } = useQuery({
     queryKey: ["palette-entities", query],
     enabled: open && query.trim().length >= 2,
     staleTime: 30_000,
@@ -62,6 +62,15 @@ export function CommandPaletteV2({ open, onOpenChange }: Props) {
       };
     },
   });
+
+  // Search results and departments follow the same restrictions as the pages.
+  const crmBlocked = blockedModules.has('crm');
+  const entities = allEntities && {
+    customers: allEntities.customers,
+    deals: crmBlocked ? [] : allEntities.deals,
+    leads: crmBlocked ? [] : allEntities.leads,
+    invoices: blockedModules.has('finance') ? [] : allEntities.invoices,
+  };
 
   const allDestinations = useMemo(() => {
     const seen = new Set<string>();
@@ -86,8 +95,10 @@ export function CommandPaletteV2({ open, onOpenChange }: Props) {
     [allDestinations, q, t],
   );
   const filteredModes = useMemo(
-    () => (q ? MODES.filter(m => t(m.labelKey).toLowerCase().includes(q) || t(m.hintKey).toLowerCase().includes(q)) : MODES),
-    [q, t],
+    () => MODES
+      .filter(m => { const module = pathToModule(MODE_PATHS[m.id] ?? 'dashboard'); return !module || !blockedModules.has(module); })
+      .filter(m => !q || t(m.labelKey).toLowerCase().includes(q) || t(m.hintKey).toLowerCase().includes(q)),
+    [q, t, blockedModules],
   );
 
   const go = (path: string) => {

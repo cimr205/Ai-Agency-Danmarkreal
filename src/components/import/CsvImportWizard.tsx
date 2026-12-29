@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useMemo } from 'react';
+import { tx } from '@/lib/inlineI18n';
 import { parseDelimited, mapCsvHeaders } from '@/lib/csv';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -69,7 +70,9 @@ export function CsvImportWizard({ open, onOpenChange, onSuccess }: CsvImportWiza
     const lines = text.split(/\r?\n/).filter(l => l.trim());
     if (lines.length < 2) { toast.error(t('csvImport.needsHeaderAndRow')); return; }
 
-    const [headers, ...records] = parseDelimited(text);
+    let parsed: string[][];
+    try { parsed = parseDelimited(text); } catch { toast.error(tx('CSV-filen har et anførselstegn, der ikke er lukket.', 'The CSV file has an unclosed quotation mark.')); return; }
+    const [headers, ...records] = parsed;
     const rows = records.map(vals => Object.fromEntries(headers.map((h, i) => [h, vals[i] || ''])) as Record<string, string>);
 
     setCsvHeaders(headers);

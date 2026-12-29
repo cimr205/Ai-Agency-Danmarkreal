@@ -46,7 +46,7 @@ import { reportError } from '@/lib/sentry';
 import { dateLocaleTag, t3, tl } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
 import { isInvoicePastDue } from '@/lib/invoiceStatus';
-import { invoiceTotals, linesIncludeVat } from '@/lib/invoiceMath';
+import { invoiceTotals, linesIncludeVat, withLineTotals } from '@/lib/invoiceMath';
 import { useQueryClient } from '@tanstack/react-query';
 
 type Lead = LeadWithOwner;
@@ -1206,7 +1206,7 @@ export default function InvoicesPage() {
                     <Button variant="outline" className="flex-1" onClick={() => {
                       setEditingInvoice({
                         ...selectedInvoice,
-                        editLines: [...((selectedInvoice.lines as unknown as InvoiceLine[]) || [])],
+                        editLines: withLineTotals((selectedInvoice.lines as unknown as InvoiceLine[]) || []),
                         editDueDate: selectedInvoice.due_date || '',
                         editNotes: selectedInvoice.notes || '',
                       });
@@ -1278,9 +1278,9 @@ export default function InvoicesPage() {
                     setSavingEdit(true);
                     try {
                       const editLines = editingInvoice.editLines;
-                      if (editLines.some(l => !l.description.trim() || l.total <= 0)) { toast.error(t('pages.invoices.lineInvalid')); return; }
+                      if (editLines.length === 0 || editLines.some(l => !l.description?.trim() || !(l.total > 0))) { toast.error(t('pages.invoices.lineInvalid')); return; }
                       const editVatRate = editingInvoice.vat_rate ?? 25;
-                      const inclusive = linesIncludeVat({ ...editingInvoice, lines: (editingInvoice.lines as unknown as InvoiceLine[]) || [] });
+                      const inclusive = linesIncludeVat({ ...editingInvoice, lines: withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []) });
                       const totals = invoiceTotals(editLines, editVatRate, inclusive);
 
                       const { error } = await supabase.from('invoices').update({
@@ -1290,7 +1290,7 @@ export default function InvoicesPage() {
                         amount: totals.total,
                         due_date: editingInvoice.editDueDate || defaultDueDate(),
                         notes: editingInvoice.editNotes || null,
-                      }).eq('id', editingInvoice.id);
+                      }).eq('id', editingInvoice.id).eq('status', 'draft').select('id').single();
                       if (error) throw error;
                       toast.success(t('common.saved') || 'Gemt');
                       setEditingInvoice(null);

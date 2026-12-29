@@ -229,7 +229,7 @@ const ModuleAccessGuard = ({ children }: { children: ReactNode }) => {
   const access = useMyModuleAccess();
 
   const base = `/${locale}/app/`;
-  const relativePath = location.pathname.startsWith(base) ? location.pathname.slice(base.length) : '';
+  const relativePath = location.pathname.toLowerCase().startsWith(base) ? location.pathname.slice(base.length) : '';
   const module = pathToModule(relativePath);
 
   // Not known yet, or the lookup failed: show neither the page nor a redirect.

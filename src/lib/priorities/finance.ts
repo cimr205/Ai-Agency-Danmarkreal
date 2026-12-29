@@ -1,15 +1,16 @@
 import type { InvoiceWithCustomer } from '@/hooks/api/useFinance';
 import { MS_DAY, type PriorityItem, type Tr } from './types';
 
-function startOfDay(d: Date): number {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+// UTC of the local calendar date, so a daylight-saving day still counts as one.
+function dayNumber(d: Date): number {
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / MS_DAY;
 }
 
 /** Days past due (positive) or until due (negative). Null when there is no due date. */
 export function daysPastDue(inv: Pick<InvoiceWithCustomer, 'due_date'>, now: Date): number | null {
   if (!inv.due_date) return null;
-  const due = new Date(inv.due_date);
-  return Math.floor((startOfDay(now) - startOfDay(due)) / MS_DAY);
+  const [y, m, d] = inv.due_date.slice(0, 10).split('-').map(Number);
+  return dayNumber(now) - Date.UTC(y, m - 1, d) / MS_DAY;
 }
 
 export function isOverdue(inv: Pick<InvoiceWithCustomer, 'status' | 'due_date'>, now: Date): boolean {
