@@ -183,6 +183,13 @@ verify_jwt = false
 [functions.social-connect]
 verify_jwt = true
 
+[functions.ugc-draft]
+verify_jwt = true
+
+[functions.ugc-engine]
+# checks the user token or the cron secret itself
+verify_jwt = false
+
 [functions.social-compose]
 verify_jwt = true
 
