@@ -251,8 +251,9 @@ verify_jwt = true
 [functions.verify-emails]
 verify_jwt = true
 
+# Matches production. The function authenticates the caller itself (requireCompanyAuth).
 [functions.voice-telephony]
-verify_jwt = true
+verify_jwt = false
 
 [functions.webhook-dispatch]
 verify_jwt = true
