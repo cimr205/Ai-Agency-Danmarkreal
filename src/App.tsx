@@ -142,6 +142,8 @@ const queryClient = new QueryClient({
       reportError(error, { action: 'query', extra: { queryKey: String(query.queryKey[0] ?? '') } }),
   }),
   mutationCache: new MutationCache({
+    // Deals, tasks, invoices and payments all feed the dashboard totals.
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] }); },
     onError: (error, _variables, _context, mutation) =>
       reportError(error, {
         action: 'mutation',

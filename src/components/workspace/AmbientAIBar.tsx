@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { tx } from '@/lib/inlineI18n';
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Command, X, Send, Loader2 } from "lucide-react";
 import { useAiActions, type AiActionMessage } from "@/hooks/useAiActions";
@@ -50,7 +52,11 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
   const run = async (confirm = false) => {
     if (!value.trim() && !pendingConfirm) return;
     const messages = pendingConfirm?.messages ?? [{ role: "user", content: value.trim() }];
-    const res = await ai.mutateAsync({ messages, confirm });
+    const res = await ai.mutateAsync({ messages, confirm }).catch(() => null);
+    if (!res) {
+      setReply(tx('AI-assistenten svarede ikke. Prøv igen.', 'The AI assistant did not answer. Try again.'));
+      return;
+    }
     setReply(res.reply);
     const needs = res.actions.some(a => a.error === "needs_confirmation");
     if (needs && !confirm) {
@@ -75,7 +81,8 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
         <span className="hidden text-[10px] font-semibold uppercase tracking-[0.14em] sm:inline">{t("ambientAI.ready")}</span>
       </button>
 
-      <AnimatePresence>
+      {/* Portal: the trigger lives in a panel that is hidden on small screens. */}
+      {createPortal(<AnimatePresence>
         {open && (
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -95,7 +102,7 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
                 <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   {t("ambientAI.title")}
                 </span>
-                <button onClick={() => setOpen(false)} className="ml-auto text-muted-foreground hover:text-foreground">
+                <button type="button" aria-label={tx('Luk', 'Close')} onClick={() => setOpen(false)} className="ml-auto text-muted-foreground hover:text-foreground">
                   <X className="h-4 w-4" />
                 </button>
               </div>
@@ -125,7 +132,7 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
                         {t("ambientAI.confirmAndExecute")}
                       </button>
                     )}
-                    <button type="submit" disabled={ai.isPending || (!value.trim() && !pendingConfirm)}
+                    <button type="submit" aria-label={tx('Send', 'Send')} disabled={ai.isPending || (!value.trim() && !pendingConfirm)}
                       className="flex h-8 w-8 items-center justify-center rounded-md bg-stamp/10 text-stamp hover:bg-stamp/20 disabled:opacity-40">
                       {ai.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                     </button>
@@ -135,7 +142,7 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
     </>
   );
 }

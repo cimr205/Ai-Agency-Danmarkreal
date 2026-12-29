@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { ErrorState } from '@/components/shared/ErrorState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
@@ -70,7 +71,7 @@ export default function QuotesPage() {
   const [lines, setLines] = useState<QuoteLine[]>([{ description: '', quantity: 1, unit_price: 0 }]);
   const [vatRate, setVatRate] = useState(25);
 
-  const { data: quotes, isLoading } = useQuotes();
+  const { data: quotes, isLoading, isError: quotesFailed, refetch: refetchQuotes } = useQuotes();
   const { data: leadsResult } = useLeads({ page: 0 });
   // A converted lead is billed through its customer; listing it again under Leads
   // showed the same name twice (QA RC-023).
@@ -273,6 +274,8 @@ export default function QuotesPage() {
         <CardContent className="p-0">
           {isLoading ? (
             <div className="p-6 space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : quotesFailed && !quotes ? (
+            <ErrorState bare title={tx('Vi kunne ikke hente dine tilbud.', 'We could not load your quotes.')} onRetry={() => { void refetchQuotes(); }} />
           ) : filteredQuotes.length === 0 ? (
             <div className="text-center py-12">
               <FileText className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />

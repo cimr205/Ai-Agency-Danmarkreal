@@ -1,4 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { parseDelimited, mapCsvHeaders } from '@/lib/csv';
 import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { isLocale } from '@/lib/i18n';
 import { contactEmail } from '@/lib/contactEmail';
@@ -136,6 +138,7 @@ function isStale(lead: Lead): boolean {
 type QuickView = 'all' | 'new' | 'followup' | 'stale' | 'mine';
 
 export default function LeadsPage() {
+  const queryClient = useQueryClient();
   const { t } = useI18n();
   const navigate = useNavigate();
   const params = useParams();
@@ -284,7 +287,7 @@ export default function LeadsPage() {
   }, [allLeads, sortCol, sortDir, hideConverted]);
   const totalCount = Math.max(0, (result?.count ?? 0) - (hideConverted ? convertedOnPage : 0));
   const pageSize = result?.pageSize ?? 100;
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const totalPages = Math.max(1, Math.ceil((result?.count ?? 0) / pageSize));
 
   const ownerOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -308,6 +311,15 @@ export default function LeadsPage() {
     return true;
   }), [leads, ownerFilter, quickView, user]);
 
+  // Bulk actions only ever touch rows that are on screen.
+  useEffect(() => {
+    setSelectedIds(prev => {
+      const shown = new Set(visibleLeads.map(l => l.id));
+      const next = [...prev].filter(id => shown.has(id));
+      return next.length === prev.size ? prev : new Set(next);
+    });
+  }, [visibleLeads]);
+
   const statusLabels: Record<string, string> = {
     new: t('pages.leads.statusNew'), contacted: t('pages.leads.statusContacted'),
     qualified: t('pages.leads.statusQualified'), unqualified: t('pages.leads.statusUnqualified'),
@@ -317,7 +329,7 @@ export default function LeadsPage() {
   // Checked when a lead is opened, so the call button below can be blocked.
   const selectedProtection = useAdvertisingProtection(selectedLead, true);
   const callBlocked = selectedProtection?.state === 'protected' || selectedProtection?.state === 'checking';
-  const relatedDeals = selectedLead ? (allDeals ?? []).filter((d: Deal) => d.customer_id === selectedLead.id || d.customer_id === selectedLead.converted_customer_id) : [];
+  const relatedDeals = selectedLead ? (allDeals ?? []).filter((d: Deal) => d.customer_id === selectedLead.id || (!!selectedLead.converted_customer_id && d.customer_id === selectedLead.converted_customer_id)) : [];
 
   const openLeadDetail = (lead: Lead) => {
     setSelectedLead(lead);
@@ -434,18 +446,8 @@ export default function LeadsPage() {
       const lines = text.split(/\r?\n/).filter(l => l.trim());
       if (lines.length < 2) { toast.error(t3("CSV-filen skal have mindst én header og én data-række", "The CSV file needs at least one header row and one data row", "Die CSV-Datei braucht mindestens eine Kopf- und eine Datenzeile")); return; }
 
-      const firstLine = lines[0];
-      const semicolons = (firstLine.match(/;/g) || []).length;
-      const commas = (firstLine.match(/,/g) || []).length;
-      const delimiter = semicolons > commas ? ';' : ',';
-
-      const headers = lines[0].split(delimiter).map(h => h.trim().replace(/^["']|["']$/g, ''));
-      const rows = lines.slice(1).map(line => {
-        const vals = line.split(delimiter).map(v => v.trim().replace(/^["']|["']$/g, ''));
-        const row: Record<string, string> = {};
-        headers.forEach((h, i) => { row[h] = vals[i] || ''; });
-        return row;
-      }).filter(r => Object.values(r).some(v => v));
+      const [headers, ...records] = parseDelimited(text);
+      const rows = records.map(vals => Object.fromEntries(headers.map((h, i) => [h, vals[i] || ''])) as Record<string, string>);
 
       // Auto-map columns
       const aliases: Record<string, string[]> = {
@@ -461,15 +463,7 @@ export default function LeadsPage() {
         tags: ['tags', 'labels', 'etiketter', 'tag'],
       };
       const autoMap: Record<string, string> = {};
-      for (const h of headers) {
-        const lower = h.toLowerCase();
-        for (const [field, keys] of Object.entries(aliases)) {
-          if (keys.some(k => lower.includes(k)) && !Object.values(autoMap).includes(field)) {
-            autoMap[h] = field;
-            break;
-          }
-        }
-      }
+      Object.assign(autoMap, mapCsvHeaders(headers, aliases));
 
       const mappedFields = Object.values(autoMap).filter(Boolean);
       if (!mappedFields.includes('name') || !mappedFields.includes('email')) {
@@ -529,6 +523,7 @@ export default function LeadsPage() {
       });
 
       if (result?.error) throw new Error(result.error);
+      await queryClient.invalidateQueries({ queryKey: ['leads'] });
       const removedCount = rows.length - filteredRows.length;
       toast.success(
         `✅ ${result.imported} leads importeret${removedCount > 0 ? ` · ${removedCount} ugyldige emails fjernet` : ''}${result.duplicates > 0 ? ` · ${result.duplicates} dubletter` : ''}${result.ai_classified ? ' · AI-klassificeret' : ''}`,
@@ -540,7 +535,7 @@ export default function LeadsPage() {
       setAutoImporting(false);
       setAutoImportProgress('');
     }
-  }, [t]);
+  }, [t, queryClient]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault(); setIsDragging(false);
@@ -1200,7 +1195,7 @@ export default function LeadsPage() {
             </div>
             <div className="flex gap-2 flex-shrink-0">
               <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setIsImportOpen(true)}><Upload className="h-3.5 w-3.5" /> {t('pages.leads.import')}</Button>
-              <Button size="sm" className="gap-1.5" onClick={() => navigate(`/${isLocale(params.locale) ? params.locale : 'en'}/app/leadgen`)}><Sparkles className="h-3.5 w-3.5" /> {t('pages.leads.startLeadGen')}</Button>
+              <Button size="sm" className="gap-1.5" onClick={() => navigate(`/${isLocale(params.locale) ? params.locale : 'en'}/app/crm/lead-generation`)}><Sparkles className="h-3.5 w-3.5" /> {t('pages.leads.startLeadGen')}</Button>
             </div>
           </CardContent>
         </Card>
@@ -1224,7 +1219,12 @@ export default function LeadsPage() {
             if (vatEditInvalid) toast.error(t('clients.invalidVat'));
             updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: vatEditInvalid ? selectedLead.vat_number : editVat.trim() || null, tags: editTags, industry: editIndustry || null } })
               .then(() => toast.success(t('common.saved')))
-              .catch(() => toast.error(t('common.error')));
+              .catch(() => {
+                toast.error(t('common.error'));
+                // Reopen with what was typed, unless another lead is open by now.
+                const lead = selectedLead;
+                setSelectedLead(current => current ?? lead);
+              });
           }
         }
         setSelectedLead(null);

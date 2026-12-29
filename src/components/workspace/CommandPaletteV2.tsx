@@ -16,6 +16,10 @@ interface Props {
   onOpenChange: (o: boolean) => void;
 }
 
+const MODE_PATHS: Record<string, string> = {
+  overview: 'dashboard', sales: 'crm/dashboard', operations: 'finance/dashboard', people: 'hr/dashboard',
+};
+
 export function CommandPaletteV2({ open, onOpenChange }: Props) {
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : "en";
@@ -119,7 +123,7 @@ export function CommandPaletteV2({ open, onOpenChange }: Props) {
             {entities.deals.length > 0 && (
               <CommandGroup heading={t('nav.deals')}>
                 {entities.deals.map(d => (
-                  <CommandItem key={d.id} value={`deal ${d.title}`} onSelect={() => go(d.customer_id ? `${base}/clients/${d.customer_id}` : `${base}/crm/deals`)} className="gap-2">
+                  <CommandItem key={d.id} value={`deal ${d.title}`} onSelect={() => go(`${base}/crm/deals?dealId=${d.id}`)} className="gap-2">
                     <Briefcase className="h-4 w-4 text-muted-foreground" />
                     <span className="flex-1 truncate">{d.title}</span>
                   </CommandItem>
@@ -129,7 +133,7 @@ export function CommandPaletteV2({ open, onOpenChange }: Props) {
             {entities.leads.length > 0 && (
               <CommandGroup heading={t('nav.leads')}>
                 {entities.leads.map(l => (
-                  <CommandItem key={l.id} value={`lead ${l.name} ${l.email}`} onSelect={() => go(`${base}/crm/leads`)} className="gap-2">
+                  <CommandItem key={l.id} value={`lead ${l.name} ${l.email}`} onSelect={() => go(`${base}/crm/leads?leadId=${l.id}`)} className="gap-2">
                     <Target className="h-4 w-4 text-muted-foreground" />
                     <span className="flex-1 truncate">{l.name}</span>
                     <span className="text-xs text-muted-foreground truncate">{l.email}</span>
@@ -140,7 +144,7 @@ export function CommandPaletteV2({ open, onOpenChange }: Props) {
             {entities.invoices.length > 0 && (
               <CommandGroup heading={t('nav.invoices')}>
                 {entities.invoices.map(i => (
-                  <CommandItem key={i.id} value={`faktura ${i.invoice_number}`} onSelect={() => go(i.customer_id ? `${base}/clients/${i.customer_id}` : `${base}/finance/invoices`)} className="gap-2">
+                  <CommandItem key={i.id} value={`faktura ${i.invoice_number}`} onSelect={() => go(`${base}/finance/invoices?invoiceId=${i.id}`)} className="gap-2">
                     <FileText className="h-4 w-4 text-muted-foreground" />
                     <span className="flex-1">#{i.invoice_number}</span>
                     <span className="text-xs text-muted-foreground">{Number(i.amount).toLocaleString(locale === 'da' ? 'da-DK' : locale === 'de' ? 'de-DE' : 'en-US')}</span>
@@ -154,7 +158,7 @@ export function CommandPaletteV2({ open, onOpenChange }: Props) {
 
         <CommandGroup heading={t('command.switchMode')}>
           {filteredModes.map(m => (
-            <CommandItem key={m.id} value={`mode ${t(m.labelKey)} ${t(m.hintKey)}`} onSelect={() => go(`${base}/dashboard`)} className="gap-2">
+            <CommandItem key={m.id} value={`mode ${t(m.labelKey)} ${t(m.hintKey)}`} onSelect={() => go(`${base}/${MODE_PATHS[m.id] ?? 'dashboard'}`)} className="gap-2">
               <m.icon className="h-4 w-4 text-muted-foreground" />
               <span className="flex-1">{t(m.labelKey)}</span>
               <span className="text-xs text-muted-foreground">{t(m.hintKey)}</span>

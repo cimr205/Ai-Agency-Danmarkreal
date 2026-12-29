@@ -136,7 +136,7 @@ export default function JoinCompanyPage() {
 
               <form onSubmit={handleValidateCode} className="space-y-4">
                 <Input
-                  placeholder={t('auth.joinCompanyCodePlaceholder')}
+                  aria-label={t('auth.joinCompanyTitle')} autoComplete="off" placeholder={t('auth.joinCompanyCodePlaceholder')}
                   value={companyCode}
                   onChange={e => setCompanyCode(e.target.value.toUpperCase())}
                   required
@@ -160,10 +160,10 @@ export default function JoinCompanyPage() {
               </div>
 
               <form onSubmit={handleSignup} className="space-y-4">
-                <Input placeholder={t('auth.fullName')} value={fullName} onChange={e => setFullName(e.target.value)} required />
-                <Input placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required />
-                <Input placeholder={t('auth.password')} type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} />
-                <Input placeholder={t('auth.confirmPassword')} type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={6} />
+                <Input aria-label={t('auth.fullName')} autoComplete="name" placeholder={t('auth.fullName')} value={fullName} onChange={e => setFullName(e.target.value)} required />
+                <Input aria-label={t('auth.email')} autoComplete="email" placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+                <Input aria-label={t('auth.password')} autoComplete="new-password" placeholder={t('auth.password')} type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} />
+                <Input aria-label={t('auth.confirmPassword')} autoComplete="new-password" placeholder={t('auth.confirmPassword')} type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={8} />
                 <Button type="submit" className="w-full" disabled={loading}>
                   {loading ? t('auth.creatingAccount') : t('auth.signupCta')}
                 </Button>

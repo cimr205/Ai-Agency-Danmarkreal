@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useMemo } from 'react';
+import { parseDelimited, mapCsvHeaders } from '@/lib/csv';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -68,18 +69,8 @@ export function CsvImportWizard({ open, onOpenChange, onSuccess }: CsvImportWiza
     const lines = text.split(/\r?\n/).filter(l => l.trim());
     if (lines.length < 2) { toast.error(t('csvImport.needsHeaderAndRow')); return; }
 
-    const firstLine = lines[0];
-    const semicolons = (firstLine.match(/;/g) || []).length;
-    const commas = (firstLine.match(/,/g) || []).length;
-    const delimiter = semicolons > commas ? ';' : ',';
-
-    const headers = lines[0].split(delimiter).map(h => h.trim().replace(/^["']|["']$/g, ''));
-    const rows = lines.slice(1).map(line => {
-      const vals = line.split(delimiter).map(v => v.trim().replace(/^["']|["']$/g, ''));
-      const row: Record<string, string> = {};
-      headers.forEach((h, i) => { row[h] = vals[i] || ''; });
-      return row;
-    }).filter(r => Object.values(r).some(v => v));
+    const [headers, ...records] = parseDelimited(text);
+    const rows = records.map(vals => Object.fromEntries(headers.map((h, i) => [h, vals[i] || ''])) as Record<string, string>);
 
     setCsvHeaders(headers);
     setCsvRows(rows);
@@ -100,15 +91,7 @@ export function CsvImportWizard({ open, onOpenChange, onSuccess }: CsvImportWiza
       tags: ['tags', 'labels', 'etiketter', 'tag'],
     };
 
-    for (const h of headers) {
-      const lower = h.toLowerCase();
-      for (const [field, keys] of Object.entries(aliases)) {
-        if (keys.some(k => lower.includes(k)) && !Object.values(autoMap).includes(field)) {
-          autoMap[h] = field;
-          break;
-        }
-      }
-    }
+    Object.assign(autoMap, mapCsvHeaders(headers, aliases));
 
     setMapping(autoMap);
     setStep('mapping');

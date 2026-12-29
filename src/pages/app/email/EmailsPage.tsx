@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { ErrorState } from '@/components/shared/ErrorState';
 import { useSearchParams } from 'react-router-dom';
 import { Mail, RefreshCw, Star, AlertTriangle, CalendarDays, FileText, Clock, CheckCircle2, LogOut, Loader2, Info, ArrowRight, Reply } from 'lucide-react';
 import { openAmbientAI } from '@/components/workspace/AmbientAIBar';
@@ -20,11 +21,11 @@ import { EmailListPane, type Email, type ReadFilter } from '@/components/email/E
 import { EmailReaderPane } from '@/components/email/EmailReaderPane';
 import { ComposeDialog, type ComposeMode, type ComposePayload, parseRecipients } from '@/components/email/ComposeDialog';
 import { WorkspaceFrame } from '@/components/workspace/WorkspacePanel';
-import { t3 } from '@/lib/inlineI18n';
+import { t3, tx } from '@/lib/inlineI18n';
 
 export default function EmailsPage() {
   const { t, locale } = useI18n();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isMobile = useCompactLayout();
 
   const [activeFolder, setActiveFolder] = useState<FolderId>('inbox');
@@ -65,7 +66,7 @@ export default function EmailsPage() {
   const lastSynced = gmailAccount.data?.last_synced_at;
   const ownAddress = gmailAccount.data?.email_address;
 
-  const { data: emails = [], isLoading: emailsLoading } = useEmails();
+  const { data: emails = [], isLoading: emailsLoading, isError: emailsFailed, refetch: refetchEmails } = useEmails();
 
   useEffect(() => {
     if (searchParams.get('gmail_connected') === 'true') {
@@ -79,7 +80,7 @@ export default function EmailsPage() {
   }, []);
 
   useEffect(() => {
-    if (isConnected && !emailsLoading && emails.length === 0 && !syncEmails.isPending) {
+    if (isConnected && !emailsLoading && !emailsFailed && emails.length === 0 && !syncEmails.isPending) {
       toast.info(t('pages.email.syncing'));
       syncEmails.mutate(500);
     }
@@ -215,11 +216,13 @@ export default function EmailsPage() {
     updateEmail.mutate({ id: email.id, updates: { is_important: !email.is_important } });
   }, [updateEmail]);
 
-  const handleMarkAllRead = useCallback(() => {
+  const handleMarkAllRead = useCallback(async () => {
     const unread = visibleEmails.filter((e) => !e.is_read);
     if (unread.length === 0) { toast.info(t('pages.email.allAlreadyRead')); return; }
-    unread.forEach((email) => updateEmail.mutate({ id: email.id, updates: { is_read: true } }));
-    toast.success(t('pages.email.markedAllRead').replace('{count}', String(unread.length)));
+    const results = await Promise.allSettled(unread.map((email) => updateEmail.mutateAsync({ id: email.id, updates: { is_read: true } })));
+    const done = results.filter((r) => r.status === 'fulfilled').length;
+    if (done < unread.length) toast.error(tx('Nogle mails kunne ikke markeres som læst.', 'Some emails could not be marked as read.'));
+    if (done > 0) toast.success(t('pages.email.markedAllRead').replace('{count}', String(done)));
   }, [visibleEmails, updateEmail, t]);
 
   const openCompose = useCallback(() => {
@@ -229,10 +232,19 @@ export default function EmailsPage() {
     setComposeOpen(true);
   }, []);
 
+  // Shortcuts link here with ?compose=true.
+  useEffect(() => {
+    if (searchParams.get('compose') !== 'true' || !isConnected) return;
+    openCompose();
+    const next = new URLSearchParams(searchParams);
+    next.delete('compose');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, isConnected, openCompose]);
+
   const openReply = useCallback((email: Email) => {
     setComposeMode('reply');
     setComposeInitial({
-      to: email.from_address,
+      to: email.direction === 'outbound' ? ((email.to_addresses as string[] | null) ?? []).map(extractEmailAddress).join(', ') : email.from_address,
       cc: '',
       subject: email.subject?.startsWith('Re:') ? email.subject : `Re: ${email.subject || ''}`,
       body: '',
@@ -246,8 +258,10 @@ export default function EmailsPage() {
     const ccList = Array.isArray(email.cc_addresses) ? (email.cc_addresses as string[]) : [];
     setComposeMode('replyAll');
     setComposeInitial({
-      to: email.from_address,
-      cc: buildReplyAllCc(toList, ccList, email.from_address, ownAddress),
+      to: email.direction === 'outbound' ? toList.map(extractEmailAddress).join(', ') : email.from_address,
+      cc: email.direction === 'outbound'
+        ? buildReplyAllCc([], ccList, email.from_address, ownAddress)
+        : buildReplyAllCc(toList, ccList, email.from_address, ownAddress),
       subject: email.subject?.startsWith('Re:') ? email.subject : `Re: ${email.subject || ''}`,
       body: '',
     });
@@ -282,7 +296,7 @@ export default function EmailsPage() {
     const replyContext = (composeMode === 'reply' || composeMode === 'replyAll') ? selectedEmail : null;
     setSendingCompose(true);
     let sent = 0;
-    let errors = 0;
+    const failed: string[] = [];
     for (const to of recipients) {
       try {
         await sendEmail.mutateAsync({
@@ -294,18 +308,20 @@ export default function EmailsPage() {
         });
         sent++;
       } catch {
-        errors++;
+        failed.push(to);
       }
     }
     setSendingCompose(false);
-    if (errors === 0) {
+    if (failed.length === 0) {
       toast.success(
         composeMode === 'new'
           ? (sent === 1 ? t('pages.email.emailSent') : t('pages.email.emailsSent').replace('{count}', String(sent)))
           : t('pages.email.replySent')
       );
     } else {
-      toast.warning(t('pages.email.sentWithErrors').replace('{sent}', String(sent)).replace('{errors}', String(errors)));
+      toast.warning(t('pages.email.sentWithErrors').replace('{sent}', String(sent)).replace('{errors}', String(failed.length)));
+      // Keep the draft open with only the recipients that still need it.
+      return failed;
     }
     setComposeOpen(false);
   }, [composeMode, selectedEmail, sendEmail, t]);
@@ -322,6 +338,18 @@ export default function EmailsPage() {
           <Loader2 className="h-6 w-6 animate-spin" />
           <p>{t('pages.email.checkingConnection')}</p>
         </div>
+      </div>
+    );
+  }
+
+  if (gmailAccount.isError || emailsFailed) {
+    return (
+      <div className="workspace-theme space-y-6">
+        <h1 className="text-2xl font-bold text-foreground">{t('pages.email.smartInbox')}</h1>
+        <ErrorState
+          title={tx('Vi kunne ikke hente din e-mail.', 'We could not load your email.')}
+          onRetry={() => { void gmailAccount.refetch(); void refetchEmails(); }}
+        />
       </div>
     );
   }

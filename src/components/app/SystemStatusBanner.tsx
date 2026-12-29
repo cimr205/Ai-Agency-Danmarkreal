@@ -3,6 +3,7 @@
  * Shows current company status and mode at the top of the app
  */
 
+import { getLocaleFromPath } from '@/lib/i18n';
 import { useCompanyStatus } from '@/hooks/useCompanyStatus';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -74,7 +75,7 @@ export function SystemStatusBanner() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => navigate('/app/admin/settings')}
+              onClick={() => navigate(`/${getLocaleFromPath()}/admin/settings`)}
               className="text-primary border-primary hover:bg-primary/10"
             >
               {t('system.continueSetup')}

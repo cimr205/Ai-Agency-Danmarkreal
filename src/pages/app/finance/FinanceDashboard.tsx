@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { tx } from '@/lib/inlineI18n';
+import { ErrorState } from '@/components/shared/ErrorState';
 import { AlertTriangle, CreditCard, FileText, Receipt, Wallet, CheckCircle2 } from 'lucide-react';
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip as RTooltip, XAxis } from 'recharts';
 import { useAuth } from '@/hooks/useAuth';
@@ -18,8 +20,9 @@ export default function FinanceDashboard() {
   const base = useAppBase();
   const { format } = useCurrency();
   const { profile } = useAuth();
-  const { data: d, isLoading: dashLoading } = useDashboard();
-  const { data: allInvoices = [], isLoading: invLoading } = useInvoices();
+  const { data: d, isLoading: dashLoading, isError: dashFailed, refetch: refetchDash } = useDashboard();
+  const { data: allInvoicesData, isLoading: invLoading, isError: invFailed, refetch: refetchInvoices } = useInvoices();
+  const allInvoices = useMemo(() => allInvoicesData ?? [], [allInvoicesData]);
   const { data: payments = [], isLoading: payLoading } = usePayments();
   const isLoading = dashLoading || invLoading;
   // Open invoices count with what is still owed, not their original amount.
@@ -41,6 +44,10 @@ export default function FinanceDashboard() {
   const lastMonthValue = d?.invoices?.lastMonthValue ?? 0;
   const delta = lastMonthValue > 0 ? Math.round(((monthValue - lastMonthValue) / lastMonthValue) * 100) : null;
   const revenue = d?.revenueByDay ?? [];
+
+  if ((dashFailed && !d) || (invFailed && !allInvoicesData)) {
+    return <ErrorState title={tx('Vi kunne ikke hente dine økonomital.', 'We could not load your finance figures.')} onRetry={() => { void refetchDash(); void refetchInvoices(); }} />;
+  }
 
   return (
     <CockpitPage>

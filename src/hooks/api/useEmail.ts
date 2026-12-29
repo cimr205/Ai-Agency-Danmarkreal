@@ -141,8 +141,3 @@ export function useUpdateEmail() {
     },
   });
 }
-
-// Legacy exports for backward compatibility
-export function useEmailOAuthCallback() {
-  return useMutation({ mutationFn: async (_data: { code: string; state: string }) => ({}) });
-}
