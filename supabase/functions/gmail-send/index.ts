@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { requireActiveSubscription } from "../_shared/subscriptionGate.ts";
 import { GmailReconnectRequired, gmailAccessToken } from "../_shared/gmailToken.ts";
+import { memberGmailAccount } from "../_shared/memberMailbox.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -59,13 +60,7 @@ Deno.serve(withSentry("gmail-send", async (req) => {
     );
 
     // Get email account
-    const { data: account } = await supabaseAdmin
-      .from("email_accounts")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("provider", "gmail")
-      .eq("status", "connected")
-      .single();
+    const account = await memberGmailAccount(supabaseAdmin, userId);
 
     if (!account) {
       return new Response(JSON.stringify({ error: "No Gmail account connected" }), {
