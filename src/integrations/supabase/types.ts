@@ -2167,6 +2167,59 @@ export type Database = {
         }
         Relationships: []
       }
+      content_campaigns: {
+        Row: {
+          brief: string
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          keyword: string
+          media_path: string | null
+          model: string | null
+          offer_url: string | null
+          title: string
+          updated_at: string
+          variants: Json
+        }
+        Insert: {
+          brief: string
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keyword: string
+          media_path?: string | null
+          model?: string | null
+          offer_url?: string | null
+          title: string
+          updated_at?: string
+          variants?: Json
+        }
+        Update: {
+          brief?: string
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          keyword?: string
+          media_path?: string | null
+          model?: string | null
+          offer_url?: string | null
+          title?: string
+          updated_at?: string
+          variants?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_campaigns_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       control_room_requests: {
         Row: {
           action_name: string | null
@@ -10073,42 +10126,54 @@ export type Database = {
       social_comment_campaigns: {
         Row: {
           account_id: string
+          activated_at: string
           active: boolean
           company_id: string
+          content_campaign_id: string | null
           created_at: string
           created_by: string | null
           id: string
           keywords: string[]
+          last_polled_at: string | null
           offer_id: string | null
           platform: string
+          poll_cursor: string | null
           post_id: string
           private_message: string | null
           public_reply: string | null
         }
         Insert: {
           account_id: string
+          activated_at?: string
           active?: boolean
           company_id: string
+          content_campaign_id?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           keywords?: string[]
+          last_polled_at?: string | null
           offer_id?: string | null
           platform: string
+          poll_cursor?: string | null
           post_id: string
           private_message?: string | null
           public_reply?: string | null
         }
         Update: {
           account_id?: string
+          activated_at?: string
           active?: boolean
           company_id?: string
+          content_campaign_id?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           keywords?: string[]
+          last_polled_at?: string | null
           offer_id?: string | null
           platform?: string
+          poll_cursor?: string | null
           post_id?: string
           private_message?: string | null
           public_reply?: string | null
@@ -10119,6 +10184,13 @@ export type Database = {
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_comment_campaigns_content_campaign_id_fkey"
+            columns: ["content_campaign_id"]
+            isOneToOne: false
+            referencedRelation: "content_campaigns"
             referencedColumns: ["id"]
           },
           {
@@ -10148,6 +10220,8 @@ export type Database = {
           private_reply_sent_at: string | null
           public_reply_sent_at: string | null
           received_at: string
+          reply_error: string | null
+          reply_queued_at: string | null
           text: string
         }
         Insert: {
@@ -10167,6 +10241,8 @@ export type Database = {
           private_reply_sent_at?: string | null
           public_reply_sent_at?: string | null
           received_at?: string
+          reply_error?: string | null
+          reply_queued_at?: string | null
           text?: string
         }
         Update: {
@@ -10186,6 +10262,8 @@ export type Database = {
           private_reply_sent_at?: string | null
           public_reply_sent_at?: string | null
           received_at?: string
+          reply_error?: string | null
+          reply_queued_at?: string | null
           text?: string
         }
         Relationships: [
@@ -10439,6 +10517,7 @@ export type Database = {
           payload_hash: string
           platform: string
           prompt_version: string
+          publish_settings: Json
           scheduled_for: string | null
           social_account_id: string
           source_asset_id: string
@@ -10479,6 +10558,7 @@ export type Database = {
           payload_hash: string
           platform: string
           prompt_version: string
+          publish_settings?: Json
           scheduled_for?: string | null
           social_account_id: string
           source_asset_id: string
@@ -10519,6 +10599,7 @@ export type Database = {
           payload_hash?: string
           platform?: string
           prompt_version?: string
+          publish_settings?: Json
           scheduled_for?: string | null
           social_account_id?: string
           source_asset_id?: string
@@ -10596,6 +10677,48 @@ export type Database = {
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_reply_claims: {
+        Row: {
+          claimed_at: string
+          company_id: string
+          event_id: string
+          from_id: string
+          platform: string
+          scope_id: string
+        }
+        Insert: {
+          claimed_at?: string
+          company_id: string
+          event_id: string
+          from_id: string
+          platform: string
+          scope_id: string
+        }
+        Update: {
+          claimed_at?: string
+          company_id?: string
+          event_id?: string
+          from_id?: string
+          platform?: string
+          scope_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_reply_claims_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "social_reply_claims_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "social_comment_events"
             referencedColumns: ["id"]
           },
         ]
@@ -12656,6 +12779,10 @@ export type Database = {
           session_id: string
         }[]
       }
+      claim_comment_reply: {
+        Args: { _company_id: string; _event_id: string }
+        Returns: string
+      }
       claim_due_journeys: {
         Args: {
           _lease_seconds?: number
@@ -13478,6 +13605,10 @@ export type Database = {
             }
             Returns: Json
           }
+      ingest_openpost_comment: {
+        Args: { _event: Json; _intent: string; _rule_id: string }
+        Returns: Json
+      }
       ingest_social_comment: {
         Args: { _event: Json; _intent: string }
         Returns: Json
@@ -14335,6 +14466,10 @@ export type Database = {
       set_company_mode: {
         Args: { _company_id: string; _mode: string }
         Returns: boolean
+      }
+      set_content_variant: {
+        Args: { _id: string; _platform: string; _text: string }
+        Returns: undefined
       }
       set_growth_mission_status: {
         Args: { _mission_id: string; _reason?: string; _status: string }
