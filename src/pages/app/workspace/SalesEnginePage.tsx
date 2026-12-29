@@ -8,16 +8,19 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  type ControlRoomRequest, type SalesJourney, useAutopilotSettings, useBookingSettings, useCancelMeeting, useCompleteMeeting,
+  type ConsentHow, type ControlRoomRequest, type SalesJourney, useQualifyLeads, useRecordConsent, useAutopilotSettings, useBookingSettings, useCancelMeeting, useCompleteMeeting,
   useControlRoomRequests, useDecideRequest, useJourneySteps, useMeetings, useRollbackStrategy, useSalesJourneys, useSaveBookingSettings,
   useConnectStripe, useDisconnectStripe, useMerchantAccount, useSetAutopilot, useStrategies,
 } from "@/hooks/api/useSalesEngine";
+import { useGrowthMissions } from "@/hooks/api/useGrowthPlan";
 
 function useFmt() {
   const { locale } = useI18n();
@@ -174,9 +177,67 @@ function RequestsTab() {
   );
 }
 
-function JourneyRow({ j }: { j: SalesJourney }) {
+const CONSENT_HOW: ConsentHow[] = ["in_person", "phone", "written", "form"];
+const localDay = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
+
+function ConsentDialog({ j, onClose }: { j: SalesJourney; onClose: () => void }) {
+  const { t } = useI18n();
+  const fail = useFail();
+  const record = useRecordConsent();
+  const [how, setHow] = useState<ConsentHow | "">("");
+  const [day, setDay] = useState(localDay);
+  const [statement, setStatement] = useState("");
+  const ready = !!how && !!day && day <= localDay() && statement.trim().length >= 10;
+  const save = async () => {
+    if (!how || !ready) return;
+    try {
+      // Local start of the day; today's consent is stamped now, never in the future.
+      const obtainedAt = (day === localDay() ? new Date() : new Date(`${day}T00:00:00`)).toISOString();
+      await record.mutateAsync({ customerId: j.customer_id, how, obtainedAt, statement: statement.trim() });
+      toast.success(t("salesEngine.consent.saved"));
+      onClose();
+    } catch (e) { fail(e); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{t("salesEngine.consent.title")}</DialogTitle>
+          <DialogDescription>{j.customers?.name} · {j.customers?.email}</DialogDescription>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">{t("salesEngine.consent.hint")}</p>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label htmlFor="consent-how">{t("salesEngine.consent.how")}</Label>
+            <Select value={how} onValueChange={(v) => setHow(v as ConsentHow)}>
+              <SelectTrigger id="consent-how"><SelectValue placeholder={t("salesEngine.consent.choose")} /></SelectTrigger>
+              <SelectContent>{CONSENT_HOW.map((h) => <SelectItem key={h} value={h}>{t(`salesEngine.consent.how_${h}`)}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="consent-day">{t("salesEngine.consent.date")}</Label>
+            <Input id="consent-day" type="date" max={localDay()} value={day} onChange={(e) => setDay(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="consent-text">{t("salesEngine.consent.statement")}</Label>
+            <Textarea id="consent-text" maxLength={1000} placeholder={t("salesEngine.consent.placeholder")} value={statement} onChange={(e) => setStatement(e.target.value)} />
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button disabled={!ready || record.isPending} onClick={save}>{t("salesEngine.consent.save")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const needsApproval = (j: SalesJourney) => j.customers?.record_type === "lead" && ["discovered", "researched"].includes(j.stage);
+
+function JourneyRow({ j, onQualify, qualifying }: { j: SalesJourney; onQualify: (ids: string[]) => void; qualifying: boolean }) {
   const { t } = useI18n();
   const fmt = useFmt();
+  const [consent, setConsent] = useState(false);
   const [openRow, setOpen] = useState(false);
   const steps = useJourneySteps(openRow ? j.id : null);
   return (
@@ -189,6 +250,13 @@ function JourneyRow({ j }: { j: SalesJourney }) {
             : j.next_action && <span className="text-muted-foreground">{t(`salesEngine.action.${j.next_action}`)} · {fmt.date(j.next_action_at)}</span>}
         </span>
       </button>
+      {needsApproval(j) && (
+        <Button className="mt-2" size="sm" variant="outline" disabled={qualifying} onClick={() => onQualify([j.customer_id])}>{t("salesEngine.qualify.one")}</Button>
+      )}
+      {j.stage === "qualified" && (j.customers?.email
+        ? <Button className="mt-2" size="sm" variant="outline" onClick={() => setConsent(true)}>{t("salesEngine.consent.open")}</Button>
+        : <p className="mt-2 text-xs text-muted-foreground">{t("salesEngine.consent.needsEmail")}</p>)}
+      {consent && <ConsentDialog j={j} onClose={() => setConsent(false)} />}
       {openRow && (
         <ol className="mt-3 space-y-1 border-l border-border pl-4 text-xs">
           {steps.isLoading ? <Loading /> : steps.data?.map((s) => (
@@ -206,11 +274,49 @@ function JourneysTab() {
   const { t } = useI18n();
   const { data = [], isLoading } = useSalesJourneys();
   const [filter, setFilter] = useState<"all" | "blocked" | "active" | "won">("all");
+  const [missionId, setMissionId] = useState("none");
+  const fail = useFail();
+  const qualify = useQualifyLeads();
+  const { data: allMissions = [] } = useGrowthMissions();
   if (isLoading) return <Loading />;
+  const missions = allMissions.filter((m) => m.status === "active");
+  const waiting = data.filter(needsApproval);
+  const approve = async (customerIds: string[]) => {
+    try {
+      const mission = missions.find((m) => m.id === missionId);
+      const r = await qualify.mutateAsync({ customerIds, missionId: mission?.id });
+      toast.success(t("salesEngine.qualify.done").replace("{count}", String(r.qualified)));
+    } catch (e) { fail(e); }
+  };
   const shown = data.filter((j) => filter === "all" || (filter === "blocked" ? !!j.blocked_reason
     : filter === "won" ? j.stage === "paid" : !j.blocked_reason && !!j.next_action));
   return (
     <div className="space-y-3">
+      {waiting.length > 0 && (
+        <section data-testid="qualify-leads" aria-labelledby="qualify-title" className="space-y-3 rounded-md border border-border p-4 text-sm">
+          <div>
+            <h3 id="qualify-title" className="font-medium text-foreground">{t("salesEngine.qualify.title").replace("{count}", String(waiting.length))}</h3>
+            <p className="text-muted-foreground">{t("salesEngine.qualify.hint")}</p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            {missions.length > 0 && (
+              <div className="min-w-0 space-y-1">
+                <Label htmlFor="qualify-mission">{t("salesEngine.qualify.mission")}</Label>
+                <Select value={missionId} onValueChange={setMissionId}>
+                  <SelectTrigger id="qualify-mission" className="w-60 max-w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">{t("salesEngine.qualify.noMission")}</SelectItem>
+                    {missions.map((m) => <SelectItem key={m.id} value={m.id}>{m.title}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <Button size="sm" disabled={qualify.isPending} onClick={() => approve(waiting.map((j) => j.customer_id))}>
+              {t("salesEngine.qualify.all").replace("{count}", String(waiting.length))}
+            </Button>
+          </div>
+        </section>
+      )}
       <div className="flex flex-wrap gap-2">
         {(["all", "active", "blocked", "won"] as const).map((f) => (
           <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} onClick={() => setFilter(f)}>
@@ -218,7 +324,7 @@ function JourneysTab() {
           </Button>
         ))}
       </div>
-      {shown.length ? <ul className="divide-y divide-border rounded-md border border-border text-sm">{shown.map((j) => <JourneyRow key={j.id} j={j} />)}</ul>
+      {shown.length ? <ul className="divide-y divide-border rounded-md border border-border text-sm">{shown.map((j) => <JourneyRow key={j.id} j={j} onQualify={approve} qualifying={qualify.isPending} />)}</ul>
         : <Empty text={t("salesEngine.journeys.empty")} />}
     </div>
   );

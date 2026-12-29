@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { LayoutDashboard, Users, Megaphone, FileText, Building2, Bot } from 'lucide-react';
+import { LayoutDashboard, Users, FileText, Building2, Bot } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { ScrollReveal } from './ScrollReveal';
 import dashboardHome from '@/assets/landing/dashboard-home.jpg';
 import dashboardCrm from '@/assets/landing/dashboard-crm.jpg';
-import dashboardMarketing from '@/assets/landing/dashboard-marketing.jpg';
 import dashboardFinance from '@/assets/landing/dashboard-finance.jpg';
 import dashboardHr from '@/assets/landing/dashboard-hr.jpg';
 import dashboardControlRoom from '@/assets/landing/dashboard-control-room.jpg';
@@ -20,7 +19,6 @@ export function DashboardPreview() {
     { icon: Users, labelKey: 'landing.featureCrm', image: dashboardCrm, color: MODULE_COLORS.crm },
     { icon: Building2, labelKey: 'landing.featureHr', image: dashboardHr, color: MODULE_COLORS.hr },
     { icon: FileText, labelKey: 'landing.featureInvoice', image: dashboardFinance, color: MODULE_COLORS.invoice },
-    { icon: Megaphone, labelKey: 'landing.featureMarketing', image: dashboardMarketing, color: MODULE_COLORS.marketing },
     { icon: Bot, labelKey: 'landing.featureAi', image: dashboardControlRoom, color: MODULE_COLORS.ai },
   ];
 

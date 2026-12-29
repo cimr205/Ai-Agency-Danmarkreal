@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { InboundReceptionistCard } from '@/components/voice/InboundReceptionistCard';
 import { SegmentedControl } from '@/components/workspace/SegmentedControl';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -22,8 +23,11 @@ import { dateLocaleTag, t3 } from '@/lib/inlineI18n';
 
 interface TwilioAccount { account_sid: string; }
 interface VoiceAgent { id: string; name: string; voice: string; language: string; system_prompt: string; greeting: string; is_active: boolean; }
-interface VoiceCall { id: string; status: string; to_number: string; from_number: string | null; duration_seconds: number; recording_url: string | null; summary: string | null; started_at: string | null; agent_id: string | null; }
+interface VoiceCall { id: string; status: string; direction: string; to_number: string; from_number: string | null; duration_seconds: number; recording_url: string | null; summary: string | null; started_at: string | null; agent_id: string | null; }
 interface VoiceCallEvent { id: string; call_id: string; event_type: string; speaker: string | null; content: string | null; created_at: string; }
+
+/** The other party: whoever rang us, or whoever we rang. */
+const otherNumber = (c: VoiceCall) => (c.direction === 'inbound' ? c.from_number || '—' : c.to_number);
 
 const VOICES = ['alloy', 'echo', 'shimmer', 'nova', 'onyx', 'fable'];
 const LANGUAGES = [{ v: 'da', l: 'Dansk' }, { v: 'en', l: 'English' }, { v: 'de', l: 'Deutsch' }];
@@ -39,7 +43,7 @@ export default function VoiceAgentPage() {
   const [calls, setCalls] = useState<VoiceCall[]>([]);
   const [events, setEvents] = useState<VoiceCallEvent[]>([]);
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'connections' | 'agents' | 'live' | 'history'>('connections');
+  const [tab, setTab] = useState<'connections' | 'agents' | 'inbound' | 'live' | 'history'>('connections');
 
   // Twilio belongs to the AI Voice Agent only. The Device Power Dialer never reads this state.
   const twilioConnected = twilioInfo?.connected === true;
@@ -257,13 +261,14 @@ export default function VoiceAgentPage() {
       </div>
 
       <div className="space-y-4">
-        <SegmentedControl<'connections' | 'agents' | 'live' | 'history'>
+        <SegmentedControl<'connections' | 'agents' | 'inbound' | 'live' | 'history'>
           layoutId="voiceAgentTabPill"
           value={tab}
           onChange={setTab}
           options={[
             { value: 'connections', label: t('voiceAgent.tabs.connections') || 'Connections' },
             { value: 'agents', label: t('voiceAgent.tabs.agents') || 'Agents', disabled: !isReady },
+            { value: 'inbound', label: t('voiceAgent.tabs.inbound') },
             { value: 'live', label: t('voiceAgent.tabs.live') || 'Live & Timeline' },
             { value: 'history', label: t('voiceAgent.tabs.history') || 'History' },
           ]}
@@ -358,6 +363,9 @@ export default function VoiceAgentPage() {
           )}
         </div>}
 
+        {/* INBOUND */}
+        {tab === 'inbound' && <InboundReceptionistCard agents={agents} />}
+
         {/* LIVE */}
         {tab === 'live' && <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-3">
@@ -368,7 +376,7 @@ export default function VoiceAgentPage() {
                   <button key={c.id} onClick={() => setSelectedCallId(c.id)}
                     className={`w-full text-left p-2 rounded text-sm hover:bg-muted ${selectedCallId === c.id ? 'bg-muted' : ''}`}>
                     <div className="flex items-center justify-between">
-                      <span className="font-medium">{c.to_number}</span>
+                      <span className="font-medium">{otherNumber(c)}</span>
                       <Badge variant={c.status === 'completed' ? 'default' : c.status === 'failed' ? 'destructive' : 'secondary'} className="text-xs">{c.status}</Badge>
                     </div>
                     <div className="text-xs text-muted-foreground">{c.started_at ? formatDistanceToNow(new Date(c.started_at), { addSuffix: true }) : '—'}</div>
@@ -415,7 +423,7 @@ export default function VoiceAgentPage() {
                   {calls.map(c => (
                     <div key={c.id} className="flex items-center justify-between p-3 border rounded-lg">
                       <div>
-                        <div className="font-medium">{c.to_number}</div>
+                        <div className="font-medium">{otherNumber(c)}</div>
                         <div className="text-xs text-muted-foreground">{c.started_at ? new Date(c.started_at).toLocaleString(dateLocaleTag()) : '—'} · {c.duration_seconds}s</div>
                         {c.summary && <div className="text-xs mt-1 line-clamp-2 max-w-2xl">{c.summary}</div>}
                       </div>

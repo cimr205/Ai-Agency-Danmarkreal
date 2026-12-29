@@ -47,6 +47,7 @@ describe('parseVariants', () => {
   it('stays fast, and reports a partial answer, when the answer is far too long', () => {
     const started = performance.now();
     expect(parseVariants('VVS', '['.repeat(50_000)).reason).toBe('no_list');
+    expect(parseVariants('VVS', '['.repeat(100) + '"nested"' + ']'.repeat(100)).reason).toBe('no_list');
     expect(parseVariants('VVS', `["a"]${' '.repeat(50_000)}`).reason).toBe('partial_answer');
     expect(performance.now() - started).toBeLessThan(2_000);
   });

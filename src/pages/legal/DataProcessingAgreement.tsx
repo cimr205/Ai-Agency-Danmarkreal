@@ -94,8 +94,8 @@ export default function DataProcessingAgreement() {
             <h2>{isDa ? '8. Kontakt' : '8. Contact'}</h2>
             <p>
               {isDa
-                ? 'Spørgsmål til denne databehandleraftale kan rettes til Aiagencydanmark@gmail.com.'
-                : 'Questions about this Data Processing Agreement can be directed to Aiagencydanmark@gmail.com.'}
+                ? 'Spørgsmål til denne databehandleraftale kan rettes til info@aiagencydanmark.dk.'
+                : 'Questions about this Data Processing Agreement can be directed to info@aiagencydanmark.dk.'}
             </p>
           </section>
         </div>

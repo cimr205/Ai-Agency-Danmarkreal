@@ -28,25 +28,29 @@ test.describe("auth › signup validation", () => {
 
   test("mismatched passwords are rejected", async ({ page }) => {
     await page.goto(`/${LOCALE}/auth/signup`, { waitUntil: "networkidle" });
-    await page.locator("form input").first().fill("QA Tester");
+    await page.getByLabel("First name", { exact: true }).fill("QA");
+    await page.getByLabel("Last name", { exact: true }).fill("Tester");
+    await page.getByRole("checkbox").check();
     await page.locator('input[type="email"]').fill("qa.form@example.com");
     const pw = page.locator('input[type="password"]');
     await pw.nth(0).fill("QaAutopilot!2026");
     await pw.nth(1).fill("DifferentPass!2026");
     await page.locator('form button[type="submit"]').click();
-    await expect(errors(page).first()).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByText("Passwords do not match", { exact: true })).toBeVisible();
     expect(page.url()).toMatch(/\/auth\/signup/);
   });
 
   test("weak (too short) password is rejected", async ({ page }) => {
     await page.goto(`/${LOCALE}/auth/signup`, { waitUntil: "networkidle" });
-    await page.locator("form input").first().fill("QA Tester");
+    await page.getByLabel("First name", { exact: true }).fill("QA");
+    await page.getByLabel("Last name", { exact: true }).fill("Tester");
+    await page.getByRole("checkbox").check();
     await page.locator('input[type="email"]').fill("qa.form2@example.com");
     const pw = page.locator('input[type="password"]');
-    await pw.nth(0).fill("short");
-    await pw.nth(1).fill("short");
+    await pw.nth(0).fill("Aa1");
+    await pw.nth(1).fill("Aa1");
     await page.locator('form button[type="submit"]').click();
-    await expect(errors(page).first()).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByText("Password must be at least 8 characters", { exact: true })).toBeVisible();
     expect(page.url()).toMatch(/\/auth\/signup/);
   });
 });

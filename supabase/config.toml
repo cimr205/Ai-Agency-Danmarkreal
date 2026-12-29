@@ -33,6 +33,9 @@ verify_jwt = false
 [functions.inbound-form]
 verify_jwt = false
 
+[functions.portal-sitemap]
+verify_jwt = false
+
 [functions.mission-research]
 verify_jwt = false
 
@@ -46,6 +49,10 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.stripe-payment-webhook]
+verify_jwt = false
+
+# Called by Stripe without a JWT; the function verifies Stripe's signature.
+[functions.stripe-subscription-webhook]
 verify_jwt = false
 
 [functions.create-invoice-checkout]
@@ -129,6 +136,12 @@ verify_jwt = false
 [functions.voice-agent-status]
 verify_jwt = false
 
+[functions.voice-agent-respond]
+verify_jwt = false
+
+[functions.voice-agent-inbound]
+verify_jwt = false
+
 [functions.mcp-server]
 verify_jwt = false
 
@@ -181,3 +194,7 @@ verify_jwt = false
 
 [functions.content-campaign]
 verify_jwt = true
+
+# Called by the scheduler with WORKFLOW_DRAIN_SECRET, not a user JWT.
+[functions.journey-tick]
+verify_jwt = false

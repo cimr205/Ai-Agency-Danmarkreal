@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
 
 export type TenantOffer = Tables<'tenant_offers'>;
-export type TenantOfferInput = Pick<TenantOffer, 'name' | 'description' | 'target_customers' | 'not_included' | 'price_note'>;
+export type TenantOfferInput = Pick<TenantOffer, 'name' | 'description' | 'target_customers' | 'not_included' | 'price_note' | 'unit_price' | 'price_unit'>;
 
 const KEY = ['tenant-offers'];
 

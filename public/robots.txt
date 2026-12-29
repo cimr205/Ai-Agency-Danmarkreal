@@ -7,3 +7,4 @@ Disallow: /*/auth/
 Disallow: /*/admin/
 
 Sitemap: https://www.aiagencydanmark.dk/sitemap.xml
+Sitemap: https://www.aiagencydanmark.dk/sitemap-portal.xml

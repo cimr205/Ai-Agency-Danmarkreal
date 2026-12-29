@@ -1,5 +1,6 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
+import { isCompanyManager } from "../_shared/roles.ts";
 
 const DINERO_TOKEN_URL = "https://connect.visma.com/connect/token";
 const DINERO_API_BASE = "https://api.dinero.dk/v1";
@@ -42,7 +43,14 @@ Deno.serve(withSentry("dinero-oauth-callback", async (req) => {
     if (!code) return errorRedirect(returnUrl, "missing_code");
 
     // Consume immediately so the state can't be replayed
-    await supabase.from("oauth_states").update({ consumed_at: new Date().toISOString() }).eq("id", state);
+    const { data: claimed } = await supabase.from("oauth_states").update({ consumed_at: new Date().toISOString() })
+      .eq("id", state).is("consumed_at", null).select("id");
+    if (!claimed?.length) return errorRedirect(returnUrl, "invalid_or_expired_state");
+    // The person who started this must still manage the same company.
+    const { data: starter } = await supabase.from("profiles").select("company_id").eq("user_id", stateRow.created_by).single();
+    if (starter?.company_id !== stateRow.company_id || !(await isCompanyManager(supabase, stateRow.created_by))) {
+      return errorRedirect(returnUrl, "not_allowed");
+    }
 
     const metadata = stateRow.metadata as Record<string, string>;
     const codeVerifier = metadata.code_verifier;

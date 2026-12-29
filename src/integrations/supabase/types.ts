@@ -5979,8 +5979,71 @@ export type Database = {
           },
         ]
       }
+      invoice_checkouts: {
+        Row: {
+          account: string
+          amount: number
+          attempts: number
+          claimed_until: string | null
+          company_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          invoice_id: string
+          last_error: string | null
+          origin: string
+          session_id: string | null
+          state: string
+          updated_at: string
+          url: string | null
+        }
+        Insert: {
+          account: string
+          amount: number
+          attempts?: number
+          claimed_until?: string | null
+          company_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          invoice_id: string
+          last_error?: string | null
+          origin: string
+          session_id?: string | null
+          state?: string
+          updated_at?: string
+          url?: string | null
+        }
+        Update: {
+          account?: string
+          amount?: number
+          attempts?: number
+          claimed_until?: string | null
+          company_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          invoice_id?: string
+          last_error?: string | null
+          origin?: string
+          session_id?: string | null
+          state?: string
+          updated_at?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_checkouts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_payment_references: {
         Row: {
+          amount: number | null
           company_id: string
           consumed_at: string | null
           created_at: string
@@ -5992,6 +6055,7 @@ export type Database = {
           token_hash: string
         }
         Insert: {
+          amount?: number | null
           company_id: string
           consumed_at?: string | null
           created_at?: string
@@ -6003,6 +6067,7 @@ export type Database = {
           token_hash: string
         }
         Update: {
+          amount?: number | null
           company_id?: string
           consumed_at?: string | null
           created_at?: string
@@ -8081,6 +8146,7 @@ export type Database = {
           reversal_reason: string | null
           reversed_at: string | null
           status: Database["public"]["Enums"]["payment_status"]
+          updated_at: string
         }
         Insert: {
           amount: number
@@ -8097,6 +8163,7 @@ export type Database = {
           reversal_reason?: string | null
           reversed_at?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
+          updated_at?: string
         }
         Update: {
           amount?: number
@@ -8113,6 +8180,7 @@ export type Database = {
           reversal_reason?: string | null
           reversed_at?: string | null
           status?: Database["public"]["Enums"]["payment_status"]
+          updated_at?: string
         }
         Relationships: [
           {
@@ -8584,6 +8652,44 @@ export type Database = {
           },
         ]
       }
+      phone_purchases: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          phone_number: string | null
+          requested_by: string | null
+          status: string
+          twilio_sid: string | null
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          phone_number?: string | null
+          requested_by?: string | null
+          status?: string
+          twilio_sid?: string | null
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          phone_number?: string | null
+          requested_by?: string | null
+          status?: string
+          twilio_sid?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phone_purchases_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pipeline_stages: {
         Row: {
           color: string | null
@@ -8615,6 +8721,104 @@ export type Database = {
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_calls: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          status: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          status?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_calls_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      portal_profiles: {
+        Row: {
+          category: string
+          city: string
+          company_id: string
+          contact_email: string
+          cvr_number: string
+          description: string
+          display_name: string
+          form_id: string
+          postal_address: string
+          privacy_approved_at: string | null
+          privacy_url: string
+          published: boolean
+          published_by: string | null
+          slug: string
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          city: string
+          company_id: string
+          contact_email: string
+          cvr_number?: string
+          description?: string
+          display_name: string
+          form_id: string
+          postal_address?: string
+          privacy_approved_at?: string | null
+          privacy_url?: string
+          published?: boolean
+          published_by?: string | null
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          city?: string
+          company_id?: string
+          contact_email?: string
+          cvr_number?: string
+          description?: string
+          display_name?: string
+          form_id?: string
+          postal_address?: string
+          privacy_approved_at?: string | null
+          privacy_url?: string
+          published?: boolean
+          published_by?: string | null
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_profiles_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_profiles_form_id_fkey"
+            columns: ["form_id"]
+            isOneToOne: false
+            referencedRelation: "inbound_forms"
             referencedColumns: ["id"]
           },
         ]
@@ -9430,6 +9634,176 @@ export type Database = {
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      seo_drafts: {
+        Row: {
+          content: Json
+          created_at: string
+          h1: string | null
+          id: string
+          kind: string
+          locale: string
+          meta_description: string | null
+          review_model: string | null
+          review_notes: string | null
+          review_score: number | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          run_id: string | null
+          slug: string | null
+          status: string
+          task_id: string | null
+          title: string
+          worker_model: string | null
+        }
+        Insert: {
+          content?: Json
+          created_at?: string
+          h1?: string | null
+          id?: string
+          kind: string
+          locale?: string
+          meta_description?: string | null
+          review_model?: string | null
+          review_notes?: string | null
+          review_score?: number | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          run_id?: string | null
+          slug?: string | null
+          status?: string
+          task_id?: string | null
+          title: string
+          worker_model?: string | null
+        }
+        Update: {
+          content?: Json
+          created_at?: string
+          h1?: string | null
+          id?: string
+          kind?: string
+          locale?: string
+          meta_description?: string | null
+          review_model?: string | null
+          review_notes?: string | null
+          review_score?: number | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          run_id?: string | null
+          slug?: string | null
+          status?: string
+          task_id?: string | null
+          title?: string
+          worker_model?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seo_drafts_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "seo_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "seo_drafts_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "seo_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      seo_runs: {
+        Row: {
+          completion_tokens: number
+          cost_usd: number
+          error: string | null
+          finished_at: string | null
+          id: string
+          log: Json
+          models_used: string[]
+          prompt_tokens: number
+          started_at: string
+          status: string
+          summary: string | null
+          trigger: string
+        }
+        Insert: {
+          completion_tokens?: number
+          cost_usd?: number
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          log?: Json
+          models_used?: string[]
+          prompt_tokens?: number
+          started_at?: string
+          status?: string
+          summary?: string | null
+          trigger?: string
+        }
+        Update: {
+          completion_tokens?: number
+          cost_usd?: number
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          log?: Json
+          models_used?: string[]
+          prompt_tokens?: number
+          started_at?: string
+          status?: string
+          summary?: string | null
+          trigger?: string
+        }
+        Relationships: []
+      }
+      seo_tasks: {
+        Row: {
+          created_at: string
+          id: string
+          payload: Json
+          priority: number
+          rationale: string | null
+          run_id: string | null
+          status: string
+          target: string | null
+          title: string
+          type: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          payload?: Json
+          priority?: number
+          rationale?: string | null
+          run_id?: string | null
+          status?: string
+          target?: string | null
+          title: string
+          type: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          payload?: Json
+          priority?: number
+          rationale?: string | null
+          run_id?: string | null
+          status?: string
+          target?: string | null
+          title?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seo_tasks_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "seo_runs"
             referencedColumns: ["id"]
           },
         ]
@@ -10700,6 +11074,7 @@ export type Database = {
           objection_answers: Json
           price_note: string | null
           price_unit: string | null
+          public_listed: boolean
           required_needs: string[]
           requires_meeting: boolean
           status: string
@@ -10723,6 +11098,7 @@ export type Database = {
           objection_answers?: Json
           price_note?: string | null
           price_unit?: string | null
+          public_listed?: boolean
           required_needs?: string[]
           requires_meeting?: boolean
           status?: string
@@ -10746,6 +11122,7 @@ export type Database = {
           objection_answers?: Json
           price_note?: string | null
           price_unit?: string | null
+          public_listed?: boolean
           required_needs?: string[]
           requires_meeting?: boolean
           status?: string
@@ -11107,11 +11484,13 @@ export type Database = {
           cost_usd: number | null
           created_at: string
           created_by: string | null
+          direction: string
           duration_seconds: number | null
           ended_at: string | null
           from_number: string | null
           id: string
           lead_id: string | null
+          message_recorded_at: string | null
           recording_url: string | null
           started_at: string | null
           status: string
@@ -11126,11 +11505,13 @@ export type Database = {
           cost_usd?: number | null
           created_at?: string
           created_by?: string | null
+          direction?: string
           duration_seconds?: number | null
           ended_at?: string | null
           from_number?: string | null
           id?: string
           lead_id?: string | null
+          message_recorded_at?: string | null
           recording_url?: string | null
           started_at?: string | null
           status?: string
@@ -11145,11 +11526,13 @@ export type Database = {
           cost_usd?: number | null
           created_at?: string
           created_by?: string | null
+          direction?: string
           duration_seconds?: number | null
           ended_at?: string | null
           from_number?: string | null
           id?: string
           lead_id?: string | null
+          message_recorded_at?: string | null
           recording_url?: string | null
           started_at?: string | null
           status?: string
@@ -11168,6 +11551,60 @@ export type Database = {
           },
           {
             foreignKeyName: "voice_calls_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      voice_inbound_numbers: {
+        Row: {
+          agent_id: string
+          company_id: string
+          created_at: string
+          enabled: boolean
+          greeting: string | null
+          id: string
+          phone_number: string
+          transfer_number: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          agent_id: string
+          company_id: string
+          created_at?: string
+          enabled?: boolean
+          greeting?: string | null
+          id?: string
+          phone_number: string
+          transfer_number?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          agent_id?: string
+          company_id?: string
+          created_at?: string
+          enabled?: boolean
+          greeting?: string | null
+          id?: string
+          phone_number?: string
+          transfer_number?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "voice_inbound_numbers_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "voice_agents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "voice_inbound_numbers_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
             referencedRelation: "companies"
@@ -12075,6 +12512,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      attach_invoice_checkout: {
+        Args: { _id: string; _session_id: string; _url: string }
+        Returns: boolean
+      }
       attach_invoice_checkout_session: {
         Args: {
           p_company_id: string
@@ -12206,6 +12647,14 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      claim_checkout_closures: {
+        Args: { _invoice_id?: string; _limit?: number }
+        Returns: {
+          account: string
+          id: string
+          session_id: string
+        }[]
       }
       claim_due_journeys: {
         Args: {
@@ -12631,6 +13080,10 @@ export type Database = {
           record_type: string
         }[]
       }
+      finish_checkout_closure: {
+        Args: { _closed: boolean; _error?: string; _id: string }
+        Returns: undefined
+      }
       finish_workflow_step: {
         Args: {
           p_error?: string
@@ -12745,6 +13198,18 @@ export type Database = {
         }[]
       }
       get_meta_connection_status: { Args: never; Returns: Json }
+      get_published_seo_pages: {
+        Args: never
+        Returns: {
+          content: Json
+          h1: string
+          locale: string
+          meta_description: string
+          published_at: string
+          slug: string
+          title: string
+        }[]
+      }
       get_quote_by_token: { Args: { _token_hash: string }; Returns: Json }
       get_seat_usage: {
         Args: never
@@ -13030,6 +13495,11 @@ export type Database = {
         }
         Returns: Json
       }
+      invalidate_invoice_checkouts: {
+        Args: { _invoice_id: string }
+        Returns: undefined
+      }
+      invoice_outstanding: { Args: { _invoice_id: string }; Returns: number }
       is_company_admin: { Args: { _user_id: string }; Returns: boolean }
       is_readonly: { Args: { _user_id: string }; Returns: boolean }
       issue_mcp_token: {
@@ -13249,6 +13719,48 @@ export type Database = {
         }[]
       }
       mission_is_admin: { Args: { _user: string }; Returns: boolean }
+      mission_progress_apply: {
+        Args: {
+          _company_id: string
+          _delta: number
+          _detail?: Json
+          _idempotency_key: string
+          _mission_id: string
+        }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          budget_amount: number
+          budget_currency: string
+          company_id: string
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          deadline: string
+          goal_type: string
+          id: string
+          last_evaluated_at: string | null
+          parent_id: string | null
+          progress_value: number
+          research_state: Json
+          spent_amount: number
+          status: string
+          status_reason: string | null
+          stop_criteria: Json
+          strategy: string | null
+          success_criteria: Json
+          target_unit: string
+          target_value: number
+          title: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "growth_missions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       mission_scorecard: { Args: { _mission_id: string }; Returns: Json }
       mission_scorecard_internal: {
         Args: { _mission_id: string }
@@ -13285,6 +13797,48 @@ export type Database = {
       open_control_room_request: {
         Args: { _company_id: string; _request: Json }
         Returns: string
+      }
+      portal_listings: {
+        Args: { _offer_id?: string; _slug?: string }
+        Returns: {
+          category: string
+          city: string
+          company_description: string
+          company_name: string
+          consent_text: string
+          contact_email: string
+          currency: string
+          cvr_number: string
+          not_included: string
+          offer_description: string
+          offer_id: string
+          offer_name: string
+          postal_address: string
+          price_note: string
+          price_unit: string
+          privacy_url: string
+          slug: string
+          unit_price: number
+          unit_price_incl_vat: number
+          vat_rate: number
+        }[]
+      }
+      portal_request: {
+        Args: {
+          _consent: Json
+          _elapsed_ms?: number
+          _expected_total: number
+          _fields: Json
+          _honeypot?: string
+          _ip_hash: string
+          _offer_id: string
+          _origin: string
+          _preferred_time: string
+          _quantity: number
+          _slug: string
+          _submission_key: string
+        }
+        Returns: Json
       }
       propose_ads_optimizations: {
         Args: { _company_id: string; _min_spend?: number }
@@ -13345,6 +13899,10 @@ export type Database = {
         }
         Returns: Json
       }
+      qualify_leads: {
+        Args: { _customer_ids: string[]; _mission_id?: string }
+        Returns: Json
+      }
       quote_content_hash: {
         Args: { _q: Database["public"]["Tables"]["quotes"]["Row"] }
         Returns: string
@@ -13367,6 +13925,15 @@ export type Database = {
           _email: string
           _evidence: Json
           _expires_at?: string
+        }
+        Returns: string
+      }
+      record_customer_consent: {
+        Args: {
+          _customer_id: string
+          _how: string
+          _obtained_at: string
+          _statement: string
         }
         Returns: string
       }
@@ -13445,6 +14012,17 @@ export type Database = {
         }
       }
       record_social_message: { Args: { _message: Json }; Returns: Json }
+      record_voice_message: {
+        Args: {
+          _call_id: string
+          _callback_number?: string
+          _create_task?: boolean
+          _description: string
+          _summary: string
+          _title: string
+        }
+        Returns: Json
+      }
       regenerate_activation_code: {
         Args: { _company_id: string }
         Returns: string
@@ -13523,6 +14101,15 @@ export type Database = {
         }
         Returns: Json
       }
+      reserve_invoice_checkout: {
+        Args: {
+          _account: string
+          _company_id: string
+          _invoice_id: string
+          _origin: string
+        }
+        Returns: Json
+      }
       reserve_mission_budget: {
         Args: {
           _amount: number
@@ -13533,6 +14120,11 @@ export type Database = {
         }
         Returns: boolean
       }
+      reserve_phone_purchase: {
+        Args: { _company_id: string; _user_id: string }
+        Returns: string
+      }
+      reserve_platform_call: { Args: { _company_id: string }; Returns: string }
       reserve_workflow_side_effect: {
         Args: { p_provider: string; p_step_id: string; p_worker: string }
         Returns: Json
@@ -13692,6 +14284,7 @@ export type Database = {
           objection_answers: Json
           price_note: string | null
           price_unit: string | null
+          public_listed: boolean
           required_needs: string[]
           requires_meeting: boolean
           status: string
@@ -13706,6 +14299,37 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      save_voice_inbound_number: {
+        Args: {
+          _agent_id: string
+          _enabled: boolean
+          _greeting?: string
+          _phone_number: string
+          _transfer_number?: string
+        }
+        Returns: {
+          agent_id: string
+          company_id: string
+          created_at: string
+          enabled: boolean
+          greeting: string | null
+          id: string
+          phone_number: string
+          transfer_number: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "voice_inbound_numbers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      seo_autopilot_cron_secret_matches: {
+        Args: { candidate: string }
+        Returns: boolean
       }
       set_ai_budget: { Args: { _monthly_limit_dkk: number }; Returns: Json }
       set_company_mode: {
@@ -13772,6 +14396,22 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_portal_profile: {
+        Args: {
+          _category: string
+          _city: string
+          _contact_email: string
+          _cvr_number?: string
+          _description: string
+          _display_name: string
+          _origin: string
+          _postal_address?: string
+          _privacy_approved?: boolean
+          _privacy_url: string
+          _published: boolean
+        }
+        Returns: string
+      }
       set_sales_autopilot: {
         Args: {
           _disabled_channels?: string[]
@@ -13795,6 +14435,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      settle_invoice_checkout: {
+        Args: { _session_id: string }
+        Returns: undefined
+      }
       social_account_company: {
         Args: { _account_id: string; _platform: string }
         Returns: string
@@ -13805,6 +14449,10 @@ export type Database = {
       }
       social_reply_window: {
         Args: { _company_id: string; _customer_id: string }
+        Returns: Json
+      }
+      start_inbound_voice_call: {
+        Args: { _call_sid: string; _from: string; _to: string }
         Returns: Json
       }
       store_research_candidate: {

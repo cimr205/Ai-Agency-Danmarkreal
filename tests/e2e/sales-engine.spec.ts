@@ -149,6 +149,40 @@ test.describe("sales engine (tenant A)", () => {
     expect(m.status).toBe("completed");
   });
 
+  test("a found lead is approved for a goal, and is only contactable after a recorded consent", async ({ page }) => {
+    const { ownerId, companyId } = await tenant("A");
+    const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    const name = `QA Fundet ${stamp}`;
+    const lead = await must(svc.from("customers").insert({ company_id: companyId, created_by: ownerId, name, company_name: name, email: `fundet-${stamp}@qa.test`,
+      record_type: "lead", status: "new", tags: ["lead-gen"] }).select("id").single(), "lead");
+    const mission = await must(svc.from("growth_missions").insert({ company_id: companyId, title: `QA mål ${stamp}`, goal_type: "qualified_leads", target_value: 500,
+      deadline: new Date(Date.now() + 7 * 86400_000).toISOString(), status: "active", created_by: ownerId }).select("id").single(), "mission");
+    const stage = async () => (await must(svc.from("sales_journeys").select("stage,mission_id").eq("customer_id", lead.id).single(), "journey"));
+    expect((await stage()).stage).toBe("discovered");
+
+    await open(page);
+    await page.getByRole("tab", { name: "Customers" }).click();
+    await page.locator("#qualify-mission").click();
+    await page.getByRole("option", { name: `QA mål ${stamp}` }).click();
+    const row = page.locator("li", { hasText: name });
+    await row.getByRole("button", { name: "Approve lead" }).click();
+    await expect.poll(stage).toEqual({ stage: "qualified", mission_id: mission.id });
+    expect(await must(svc.from("contact_bases").select("id").eq("customer_id", lead.id), "bases")).toHaveLength(0);
+
+    await row.getByRole("button", { name: "Record consent" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Save consent" })).toBeDisabled();
+    await dialog.locator("#consent-how").click();
+    await page.getByRole("option", { name: "By phone" }).click();
+    await dialog.locator("#consent-text").fill("Ville gerne have tilbud på mail");
+    await dialog.getByRole("button", { name: "Save consent" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await stage()).stage).toBe("contact_eligible");
+    const m = await must(svc.from("growth_missions").select("progress_value").eq("id", mission.id).single(), "progress");
+    expect(Number(m.progress_value)).toBe(1);
+    await must(svc.from("growth_missions").delete().eq("id", mission.id), "cleanup");
+  });
+
   test("settings: pause and resume, save follow-up and booking, payments say what is missing", async ({ page }) => {
     const { companyId } = await tenant("A");
     await open(page);
@@ -171,6 +205,10 @@ test.describe("sales engine (tenant A)", () => {
     await expect.poll(async () => (await must(svc.from("booking_settings").select("min_notice_hours").eq("company_id", companyId).maybeSingle(), "booking"))?.min_notice_hours ?? null).toBe(12);
 
     await expect(page.getByTestId("merchant-status")).toHaveText("Not connected");
+    // The "Saved." messages slide over this button; a click during that moment lands on them.
+    // A pointer resting on them pauses their timers, so move it away first.
+    await page.mouse.move(0, 0);
+    await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0, { timeout: 20_000 });
     await page.getByRole("button", { name: "Connect Stripe" }).click();
     await expect(page.getByText("Stripe is not set up on the platform yet.").first()).toBeVisible();
   });

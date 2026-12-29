@@ -115,7 +115,7 @@ export function useEmails() {
 // Send email via Gmail
 export function useSendEmail() {
   return useMutation({
-    mutationFn: async (params: { to: string; subject: string; message: string; cc?: string; reply_to_message_id?: string }) => {
+    mutationFn: async (params: { to: string; subject: string; message: string; html?: string; cc?: string; reply_to_message_id?: string }) => {
       const data = await invokeFunction<{ error?: string } & Record<string, unknown>>('gmail-send', {
         body: params,
       });

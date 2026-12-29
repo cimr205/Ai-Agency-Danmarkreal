@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useScroll, useTransform, useInView, motion } from 'framer-motion';
 import { useI18n } from '@/lib/i18n';
-import { Users, Building2, FileText, Megaphone, Bot, Calendar, ClipboardList, Mail, ArrowUpRight, Scan, Volume2, VolumeX } from 'lucide-react';
+import { Users, Building2, FileText, Search, Bot, Calendar, ClipboardList, Mail, ArrowUpRight, Scan, Volume2, VolumeX } from 'lucide-react';
 import { ScrollReveal } from './ScrollReveal';
 import { explodeFromProgress } from './clusterMath';
 import type { ModuleSpec } from './ModuleCluster3D';
@@ -107,7 +107,7 @@ export function Features() {
   const secondary = [
     { icon: Building2, titleKey: 'landing.featureHr', descKey: 'landing.featureHrDesc', color: MODULE_COLORS.hr },
     { icon: FileText, titleKey: 'landing.featureInvoice', descKey: 'landing.featureInvoiceDesc', color: MODULE_COLORS.invoice },
-    { icon: Megaphone, titleKey: 'landing.featureMarketing', descKey: 'landing.featureMarketingDesc', color: MODULE_COLORS.marketing },
+    { icon: Search, titleKey: 'landing.featureLeads', descKey: 'landing.featureLeadsDesc', color: MODULE_COLORS.leads },
     { icon: Calendar, titleKey: 'landing.featureCalendar', descKey: 'landing.featureCalendarDesc', color: MODULE_COLORS.calendar },
     { icon: ClipboardList, titleKey: 'landing.featureTasks', descKey: 'landing.featureTasksDesc', color: MODULE_COLORS.tasks },
     { icon: Mail, titleKey: 'landing.featureInbox', descKey: 'landing.featureInboxDesc', color: MODULE_COLORS.inbox },

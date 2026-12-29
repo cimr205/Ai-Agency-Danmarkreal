@@ -103,8 +103,8 @@ export default function TermsOfService() {
             <h2>{isDa ? '10. Kontakt' : '10. Contact'}</h2>
             <p>
               {isDa
-                ? 'Spørgsmål kan rettes til: Aiagencydanmark@gmail.com'
-                : 'Questions can be directed to: Aiagencydanmark@gmail.com'}
+                ? 'Spørgsmål kan rettes til: info@aiagencydanmark.dk'
+                : 'Questions can be directed to: info@aiagencydanmark.dk'}
             </p>
           </section>
         </div>

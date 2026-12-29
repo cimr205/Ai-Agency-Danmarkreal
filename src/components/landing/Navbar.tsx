@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Menu, X, ArrowUpRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -6,12 +6,12 @@ import { motion, useReducedMotion } from 'framer-motion';
 import logo from '@/assets/logo.png';
 import LanguagePicker from '@/components/LanguagePicker';
 import { useI18n, isLocale } from '@/lib/i18n';
-import { tl } from '@/lib/inlineI18n';
 
 export function Navbar() {
   const { t } = useI18n();
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : 'en';
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const reduceMotion = useReducedMotion();
@@ -22,11 +22,13 @@ export function Navbar() {
     return () => window.removeEventListener('scroll', handler);
   }, []);
 
+  // On the landing page these scroll; from any other page they go home first.
+  const home = pathname.replace(/\/+$/, '') === `/${locale}` ? '' : `/${locale}`;
   const links = [
-    { href: '#features', label: t('landing.features') },
-    { href: '#pricing', label: t('landing.pricing') },
-    { href: '#faq', label: 'FAQ' },
-    { href: '#testimonials', label: t('landing.navAbout') },
+    { href: `${home}#features`, label: t('landing.features') },
+    { href: `${home}#pricing`, label: t('landing.pricing') },
+    { href: `${home}#faq`, label: 'FAQ' },
+    { href: `${home}#testimonials`, label: t('landing.navAbout') },
   ];
 
   return (
@@ -63,6 +65,12 @@ export function Navbar() {
                   <span className="absolute left-0 right-0 -bottom-px h-px bg-foreground scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left" />
                 </a>
               ))}
+              <Link to={`/${locale}/tilbud`} className="text-[13px] font-medium text-muted-foreground hover:text-foreground py-1 transition-colors">
+                {t('landing.portalLink')}
+              </Link>
+              <Link to={`/${locale}/kontakt`} className="text-[13px] font-medium text-muted-foreground hover:text-foreground py-1 transition-colors">
+                {t('landing.contactLink')}
+              </Link>
             </div>
           </div>
 
@@ -99,6 +107,12 @@ export function Navbar() {
                 {link.label}
               </a>
             ))}
+            <Link to={`/${locale}/tilbud`} className="block text-sm text-muted-foreground hover:text-foreground py-2.5 font-medium" onClick={() => setOpen(false)}>
+              {t('landing.portalLink')}
+            </Link>
+            <Link to={`/${locale}/kontakt`} className="block text-sm text-muted-foreground hover:text-foreground py-2.5 font-medium" onClick={() => setOpen(false)}>
+              {t('landing.contactLink')}
+            </Link>
             <div className="flex items-center gap-2 pt-4 border-t border-foreground/[0.06] mt-4">
               <LanguagePicker />
               <Button asChild variant="ghost" size="sm" className="h-9 text-[13px]">

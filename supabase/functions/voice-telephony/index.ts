@@ -2,6 +2,8 @@ import { withSentry } from "../_shared/sentry.ts";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { requireCompanyAuth } from "../_shared/auth.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
+import { isPlatformAccount, isTelephonyManager, ownNumbers } from "../_shared/telephony.ts";
 
 interface TwilioCredentials {
   account_sid: string;
@@ -65,7 +67,12 @@ async function getCredentials(serviceClient: SupabaseClient, companyId: string) 
     .maybeSingle();
 
   if (error) throw new Error(`DB error: ${error.message}`);
-  return data as TwilioCredentials | null;
+  const stored = data as TwilioCredentials | null;
+  // The platform's secret is never copied to a company: it is read here.
+  if (stored && isPlatformAccount(stored.account_sid, Deno.env.get("TWILIO_SID"))) {
+    return { ...stored, auth_token: Deno.env.get("TWILIO_TOKEN") ?? null, api_key_sid: null, api_key_secret: null };
+  }
+  return stored;
 }
 
 async function syncPhoneProvisions(
@@ -134,9 +141,10 @@ async function connectPlatformAccount(serviceClient: SupabaseClient, companyId: 
     {
       company_id: companyId,
       account_sid: accountSid,
-      auth_token: authToken,
+      auth_token: null,
       api_key_sid: null,
       api_key_secret: null,
+      balance: null,
       friendly_name: account.friendly_name,
       account_type: account.type,
       status: account.status,
@@ -167,7 +175,7 @@ async function getAccountInfo(serviceClient: SupabaseClient, companyId: string) 
         { headers: { Authorization: authorization } },
       ),
       fetchWithRetry(
-        `https://api.twilio.com/2010-04-01/Accounts/${credentials.account_sid}/IncomingPhoneNumbers.json?PageSize=50`,
+        `https://api.twilio.com/2010-04-01/Accounts/${credentials.account_sid}/IncomingPhoneNumbers.json?PageSize=1000`,
         { headers: { Authorization: authorization } },
       ),
     ]);
@@ -183,12 +191,27 @@ async function getAccountInfo(serviceClient: SupabaseClient, companyId: string) 
     const usageData = usageResponse.ok ? await usageResponse.json() : {};
     const callUsage = usageData.usage_records?.[0];
     const numberData = numbersResponse.ok ? await numbersResponse.json() : {};
-    const phoneNumbers = (numberData.incoming_phone_numbers || []).map((number: TwilioPhoneNumber) => ({
+    const accountNumbers: TwilioPhoneNumber[] = (numberData.incoming_phone_numbers || []).map((number: TwilioPhoneNumber) => ({
       sid: number.sid,
       phone_number: number.phone_number,
       friendly_name: number.friendly_name,
       capabilities: number.capabilities,
     }));
+
+    // The platform account holds every company's numbers, balance and usage.
+    // A company sees only the numbers recorded as its own.
+    if (isPlatformAccount(credentials.account_sid, Deno.env.get("TWILIO_SID"))) {
+      const { data: provisions, error } = await serviceClient.from("phone_provisions").select("twilio_sid").eq("company_id", companyId);
+      if (error) throw new Error(`DB error: ${error.message}`);
+      const own = ownNumbers(accountNumbers, (provisions ?? []).map((p: { twilio_sid: string | null }) => p.twilio_sid));
+      return jsonResponse({
+        connected: true,
+        account: { friendly_name: "AI Agency Danmark", status: account.status, type: account.type, sid: "platform" },
+        phoneNumbers: own,
+        noPhoneNumbers: own.length === 0,
+      });
+    }
+    const phoneNumbers = accountNumbers;
 
     await Promise.all([
       serviceClient
@@ -228,7 +251,7 @@ async function getAccountInfo(serviceClient: SupabaseClient, companyId: string) 
       degraded: true,
       fallback: true,
       error: "Twilio er midlertidigt utilgængelig. Prøv igen om et øjeblik.",
-      balance: credentials.balance ?? 0,
+      balance: isPlatformAccount(credentials.account_sid, Deno.env.get("TWILIO_SID")) ? 0 : credentials.balance ?? 0,
       balance_currency: credentials.balance_currency ?? "USD",
       usage: { count: 0, price: "0.00", usage_minutes: 0 },
       phoneNumbers: [],
@@ -253,6 +276,11 @@ Deno.serve(withSentry("voice-telephony", async (request) => {
     if (context instanceof Response) return context;
 
     if (action === "connect-default") {
+      if (!(await isTelephonyManager(context.supabase, context.user.id))) {
+        return jsonResponse({ error: "Only an owner or admin can connect telephony" }, 403);
+      }
+      const paywall = await requireActiveCompany(context.companyId);
+      if (paywall) return paywall;
       return await connectPlatformAccount(context.supabase, context.companyId);
     }
     if (action === "account-info") {

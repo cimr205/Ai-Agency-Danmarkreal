@@ -5,6 +5,7 @@
 // records a real send would, so the rest of the chain is exercised. A
 // simulated provider refuses to run unless explicitly allowed and pointed at
 // a local or QA database. No URL imports (Deno and Node).
+import { closeStripeSession, ensureCheckout } from "../invoiceCheckout.ts";
 import type { Db, EmailProvider, OutgoingEmail, OutgoingSocial, PaymentProvider, SocialProvider } from "./conductor.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -168,13 +169,16 @@ export class MetaSocialProvider implements SocialProvider {
     const { pageId, token } = await this.pageFor(m.companyId, m.platform, m.accountId);
     const recipient = m.mode === "private_reply" ? { comment_id: m.commentId } : { id: m.recipientId };
     if (m.mode === "private_reply" && !m.commentId) throw new Error("private reply without comment id");
+    const unknown = (why: string) => Object.assign(new Error(`Meta delivery unknown: ${why}`), { name: "DeliveryUnknownError" });
     const res = await this.fetchFn(`https://graph.facebook.com/${this.version}/${encodeURIComponent(pageId)}/messages`, {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ recipient, messaging_type: "RESPONSE", message: { text: m.text.slice(0, 2000) } }),
-    });
+    }).catch((e) => { throw unknown((e as Error).message); });
+    if (res.status >= 500) throw unknown(`status ${res.status}`);
     const body = await res.json().catch(() => ({}));
     if (!res.ok || !body.message_id) throw new Error(`Meta send failed: ${res.status} ${body?.error?.code ?? ""} ${body?.error?.message ?? ""}`.trim());
-    await recordSocialOutbound(this.db, m, body.message_id as string);
+    // Meta has the message. A failed local record must not cause a second send.
+    await recordSocialOutbound(this.db, m, body.message_id as string).catch((e) => console.error((e as Error).message));
     return { providerMessageId: body.message_id as string };
   }
 }
@@ -210,6 +214,11 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
     this.secretKey = secretKey; this.connectedAccount = connectedAccount; this.urls = urls; this.fetchFn = fetchFn;
   }
 
+  /** The database the one-link-per-invoice reservation lives in. */
+  checkouts?: Db;
+
+  close = (account: string, sessionId: string) => closeStripeSession(this.fetchFn, this.secretKey, account, sessionId);
+
   private headers(account: string, idem?: string): Record<string, string> {
     const h: Record<string, string> = { authorization: `Bearer ${this.secretKey}`, "content-type": "application/x-www-form-urlencoded", "Stripe-Account": account };
     if (idem) h["Idempotency-Key"] = idem;
@@ -219,18 +228,28 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
   async createLink(i: { companyId: string; invoiceId: string; amount: number; currency: string; idempotencyKey: string }) {
     const account = await this.connectedAccount(i.companyId);
     if (!account) throw new Error("Tenant has no connected Stripe account");
-    const form = new URLSearchParams({
-      mode: "payment", success_url: this.urls.success, cancel_url: this.urls.cancel,
-      "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": i.currency.toLowerCase(),
-      "line_items[0][price_data][unit_amount]": String(Math.round(i.amount * 100)),
-      "line_items[0][price_data][product_data][name]": `Faktura ${i.invoiceId.slice(0, 8)}`,
-      "metadata[invoice_id]": i.invoiceId, "metadata[company_id]": i.companyId,
-      "payment_intent_data[metadata][invoice_id]": i.invoiceId,
-    });
-    const res = await this.fetchFn("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: this.headers(account, i.idempotencyKey), body: form });
-    const body = await res.json();
-    if (!res.ok || !body.id || !body.url) throw new Error(`Stripe checkout failed: ${res.status} ${body?.error?.message ?? ""}`.trim());
-    return { ref: `${account}:${body.id}`, url: body.url as string };
+    if (!this.checkouts) throw new Error("Payment links need the checkout reservation");
+    const link = await ensureCheckout(this.checkouts, {
+      close: this.close,
+      create: async (acct, s) => {
+        const form = new URLSearchParams({
+          mode: "payment", success_url: this.urls.success, cancel_url: this.urls.cancel,
+          "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": i.currency.toLowerCase(),
+          "line_items[0][price_data][unit_amount]": String(Math.round(s.amount * 100)),
+          "line_items[0][price_data][product_data][name]": `Faktura ${i.invoiceId.slice(0, 8)}`,
+          "metadata[invoice_id]": i.invoiceId, "metadata[company_id]": i.companyId,
+          "payment_intent_data[metadata][invoice_id]": i.invoiceId,
+          expires_at: String(s.expiresAt),
+        });
+        const res = await this.fetchFn("https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: this.headers(acct, s.idempotencyKey), body: form });
+        const body = await res.json() as { id?: string; url?: string; error?: { message?: string } };
+        if (!res.ok || !body.id || !body.url) throw new Error(`Stripe checkout failed: ${res.status} ${body?.error?.message ?? ""}`.trim());
+        return { id: body.id, url: body.url };
+      },
+    }, { companyId: i.companyId, invoiceId: i.invoiceId, origin: "engine", account });
+    // The owner approved an amount; a balance that moved since is a new request.
+    if (link.amount !== Math.round(i.amount * 100) / 100) throw new Error("The amount owed changed while the link was made");
+    return { ref: `${link.account}:${link.sessionId}`, url: link.url };
   }
 
   async status(ref: string, expected?: { amount: number; currency: string }) {

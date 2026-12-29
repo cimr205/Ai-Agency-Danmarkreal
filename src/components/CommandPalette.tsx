@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useI18n, isLocale } from '@/lib/i18n';
 import { supabase } from '@/integrations/supabase/client';
+import { ilikeContains, orIlike } from '@/lib/postgrestFilter';
 
 export const OPEN_COMMAND_PALETTE_EVENT = 'open-command-palette';
 
@@ -63,19 +64,19 @@ export default function CommandPalette() {
     let cancelled = false;
     setSearching(true);
     const timer = setTimeout(async () => {
-      const like = `%${q}%`;
+      const like = ilikeContains(q);
       const [leads, customers, deals, tasks, invoices, employees] = await Promise.all([
         supabase.from('customers').select('id, name, company_name, email')
           .eq('record_type', 'lead')
-          .or(`name.ilike.${like},company_name.ilike.${like},email.ilike.${like}`).limit(5),
+          .or(orIlike(['name', 'company_name', 'email'], q)).limit(5),
         supabase.from('customers').select('id, name, company_name, email')
           .eq('record_type', 'customer')
-          .or(`name.ilike.${like},company_name.ilike.${like},email.ilike.${like}`).limit(5),
+          .or(orIlike(['name', 'company_name', 'email'], q)).limit(5),
         supabase.from('deals').select('id, title, value').ilike('title', like).limit(5),
         supabase.from('tasks').select('id, title').eq('archived', false).ilike('title', like).limit(5),
         supabase.from('invoices').select('id, invoice_number').ilike('invoice_number', like).limit(5),
         supabase.from('employee_profiles').select('id, full_name, position')
-          .or(`full_name.ilike.${like},position.ilike.${like}`).limit(5),
+          .or(orIlike(['full_name', 'position'], q)).limit(5),
       ]);
       if (cancelled) return;
 

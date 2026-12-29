@@ -20,6 +20,7 @@
 // regress the stored state to something older than what's already synced.
 
 import { withSentry } from "../_shared/sentry.ts";
+import { normalizeInvoiceEvent, resolveCurrentSubscription } from "../_shared/stripeBilling.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { sendCriticalAlert } from "../_shared/criticalAlert.ts";
@@ -47,6 +48,11 @@ Deno.serve(withSentry("stripe-subscription-webhook", async (req) => {
     return json({ error: "Invalid signature" }, 401);
   }
 
+  // Basil moved an invoice's subscription; one-off invoices are not ours.
+  const normalized = normalizeInvoiceEvent(event);
+  if (!normalized) return json({ received: true, ignored: true });
+  event = normalized;
+
   if (!HANDLED_EVENTS.has(event.type)) return json({ received: true, ignored: true });
 
   const db = createClient(
@@ -57,7 +63,7 @@ Deno.serve(withSentry("stripe-subscription-webhook", async (req) => {
 
   const result = await processSubscriptionEvent(event as unknown as SubscriptionEvent, {
     db,
-    retrieveSubscription: async (id) => await stripe.subscriptions.retrieve(id) as unknown as LiveSubscription,
+    retrieveSubscription: async (id): Promise<LiveSubscription> => await resolveCurrentSubscription(stripe, id),
     alert: sendCriticalAlert,
   });
   return json(result.body, result.status);

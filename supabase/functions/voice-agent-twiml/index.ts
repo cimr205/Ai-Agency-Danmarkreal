@@ -1,46 +1,23 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { verifyTwilioRequest } from "../_shared/twilioSignature.ts";
+import { openingLine, voiceLang, VOICE_PHRASES } from "../_shared/voicePhrases.ts";
+import { hangupTwiml, listenTwiml, rejectTwiml, twimlResponse } from "../_shared/voiceTwiml.ts";
 
-// Public endpoint (no JWT) — Twilio fetches this for the initial TwiML.
-// Returns greeting + opens a <Gather speech> loop that posts user transcripts
-// to /voice-agent-respond, which generates the AI reply.
-
-const FUNCTIONS_BASE = `${Deno.env.get("SUPABASE_URL")}/functions/v1`;
-
-function escapeXml(s: string) {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function languageFor(code?: string | null) {
-  const lang = code === "da" ? "da-DK" : code === "de" ? "de-DE" : "en-US";
-  const voice = lang === "da-DK" ? "Polly.Naja" : lang === "de-DE" ? "Polly.Marlene" : "Polly.Joanna";
-  return { lang, voice };
-}
+// Public endpoint (no JWT) — Twilio fetches this for the initial TwiML of an
+// outbound call. Returns the AI disclosure and greeting, then opens a
+// <Gather speech> loop that posts user transcripts to /voice-agent-respond.
 
 Deno.serve(withSentry("voice-agent-twiml", async (req) => {
+  // Until the agent is loaded its language is unknown; Danish is the default
+  // agent language.
+  let lang = voiceLang();
   try {
     const { valid } = await verifyTwilioRequest(req);
-    if (!valid) {
-      return new Response(
-        `<?xml version="1.0" encoding="UTF-8"?><Response><Reject/></Response>`,
-        { status: 403, headers: { "Content-Type": "text/xml" } },
-      );
-    }
+    if (!valid) return twimlResponse(rejectTwiml(), 403);
 
-    const url = new URL(req.url);
-    const callId = url.searchParams.get("call_id");
-    if (!callId) {
-      return new Response(
-        `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Missing call ID.</Say><Hangup/></Response>`,
-        { headers: { "Content-Type": "text/xml" } },
-      );
-    }
+    const callId = new URL(req.url).searchParams.get("call_id");
+    if (!callId) return twimlResponse(hangupTwiml(VOICE_PHRASES[lang].technicalError, lang));
 
     const serviceClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -52,13 +29,7 @@ Deno.serve(withSentry("voice-agent-twiml", async (req) => {
       .select("agent_id, company_id")
       .eq("id", callId)
       .single();
-
-    if (!call) {
-      return new Response(
-        `<?xml version="1.0" encoding="UTF-8"?><Response><Say>Call not found.</Say><Hangup/></Response>`,
-        { headers: { "Content-Type": "text/xml" } },
-      );
-    }
+    if (!call) return twimlResponse(hangupTwiml(VOICE_PHRASES[lang].technicalError, lang));
 
     const { data: agent } = await serviceClient
       .from("voice_agents")
@@ -66,8 +37,9 @@ Deno.serve(withSentry("voice-agent-twiml", async (req) => {
       .eq("id", call.agent_id)
       .single();
 
-    const greeting = agent?.greeting || "Hello, this is an AI assistant calling. How are you today?";
-    const { lang, voice } = languageFor(agent?.language);
+    lang = voiceLang(agent?.language);
+    const phrases = VOICE_PHRASES[lang];
+    const text = openingLine(lang, agent?.greeting || phrases.defaultGreetingOutbound);
 
     // Log greeting as the agent's first turn
     await serviceClient.from("voice_call_events").insert({
@@ -75,31 +47,17 @@ Deno.serve(withSentry("voice-agent-twiml", async (req) => {
       company_id: call.company_id,
       event_type: "transcript",
       speaker: "agent",
-      content: greeting,
+      content: text,
     });
 
-    const respondUrl = `${FUNCTIONS_BASE}/voice-agent-respond?call_id=${callId}`;
-
-    const twiml = `<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-  <Say voice="${voice}" language="${lang}">${escapeXml(greeting)}</Say>
-  <Gather input="speech"
-          language="${lang}"
-          speechTimeout="auto"
-          timeout="6"
-          action="${respondUrl}"
-          method="POST">
-  </Gather>
-  <Say voice="${voice}" language="${lang}">I didn't catch that. Goodbye.</Say>
-  <Hangup/>
-</Response>`;
-
-    return new Response(twiml, { headers: { "Content-Type": "text/xml" } });
+    return twimlResponse(listenTwiml({
+      text, lang,
+      reprompt: phrases.stillThere,
+      goodbye: phrases.noInputGoodbye,
+      actionUrl: `${Deno.env.get("SUPABASE_URL")}/functions/v1/voice-agent-respond?call_id=${encodeURIComponent(callId)}`,
+    }));
   } catch (e) {
     console.error("voice-agent-twiml error:", e);
-    return new Response(
-      `<?xml version="1.0" encoding="UTF-8"?><Response><Say>An error occurred.</Say><Hangup/></Response>`,
-      { headers: { "Content-Type": "text/xml" } },
-    );
+    return twimlResponse(hangupTwiml(VOICE_PHRASES[lang].technicalError, lang));
   }
 }));

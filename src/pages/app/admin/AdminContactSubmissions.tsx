@@ -75,7 +75,7 @@ export default function AdminContactSubmissions() {
                     {s.phone && <span>{s.phone}</span>}
                     <span>{format(new Date(s.created_at), 'dd. MMM yyyy HH:mm', { locale: da })}</span>
                   </div>
-                  <p className="text-sm text-foreground mt-2">{s.message}</p>
+                  <p className="text-sm text-foreground mt-2 whitespace-pre-line">{s.message}</p>
                 </div>
                 {!s.read && (
                   <Button variant="ghost" size="sm" onClick={() => markRead(s.id)} className="shrink-0">

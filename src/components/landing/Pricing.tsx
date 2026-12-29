@@ -81,6 +81,9 @@ export function Pricing() {
                   <ArrowRight className="w-4 h-4 ml-2 transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </Button>
+              <Button asChild variant="ghost" size="lg" className="h-[50px] px-5 ml-2 text-[14px] font-medium rounded-[8px] text-foreground hover:bg-foreground/[0.04]">
+                <Link to={`/${locale}/kontakt`}>{t('landing.contactCta')}</Link>
+              </Button>
               <p className="mt-5 text-[12px] text-muted-foreground/70 font-mono">
                 {t('landing.pricingNote').replace('{zero}', formatMoney(price.currency, 0))}
                 {price.approximate && (

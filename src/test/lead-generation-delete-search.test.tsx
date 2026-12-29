@@ -34,6 +34,9 @@ vi.mock('@/hooks/api/useLeads', () => ({
   useCreateLeadFolder: () => idle,
 }));
 
+vi.mock('@/hooks/api/useGrowthPlan', () => ({ useGrowthMissions: () => ({ data: [] }) }));
+vi.mock('@/hooks/api/useSalesEngine', () => ({ useQualifyLeads: () => idle }));
+
 import { I18nProvider } from '@/lib/i18n';
 import LeadGenerationPage from '@/pages/app/crm/LeadGenerationPage';
 

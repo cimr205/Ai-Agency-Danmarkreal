@@ -16,3 +16,9 @@ export function weekColumnWidth(available: number): number {
 export function columnLeft(index: number, colWidth: number): number {
   return GUTTER + index * (colWidth + COL_GAP);
 }
+
+/** How far to scroll so [start, end] fits in [viewStart, viewEnd]; 0 when it already does. */
+export function revealOffset(start: number, end: number, viewStart: number, viewEnd: number): number {
+  if (start < viewStart || end - start > viewEnd - viewStart) return start - viewStart;
+  return Math.max(0, end - viewEnd);
+}

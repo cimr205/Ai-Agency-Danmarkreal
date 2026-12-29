@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { decryptMetaToken } from "../_shared/metaToken.ts";
+import { isCompanyManager } from "../_shared/roles.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -41,6 +42,8 @@ serve(withSentry("meta-publish-campaign", async (req) => {
     if (!profile?.company_id) throw new Error("Din profil er ikke knyttet til en virksomhed.");
 
     const companyId = profile.company_id;
+    // Publishing spends the company's money.
+    if (!(await isCompanyManager(supabase, user.id))) throw new Error("Kun ejer eller administrator kan udgive annoncer.");
 
     // Get Meta connection
     const { data: conn } = await supabase

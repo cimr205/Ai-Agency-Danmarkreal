@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { MessageSquare, X } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { submitContact } from '@/lib/contactSubmission';
 import { toast } from 'sonner';
 import { useI18n } from '@/lib/i18n';
 import { contactFormSchema } from '@/lib/validations';
@@ -42,14 +42,14 @@ export function ContactFormPopup() {
     setLoading(true);
     lastSubmitRef.current = now;
 
-    const { error } = await supabase.from('contact_submissions').insert({
+    const outcome = await submitContact({
       name: result.data.name,
       email: result.data.email,
-      phone: result.data.phone || null,
+      phone: result.data.phone,
       message: result.data.message,
     });
     setLoading(false);
-    if (error) {
+    if (outcome !== 'ok') {
       toast.error(t('contact.error'));
     } else {
       toast.success(t('contact.success'));

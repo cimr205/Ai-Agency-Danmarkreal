@@ -10,6 +10,17 @@ export const contactFormSchema = z.object({
 
 export type ContactFormData = z.infer<typeof contactFormSchema>;
 
+/** Contact page. Messages are translation keys. need + company must fit the 1000-character message (see buildContactMessage). */
+export const contactPageSchema = z.object({
+  name: z.string().trim().min(1, 'contactPage.errName').max(100, 'contactPage.errName'),
+  company: z.string().trim().min(1, 'contactPage.errCompany').max(120, 'contactPage.errCompany'),
+  phone: z.string().trim().max(20, 'contactPage.errPhone').regex(/^\+?[\d\s().-]{8,}$/, 'contactPage.errPhone'),
+  email: z.string().trim().email('contactPage.errEmail').max(255, 'contactPage.errEmail'),
+  industry: z.enum(['trades', 'appointments', 'retail', 'advisers', 'hospitality', 'other'], { message: 'contactPage.errIndustry' }),
+  need: z.string().trim().min(1, 'contactPage.errNeed').max(600, 'contactPage.errNeed'),
+  consent: z.boolean(),
+});
+
 /** Auth forms */
 export const loginSchema = z.object({
   email: z.string().trim().email('Invalid email').max(255),

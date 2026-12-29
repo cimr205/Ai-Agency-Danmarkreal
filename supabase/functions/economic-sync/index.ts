@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
+import { isCompanyManager } from "../_shared/roles.ts";
 
 const ECONOMIC_API_BASE = "https://restapi.e-conomic.com";
 
@@ -31,6 +32,9 @@ Deno.serve(withSentry("economic-sync", async (req) => {
     const ctx = await requireCompanyAuth(req);
     if (ctx instanceof Response) return ctx;
     const { supabase, user, companyId } = ctx;
+    if (!(await isCompanyManager(ctx.supabase, ctx.user.id))) {
+      return new Response(JSON.stringify({ error: "Only an owner or admin can manage accounting" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     const { action, customer_id, invoice_id } = await req.json();
 
@@ -98,7 +102,9 @@ Deno.serve(withSentry("economic-sync", async (req) => {
       let customerNumber = invoice.customers?.economic_customer_number;
       if (!customerNumber && invoice.customers) {
         const nextNumberData = await economicFetch(appSecretToken, grantToken, `/customers/next-available-number`).catch(() => null);
-        customerNumber = nextNumberData?.customerNumber || Math.floor(Date.now() / 1000) % 100000;
+        customerNumber = nextNumberData?.customerNumber;
+        // An invented number could overwrite another customer in e-conomic.
+        if (!customerNumber) throw new Error("e-conomic did not return a free customer number");
         await economicFetch(appSecretToken, grantToken, `/customers`, {
           method: "POST",
           body: JSON.stringify({

@@ -43,8 +43,13 @@ const InboundFormsPage = lazy(() => import("@/pages/app/workspace/InboundFormsPa
 const LeadsPage = lazy(() => import("@/pages/app/crm/LeadsPage"));
 const DealsPage = lazy(() => import("@/pages/app/crm/DealsPage"));
 const ColdCallerPage = lazy(() => import("@/pages/app/marketing/ColdCallerPage"));
+const ContactPage = lazy(() => import("@/pages/public/ContactPage"));
 const PhoneCompanionPage = lazy(() => import("@/pages/PhoneCompanionPage"));
 const QuoteAcceptPage = lazy(() => import("@/pages/public/QuoteAcceptPage"));
+const PortalPage = lazy(() => import("@/pages/public/PortalPage"));
+const PortalOfferPage = lazy(() => import("@/pages/public/PortalOfferPage"));
+const PortalCompanyPage = lazy(() => import("@/pages/public/PortalCompanyPage"));
+const PortalPrivacyPage = lazy(() => import("@/pages/public/PortalPrivacyPage"));
 const VoiceAgentPage = lazy(() => import("@/pages/app/marketing/VoiceAgentPage"));
 const LeadGenerationPage = lazy(() => import("@/pages/app/crm/LeadGenerationPage"));
 const IcpPage = lazy(() => import("@/pages/app/crm/IcpPage"));
@@ -207,6 +212,13 @@ const LocaleLayout = () => {
 // Gates direct URL navigation the same way the sidebar is gated — hiding a
 // nav item is cosmetic on its own; a restricted user could otherwise still
 // reach the page by typing/bookmarking the URL.
+// Redirect that keeps ?query and #hash, so old links (e.g. phone pairing
+// QR codes with ?connectPhone=1) still work after a route moves.
+const KeepQueryRedirect = ({ to }: { to: string }) => {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
+};
+
 const ModuleAccessGuard = ({ children }: { children: ReactNode }) => {
   const params = useParams();
   const location = useLocation();
@@ -299,6 +311,10 @@ const App = () => (
                   </Route>
                 </Route>
                 <Route path="q/:token" element={<QuoteAcceptPage />} />
+                <Route path="tilbud" element={<Suspense fallback={<PageLoader />}><PortalPage /></Suspense>} />
+                <Route path="tilbud/:slug" element={<Suspense fallback={<PageLoader />}><PortalCompanyPage /></Suspense>} />
+                <Route path="tilbud/:slug/privatliv" element={<Suspense fallback={<PageLoader />}><PortalPrivacyPage /></Suspense>} />
+                <Route path="tilbud/:slug/:offerId" element={<Suspense fallback={<PageLoader />}><PortalOfferPage /></Suspense>} />
                 <Route path="auth/login" element={<LoginPage />} />
                 <Route path="auth/signup" element={<SignupPage />} />
                 <Route path="auth/callback" element={<OAuthCallbackPage />} />
@@ -309,6 +325,8 @@ const App = () => (
                 <Route path="auth/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="auth/reset-password" element={<ResetPasswordPage />} />
                 <Route path="invite" element={<AcceptInvitePage />} />
+                <Route path="kontakt" element={<ContactPage />} />
+                <Route path="contact" element={<Navigate to="../kontakt" replace />} />
                 <Route path="privacy" element={<PrivacyPolicyPage />} />
                 <Route path="terms" element={<TermsOfServicePage />} />
                 <Route path="dpa" element={<DataProcessingAgreementPage />} />
@@ -369,7 +387,8 @@ const App = () => (
                   <Route path="marketing/social" element={<ErrorBoundary><SocialPublishingPage /></ErrorBoundary>} />
                   <Route path="marketing/content" element={<ErrorBoundary><ContentEnginePage /></ErrorBoundary>} />
                   <Route path="marketing/video-studio" element={<Navigate to="../marketing/studio" replace />} />
-                  <Route path="marketing/cold-caller" element={<ErrorBoundary><ColdCallerPage /></ErrorBoundary>} />
+                  <Route path="crm/power-dialer" element={<ErrorBoundary><ColdCallerPage /></ErrorBoundary>} />
+                  <Route path="marketing/cold-caller" element={<KeepQueryRedirect to="../crm/power-dialer" />} />
                   <Route path="marketing/voice-agent" element={<ErrorBoundary><VoiceAgentPage /></ErrorBoundary>} />
                   <Route path="ai/media" element={<Navigate to="../marketing/studio" replace />} />
                   <Route path="pa" element={<ErrorBoundary><ClowdBotPage /></ErrorBoundary>} />
@@ -394,6 +413,8 @@ const App = () => (
                   <Route path="subscription" element={<ErrorBoundary><SubscriptionPage /></ErrorBoundary>} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
+                {/* Inside the locale, so /en/unknown is not answered in Danish. */}
+                <Route path="*" element={<NotFound />} />
               </Route>
               <Route path="*" element={<Suspense fallback={<PageLoader />}><NotFound /></Suspense>} />
             </SentryRoutes>

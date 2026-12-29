@@ -36,7 +36,9 @@ export const hashPaymentReference = async (value: string) =>
 
 export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: PaymentDeps): Promise<WebhookResult> {
   if (event.type === "account.updated") return await applyAccountUpdated(db, event as unknown as AccountUpdatedEvent);
-  if (event.type !== "checkout.session.completed") return { status: 200, body: { received: true, ignored: true } };
+  // Delayed methods (bank debits) complete unpaid and succeed in a later event.
+  const delayedFailed = event.type === "checkout.session.async_payment_failed";
+  if (!delayedFailed && event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") return { status: 200, body: { received: true, ignored: true } };
 
   const claim = await claimWebhookReceipt(db, { provider: "stripe", externalEventId: event.id, payload: event });
   if (claim.kind === "duplicate") return { status: 200, body: { received: true, status: "duplicate" } };
@@ -57,31 +59,62 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     return { status: 202, body: { received: true, status: "unresolved" } };
   };
 
+  // Releases the invoice's payment link once the session's outcome is final.
+  const settleLink = async () => {
+    const { error } = await db.rpc("settle_invoice_checkout", { _session_id: session.id });
+    if (error) throw new Error(`Payment link could not be settled: ${error.message}`);
+  };
+
   const registerJourneyPayment = async (): Promise<WebhookResult> => {
     const meta = session.metadata!;
     companyId = meta.company_id;
     // Metadata on a connected account is written by its owner: only trust it for that owner's company.
     const problem = await paymentAccountProblem(db, meta.company_id, event.account);
     if (problem) return await unresolved(problem);
-    const { data: inv, error: invError } = await db.from("invoices").select("id,company_id,amount,status").eq("id", meta.invoice_id).eq("company_id", meta.company_id).maybeSingle();
+    const { data: inv, error: invError } = await db.from("invoices").select("id,company_id,status").eq("id", meta.invoice_id).eq("company_id", meta.company_id).maybeSingle();
     if (invError) throw new Error(`Invoice lookup failed: ${invError.message}`);
     if (!inv) return await unresolved("Invoice not found for the company");
-    const mismatch = amountProblem(session, { amount: Number(inv.amount) });
+    // A link asks for what is still owed, which can be less than the total.
+    // A redelivery of an already registered session finds nothing owed, so it
+    // is compared with what that registration recorded.
+    const key = `${event.account}:${session.id}`;
+    const { data: registered, error: registeredError } = await db.from("payments").select("amount").eq("company_id", meta.company_id).eq("idempotency_key", key).maybeSingle();
+    if (registeredError) throw new Error(`Payment lookup failed: ${registeredError.message}`);
+    let due = registered ? Number(registered.amount) : NaN;
+    if (!registered) {
+      const { data: outstanding, error: dueError } = await db.rpc("invoice_outstanding", { _invoice_id: inv.id });
+      if (dueError) throw new Error(`Balance lookup failed: ${dueError.message}`);
+      due = Number(outstanding);
+    }
+    const mismatch = amountProblem(session, { amount: due });
     if (mismatch) return await unresolved(mismatch);
     // Same key the conductor's reconciliation uses, so a payment is registered once whichever arrives first.
     const { data, error } = await db.rpc("register_invoice_payment_service", {
-      p_company_id: meta.company_id, p_invoice_id: inv.id, p_amount: Number(inv.amount), p_payment_method: "stripe",
-      p_paid_at: new Date(event.created * 1000).toISOString(), p_idempotency_key: `${event.account}:${session.id}`,
-      p_external_reference: `${event.account}:${session.id}`, p_metadata: { provider: "stripe", event_id: event.id, checkout_session_id: session.id, connected_account: event.account },
+      p_company_id: meta.company_id, p_invoice_id: inv.id, p_amount: due, p_payment_method: "stripe",
+      p_paid_at: new Date(event.created * 1000).toISOString(), p_idempotency_key: key,
+      p_external_reference: key, p_metadata: { provider: "stripe", event_id: event.id, checkout_session_id: session.id, connected_account: event.account },
     });
+    if (error?.code === "22003") return await unresolved("Payment is larger than the invoice's remaining balance");
     if (error) throw new Error(`Payment registration failed: ${error.message}`);
+    await settleLink();
     await settleWebhookReceipt(db, claim, "processed", { companyId });
     return { status: 200, body: { received: true, status: "processed", result: data } };
   };
 
   try {
     const reference = session.metadata?.invoice_payment_reference;
-    if (session.payment_status !== "paid") return await unresolved("Checkout session is not paid");
+    if (session.payment_status !== "paid") {
+      // A bank debit settles days later: keep the link's reference until Stripe
+      // reports the outcome, and release it if the payment fails.
+      if (reference) {
+        const until = new Date(Date.now() + (delayedFailed ? 0 : 14 * 86_400_000)).toISOString();
+        const { error } = await db.from("invoice_payment_references").update({ expires_at: until })
+          .eq("token_hash", await hashPaymentReference(reference)).eq("stripe_checkout_session_id", session.id);
+        if (error) throw new Error(`Payment reference update failed: ${error.message}`);
+      }
+      if (delayedFailed) await settleLink();
+      return await unresolved("Checkout session is not paid");
+    }
     // Links the sales journey sends carry the invoice instead of a reference token.
     if (!reference && session.metadata?.invoice_id && session.metadata?.company_id) return await registerJourneyPayment();
     if (!reference) return await unresolved("Missing invoice payment reference");
@@ -95,6 +128,7 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
         const { data: existing, error: existingError } = await db.from("payments").select("id,company_id").eq("idempotency_key", idempotencyKey).maybeSingle();
         if (existingError) throw new Error(`Payment lookup failed: ${existingError.message}`);
         if (existing) {
+          await settleLink();
           await settleWebhookReceipt(db, claim, "processed", { companyId: existing.company_id });
           return { status: 200, body: { received: true, status: "processed", result: { payment_id: existing.id, idempotent_replay: true } } };
         }
@@ -115,9 +149,11 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
       p_paid_at: new Date(event.created * 1000).toISOString(), p_idempotency_key: idempotencyKey,
       p_external_reference: String(paymentIntent ?? session.id), p_metadata: { provider: "stripe", event_id: event.id, checkout_session_id: session.id },
     });
+    if (error?.code === "22003") return await unresolved("Payment is larger than the invoice's remaining balance");
     if (error) throw new Error(`Payment registration failed: ${error.message}`);
     const { error: consumeError } = await db.rpc("consume_invoice_payment_reference", { p_reference_id: invoice.reference_id, p_company_id: invoice.company_id });
     if (consumeError) console.error("Payment reference consumption failed", consumeError);
+    await settleLink();
     await settleWebhookReceipt(db, claim, "processed", { companyId });
     return { status: 200, body: { received: true, status: "processed", result: data } };
 

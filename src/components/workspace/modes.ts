@@ -43,7 +43,7 @@ export const DESTINATIONS: Destination[] = [
   { labelKey: "nav.leads",         path: "crm/leads",          icon: Target,    modes: ["sales"] },
   { labelKey: "nav.deals",         path: "crm/deals",          icon: Briefcase, modes: ["sales"] },
   { labelKey: "nav.leadGeneration",      path: "crm/lead-generation", icon: Sparkles, modes: ["sales"] },
-  { labelKey: "nav.coldCaller",   path: "marketing/cold-caller", icon: Phone,  modes: ["sales"] },
+  { labelKey: "nav.coldCaller",   path: "crm/power-dialer", icon: Phone,  modes: ["sales"] },
   { labelKey: "nav.bulkEmail",    path: "email/bulk",         icon: Send,      modes: ["sales"] },
   { labelKey: "nav.metaAds",      path: "marketing/meta-ads", icon: Megaphone, modes: ["sales"] },
 

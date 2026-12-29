@@ -1,7 +1,7 @@
 import { useI18n } from '@/lib/i18n';
 import { ScrollReveal } from './ScrollReveal';
 
-const PARTNERS = ['Google Workspace', 'Gmail', 'Meta Ads', 'Stripe', 'Twilio'];
+const PARTNERS = ['Google Workspace', 'Gmail', 'Stripe', 'Twilio'];
 
 export function IntegrationsStrip() {
   const { t } = useI18n();
