@@ -178,3 +178,6 @@ verify_jwt = true
 
 [functions.social-status-sync]
 verify_jwt = false
+
+[functions.content-campaign]
+verify_jwt = true

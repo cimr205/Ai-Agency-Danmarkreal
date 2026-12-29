@@ -24,7 +24,7 @@ export function reasonForCode(code: string | null | undefined): BlockedReason | 
   return code ? CODE_REASON[code] ?? null : null;
 }
 
-const POST_COLUMNS = "id,company_id,social_account_id,platform,status,caption,hashtags,cta,scheduled_for,media_url,media_mime,idempotency_key,payload_hash,approval_required,approved_at,openpost_publication_id,openpost_revision,openpost_media_id,attempt_count,next_attempt_at,external_post_id,external_url,last_error_code,last_error";
+const POST_COLUMNS = "id,company_id,social_account_id,platform,status,caption,hashtags,cta,scheduled_for,media_url,media_mime,publish_settings,idempotency_key,payload_hash,approval_required,approved_at,openpost_publication_id,openpost_revision,openpost_media_id,attempt_count,next_attempt_at,external_post_id,external_url,last_error_code,last_error";
 
 // Columns the worker may change. Anything else in a patch is dropped.
 const WRITABLE = new Set([

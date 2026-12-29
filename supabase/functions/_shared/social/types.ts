@@ -2,8 +2,11 @@
 // Portable TypeScript: no Deno globals and no npm/jsr imports, so the same
 // files run under Deno (edge functions), `deno test` and `node --test`.
 
-export type SocialPlatform = "instagram" | "tiktok";
-export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ["instagram", "tiktok"];
+/** OpenPost's platform identifiers. */
+export type SocialPlatform = "instagram" | "tiktok" | "facebook" | "linkedin" | "youtube" | "googlebusiness";
+export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ["instagram", "tiktok", "facebook", "linkedin", "youtube", "googlebusiness"];
+/** The UGCdrop → Claude flow writes captions for these only. */
+export type ComposePlatform = "instagram" | "tiktok";
 
 export type PostStatus =
   | "draft"
@@ -89,6 +92,8 @@ export interface SocialPost {
   scheduled_for: string | null;
   media_url: string;
   media_mime: string;
+  /** Destination settings, e.g. YouTube title and privacy. */
+  publish_settings?: Record<string, unknown>;
   idempotency_key: string;
   payload_hash: string;
   approval_required: boolean;

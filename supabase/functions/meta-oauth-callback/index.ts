@@ -21,6 +21,32 @@ async function graph(path: string, token: string) {
   return body
 }
 
+// Stores each Page token encrypted and subscribes the app to the Page's comments and messages.
+// deno-lint-ignore no-explicit-any
+async function storePages(supabase: any, companyId: string, connectionId: string, token: string): Promise<number> {
+  const pages = await graph('me/accounts?fields=id,name,access_token&limit=100', token)
+  let count = 0
+  for (const page of pages.data ?? []) {
+    if (!page.access_token) continue
+    const { data: existing } = await supabase.from('meta_pages').select('company_id,leadgen_subscribed').eq('page_id', page.id).maybeSingle()
+    // A Page already connected to another company is left with that company.
+    if (existing && existing.company_id !== companyId) continue
+    const secret = await encryptMetaToken(page.access_token)
+    const { error } = await supabase.from('meta_pages').upsert({
+      company_id: companyId, meta_connection_id: connectionId, page_id: page.id, page_name: page.name ?? null,
+      page_access_token_ciphertext: secret.ciphertext, page_token_iv: secret.iv, updated_at: new Date().toISOString(),
+    }, { onConflict: 'page_id' })
+    if (error) throw error
+    const fields = existing?.leadgen_subscribed ? 'feed,messages,leadgen' : 'feed,messages'
+    const subscribed = await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(page.id)}/subscribed_apps?subscribed_fields=${fields}`, {
+      method: 'POST', headers: { Authorization: `Bearer ${page.access_token}` },
+    })
+    if (!subscribed.ok) console.error('page webhook subscription failed', page.id, subscribed.status)
+    else count++
+  }
+  return count
+}
+
 Deno.serve(withSentry("meta-oauth-callback", async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -69,6 +95,8 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
     const me = await graph('me?fields=id,name', accessToken)
     const accounts = await graph('me/adaccounts?fields=id,name,account_id,account_status,currency,business{id,name}&limit=100', accessToken)
     const encrypted = await encryptMetaToken(accessToken)
+    const permissions = await graph('me/permissions', accessToken)
+    const granted = (permissions.data ?? []).filter((p: { status: string }) => p.status === 'granted').map((p: { permission: string }) => p.permission)
 
     const { data: connection, error: connectionError } = await supabase.from('meta_connections').upsert({
       company_id: profile.company_id,
@@ -79,7 +107,7 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
       token_iv: encrypted.iv,
       token_key_version: 1,
       token_expires_at: expiresIn ? new Date(Date.now() + Number(expiresIn) * 1000).toISOString() : null,
-      granted_scopes: ['ads_read', 'ads_management', 'business_management'],
+      granted_scopes: granted,
       status: 'connected',
       connected_at: new Date().toISOString(),
       disconnected_at: null,
@@ -104,7 +132,8 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
       const { error } = await supabase.from('meta_ad_accounts').upsert(accountRows, { onConflict: 'company_id,account_id' })
       if (error) throw error
     }
-    return json({ success: true, status: 'connected', ad_accounts_count: accountRows.length })
+    const pages_count = granted.includes('pages_show_list') ? await storePages(supabase, profile.company_id, connection.id, accessToken) : 0
+    return json({ success: true, status: 'connected', ad_accounts_count: accountRows.length, pages_count })
   } catch (cause) {
     console.error('meta-oauth-callback failed', cause instanceof Error ? cause.message : String(cause))
     return json({ error: 'Meta connection failed', detail: cause instanceof Error ? cause.message : String(cause) }, 500)

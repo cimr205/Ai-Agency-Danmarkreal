@@ -74,10 +74,18 @@ export async function fetchMedia(url: string): Promise<Uint8Array> {
   return buf;
 }
 
+/** Campaign files are private; the DB only allows the company's own path on such a post. */
+async function campaignMedia(db: Db, url: string): Promise<Uint8Array> {
+  if (!url.startsWith("content-media:")) return await fetchMedia(url);
+  const { data, error } = await db.storage.from("content-media").download(url.slice("content-media:".length));
+  if (error || !data) throw new Error("The uploaded file was not found");
+  return new Uint8Array(await data.arrayBuffer());
+}
+
 export function workerDeps(db: Db, actor: WorkerDeps["actor"]): WorkerDeps | null {
   const publisher = openPost();
   if (!publisher) return null;
-  return { store: new SupabaseStore(db), publisher, fetchMedia, now: () => new Date(), actor };
+  return { store: new SupabaseStore(db), publisher, fetchMedia: (url) => campaignMedia(db, url), now: () => new Date(), actor };
 }
 
 /** Returns a live UGCdrop access token for the tenant, refreshing it when expired. null = not connected / needs re-auth. */

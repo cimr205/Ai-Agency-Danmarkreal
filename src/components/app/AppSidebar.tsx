@@ -46,6 +46,7 @@ function useNavData() {
 
   const marketingItems: NavItem[] = [
     { title: t('nav.metaAds'), url: "marketing/meta-ads", icon: Megaphone },
+    { title: t('nav.contentEngine'), url: "marketing/content", icon: Sparkles },
     { title: t('nav.social'), url: "marketing/social", icon: Share2 },
     { title: t('nav.coldCaller'), url: "marketing/cold-caller", icon: Phone },
     { title: t('nav.voiceAgent') || 'Voice Agent', url: "marketing/voice-agent", icon: Bot },

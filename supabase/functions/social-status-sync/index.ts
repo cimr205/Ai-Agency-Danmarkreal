@@ -7,8 +7,9 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { constantTimeEqual } from "../_shared/providerSignatures.ts";
+import { syncCommentReplies } from "../_shared/social/engagement.ts";
 import { publishPost, syncPostStatus } from "../_shared/social/worker.ts";
-import { json, workerDeps } from "../_shared/socialEdge.ts";
+import { json, openPost, workerDeps } from "../_shared/socialEdge.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -50,5 +51,12 @@ Deno.serve(async (req) => {
       results.push({ post_id: p.id, outcome: `error:${e instanceof Error ? e.message.slice(0, 80) : "unknown"}` });
     }
   }
-  return json({ processed: results.length, results });
+  let comments;
+  try {
+    comments = await syncCommentReplies(db, openPost()!, limit);
+  } catch (e) {
+    console.error("comment sync failed", e instanceof Error ? e.message : String(e));
+    comments = { error: "comment_sync_failed" };
+  }
+  return json({ processed: results.length, results, comments });
 });

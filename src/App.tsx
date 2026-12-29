@@ -90,6 +90,7 @@ const AIConnectionPage = lazy(() => import("@/pages/app/settings/AIConnectionPag
 const MetaAdsManagePage = lazy(() => import("@/pages/app/marketing/MetaAdsManagePage"));
 const StudioPage = lazy(() => import("@/pages/app/marketing/StudioPage"));
 const SocialPublishingPage = lazy(() => import("@/pages/app/marketing/SocialPublishingPage"));
+const ContentEnginePage = lazy(() => import("@/pages/app/marketing/ContentEnginePage"));
 const MonitoringPage = lazy(() => import("@/pages/app/MonitoringPage"));
 const GrowthOsPage = lazy(() => import("@/pages/app/growth-os/GrowthOsPage"));
 const HelpCenterPage = lazy(() => import("@/pages/app/HelpCenterPage"));
@@ -366,6 +367,7 @@ const App = () => (
                   <Route path="marketing/meta-ads" element={<ErrorBoundary><MetaAdsManagePage /></ErrorBoundary>} />
                   <Route path="marketing/studio" element={<ErrorBoundary><StudioPage /></ErrorBoundary>} />
                   <Route path="marketing/social" element={<ErrorBoundary><SocialPublishingPage /></ErrorBoundary>} />
+                  <Route path="marketing/content" element={<ErrorBoundary><ContentEnginePage /></ErrorBoundary>} />
                   <Route path="marketing/video-studio" element={<Navigate to="../marketing/studio" replace />} />
                   <Route path="marketing/cold-caller" element={<ErrorBoundary><ColdCallerPage /></ErrorBoundary>} />
                   <Route path="marketing/voice-agent" element={<ErrorBoundary><VoiceAgentPage /></ErrorBoundary>} />

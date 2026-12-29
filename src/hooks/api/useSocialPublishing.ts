@@ -9,7 +9,7 @@ import { AppError, invokeFunction } from '@/lib/functions';
 // generated Database types, hence the untyped client (same as useGrowthOs).
 const db = supabase as unknown as SupabaseClient;
 
-export type SocialPlatform = 'instagram' | 'tiktok';
+export type SocialPlatform = 'instagram' | 'tiktok' | 'facebook' | 'linkedin' | 'youtube' | 'googlebusiness';
 
 export interface BlockedReason { code: string; da: string; en: string }
 
@@ -37,6 +37,7 @@ export interface SocialPolicy {
 export interface SocialStatus {
   readiness: { canConnect: boolean; canCompose: boolean; canPublish: Record<SocialPlatform, boolean>; blocked: BlockedReason[] };
   openpost_workspace_id: string | null;
+  account_limit: number;
   accounts: SocialAccount[];
   policies: SocialPolicy[];
   settings: { emergency_stop: boolean; brand_language: string };

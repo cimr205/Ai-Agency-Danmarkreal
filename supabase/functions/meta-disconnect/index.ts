@@ -57,6 +57,9 @@ Deno.serve(withSentry("meta-disconnect", async (req) => {
     // Delete ad accounts
     await supabase.from("meta_ad_accounts").delete().eq("company_id", company_id);
 
+    // Page tokens can post and message, so they go too.
+    await supabase.from("meta_pages").update({ page_access_token_ciphertext: null, page_token_iv: null }).eq("company_id", company_id);
+
     // Update connection status
     const { error } = await supabase
       .from("meta_connections")

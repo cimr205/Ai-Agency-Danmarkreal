@@ -234,3 +234,28 @@ test("worker crash recovery: a stale 'scheduling' post re-reads its publication 
   assert.equal(server.calls("POST", /\/publications$/).length, 1);
   assert.equal(server.calls("POST", /publish-now$/).length, 1);
 });
+
+test("a campaign photo publishes as an image post, a YouTube video with its title and visibility", async () => {
+  const { store, server } = setup();
+  store.addPost({ id: "img", company_id: "co-a", social_account_id: "acct-a", platform: "instagram", media_url: "content-media:co-a/x.jpg", media_mime: "image/jpeg" });
+  store.addPost({ id: "yt", company_id: "co-a", social_account_id: "acct-a", platform: "youtube", publish_settings: { title: "Nyt bad", privacy: "public" } });
+  const deps = workerDeps(store, server);
+  await publishPost("co-a", "img", deps);
+  await publishPost("co-a", "yt", deps);
+  const [image, video] = server.calls("POST", /\/publications$/).map((c) => c.body as Record<string, unknown>);
+  assert.equal(image.content_profile, "image_post");
+  assert.equal(image.creation_preset, "post");
+  assert.deepEqual(image.social_account_ids, ["acc_acct-a"]);
+  assert.equal(video.social_account_ids, undefined);
+  const [rendition] = video.renditions as Array<Record<string, unknown>>;
+  assert.equal(rendition.title, "Nyt bad");
+  assert.deepEqual(rendition.settings, { privacy: "public" });
+});
+
+test("a post planned a few seconds ahead is scheduled, never published at once", async () => {
+  const { store, server } = setup();
+  store.addPost({ id: "p1", company_id: "co-a", social_account_id: "acct-a", scheduled_for: "2026-12-12T10:00:20Z" });
+  await publishPost("co-a", "p1", workerDeps(store, server));
+  assert.equal(server.calls("POST", /\/schedule$/).length, 1);
+  assert.equal(server.calls("POST", /\/publish-now$/).length, 0);
+});

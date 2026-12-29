@@ -18,6 +18,8 @@ import type { BlockedReason, PostStatus, SocialPost } from "./types.ts";
 
 export const MAX_ATTEMPTS = 5;
 
+const EXTENSIONS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov" };
+
 export type ClaimResult = { ok: true; post: SocialPost } | { ok: false; reason: BlockedReason | null; status: PostStatus | null };
 
 export interface PostEvent {
@@ -121,19 +123,27 @@ export async function publishPost(companyId: string, postId: string, deps: Worke
       let mediaId = post.openpost_media_id;
       if (!mediaId) {
         const bytes = await deps.fetchMedia(post.media_url);
-        mediaId = await publisher.uploadMedia({ workspaceId, filename: `${post.id}.mp4`, mime: post.media_mime, bytes, idempotencyKey: `${post.idempotency_key}:media` });
+        const ext = EXTENSIONS[post.media_mime] ?? "mp4";
+        mediaId = await publisher.uploadMedia({ workspaceId, filename: `${post.id}.${ext}`, mime: post.media_mime, bytes, idempotencyKey: `${post.idempotency_key}:media` });
         await store.updatePost(companyId, postId, { openpost_media_id: mediaId });
       }
-      const future = post.scheduled_for && Date.parse(post.scheduled_for) > deps.now().getTime() + 60_000;
+      const future = post.scheduled_for && Date.parse(post.scheduled_for) > deps.now().getTime();
       const text = [post.caption, post.cta ?? "", post.hashtags.join(" ")].filter(Boolean).join("\n\n");
+      const image = post.media_mime.startsWith("image/");
+      const { title, ...settings } = post.publish_settings ?? {};
+      const media = [{ media_id: mediaId }];
+      // Destination settings (YouTube, TikTok) only travel on an explicit rendition.
+      const destinations = title !== undefined || Object.keys(settings).length
+        ? { renditions: [{ social_account_id: accountExt, body: text, ...(title !== undefined ? { title: String(title) } : {}), settings, media }] }
+        : { social_account_ids: [accountExt] };
       const pub = await publisher.createPublication({
         workspace_id: workspaceId,
         title: `AAD ${post.platform} ${post.id}`,
         source_text: text,
-        content_profile: "short_video",
-        creation_preset: "short_video",
-        social_account_ids: [accountExt],
-        media: [{ media_id: mediaId }],
+        content_profile: image ? "image_post" : "short_video",
+        creation_preset: image ? "post" : "short_video",
+        ...destinations,
+        media,
         scheduled_at: future ? post.scheduled_for! : undefined,
         metadata: { aad_post_id: post.id, aad_company_id: companyId },
       }, post.idempotency_key);
@@ -158,7 +168,7 @@ export async function publishPost(companyId: string, postId: string, deps: Worke
       }
     }
 
-    const future = post.scheduled_for && Date.parse(post.scheduled_for) > deps.now().getTime() + 60_000;
+    const future = post.scheduled_for && Date.parse(post.scheduled_for) > deps.now().getTime();
     let result;
     try {
       result = future

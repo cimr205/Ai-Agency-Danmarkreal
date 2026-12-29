@@ -27,6 +27,13 @@ Deno.serve(withSentry("meta-oauth-start", async (req) => {
   const { data: profile } = await supabase.from('profiles').select('company_id').eq('user_id', user.id).single()
   if (!profile?.company_id) return json({ error: 'No company' }, 403)
 
+  // Page permissions are asked for only when the user connects a Page for comment replies,
+  // so the ads connection keeps working before Meta has approved them.
+  const { pages } = await req.json().catch(() => ({})) as { pages?: boolean }
+  const scopes = ['ads_read', 'ads_management', 'business_management']
+  if (pages) scopes.push('pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_engagement', 'pages_messaging',
+    'instagram_basic', 'instagram_manage_comments', 'instagram_manage_messages')
+
   const stateId = crypto.randomUUID()
   const { error } = await supabase.from('oauth_states').insert({
     id: stateId,
@@ -40,7 +47,7 @@ Deno.serve(withSentry("meta-oauth-start", async (req) => {
   const authorize = new URL('https://www.facebook.com/v26.0/dialog/oauth')
   authorize.searchParams.set('client_id', appId)
   authorize.searchParams.set('redirect_uri', redirectUri)
-  authorize.searchParams.set('scope', 'ads_read,ads_management,business_management')
+  authorize.searchParams.set('scope', scopes.join(','))
   authorize.searchParams.set('response_type', 'code')
   authorize.searchParams.set('state', stateId)
   return json({ authorization_url: authorize.toString(), expires_in: 600 })

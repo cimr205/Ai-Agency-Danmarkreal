@@ -146,6 +146,7 @@ export default function SocialPublishingPage() {
   const compose = useSocialCompose();
   const publish = useSocialPublish();
   const [workspaceId, setWorkspaceId] = useState('');
+  const [companyId, setCompanyId] = useState('');
   const [igMode, setIgMode] = useState<'instagram_login' | 'oauth'>('instagram_login');
   const [composeAccount, setComposeAccount] = useState('');
   const [assetId, setAssetId] = useState('');
@@ -155,6 +156,8 @@ export default function SocialPublishingPage() {
   const s = status.data;
   const roles = s?.roles ?? [];
   const isAdmin = roles.some((r) => ADMIN.includes(r));
+  // The workspace mapping is the platform operator's task.
+  const isOperator = roles.includes('system_admin');
   const canApprove = roles.some((r) => APPROVER.includes(r));
   const accounts = useMemo(() => (s?.accounts ?? []).filter((a) => a.status !== 'disconnected'), [s]);
   const accountById = useMemo(() => new Map((s?.accounts ?? []).map((a) => [a.id, a])), [s]);
@@ -193,7 +196,12 @@ export default function SocialPublishingPage() {
     const state = sessionStorage.getItem(STATE_KEY);
     const body = state ? { action: 'complete', state } : { action: 'sync' };
     connect.mutate(body, {
-      onSuccess: (r) => { sessionStorage.removeItem(STATE_KEY); toast.success(`${t('social.accountsSynced')}: ${(r as { accounts?: number }).accounts ?? 0}`); },
+      onSuccess: (r) => {
+        sessionStorage.removeItem(STATE_KEY);
+        toast.success(`${t('social.accountsSynced')}: ${(r as { accounts?: number }).accounts ?? 0}`);
+        const skipped = (r as { skipped_over_limit?: number }).skipped_over_limit ?? 0;
+        if (skipped) toast.warning(`${t('social.overLimit')}: ${skipped}`);
+      },
       onError: (e) => onError(e, t('social.actionFailed'), locale),
     });
   };
@@ -225,13 +233,19 @@ export default function SocialPublishingPage() {
         <Card>
           <CardHeader><CardTitle className="text-base">{t('social.setupTitle')}</CardTitle><CardDescription>{t('social.setupDescription')}</CardDescription></CardHeader>
           <CardContent className="space-y-6">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="op-ws">{t('social.openpostWorkspace')}</Label>
-                <Input id="op-ws" placeholder={s?.openpost_workspace_id ?? 'ws_…'} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)} />
+            {isOperator && (
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="op-ws">{t('social.openpostWorkspace')}</Label>
+                  <Input id="op-ws" placeholder={s?.openpost_workspace_id ?? 'ws_…'} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="op-company">{t('social.companyIdOptional')}</Label>
+                  <Input id="op-company" value={companyId} onChange={(e) => setCompanyId(e.target.value)} />
+                </div>
+                <Button variant="outline" disabled={!workspaceId || connect.isPending} onClick={() => connect.mutate({ action: 'set_workspace', openpost_workspace_id: workspaceId, company_id: companyId.trim() || undefined }, { onSuccess: () => toast.success(t('social.done')), onError: (e) => onError(e, t('social.actionFailed'), locale) })}>{t('social.save')}</Button>
               </div>
-              <Button variant="outline" disabled={!workspaceId || connect.isPending} onClick={() => connect.mutate({ action: 'set_workspace', openpost_workspace_id: workspaceId }, { onSuccess: () => toast.success(t('social.done')), onError: (e) => onError(e, t('social.actionFailed'), locale) })}>{t('social.save')}</Button>
-            </div>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <Badge variant={s?.ugcdrop?.status === 'connected' ? 'default' : 'outline'}>UGCdrop: {s?.ugcdrop?.status ?? t('social.notConnected')}</Badge>
               <Button variant="outline" size="sm" disabled={connect.isPending} onClick={() => connect.mutate({ action: 'ugcdrop_start' }, { onSuccess: (r) => window.location.assign((r as { authorization_url: string }).authorization_url), onError: (e) => onError(e, t('social.actionFailed'), locale) })}>
@@ -247,7 +261,7 @@ export default function SocialPublishingPage() {
       )}
 
       <Card>
-        <CardHeader><CardTitle className="text-base">{t('social.accountsTitle')}</CardTitle><CardDescription>{t('social.accountsDescription')}</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-base">{t('social.accountsTitle')}</CardTitle><CardDescription>{t('social.accountsDescription')} {t('social.accountCount')}: {accounts.length}/{s?.account_limit ?? 10}</CardDescription></CardHeader>
         <CardContent className="space-y-6">
           {isAdmin && (
             <div className="flex flex-wrap items-center gap-3">
@@ -260,6 +274,9 @@ export default function SocialPublishingPage() {
               </Select>
               <Button disabled={!s?.readiness.canConnect || connect.isPending} onClick={() => startConnect('instagram')}><Instagram className="mr-1 h-4 w-4" />{t('social.connectInstagram')}</Button>
               <Button disabled={!s?.readiness.canConnect || connect.isPending} onClick={() => startConnect('tiktok')}>{t('social.connectTiktok')}</Button>
+              {(['facebook', 'linkedin', 'youtube', 'googlebusiness'] as const).map((p) => (
+                <Button key={p} variant="outline" disabled={!s?.readiness.canConnect || connect.isPending} onClick={() => startConnect(p)}>{t(`social.connectMore.${p}`)}</Button>
+              ))}
               <Button variant="outline" disabled={!s?.readiness.canConnect || connect.isPending} onClick={finishConnect}><RefreshCw className="mr-1 h-4 w-4" />{t('social.finishConnect')}</Button>
             </div>
           )}
@@ -289,7 +306,7 @@ export default function SocialPublishingPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <Select value={composeAccount} onValueChange={setComposeAccount}>
               <SelectTrigger><SelectValue placeholder={t('social.chooseAccount')} /></SelectTrigger>
-              <SelectContent>{accounts.filter((a) => a.status === 'connected').map((a) => <SelectItem key={a.id} value={a.id}>{a.platform} · @{a.username ?? a.id}</SelectItem>)}</SelectContent>
+              <SelectContent>{accounts.filter((a) => a.status === 'connected' && (a.platform === 'instagram' || a.platform === 'tiktok')).map((a) => <SelectItem key={a.id} value={a.id}>{a.platform} · @{a.username ?? a.id}</SelectItem>)}</SelectContent>
             </Select>
             <Input placeholder={t('social.assetId')} value={assetId} onChange={(e) => setAssetId(e.target.value)} />
           </div>
