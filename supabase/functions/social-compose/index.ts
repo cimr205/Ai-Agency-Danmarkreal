@@ -6,6 +6,7 @@
 //   or  { action: "edit", post_id, caption?, cta?, hashtags?, scheduled_for? }
 
 import { withSentry } from "../_shared/sentry.ts";
+import { AI_BUDGET_MESSAGE, aiBudgetAllows, recordAiUsage } from "../_shared/aiBudget.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { payloadHash } from "../_shared/growth-os/approval.ts";
 import { CLAUDE_NOT_CONFIGURED, ClaudeError, generateCaption } from "../_shared/social/claude.ts";
@@ -101,6 +102,7 @@ Deno.serve(withSentry("social-compose", async (req) => {
 
     // ---- Claude (only) ---------------------------------------------------------
     const notes = typeof body.notes === "string" ? body.notes.slice(0, 2000) : null;
+    if (!await aiBudgetAllows(ctx.db, ctx.companyId)) return json({ error: AI_BUDGET_MESSAGE }, 429);
     let cap;
     try {
       cap = await generateCaption(claude!, {
@@ -115,6 +117,9 @@ Deno.serve(withSentry("social-compose", async (req) => {
       if (e instanceof ClaudeError) return json({ error: "claude_unavailable", retryable: true, message: e.message }, 503);
       throw e;
     }
+
+    await recordAiUsage(ctx.db, { companyId: ctx.companyId, agent: "social-composer", model: cap.model,
+      inputTokens: cap.usage?.inputTokens ?? 0, outputTokens: cap.usage?.outputTokens ?? 0 });
 
     const proposed = cap.suggestedPublishAt ? new Date(cap.suggestedPublishAt) : new Date(Date.now() + 3600_000);
     const at = nextAllowedTime(proposed.getTime() < Date.now() ? new Date(Date.now() + 15 * 60_000) : proposed, policy);

@@ -253,7 +253,14 @@ export function validateBrainDecision(raw: unknown, input: BrainInput, state: Cl
   let out: CloserMove | null = null;
   switch (move) {
     case "stop": out = { move: "stop" }; break;
-    case "ignore": out = { move: "ignore" }; break;
+    case "ignore":
+      // Only a rule may drop a message. When just the model calls it spam or an
+      // auto-reply, a person looks: a real customer must not vanish silently.
+      out = classified.intent === "auto_reply" ? { move: "ignore" } : {
+        move: "escalate", title: "Closeren mener beskeden er spam eller et autosvar",
+        why: `${reasoning || "Modellen vil ignorere beskeden."}\n\nKundens besked: "${newestPart(input.message.text).slice(0, 300)}"`,
+      };
+      break;
     case "close_lost": out = { move: "close_lost", reply }; break;
     case "ask_offer":
       if (input.offers.length < 2 && !offerId && input.offers.length === 1) w.push("ask_offer_with_single_offer");

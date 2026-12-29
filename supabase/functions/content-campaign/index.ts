@@ -8,6 +8,7 @@
 //    | { action: "stop_rule", rule_id }
 
 import { withSentry } from "../_shared/sentry.ts";
+import { AI_BUDGET_MESSAGE, aiBudgetAllows, recordAiUsage } from "../_shared/aiBudget.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { buildContentMessage, captionWithLink, CONTENT_SYSTEM, parseVariants, trackedLink, validFrames, type ContentPlatform, type ContentVariant } from "../_shared/contentEngine.ts";
 import { payloadHash } from "../_shared/growth-os/approval.ts";
@@ -64,6 +65,7 @@ async function generate(ctx: SocialCtx, body: Record<string, unknown>) {
   }
   content.push({ type: "text", text: buildContentMessage(brief, keyword) });
 
+  if (!await aiBudgetAllows(ctx.db, ctx.companyId)) return json({ error: AI_BUDGET_MESSAGE }, 429);
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": claude.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -71,7 +73,9 @@ async function generate(ctx: SocialCtx, body: Record<string, unknown>) {
     signal: AbortSignal.timeout(90_000),
   });
   if (!res.ok) return json({ error: `The text model answered ${res.status}. Try again.` }, 502);
-  const answer = await res.json() as { content?: Array<{ type: string; text?: string }> };
+  const answer = await res.json() as { content?: Array<{ type: string; text?: string }>; usage?: { input_tokens?: number; output_tokens?: number } };
+  await recordAiUsage(ctx.db, { companyId: ctx.companyId, agent: "content-writer", model: claude.model,
+    inputTokens: answer.usage?.input_tokens ?? 0, outputTokens: answer.usage?.output_tokens ?? 0 });
   let variants;
   try {
     variants = parseVariants((answer.content ?? []).map((c) => c.text ?? "").join(""));

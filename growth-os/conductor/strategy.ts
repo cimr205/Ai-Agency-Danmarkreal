@@ -48,7 +48,8 @@ async function performanceFor(db: Db, companyId: string, currentId: string): Pro
   }).map((x) => x.slice(0, 400));
 }
 
-export async function runStrategyCycle(db: Db, brain: StrategyBrain | null, now = new Date(), usage?: Usage) {
+export async function runStrategyCycle(db: Db, brain: StrategyBrain | null, now = new Date(), usage?: Usage,
+  aiAllowed?: (companyId: string) => Promise<boolean>) {
   const out = { missions: 0, model: 0, fallback: 0, unchanged: 0, questions: 0 };
   const { data: missions } = await db.from("growth_missions").select("id,company_id,goal_type,target_value,research_state")
     .eq("status", "active").eq("goal_type", "qualified_leads").limit(200);
@@ -76,8 +77,11 @@ export async function runStrategyCycle(db: Db, brain: StrategyBrain | null, now 
     };
     // Same knowledge as last time: the strategy stands.
     if (previous?.factsHash && previous.factsHash === await factsHash(input)) { out.unchanged++; continue; }
-    const strategy = await decideStrategy(brain, input, planQueries({ ...f }), now);
-    if (brain) await usage?.({ companyId: m.company_id, agent: "growth-strategist", model: strategy.model ?? brain.id, missionId: m.id, channel: "strategy",
+    // Budget used up: an existing strategy stands; a new mission gets the deterministic plan.
+    const model = brain && (!aiAllowed || await aiAllowed(m.company_id).catch(() => false)) ? brain : null;
+    if (brain && !model && previous?.factsHash) { out.unchanged++; continue; }
+    const strategy = await decideStrategy(model, input, planQueries({ ...f }), now);
+    if (model) await usage?.({ companyId: m.company_id, agent: "growth-strategist", model: strategy.model ?? model.id, missionId: m.id, channel: "strategy",
       inputTokens: strategy.usage?.inputTokens, outputTokens: strategy.usage?.outputTokens, outcome: strategy.source === "model" ? "used" : `fallback:${strategy.reason}` });
     const { error } = await db.rpc("save_mission_strategy", { _mission_id: m.id, _company_id: m.company_id, _strategy: strategy });
     if (error) throw new Error(`save_mission_strategy: ${error.message}`);

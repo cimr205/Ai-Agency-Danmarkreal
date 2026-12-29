@@ -36,6 +36,8 @@ export interface CaptionResult {
   promptVersion: string;
   model: string;
   requestId: string | null;
+  /** Tokens of this call, for the AI usage ledger. */
+  usage?: { inputTokens: number; outputTokens: number };
 }
 
 export class ClaudeError extends Error {
@@ -52,7 +54,7 @@ export class ClaudeError extends Error {
 const LIMITS = { instagram: { chars: 2200, tags: 10 }, tiktok: { chars: 2200, tags: 5 } } as const;
 
 /** Parses and validates Claude's JSON; claims are checked against the source ids we actually sent. */
-export function parseCaption(raw: string, input: CaptionPromptInput): Omit<CaptionResult, "promptVersion" | "model" | "requestId"> {
+export function parseCaption(raw: string, input: CaptionPromptInput): Omit<CaptionResult, "promptVersion" | "model" | "requestId" | "usage"> {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
   if (start < 0 || end <= start) throw new ClaudeError("Claude returned no JSON object", 200, true);
@@ -121,7 +123,8 @@ export async function generateCaption(
     // 401/403: bad or revoked key → not retryable, surfaces as BLOCKED.
     throw new ClaudeError(`Claude ${res.status}: ${msg}`, res.status, res.status === 429 || res.status === 529 || res.status >= 500);
   }
-  const body = JSON.parse(text) as { content?: Array<{ type: string; text?: string }>; model?: string };
+  const body = JSON.parse(text) as { content?: Array<{ type: string; text?: string }>; model?: string; usage?: { input_tokens?: number; output_tokens?: number } };
   const out = (body.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("");
-  return { ...parseCaption(out, input), promptVersion: SOCIAL_CAPTION_PROMPT_VERSION, model: body.model ?? cfg.model, requestId };
+  return { ...parseCaption(out, input), promptVersion: SOCIAL_CAPTION_PROMPT_VERSION, model: body.model ?? cfg.model, requestId,
+    usage: { inputTokens: body.usage?.input_tokens ?? 0, outputTokens: body.usage?.output_tokens ?? 0 } };
 }

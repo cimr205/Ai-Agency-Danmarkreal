@@ -66,7 +66,7 @@ describe("public endpoint helpers", () => {
 });
 
 // Minimal fake of the Supabase client calls reactToInboundLead makes.
-function fakeDb(opts: { actor?: string | null; claim?: unknown; duplicate?: boolean }) {
+function fakeDb(opts: { actor?: string | null; claim?: unknown; duplicate?: boolean; journey?: unknown; mailbox?: boolean }) {
   const calls: Array<{ op: string; table?: string; fn?: string; args?: unknown }> = [];
   const chain = (table: string, op: string, args?: unknown) => {
     calls.push({ op, table, args });
@@ -76,6 +76,8 @@ function fakeDb(opts: { actor?: string | null; claim?: unknown; duplicate?: bool
         return opts.duplicate ? { data: null, error: { code: "23505", message: "dup" } } : { data: { id: "act-1", status: "awaiting_approval" }, error: null };
       }
       if (table === "autopilot_actions" && op === "select") return { data: { id: "act-existing" }, error: null };
+      if (table === "sales_journeys") return { data: opts.journey ?? null, error: null };
+      if (table === "email_accounts") return { data: opts.mailbox ? { id: "mb-1" } : null, error: null };
       if (table === "tasks") return { data: { id: "task-1" }, error: null };
       return { data: null, error: null };
     };
@@ -125,6 +127,19 @@ describe("reactToInboundLead", () => {
     const r = await reactToInboundLead(db, lead);
     expect(r.action).toBe("approval_requested");
     expect(db.calls.find((c) => c.table === "tasks")).toBeUndefined();
+  });
+
+  it("tells the team the AI is answering when the sales engine has the reply queued", async () => {
+    const task = async (opts: Parameters<typeof fakeDb>[0]) => {
+      const db = fakeDb({ actor: "owner-1", claim: { decision: "require_approval", claimed: false }, ...opts });
+      await reactToInboundLead(db, lead);
+      return (db.calls.find((c) => c.table === "autopilot_actions" && c.op === "insert")!.args as { payload: { title: string } }).payload.title;
+    };
+    const queued = { next_action: "closer.reply", blocked_reason: null, channel: "email" };
+    expect(await task({ journey: queued, mailbox: true })).toBe("AI besvarer henvendelsen fra Anne – følg med");
+    // Without a mailbox, or when the journey waits on a person, the human must answer.
+    expect(await task({ journey: queued })).toBe("Svar på henvendelse fra Anne");
+    expect(await task({ journey: { ...queued, blocked_reason: "owner" }, mailbox: true })).toBe("Svar på henvendelse fra Anne");
   });
 
   it("does nothing twice for a replayed submission", async () => {

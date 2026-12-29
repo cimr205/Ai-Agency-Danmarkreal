@@ -34,9 +34,10 @@ export function budgetGate(db: Db, env: (k: string) => string | undefined, ttlMs
     if (hit && Date.now() - hit.at < ttlMs) return hit.ok;
     const { data, error } = await db.rpc("ai_budget_status", { _company_id: companyId });
     // Unknown budget means no model: the rules answer instead of spending blind.
-    const b = data as { allowed?: boolean; limit_dkk?: number | null } | null;
-    // A limit cannot be kept when calls have no price: unpriced usage adds nothing to the spend.
-    const ok = !error && b?.allowed !== false && (b?.limit_dkk == null || priced);
+    const b = data as { allowed?: boolean; limit_dkk?: number | null; estimated_dkk?: number } | null;
+    // A limit needs every call to count: either prices are set here, or the
+    // database estimates unpriced calls (it then reports estimated_dkk).
+    const ok = !error && b?.allowed === true && (b.limit_dkk == null || priced || typeof b.estimated_dkk === "number");
     cache.set(companyId, { ok, at: Date.now() });
     return ok;
   };
