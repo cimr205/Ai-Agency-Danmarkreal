@@ -4,6 +4,7 @@ import { withSentry } from "../_shared/sentry.ts";
 // (lower(trim(email))): Postgres trim() strips spaces only, unlike JS trim().
 const postgresNormalizedEmail = (email: string) => email.replace(/^ +| +$/g, '').toLowerCase()
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { gmailAccessToken } from '../_shared/gmailToken.ts'
 
 type Delivery = {
   delivery_id: string
@@ -172,22 +173,7 @@ Deno.serve(withSentry("process-campaign-email-jobs", async (req) => {
           .eq('user_id', userId).eq('provider', 'gmail').eq('status', 'connected').single()
         if (accountError || !account) throw new Error('The campaign owner does not have a connected Gmail account')
         const typed = account as GmailAccount
-        if (!typed.token_expires_at || new Date(typed.token_expires_at).getTime() > Date.now() + 60_000) return typed
-        const refreshResponse = await fetch('https://oauth2.googleapis.com/token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({
-            client_id: googleClientId,
-            client_secret: googleClientSecret,
-            refresh_token: typed.refresh_token,
-            grant_type: 'refresh_token',
-          }),
-        })
-        const refreshed = await refreshResponse.json()
-        if (!refreshResponse.ok || !refreshed.access_token) throw new Error('Gmail token refresh failed')
-        typed.access_token = refreshed.access_token
-        typed.token_expires_at = new Date(Date.now() + Number(refreshed.expires_in ?? 3600) * 1000).toISOString()
-        await supabase.from('email_accounts').update({ access_token: typed.access_token, token_expires_at: typed.token_expires_at }).eq('id', typed.id)
+        await gmailAccessToken(supabase, typed, { clientId: googleClientId, clientSecret: googleClientSecret })
         return typed
       })()
       accountCache.set(userId, pending)
@@ -244,6 +230,14 @@ Deno.serve(withSentry("process-campaign-email-jobs", async (req) => {
       let providerMessageId = searchResult.messages?.[0]?.id as string | undefined
 
       if (!providerMessageId) {
+        // The claim leased many deliveries at once: hold on to this one, or
+        // leave it to whoever has it now (or to nobody, if it was cancelled).
+        const { data: held, error: leaseError } = await supabase.rpc('renew_email_delivery_lease', { p_delivery_id: delivery.delivery_id, p_lock_token: delivery.lock_token })
+        if (leaseError) throw new Error(`Delivery lease check failed: ${leaseError.message}`)
+        if (!held) {
+          results.push({ id: delivery.delivery_id, status: 'lease_lost' })
+          continue
+        }
         const payload = delivery.payload ?? {}
         const trackingBase = Deno.env.get('SUPABASE_URL')!
         const recipientId = delivery.recipient_id ?? delivery.delivery_id

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createFakeWebhookDb } from './helpers/fakeWebhookDb';
 import {
   assertOnlyCheckout, assertPricesExcludeVat, hasHadTrial, invoiceSubscriptionId, normalizeInvoiceEvent, prepareSubscriptionCheckout,
-  resolveCurrentSubscription, selectRelevantSubscription, subscriptionPeriodEnd,
+  resolveCurrentSubscription, selectRelevantSubscription, subscriptionPeriodEnd, subscriptionSeats,
   type BillingStripe, type BillingSubscription,
 } from '../../supabase/functions/_shared/stripeBilling.ts';
 import { processSubscriptionEvent } from '../../supabase/functions/stripe-subscription-webhook/process.ts';
@@ -215,5 +215,18 @@ describe('stripe-subscription-webhook', () => {
     }));
     await deliver('evt_5', 'customer.subscription.deleted', { id: 'sub_1' });
     expect(db.tables.companies[0].subscription_status).toBe('canceled');
+  });
+});
+
+describe('module subscriptions (BILL-3)', () => {
+  it('counts the seats of every line item', async () => {
+    const s = sub('sub_1', 'active');
+    s.items.data = [{ id: 'si_crm', quantity: 2 }, { id: 'si_hr', quantity: 3 }];
+    expect(subscriptionSeats(s)).toBe(5);
+    const db = createFakeWebhookDb();
+    db.tables.companies = [{ id: 'co-1', stripe_customer_id: 'cus_1' }];
+    await processSubscriptionEvent({ id: 'evt', type: 'customer.subscription.updated', data: { object: { id: 'sub_1' } } },
+      { db, alert: async () => undefined, retrieveSubscription: async () => s });
+    expect(db.tables.companies[0]).toMatchObject({ purchased_seats: 5 });
   });
 });

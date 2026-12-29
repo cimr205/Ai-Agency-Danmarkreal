@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { contactEmail } from "../_shared/emailRecipients.ts";
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { corsHeaders } from "../_shared/cors.ts";
+import { netLines, pushOnce } from "../_shared/accountingPush.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
 import { isCompanyManager } from "../_shared/roles.ts";
 
@@ -56,8 +57,10 @@ async function dineroFetch(token: string, orgId: string, path: string, init?: Re
     headers: { ...(init?.headers || {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!res.ok) throw new Error(`Dinero API ${path} failed: ${res.status} ${JSON.stringify(data)}`);
+  // The status must survive an error page that is not JSON.
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { if (res.ok) throw e; data = text.slice(0, 500); }
+  if (!res.ok) throw Object.assign(new Error(`Dinero API ${path} failed: ${res.status} ${JSON.stringify(data)}`), { status: res.status });
   return data;
 }
 
@@ -72,7 +75,7 @@ Deno.serve(withSentry("dinero-sync", async (req) => {
       return new Response(JSON.stringify({ error: "Only an owner or admin can manage accounting" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    const { action, customer_id, invoice_id } = await req.json();
+    const { action, customer_id, invoice_id, retry_unconfirmed } = await req.json();
 
     const { data: conn } = await supabase.from("dinero_connections").select("*").eq("company_id", companyId).single();
     if (!conn || conn.status !== "connected") {
@@ -113,6 +116,9 @@ Deno.serve(withSentry("dinero-sync", async (req) => {
     if (action === "push_invoice") {
       const { data: invoice, error } = await supabase.from("invoices").select("*, customers(*)").eq("id", invoice_id).eq("company_id", companyId).single();
       if (error || !invoice) throw new Error("Invoice not found");
+      if (invoice.dinero_voucher_guid) {
+        return new Response(JSON.stringify({ success: true, already_synced: true, external_ref: String(invoice.dinero_voucher_guid) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
 
       let contactGuid = invoice.customers?.dinero_contact_guid;
       if (!contactGuid && invoice.customers) {
@@ -124,30 +130,26 @@ Deno.serve(withSentry("dinero-sync", async (req) => {
         await supabase.from("customers").update({ dinero_contact_guid: contactGuid }).eq("id", invoice.customer_id);
       }
 
-      const lines = Array.isArray(invoice.lines) && invoice.lines.length > 0
-        ? invoice.lines
-        : [{ description: invoice.notes || "Faktura", quantity: 1, unitPrice: invoice.subtotal || invoice.amount }];
-
       const payload = {
         contactGuid,
         date: invoice.issued_at,
         currency: invoice.currency,
         dueDate: invoice.due_date || undefined,
-        productLines: lines.map((l: Record<string, unknown>) => ({
-          description: l.description || l.name || "Vare",
-          quantity: l.quantity || 1,
-          unitPrice: l.unitPrice || l.unit_price || l.price || 0,
-        })),
+        productLines: netLines(invoice),
       };
 
-      const dinero = await dineroFetch(token, orgId, `/invoices`, { method: "POST", body: JSON.stringify(payload) });
+      let dinero: Record<string, unknown> | null = null;
+      const pushed = await pushOnce(supabase, { companyId, invoiceId: invoice_id, provider: "dinero", retryUnconfirmed: retry_unconfirmed === true }, async () => {
+        dinero = await dineroFetch(token, orgId, `/invoices`, { method: "POST", body: JSON.stringify(payload) });
+        return (dinero?.Guid || dinero?.guid || null) as string | null;
+      });
 
       await supabase.from("invoices").update({
-        dinero_voucher_guid: dinero.Guid || dinero.guid,
+        dinero_voucher_guid: pushed.externalRef,
         accounting_synced_at: new Date().toISOString(),
       }).eq("id", invoice_id);
 
-      return new Response(JSON.stringify({ success: true, dinero_invoice: dinero }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ success: true, dinero_invoice: dinero, already_synced: pushed.replay }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     if (action === "pull_customers") {

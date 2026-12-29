@@ -56,6 +56,11 @@ export function selectRelevantSubscription(subs: BillingSubscription[]): Billing
   return [...subs].sort((a, b) => rank(a) - rank(b) || b.created - a.created)[0] ?? null;
 }
 
+/** Seats paid for. Module billing has one line item per module, so they add up. */
+export function subscriptionSeats(sub: { items: { data: Array<{ quantity?: number | null }> } }): number {
+  return sub.items.data.reduce((total, item) => total + (item.quantity ?? 0), 0);
+}
+
 /** End of the current period (the earliest, if items differ), or null when Stripe reports none. */
 export function subscriptionPeriodEnd(sub: BillingSubscription): string | null {
   const ends = sub.items.data.map((item) => item.current_period_end).filter((end): end is number => typeof end === "number");

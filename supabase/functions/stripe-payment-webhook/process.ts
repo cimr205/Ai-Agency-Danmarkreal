@@ -21,6 +21,10 @@ export interface CheckoutEvent {
     payment_intent?: string | { id: string } | null;
     charges_enabled?: boolean;
     details_submitted?: boolean;
+    /** Charge and dispute events. */
+    amount?: number | null;
+    amount_refunded?: number | null;
+    reason?: string | null;
   } };
 }
 
@@ -36,6 +40,7 @@ export const hashPaymentReference = async (value: string) =>
 
 export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: PaymentDeps): Promise<WebhookResult> {
   if (event.type === "account.updated") return await applyAccountUpdated(db, event as unknown as AccountUpdatedEvent);
+  if (event.type === "charge.refunded" || event.type === "charge.dispute.created") return await reportMoneyBack(event, { db, alert });
   // Delayed methods (bank debits) complete unpaid and succeed in a later event.
   const delayedFailed = event.type === "checkout.session.async_payment_failed";
   if (!delayedFailed && event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") return { status: 200, body: { received: true, ignored: true } };
@@ -170,5 +175,68 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
       await alert({ severity: "critical", source: "stripe-payment-webhook", message: `Paid Stripe checkout not registered yet (Stripe will retry): ${message}`, companyId, context: { stripe_event_id: event.id } });
     }
     return { status: 500, body: { error: "Payment registration failed" } };
+  }
+}
+
+/**
+ * A refund or dispute takes back money the books show as received. The books
+ * are not rewritten automatically: the owner is told and decides.
+ */
+async function reportMoneyBack(event: CheckoutEvent, { db, alert }: PaymentDeps): Promise<WebhookResult> {
+  const claim = await claimWebhookReceipt(db, { provider: "stripe", externalEventId: event.id, payload: event });
+  if (claim.kind === "duplicate") return { status: 200, body: { received: true, status: "duplicate" } };
+  if (claim.kind === "in_progress") return { status: 409, body: { received: true, status: "in_progress" } };
+
+  let companyId: string | undefined;
+  try {
+    const object = event.data.object;
+    const disputed = event.type === "charge.dispute.created";
+    const intent = typeof object.payment_intent === "string" ? object.payment_intent : object.payment_intent?.id;
+
+    // A connected account belongs to one company; only its own rows are looked at.
+    if (event.account) {
+      const { data, error } = await db.from("payment_merchant_accounts").select("company_id").eq("stripe_account_id", event.account).maybeSingle();
+      if (error) throw new Error(`Account lookup failed: ${error.message}`);
+      companyId = data?.company_id;
+    }
+    let invoiceId: string | undefined;
+    if (intent) {
+      let query = db.from("payments").select("company_id,invoice_id").eq("external_reference", intent);
+      if (companyId) query = query.eq("company_id", companyId);
+      const { data, error } = await query.maybeSingle();
+      if (error) throw new Error(`Payment lookup failed: ${error.message}`);
+      companyId = companyId ?? data?.company_id;
+      invoiceId = data?.invoice_id;
+    }
+    // Sales-journey links are booked under the session, but carry the invoice.
+    if (!invoiceId && companyId && object.metadata?.invoice_id) {
+      const { data, error } = await db.from("invoices").select("id").eq("id", object.metadata.invoice_id).eq("company_id", companyId).maybeSingle();
+      if (error) throw new Error(`Invoice lookup failed: ${error.message}`);
+      invoiceId = data?.id;
+    }
+    if (!companyId) {
+      await settleWebhookReceipt(db, claim, "ignored", { error: "Not a tenant invoice payment" });
+      return { status: 200, body: { received: true, ignored: true } };
+    }
+
+    const amount = Number((disputed ? object.amount : object.amount_refunded) ?? 0) / 100;
+    const currency = String(object.currency ?? "dkk").toUpperCase();
+    const what = disputed ? "Kunden har gjort indsigelse mod en betaling" : "En betaling er refunderet";
+    const { error } = await db.rpc("open_control_room_request", { _company_id: companyId, _request: {
+      kind: "escalation", title: what, amount, currency,
+      why: disputed
+        ? "Stripe har åbnet en indsigelse. Besvar den i Stripe inden fristen. Fakturaen står stadig som betalt."
+        : "Pengene er sendt retur i Stripe. Fakturaen står stadig som betalt; ret bogføringen, fx med en kreditnota.",
+      data_basis: { invoice_id: invoiceId ?? null, payment_intent: intent ?? null, stripe_object: object.id, reason: object.reason ?? null },
+      dedupe_key: `${disputed ? "dispute" : "refund"}:${object.id}:${amount}`,
+    } });
+    if (error) throw new Error(`Owner request failed: ${error.message}`);
+    await alert({ severity: "critical", source: "stripe-payment-webhook", message: `${disputed ? "Payment disputed" : "Payment refunded"}: ${amount} ${currency}`, companyId, context: { stripe_event_id: event.id, invoice_id: invoiceId } });
+    await settleWebhookReceipt(db, claim, "processed", { companyId });
+    return { status: 200, body: { received: true, status: "processed" } };
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    await settleWebhookReceipt(db, claim, "failed", { error: message, companyId }).catch((e: Error) => console.error("Receipt could not be marked failed", e));
+    return { status: 500, body: { error: "Refund or dispute could not be recorded" } };
   }
 }

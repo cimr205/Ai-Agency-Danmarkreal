@@ -1,6 +1,7 @@
 // Business logic of stripe-subscription-webhook, after the Stripe signature
 // has been verified in index.ts. Kept free of URL imports so it can be tested.
 
+import { subscriptionSeats } from "../_shared/stripeBilling.ts";
 import { claimWebhookReceipt, settleWebhookReceipt } from "../_shared/webhookReceipt.ts";
 
 export interface WebhookResult { status: number; body: Record<string, unknown> }
@@ -96,7 +97,7 @@ export async function processSubscriptionEvent(event: SubscriptionEvent, { db, r
     }
     companyIdForLog = company.id;
 
-    const quantity = sub.items.data[0]?.quantity ?? 0;
+    const quantity = subscriptionSeats(sub);
     const trialEndsAt = sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null;
 
     const { error: updateError } = await db.from("companies").update({

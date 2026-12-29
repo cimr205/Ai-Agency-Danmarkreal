@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 
+import { readCapped, safeFetch, UnsafeUrlError } from "./safeFetch.ts";
+
 export type ActionRisk = "low" | "medium" | "high" | "critical";
 export interface ActionContext { db: SupabaseClient; companyId: string; idempotencyKey: string; correlationId: string; }
 export interface ActionResult { output: Record<string, unknown>; providerReference?: string; }
@@ -20,14 +22,18 @@ const webhook: ActionDefinition = {
     return null;
   },
   async execute(input, context) {
-    const response = await fetch(String(input.url), {
+    const response = await safeFetch(String(input.url), {
       method: "POST",
       headers: { "content-type": "application/json", "idempotency-key": context.idempotencyKey,
         "x-correlation-id": context.correlationId },
       body: JSON.stringify(input.payload ?? {}),
       signal: AbortSignal.timeout(20_000),
+    }).catch((cause) => {
+      // A refused URL was never called, so it is neither uncertain nor retryable.
+      if (cause instanceof UnsafeUrlError) Object.assign(cause, { retryable: false, uncertain: false });
+      throw cause;
     });
-    const responseText = (await response.text()).slice(0, 8_000);
+    const responseText = await readCapped(response, 8_000);
     if (!response.ok) {
       const error = new Error(`Webhook returned HTTP ${response.status}`) as Error & { retryable?: boolean; uncertain?: boolean };
       // Only a provider refusal before execution is automatically retryable.

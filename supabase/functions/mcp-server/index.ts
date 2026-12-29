@@ -6,6 +6,7 @@ import { ilikeContains, orIlike, searchTerm } from "../_shared/postgrestFilter.t
 import { Hono } from "npm:hono@4";
 import { McpServer, StreamableHttpTransport } from "npm:mcp-lite@^0.10.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { readCapped, safeFetch } from "../_shared/safeFetch.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -182,13 +183,14 @@ function buildServer(ctx: Ctx) {
       const url = (integ.metadata as { webhook_url?: string } | null)?.webhook_url;
       if (!url) throw new Error(`No webhook URL stored for ${provider}`);
 
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source: "mcp", provider, payload, ts: new Date().toISOString() }),
+        signal: AbortSignal.timeout(8000),
       });
-      const text = await res.text().catch(() => "");
-      return { content: [{ type: "text", text: `Webhook ${provider} → ${res.status}\n${text.slice(0, 500)}` }] };
+      const text = await readCapped(res, 500).catch(() => "");
+      return { content: [{ type: "text", text: `Webhook ${provider} → ${res.status}\n${text}` }] };
     },
   });
 

@@ -16,9 +16,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function unsubscribeRecipient(db: Db, recipientId: string, now = new Date()): Promise<UnsubscribeResult> {
   // A malformed link is an unknown link (404), not a server error.
   if (!UUID.test(recipientId)) return "not_found";
-  const { data: recipient, error: lookupError } = await db.from("bulk_email_recipients")
+  const { data: found, error: lookupError } = await db.from("bulk_email_recipients")
     .select("id,campaign_id,company_id,email,unsubscribed_at").eq("id", recipientId).maybeSingle();
   if (lookupError) throw new Error(`Recipient lookup failed: ${lookupError.message}`);
+  const recipient = found ?? await deletedRecipient(db, recipientId);
   if (!recipient) return "not_found";
 
   const at = now.toISOString();
@@ -34,7 +35,7 @@ export async function unsubscribeRecipient(db: Db, recipientId: string, now = ne
   }, { onConflict: "company_id,normalized_email", ignoreDuplicates: true });
   if (suppressionError) throw new Error(`Suppression failed: ${suppressionError.message}`);
 
-  if (!recipient.unsubscribed_at) {
+  if (found && !found.unsubscribed_at) {
     // Conditional, so two concurrent clicks count one unsubscribe.
     const { data: marked, error: markError } = await db.from("bulk_email_recipients")
       .update({ unsubscribed_at: at }).eq("id", recipient.id).is("unsubscribed_at", null).select("id");
@@ -45,4 +46,17 @@ export async function unsubscribeRecipient(db: Db, recipientId: string, now = ne
     }
   }
   return "unsubscribed";
+}
+
+/**
+ * A recipient deleted after the mail went out: the delivery still knows the
+ * address (and, for a delivery without a recipient, the link carries its id).
+ */
+async function deletedRecipient(db: Db, id: string) {
+  for (const column of ["payload->>deleted_recipient_id", "id"]) {
+    const { data, error } = await db.from("email_delivery_jobs").select("company_id,recipient_email").eq(column, id).limit(1).maybeSingle();
+    if (error) throw new Error(`Delivery lookup failed: ${error.message}`);
+    if (data) return { id, company_id: data.company_id, email: data.recipient_email };
+  }
+  return null;
 }

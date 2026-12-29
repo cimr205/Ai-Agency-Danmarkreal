@@ -6,6 +6,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE } from "../_shared/aiConnection.ts";
 import { drainDurableQueue } from "./worker.ts";
+import { safeFetch } from "../_shared/safeFetch.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
 const corsHeaders = {
@@ -89,10 +90,11 @@ Deno.serve(withSentry("workflow-runner", async (req) => {
       trace.push({ step: `action:${wf.action_type}`, status: "skip", detail: "Test-tilstand · handling ikke udført" });
     } else if (wf.action_type === "webhook" && wf.webhook_url) {
       try {
-        const r = await fetch(wf.webhook_url, {
+        const r = await safeFetch(wf.webhook_url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ event: wf.trigger_event, payload, ai_output: aiOutput }),
+          signal: AbortSignal.timeout(20_000),
         });
         trace.push({ step: "action:webhook", status: r.ok ? "ok" : "error", detail: `HTTP ${r.status}` });
         await supabase.from("workflows")

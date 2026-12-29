@@ -6,6 +6,7 @@
 // simulated provider refuses to run unless explicitly allowed and pointed at
 // a local or QA database. No URL imports (Deno and Node).
 import { minorUnits } from "../stripeConnect.ts";
+import { gmailAccessToken } from "../gmailToken.ts";
 import { closeStripeSession, ensureCheckout } from "../invoiceCheckout.ts";
 import type { Db, EmailProvider, OutgoingEmail, OutgoingSocial, PaymentProvider, SocialProvider } from "./conductor.ts";
 
@@ -19,11 +20,18 @@ export function assertSimulationAllowed(env: (k: string) => string | undefined):
   if (!allowed || !qa) throw new Error("Simulated providers are only allowed against a local or QA database (GROWTH_SIMULATED_PROVIDERS=1)");
 }
 
-async function ownerAndAccount(db: Db, companyId: string) {
-  const { data: acc, error } = await db.from("email_accounts").select("id,user_id,email_address,access_token,refresh_token,token_expires_at,provider")
-    .eq("company_id", companyId).eq("status", "connected").order("connected_at", { ascending: true }).limit(1).maybeSingle();
+/** The oldest connected mailbox whose owner still belongs to the company. */
+export async function ownerAndAccount(db: Db, companyId: string) {
+  const { data: accounts, error } = await db.from("email_accounts").select("id,user_id,email_address,access_token,refresh_token,token_expires_at,provider")
+    .eq("company_id", companyId).eq("status", "connected").order("connected_at", { ascending: true });
   if (error) throw new Error(error.message);
-  if (!acc) throw new Error("No connected email account");
+  if (!accounts?.length) throw new Error("No connected email account");
+  const { data: members, error: membersError } = await db.from("profiles").select("user_id")
+    .eq("company_id", companyId).in("user_id", accounts.map((a: Any) => a.user_id));
+  if (membersError) throw new Error(membersError.message);
+  const staff = new Set(((members ?? []) as Any[]).map((m) => m.user_id));
+  const acc = accounts.find((a: Any) => staff.has(a.user_id));
+  if (!acc) throw new Error("No connected email account belongs to a current member");
   return acc as Any;
 }
 
@@ -85,18 +93,8 @@ export class GmailEmailProvider implements EmailProvider {
     this.db = db; this.google = google; this.fetchFn = fetchFn;
   }
 
-  private async token(acc: Any): Promise<string> {
-    const valid = acc.token_expires_at && new Date(acc.token_expires_at).getTime() > Date.now() + 60_000;
-    if (valid) return acc.access_token;
-    if (!acc.refresh_token) throw new Error("Gmail token expired and no refresh token");
-    const res = await this.fetchFn("https://oauth2.googleapis.com/token", {
-      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: this.google.clientId, client_secret: this.google.clientSecret, refresh_token: acc.refresh_token, grant_type: "refresh_token" }),
-    });
-    const body = await res.json();
-    if (!res.ok || !body.access_token) throw new Error(`Gmail token refresh failed: ${res.status}`);
-    await this.db.from("email_accounts").update({ access_token: body.access_token, token_expires_at: new Date(Date.now() + (body.expires_in ?? 3600) * 1000).toISOString() }).eq("id", acc.id);
-    return body.access_token;
+  private token(acc: Any): Promise<string> {
+    return gmailAccessToken(this.db, acc, this.google, this.fetchFn);
   }
 
   async send(m: OutgoingEmail) {
@@ -187,7 +185,7 @@ export class MetaSocialProvider implements SocialProvider {
 /** QA only: payment links whose status the test controls. */
 export class SimulatedPaymentProvider implements PaymentProvider {
   readonly name = "simulated";
-  readonly states = new Map<string, "paid" | "pending" | "failed">();
+  readonly states = new Map<string, "paid" | "pending" | "failed" | "expired">();
   private appUrl: string;
   constructor(appUrl: string) { this.appUrl = appUrl; }
   async createLink(i: { invoiceId: string }) {
@@ -262,7 +260,8 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
       if (expected && (Number(body.amount_total) !== minorUnits(expected.amount, expected.currency) || String(body.currency ?? "").toLowerCase() !== expected.currency.toLowerCase())) return "mismatch";
       return "paid";
     }
-    if (body.status === "expired") return "failed";
+    // Nobody paid before the link ran out (Stripe allows 24 h). Not a failed payment.
+    if (body.status === "expired") return "expired";
     return "pending";
   }
 }

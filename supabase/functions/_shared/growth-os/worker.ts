@@ -9,6 +9,7 @@ import type { GatewayConfig } from "./openrouter.ts";
 import { runOpportunities } from "./seo/opportunities-runner.ts";
 import { closeStaleRuns, hasRunningRun, runAutopilot, type SiteRow } from "./seo/autopilot.ts";
 import { DEFAULT_FREE_MODELS } from "./seo/free-llm.ts";
+import { dnsGuardedFetch } from "../safeFetch.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = SupabaseClient<any, any, any>;
@@ -53,7 +54,7 @@ export async function workOne(d: WorkerDeps, companyId: string | null = null): P
   try {
     // Each task type has its own executor; growth_executable() in SQL lists the same pairs.
     const res = task.type === "seo.opportunities"
-      ? await (d.runOpportunities ?? runOpportunities)(d.db, task, { fetch: d.fetch ?? fetch, now: d.now ?? Date.now }).then((r) => ({ report: r.report, verification: r.verification, ceo: null }))
+      ? await (d.runOpportunities ?? runOpportunities)(d.db, task, { fetch: d.fetch ?? dnsGuardedFetch, now: d.now ?? Date.now }).then((r) => ({ report: r.report, verification: r.verification, ceo: null }))
       : task.type === "seo.autopilot"
       ? await manualAutopilot(d, task)
       : await (d.run ?? runTask)(task, {
@@ -84,7 +85,7 @@ async function manualAutopilot(d: WorkerDeps, task: GrowthTask) {
   await closeStaleRuns(d.db, task.companyId, now());
   if (await hasRunningRun(d.db, task.companyId)) return blocked("a round is already running");
   const r = await (d.runAutopilot ?? runAutopilot)(d.db, site as SiteRow, "manual", {
-    fetch: d.fetch ?? fetch, now, gateway: d.gateway, freeModels: d.freeModels ?? DEFAULT_FREE_MODELS,
+    fetch: d.fetch ?? dnsGuardedFetch, now, gateway: d.gateway, freeModels: d.freeModels ?? DEFAULT_FREE_MODELS,
   }, task.id);
   const report = { status: r.status === "ok" ? "completed" : "failed", agent: "seo-agent", skill: "seo-autopilot@1.0.0", run_id: r.run_id, summary: r.summary, score: r.score, llm_calls: r.llm_calls, note: "Drafts wait for human approval; nothing was published." };
   // The crawl checks are deterministic and stored row by row; the round is verified when its run row closed cleanly.
