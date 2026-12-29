@@ -1286,7 +1286,9 @@ export default function InvoicesPage() {
                       const totals = invoiceTotals(editLines, editVatRate, inclusive);
 
                       const { error } = await supabase.from('invoices').update({
-                        lines: editLines as unknown as Tables<'invoices'>['lines'],
+                        // Untouched lines are not rewritten: someone else may have changed them.
+                        ...(JSON.stringify(editLines) === JSON.stringify(withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []))
+                          ? {} : { lines: editLines as unknown as Tables<'invoices'>['lines'] }),
                         // A note or date edit must not move the agreed price by rounding.
                         ...(sameAmounts(editLines, withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []))
                           ? {} : { subtotal: totals.subtotal, vat_amount: totals.vatAmount, amount: totals.total }),

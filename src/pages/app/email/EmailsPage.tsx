@@ -297,7 +297,9 @@ export default function EmailsPage() {
     const replyContext = (composeMode === 'reply' || composeMode === 'replyAll') ? selectedEmail : null;
     setSendingCompose(true);
     let sent = 0;
-    let ccSent = false;
+    const cc = payload.cc.trim();
+    let ccSent = false;      // confirmed delivered: drop it from the draft
+    let ccUncertain = false; // may have arrived: do not resend by itself, keep it in the draft
     const failed: string[] = [];
     const uncertain: string[] = [];
     for (const to of recipients) {
@@ -307,15 +309,15 @@ export default function EmailsPage() {
           subject: payload.subject,
           message: payload.body,
           // Copy recipients get one mail, not one per recipient.
-          cc: ccSent ? undefined : payload.cc.trim() || undefined,
+          cc: ccSent || ccUncertain ? undefined : cc || undefined,
           reply_to_message_id: replyContext ? (replyContext.gmail_id || replyContext.id) : undefined,
         });
         sent++;
-        ccSent = true;
+        if (!ccUncertain) ccSent = true;
       } catch (err) {
         const error = err as { kind?: string; body?: { message_id?: unknown } };
-        if (error.body?.message_id) { sent++; ccSent = true; } // delivered, only saving it failed
-        else if (error.kind === 'network' || error.kind === 'relay') { uncertain.push(to); ccSent = true; }
+        if (error.body?.message_id) { sent++; if (!ccUncertain) ccSent = true; } // delivered, only saving it failed
+        else if (error.kind === 'network' || error.kind === 'relay') { uncertain.push(to); if (!ccSent) ccUncertain = true; }
         else failed.push(to);
       }
     }
@@ -328,7 +330,7 @@ export default function EmailsPage() {
       );
     } else {
       toast.warning(t('pages.email.sentWithErrors').replace('{sent}', String(sent)).replace('{errors}', String(failed.length + uncertain.length)));
-      if (uncertain.length > 0) toast.warning(`${tx('Kan være sendt – tjek Sendt, før du prøver igen', 'May have been sent – check Sent before retrying')}: ${uncertain.join(', ')}`, { duration: 15000 });
+      if (uncertain.length > 0) toast.warning(`${tx('Kan være sendt – tjek Sendt, før du prøver igen', 'May have been sent – check Sent before retrying')}: ${[...uncertain, ...(ccUncertain && cc ? [`Cc: ${cc}`] : [])].join(', ')}`, { duration: 15000 });
       // Keep the draft open with only the recipients that are known to need it.
       return { to: failed, ccSent };
     }

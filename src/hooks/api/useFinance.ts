@@ -358,7 +358,7 @@ export function usePayments() {
 function paymentAttemptKey(signature: string): { key: string; repeated: boolean } {
   const storageKey = `payment_attempt:${signature}`;
   const stored = localStorage.getItem(storageKey);
-  if (stored) return { key: stored, repeated: true };
+  if (stored) return { key: stored.split('|')[0], repeated: true };
   const key = crypto.randomUUID();
   localStorage.setItem(storageKey, key);
   return { key, repeated: false };
@@ -377,8 +377,9 @@ export function useCreatePayment() {
         p_idempotency_key: key,
       });
       if (error) {
-        // A coded answer means nothing was booked; only a lost answer keeps the key.
-        if (error.code) localStorage.removeItem(`payment_attempt:${signature}`);
+        // Only the payment function's own refusal (P0001) proves nothing was booked.
+        // Network, sign-in and gateway errors keep the key for the next try.
+        if (error.code === 'P0001') localStorage.removeItem(`payment_attempt:${signature}`);
         throw error;
       }
       // The earlier attempt may be the one that booked it: tell the user to check.
