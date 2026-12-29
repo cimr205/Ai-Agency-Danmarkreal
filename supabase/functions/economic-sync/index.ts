@@ -127,6 +127,7 @@ Deno.serve(withSentry("economic-sync", async (req) => {
         method: "POST",
         body: JSON.stringify({
           date: invoice.issued_at,
+          currency: invoice.currency,
           customer: { customerNumber },
           paymentTerms: { paymentTermsNumber: 1 },
           lines: lines.map((l: Record<string, unknown>, i: number) => ({

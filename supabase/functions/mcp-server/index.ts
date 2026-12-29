@@ -17,7 +17,10 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
 };
 
-type Ctx = { companyId: string; userId: string; tokenId: string };
+type Ctx = { companyId: string; userId: string; tokenId: string; readOnly: boolean };
+
+// The service role bypasses the read-only triggers, so it is enforced here.
+const WRITE_TOOLS = new Set(["create_lead", "create_task", "trigger_webhook"]);
 
 async function authenticate(req: Request): Promise<Ctx | null> {
   const auth = req.headers.get("authorization") ?? "";
@@ -34,7 +37,9 @@ async function authenticate(req: Request): Promise<Ctx | null> {
   // Touch last_used_at (best-effort)
   sb.from("mcp_tokens").update({ last_used_at: new Date().toISOString() })
     .eq("id", row.token_id).then(() => {});
-  return { companyId: row.company_id, userId: row.user_id, tokenId: row.token_id };
+  const { data: readOnly, error: roleError } = await sb.rpc("is_readonly", { _user_id: row.user_id });
+  if (roleError) return null;
+  return { companyId: row.company_id, userId: row.user_id, tokenId: row.token_id, readOnly: readOnly === true };
 }
 
 function buildServer(ctx: Ctx) {
@@ -221,6 +226,16 @@ app.all("/*", async (c) => {
     return new Response(JSON.stringify({ error: "Unauthorized — missing or invalid mcp_ token" }), {
       status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
+  }
+  if (ctx.readOnly && c.req.method === "POST") {
+    // A batch is checked entry by entry.
+    const body = await c.req.raw.clone().json().catch(() => null);
+    const calls = (Array.isArray(body) ? body : [body]) as ({ method?: string; params?: { name?: string } } | null)[];
+    if (calls.some((m) => m?.method === "tools/call" && WRITE_TOOLS.has(m.params?.name ?? ""))) {
+      return new Response(JSON.stringify({ error: "Read-only role cannot modify data" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
   }
   const mcp = buildServer(ctx);
   const transport = new StreamableHttpTransport();

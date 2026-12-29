@@ -131,6 +131,7 @@ Deno.serve(withSentry("dinero-sync", async (req) => {
       const payload = {
         contactGuid,
         date: invoice.issued_at,
+        currency: invoice.currency,
         dueDate: invoice.due_date || undefined,
         productLines: lines.map((l: Record<string, unknown>) => ({
           description: l.description || l.name || "Vare",
