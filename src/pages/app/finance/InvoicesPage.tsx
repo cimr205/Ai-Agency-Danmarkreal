@@ -1099,7 +1099,7 @@ export default function InvoicesPage() {
                 <div className="flex items-center gap-3">
                   <StatusBadge status={effStatus(selectedInvoice)} label={statusLabels[effStatus(selectedInvoice)]} />
                   {selectedInvoice.status !== 'paid' && selectedInvoice.status !== 'cancelled' && (
-                    <Select value={selectedInvoice.status} onValueChange={async (v) => {
+                    <Select value={effStatus(selectedInvoice)} onValueChange={async (v) => {
                       // Marking paid registers a payment: same confirmation as in the list.
                       if (v === 'paid') { setConfirmPaid(selectedInvoice); return; }
                       try {

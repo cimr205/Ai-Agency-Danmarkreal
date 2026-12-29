@@ -118,12 +118,21 @@ describe('session isolation', () => {
     expect(localStorage.getItem('pending_company_code')).toBe('ABC');
   });
 
+  it('drops a company code that has no owner', async () => {
+    localStorage.setItem('pending_company_code', 'ABC');
+    setup();
+    await act(async () => { emit('INITIAL_SESSION', { user: { id: 'a', email: 'a@example.test' } as never }); await new Promise(r => setTimeout(r, 10)); });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pending_company_code')).toBeNull();
+  });
+
   it('reads the profile only after a pending join has finished', async () => {
     localStorage.setItem('pending_company_code', 'ABC');
+    localStorage.setItem('pending_company_email', 'a@example.test');
     let finishJoin: (v: unknown) => void = () => {};
     rpc.mockImplementation(() => new Promise(r => { finishJoin = r; }));
     setup();
-    await act(async () => { emit('INITIAL_SESSION', { user: { id: 'a' } }); await new Promise(r => setTimeout(r, 10)); });
+    await act(async () => { emit('INITIAL_SESSION', { user: { id: 'a', email: 'a@example.test' } as never }); await new Promise(r => setTimeout(r, 10)); });
     expect(profile).not.toHaveBeenCalled();
     await act(async () => finishJoin({ error: null }));
     await screen.findByText('a@example.test');

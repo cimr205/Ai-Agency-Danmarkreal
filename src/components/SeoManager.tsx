@@ -72,7 +72,7 @@ export function SeoManager() {
     } else if (isPortal) {
       title = 'Find priser og tilbud | AI Agency Danmark';
       description = 'Se priser fra lokale virksomheder og send en forespørgsel direkte til den, du vælger.';
-    } else if (suffix !== '/' && !isPrivate && !/^\/(invite|q|phone-companion)(\/|$)/.test(suffix)) {
+    } else if (suffix !== '/' && !isPrivate && !/^\/(invite|phone-companion|q\/[^/]+)\/?$/.test(suffix)) {
       title = locale === 'da' ? 'Side ikke fundet | AI Agency Danmark' : htmlLang === 'de' ? 'Seite nicht gefunden | AI Agency Danmark' : 'Page not found | AI Agency Danmark';
       description = localized.homeDescription;
     }

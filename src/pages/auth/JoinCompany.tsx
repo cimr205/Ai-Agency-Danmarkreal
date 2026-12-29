@@ -33,7 +33,7 @@ export default function JoinCompanyPage() {
 
       const pendingCode = localStorage.getItem('pending_company_code');
       const owner = localStorage.getItem('pending_company_email');
-      if (!pendingCode || (owner && owner !== session.user.email?.toLowerCase())) return;
+      if (!pendingCode || !owner || owner !== session.user.email?.toLowerCase()) return;
 
       try {
         const { data, error } = await supabase.rpc('join_company_by_code', { _code: pendingCode });

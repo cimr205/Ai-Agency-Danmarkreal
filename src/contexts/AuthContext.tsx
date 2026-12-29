@@ -107,8 +107,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // on the same browser leaves it alone. (Invitations are checked by the database.)
   const redeemPending = (userId: string, email: string | undefined) => {
     if (redeemingRef.current?.userId === userId) return redeemingRef.current.run;
+    // A code with no owner was stored by an older version: whose it was is unknown.
+    if (localStorage.getItem('pending_company_code') && !localStorage.getItem('pending_company_email')) {
+      localStorage.removeItem('pending_company_code');
+      localStorage.removeItem('pending_company_id');
+      toast.error(tx('Indtast virksomhedskoden igen for at blive tilsluttet.', 'Enter the company code again to join.'));
+    }
     const owner = localStorage.getItem('pending_company_email');
-    const mine = !owner || owner === email?.toLowerCase();
+    const mine = !!owner && owner === email?.toLowerCase();
     const run = (async () => {
       const joined = mine && await redeem('pending_company_code', (code) => supabase.rpc('join_company_by_code', { _code: code }), 'pending_company_id');
       if (mine && !localStorage.getItem('pending_company_code')) localStorage.removeItem('pending_company_email');
