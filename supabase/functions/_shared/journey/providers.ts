@@ -186,7 +186,7 @@ export class MetaSocialProvider implements SocialProvider {
 /** QA only: payment links whose status the test controls. */
 export class SimulatedPaymentProvider implements PaymentProvider {
   readonly name = "simulated";
-  readonly states = new Map<string, "paid" | "pending" | "failed">();
+  readonly states = new Map<string, "paid" | "pending" | "failed" | "expired">();
   private appUrl: string;
   constructor(appUrl: string) { this.appUrl = appUrl; }
   async createLink(i: { invoiceId: string }) {
@@ -261,7 +261,8 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
       if (expected && (Number(body.amount_total) !== Math.round(expected.amount * 100) || String(body.currency ?? "").toLowerCase() !== expected.currency.toLowerCase())) return "mismatch";
       return "paid";
     }
-    if (body.status === "expired") return "failed";
+    // Nobody paid before the link ran out (Stripe allows 24 h). Not a failed payment.
+    if (body.status === "expired") return "expired";
     return "pending";
   }
 }

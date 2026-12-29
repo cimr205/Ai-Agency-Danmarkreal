@@ -49,7 +49,7 @@ export interface PaymentProvider {
   readonly name: string;
   createLink(i: { companyId: string; invoiceId: string; amount: number; currency: string; idempotencyKey: string }): Promise<{ ref: string; url: string }>;
   /** "mismatch": paid, but not the amount or currency of the invoice. */
-  status(ref: string, expected?: { amount: number; currency: string }): Promise<"paid" | "pending" | "failed" | "mismatch">;
+  status(ref: string, expected?: { amount: number; currency: string }): Promise<"paid" | "pending" | "failed" | "expired" | "mismatch">;
 }
 export interface ConductorPorts {
   db: Db;
@@ -625,7 +625,10 @@ const quoteSend: Handler = async (p, ctx) => {
       return compose(`${p.appUrl.replace(/\/$/, "")}/da/q/${token}`).body;
     },
   });
-  return r.sent ? { outcome: "done" } : r.outcome;
+  if (!r.sent) return r.outcome;
+  // Only now that the mail is out does the journey move on to following it up.
+  await call(p.db, "journey_quote_delivered", { _company_id: ctx.j.company_id, _quote_id: q.id });
+  return { outcome: "done" };
 };
 
 const quoteFollowUp: Handler = async (p, ctx) => {
@@ -660,8 +663,10 @@ const paymentRequest: Handler = async (p, ctx) => {
   const attempts = await many(p.db.from("payments").select("id").eq("invoice_id", inv.id).eq("company_id", ctx.j.company_id));
   const compose = (url: string) => paymentMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, amount: due, currency: "DKK", url });
   let ref = "";
+  // Each replacement for an expired link is its own mail, not a replay of the first.
+  const renewals = Number(needValue(ctx.j, "payment_link_renewals") ?? 0);
   const r = await sendEmail(p, ctx, {
-    ...compose("[payment-link]"), purpose: "service", gateKey: `payment.request.${inv.id}`, title: `Send betalingslink til ${ctx.customer.name}`,
+    ...compose("[payment-link]"), purpose: "service", gateKey: `payment.request.${inv.id}${renewals ? `.${renewals}` : ""}`, title: `Send betalingslink til ${ctx.customer.name}`,
     why: "Faktura er oprettet", extraInput: { invoice_id: inv.id, amount: due },
     prepare: async () => {
       // The provider de-duplicates on the key: a retry returns the same link, a changed balance a new one.
@@ -673,8 +678,12 @@ const paymentRequest: Handler = async (p, ctx) => {
   });
   if (!r.sent) return r.outcome;
   await call(p.db, "mark_invoice_payment_requested", { _company_id: ctx.j.company_id, _invoice_id: inv.id, _provider: p.payments.name, _provider_ref: ref || "reconciled" });
-  return { outcome: "done" };
+  // The journey is already in payment_pending on a renewal, so plan the next check here.
+  return renewals ? { outcome: "waiting", nextAction: "payment.reconcile", nextAt: new Date(p.now().getTime() + 86400_000).toISOString() } : { outcome: "done" };
 };
+
+/** How many replacement links are sent before the owner is asked instead. */
+export const MAX_PAYMENT_LINK_RENEWALS = 2;
 
 const paymentReconcile: Handler = async (p, ctx) => {
   const ref = needValue<string>(ctx.j, "payment_ref");
@@ -703,6 +712,15 @@ const paymentReconcile: Handler = async (p, ctx) => {
     }
     await call(p.db, "register_invoice_payment_service", { p_company_id: ctx.j.company_id, p_invoice_id: inv.id, p_amount: requested, p_payment_method: p.payments.name, p_paid_at: p.now().toISOString(), p_idempotency_key: ref, p_external_reference: ref });
     await settleLink();
+  } else if (status === "expired") {
+    const renewals = Number(needValue(ctx.j, "payment_link_renewals") ?? 0);
+    if (renewals >= MAX_PAYMENT_LINK_RENEWALS) {
+      return escalate(p, ctx, { kind: "escalation", title: "Betalingslinket er udløbet uden betaling",
+        why: `Kunden har fået ${renewals + 1} betalingslinks, som alle er udløbet. Følg op med kunden.`,
+        data_basis: { invoice_id: inv.id, payment_ref: ref }, dedupe_key: `payment-expired:${inv.id}` });
+    }
+    await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { payment_link_renewals: renewals + 1 }, _source_ref: `invoice:${inv.id}` });
+    return { outcome: "done", nextAction: "payment.request" };
   } else {
     await call(p.db, "record_invoice_payment_failure", { _company_id: ctx.j.company_id, _invoice_id: inv.id, _reason: "provider reported failure" });
   }
