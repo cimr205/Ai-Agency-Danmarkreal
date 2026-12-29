@@ -1,5 +1,6 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { netLines, pushOnce } from "../_shared/accountingPush.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
 import { isCompanyManager } from "../_shared/roles.ts";
 
@@ -21,7 +22,7 @@ async function economicFetch(appSecretToken: string, grantToken: string, path: s
   // deno-lint-ignore no-explicit-any
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text.slice(0, 500); }
-  if (!res.ok) throw new Error(`e-conomic API ${path} failed: ${res.status} ${JSON.stringify(data)}`);
+  if (!res.ok) throw Object.assign(new Error(`e-conomic API ${path} failed: ${res.status} ${JSON.stringify(data)}`), { status: res.status });
   return data;
 }
 
@@ -36,7 +37,7 @@ Deno.serve(withSentry("economic-sync", async (req) => {
       return new Response(JSON.stringify({ error: "Only an owner or admin can manage accounting" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    const { action, customer_id, invoice_id } = await req.json();
+    const { action, customer_id, invoice_id, retry_unconfirmed } = await req.json();
 
     const { data: conn } = await supabase.from("economic_connections").select("*").eq("company_id", companyId).single();
     if (!conn || conn.status !== "connected") {
@@ -98,6 +99,9 @@ Deno.serve(withSentry("economic-sync", async (req) => {
     if (action === "push_invoice") {
       const { data: invoice, error } = await supabase.from("invoices").select("*, customers(*)").eq("id", invoice_id).eq("company_id", companyId).single();
       if (error || !invoice) throw new Error("Invoice not found");
+      if (invoice.economic_invoice_number) {
+        return new Response(JSON.stringify({ success: true, already_synced: true, external_ref: String(invoice.economic_invoice_number) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
 
       let customerNumber = invoice.customers?.economic_customer_number;
       if (!customerNumber && invoice.customers) {
@@ -119,31 +123,33 @@ Deno.serve(withSentry("economic-sync", async (req) => {
         await supabase.from("customers").update({ economic_customer_number: customerNumber }).eq("id", invoice.customer_id);
       }
 
-      const lines = Array.isArray(invoice.lines) && invoice.lines.length > 0
-        ? invoice.lines
-        : [{ description: invoice.notes || "Faktura", quantity: 1, unitPrice: invoice.subtotal || invoice.amount }];
-
-      const draft = await economicFetch(appSecretToken, grantToken, `/invoices/drafts`, {
-        method: "POST",
-        body: JSON.stringify({
-          date: invoice.issued_at,
-          customer: { customerNumber },
-          paymentTerms: { paymentTermsNumber: 1 },
-          lines: lines.map((l: Record<string, unknown>, i: number) => ({
-            lineNumber: i + 1,
-            description: l.description || l.name || "Vare",
-            quantity: l.quantity || 1,
-            unitNetPrice: l.unitPrice || l.unit_price || l.price || 0,
-          })),
-        }),
+      const lines = netLines(invoice);
+      let draft: Record<string, unknown> | null = null;
+      const pushed = await pushOnce(supabase, { companyId, invoiceId: invoice_id, provider: "economic", retryUnconfirmed: retry_unconfirmed === true }, async () => {
+        draft = await economicFetch(appSecretToken, grantToken, `/invoices/drafts`, {
+          method: "POST",
+          body: JSON.stringify({
+            date: invoice.issued_at,
+            customer: { customerNumber },
+            paymentTerms: { paymentTermsNumber: 1 },
+            lines: lines.map((l, i) => ({
+              lineNumber: i + 1,
+              description: l.description,
+              quantity: l.quantity,
+              unitNetPrice: l.unitPrice,
+            })),
+          }),
+        });
+        const number = draft?.draftInvoiceNumber || draft?.bookedInvoiceNumber;
+        return number ? String(number) : null;
       });
 
       await supabase.from("invoices").update({
-        economic_invoice_number: draft.draftInvoiceNumber || draft.bookedInvoiceNumber || null,
+        economic_invoice_number: pushed.externalRef ? Number(pushed.externalRef) : null,
         accounting_synced_at: new Date().toISOString(),
       }).eq("id", invoice_id);
 
-      return new Response(JSON.stringify({ success: true, economic_invoice: draft }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ success: true, economic_invoice: draft, already_synced: pushed.replay }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     if (action === "pull_customers") {
