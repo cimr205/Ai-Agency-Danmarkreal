@@ -42,6 +42,10 @@ Deno.serve(withSentry("mission-research", async (req) => {
       .order("last_evaluated_at", { ascending: true, nullsFirst: true }).limit(limit);
     if (error) return json({ error: error.message }, 500);
     const results = [];
+    // The picked missions go to the back of the queue, also those that fail.
+    if (missions?.length) {
+      await db.from("growth_missions").update({ last_evaluated_at: new Date().toISOString() }).in("id", missions.map((m) => m.id));
+    }
     for (const m of missions ?? []) {
       try { results.push(await step(db, m)); }
       catch (e) { results.push({ mission_id: m.id, kind: "error", error: (e as Error).message }); }

@@ -8,6 +8,13 @@ select plan(40);
 insert into public.companies(id, name) values
   ('8e000000-0000-0000-0000-0000000000a1', 'Journey tenant A'),
   ('8e000000-0000-0000-0000-0000000000b1', 'Journey tenant B');
+-- The engine only works for companies with access. Billing fields are server-owned.
+do $$ begin
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  update public.companies set trial_ends_at = now() + interval '30 days'
+   where id in ('8e000000-0000-0000-0000-0000000000a1', '8e000000-0000-0000-0000-0000000000b1');
+  perform set_config('request.jwt.claim.role', '', true);
+end $$;
 insert into auth.users(id, email) values
   ('8e000000-0000-0000-0000-0000000000a2', 'journey-owner-a@test.local'),
   ('8e000000-0000-0000-0000-0000000000b2', 'journey-owner-b@test.local');
