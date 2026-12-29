@@ -8,6 +8,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import type { MissionRow } from "../_shared/missionResearch.ts";
 import { runMissionResearch } from "../_shared/missionResearchRunner.ts";
 import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
+import { withLease } from "../../../growth-os/conductor/lease.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -36,21 +37,24 @@ Deno.serve(withSentry("mission-research", async (req) => {
     const limit = typeof body.limit === "number" ? Math.min(10, Math.max(1, body.limit)) : 3;
     // Missions past their deadline end first, with their honest partial result.
     const { data: ended } = await db.rpc("evaluate_growth_missions", {});
-    const { data: missions, error } = await db.from("growth_missions").select(MISSION_COLUMNS)
-      .eq("status", "active").eq("goal_type", "qualified_leads")
-      .or("research_state->>done.is.null,research_state->>done.eq.false")
-      .order("last_evaluated_at", { ascending: true, nullsFirst: true }).limit(limit);
-    if (error) return json({ error: error.message }, 500);
-    const results = [];
-    // The picked missions go to the back of the queue, also those that fail.
-    if (missions?.length) {
-      await db.from("growth_missions").update({ last_evaluated_at: new Date().toISOString() }).in("id", missions.map((m) => m.id));
-    }
-    for (const m of missions ?? []) {
-      try { results.push(await step(db, m)); }
-      catch (e) { results.push({ mission_id: m.id, kind: "error", error: (e as Error).message }); }
-    }
-    return json({ ended: ended ?? 0, processed: results.length, results });
+    // The same lease as the always-on conductor, so a mission is not researched twice at once.
+    const results: unknown[] = [];
+    const held = await withLease(db, "research", `drain-${crypto.randomUUID().slice(0, 8)}`, 280, async () => {
+      const { data: missions, error } = await db.from("growth_missions").select(MISSION_COLUMNS)
+        .eq("status", "active").eq("goal_type", "qualified_leads")
+        .or("research_state->>done.is.null,research_state->>done.eq.false")
+        .order("last_evaluated_at", { ascending: true, nullsFirst: true }).limit(limit);
+      if (error) throw new Error(error.message);
+      // The picked missions go to the back of the queue, also those that fail.
+      if (missions?.length) {
+        await db.from("growth_missions").update({ last_evaluated_at: new Date().toISOString() }).in("id", missions.map((m) => m.id));
+      }
+      for (const m of missions ?? []) {
+        try { results.push(await step(db, m)); }
+        catch (e) { results.push({ mission_id: m.id, kind: "error", error: (e as Error).message }); }
+      }
+    });
+    return json({ ended: ended ?? 0, processed: results.length, results, ...(held ? {} : { skipped: "lease_held" }) });
   }
 
   if (body.action === "run") {
