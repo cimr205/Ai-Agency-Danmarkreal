@@ -118,7 +118,8 @@ Deno.serve(withSentry("social-compose", async (req) => {
       throw e;
     }
 
-    await recordAiUsage(ctx.db, { companyId: ctx.companyId, agent: "social-composer", model: cap.model, ...cap.usage });
+    await recordAiUsage(ctx.db, { companyId: ctx.companyId, agent: "social-composer", model: cap.model,
+      inputTokens: cap.usage?.inputTokens ?? 0, outputTokens: cap.usage?.outputTokens ?? 0 });
 
     const proposed = cap.suggestedPublishAt ? new Date(cap.suggestedPublishAt) : new Date(Date.now() + 3600_000);
     const at = nextAllowedTime(proposed.getTime() < Date.now() ? new Date(Date.now() + 15 * 60_000) : proposed, policy);
