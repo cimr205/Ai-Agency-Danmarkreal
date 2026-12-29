@@ -9,6 +9,7 @@ import { createOpenAICompatible } from "npm:@ai-sdk/openai-compatible@^2";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -281,6 +282,7 @@ app.post("/*", async (c) => {
       name: "openai",
       baseURL: ai.url.replace(/\/chat\/completions$/, ""),
       headers: { Authorization: `Bearer ${ai.apiKey}` },
+      fetch: budgetedFetch(serviceClient, companyId, "autopilot-agent"),
     });
 
     const body = await c.req.json();

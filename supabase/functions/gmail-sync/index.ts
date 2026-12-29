@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveSubscription } from "../_shared/subscriptionGate.ts";
 import { currentHistoryId, listAddedSince } from "../_shared/gmailHistory.ts";
 import { GmailReconnectRequired, gmailAccessToken } from "../_shared/gmailToken.ts";
@@ -348,7 +349,7 @@ async function aiPrioritize(emails: SyncedEmail[], supabaseAdmin: SupabaseClient
   ).join("\n---\n");
 
   try {
-    const aiRes = await fetch(ai.url, {
+    const aiRes = await budgetedFetch(supabaseAdmin, companyId, "email-prioritizer")(ai.url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${ai.apiKey}`,

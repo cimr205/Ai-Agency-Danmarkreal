@@ -5,6 +5,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { drainDurableQueue } from "./worker.ts";
 import { safeFetch } from "../_shared/safeFetch.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
@@ -78,7 +79,7 @@ Deno.serve(withSentry("workflow-runner", async (req) => {
       if (!ai) {
         trace.push({ step: "ai", status: "error", detail: AI_NOT_CONNECTED_MESSAGE });
       } else {
-        const res = await fetch(ai.url, {
+        const res = await budgetedFetch(supabase, companyId, "workflow-step")(ai.url, {
           method: "POST",
           headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
           body: JSON.stringify({

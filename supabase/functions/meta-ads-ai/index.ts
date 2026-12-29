@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
 const corsHeaders = {
@@ -49,7 +50,7 @@ serve(withSentry("meta-ads-ai", async (req) => {
 
 Generate compelling ad copy with multiple variations.`;
 
-      const response = await fetch(ai.url, {
+      const response = await budgetedFetch(supabase, profile.company_id, "ads-assistant")(ai.url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${ai.apiKey}`,
@@ -144,7 +145,7 @@ Top ads:
 
 Answer concisely and actionably. Use specific numbers. Keep answers under 150 words.`;
 
-      const response = await fetch(ai.url, {
+      const response = await budgetedFetch(supabase, profile.company_id, "ads-assistant")(ai.url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${ai.apiKey}`,

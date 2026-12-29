@@ -61,11 +61,12 @@ export async function generateStructured(
   system: string,
   user: string,
   timeoutMs = 55_000,
+  fetchFn: typeof fetch = fetch,
 ): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(model.endpoint, {
+    const response = await fetchFn(model.endpoint, {
       method: "POST",
       signal: controller.signal,
       headers: {
@@ -107,11 +108,12 @@ export async function generateText(
   user: string,
   timeoutMs = 22_000,
   maxTokens = 96,
+  fetchFn: typeof fetch = fetch,
 ): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(model.endpoint, {
+    const response = await fetchFn(model.endpoint, {
       method: "POST",
       signal: controller.signal,
       headers: {
