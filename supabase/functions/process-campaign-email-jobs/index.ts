@@ -230,6 +230,14 @@ Deno.serve(withSentry("process-campaign-email-jobs", async (req) => {
       let providerMessageId = searchResult.messages?.[0]?.id as string | undefined
 
       if (!providerMessageId) {
+        // The claim leased many deliveries at once: hold on to this one, or
+        // leave it to whoever has it now (or to nobody, if it was cancelled).
+        const { data: held, error: leaseError } = await supabase.rpc('renew_email_delivery_lease', { p_delivery_id: delivery.delivery_id, p_lock_token: delivery.lock_token })
+        if (leaseError) throw new Error(`Delivery lease check failed: ${leaseError.message}`)
+        if (!held) {
+          results.push({ id: delivery.delivery_id, status: 'lease_lost' })
+          continue
+        }
         const payload = delivery.payload ?? {}
         const trackingBase = Deno.env.get('SUPABASE_URL')!
         const recipientId = delivery.recipient_id ?? delivery.delivery_id
