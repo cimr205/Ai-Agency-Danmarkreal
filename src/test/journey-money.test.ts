@@ -51,7 +51,7 @@ describe('expired payment link (INT-1 / BILL-6)', () => {
     stage: 'payment_pending', next_action: 'payment.reconcile', invoice_id: 'i1',
     needs: {
       payment_ref: { value: 'acct_1:cs_1' }, payment_invoice_id: { value: 'i1' }, payment_amount: { value: 100 },
-      ...(renewals === undefined ? {} : { payment_link_renewals: { value: renewals } }),
+      ...(renewals === undefined ? {} : { payment_link_renewals: { value: { invoice: 'i1', count: renewals } } }),
     },
   });
   const tables = { ...base, invoices: { id: 'i1', amount: 100 } };
@@ -60,7 +60,27 @@ describe('expired payment link (INT-1 / BILL-6)', () => {
     const w = world(tables);
     expect(await run(w.ports, journey())).toEqual({ outcome: 'done', nextAction: 'payment.request' });
     expect(w.names()).not.toContain('record_invoice_payment_failure');
-    expect(w.calls.find((c) => c[0] === 'record_journey_needs')?.[1]._facts).toEqual({ payment_link_renewals: 1 });
+    expect(w.calls.find((c) => c[0] === 'record_journey_needs')?.[1]._facts).toEqual({ payment_link_renewals: { invoice: 'i1', count: 1 } });
+  });
+
+  const checkout = (origin: string, expires_at: string) => ({ ...tables, invoice_checkouts: { origin, state: 'open', expires_at } });
+
+  it('does not replace a link staff opened in the app while it can be paid', async () => {
+    const w = world(checkout('app', '2026-12-30T10:00:00Z'));
+    expect(await run(w.ports, journey())).toMatchObject({ outcome: 'waiting', nextAction: 'payment.reconcile' });
+    expect(w.names()).not.toContain('record_journey_needs');
+  });
+
+  it('renews once that link has run out too', async () => {
+    const w = world(checkout('app', '2026-12-28T10:00:00Z'));
+    expect(await run(w.ports, journey())).toEqual({ outcome: 'done', nextAction: 'payment.request' });
+  });
+
+  it('counts replacements per invoice', async () => {
+    const j = journey();
+    const w = world(tables);
+    expect(await run(w.ports, { ...j, needs: { ...j.needs, payment_link_renewals: { value: { invoice: 'earlier', count: 2 } } } }))
+      .toEqual({ outcome: 'done', nextAction: 'payment.request' });
   });
 
   it('hands over to the owner after the last replacement', async () => {
@@ -75,11 +95,15 @@ describe('quote mail (ARCH-1)', () => {
   const rpcs = { check_outreach: { allowed: true, reason: 'customer_request' }, journey_gate_action: { go: true, action_id: 'a1' } };
   const journey = { stage: 'quote_draft', next_action: 'quote.send' };
 
-  it('moves the journey only after the mail is accepted', async () => {
+  it('records delivery only through the action that completes the send', async () => {
     const w = world(tables, rpcs);
     const out = await run(w.ports, journey); expect(out, JSON.stringify(out)).toMatchObject({ outcome: 'done' });
-    expect(w.names()).toContain('ai_send_quote');
-    expect(w.names()).toContain('journey_quote_delivered');
+    // Neither the quote nor the journey moves before the mail: no call that marks it sent.
+    expect(w.names()).toContain('ai_prepare_quote_delivery');
+    expect(w.names()).not.toContain('ai_send_quote');
+    expect(w.calls.find((c) => c[0] === 'journey_finish_action')?.[1]).toMatchObject({ _action_id: 'a1', _ok: true });
+    // A separate advancing call would be lost if the worker died after finishing the action.
+    expect(w.names()).not.toContain('journey_quote_delivered');
     expect(w.send).toHaveBeenCalledTimes(1);
   });
 
@@ -87,6 +111,6 @@ describe('quote mail (ARCH-1)', () => {
     const w = world(tables, rpcs);
     w.send.mockRejectedValueOnce(new Error('gmail 503'));
     expect((await run(w.ports, journey)).outcome).toBe('retry');
-    expect(w.names()).not.toContain('journey_quote_delivered');
+    expect(w.calls.find((c) => c[0] === 'journey_finish_action')?.[1]).toMatchObject({ _ok: false });
   });
 });

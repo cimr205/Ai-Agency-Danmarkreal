@@ -19,7 +19,7 @@ export interface BillingSubscription {
   metadata?: Record<string, string> | null;
   trial_start?: number | null;
   trial_end?: number | null;
-  items: { data: Array<{ id: string; quantity?: number | null; current_period_end?: number | null }> };
+  items: { data: Array<{ id: string; quantity?: number | null; current_period_end?: number | null; price?: { id?: string | null } | null }> };
 }
 
 interface BillingSession { id: string; mode: string }
@@ -37,6 +37,34 @@ export interface BillingStripe {
       expire(id: string): Promise<unknown>;
     };
   };
+}
+
+/** The one-price-per-seat plan, and the prices of the plans sold per module. */
+export const PRICE_ID_DKK = "price_1TIWHDRmhuA1UO2DtPQydBJs";
+export const PRICE_ID_USD = "price_1TRI6CRmhuA1UO2DFwPscuN5";
+// DKK only for now: USD equivalents are not set up.
+export const MODULE_PRICE_IDS_DKK: Record<string, string> = {
+  crm: "price_1U5RJgRmhuA1UO2D43qQ61hB",
+  hr: "price_1U5RMdRmhuA1UO2DpbJm3pHJ",
+  marketing: "price_1U5ROMRmhuA1UO2D6cZX229M",
+  finance: "price_1U5RQ0RmhuA1UO2DEUz0Meg4",
+};
+
+/**
+ * Whether the subscription's quantity is the company's head count. A module
+ * subscription can have a single line too, so lines are not counted to tell:
+ * the price billed and the mode chosen at checkout are, and the company's mode
+ * only for a subscription that carries neither.
+ */
+export function billsPerHead(
+  sub: { metadata?: Record<string, string> | null; items: { data: Array<{ price?: { id?: string | null } | null }> } },
+  companyBillingMode: string | null | undefined,
+): boolean {
+  if (sub.items.data.length !== 1) return false;
+  const price = sub.items.data[0].price?.id ?? "";
+  if (Object.values(MODULE_PRICE_IDS_DKK).includes(price)) return false;
+  if (price === PRICE_ID_DKK || price === PRICE_ID_USD) return true;
+  return (sub.metadata?.billing_mode ?? companyBillingMode) === "full_suite";
 }
 
 /** Terminal statuses: Stripe never bills or revives these. */

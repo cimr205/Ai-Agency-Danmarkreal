@@ -1,5 +1,6 @@
 // deno-lint-ignore no-explicit-any
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
+import { AI_BUDGET_MESSAGE } from "./aiBudget.ts";
 
 // Every AI feature in the app resolves the same model via one shared,
 // platform-level endpoint (LOCAL_LLM_BASE_URL / LOCAL_LLM_MODEL /
@@ -83,6 +84,7 @@ export async function describeOpenAIError(
   _provider: "local" = "local",
 ): Promise<{ status: number; message: string }> {
   const status = response.status;
+  if (response.headers.get("x-ai-budget") === "exhausted") return { status: 429, message: AI_BUDGET_MESSAGE };
   let body: { error?: { message?: string } } | null = null;
   try {
     body = await response.json();

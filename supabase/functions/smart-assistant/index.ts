@@ -4,6 +4,7 @@ import { hasLeadSelector } from "../_shared/leadSelector.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 import { lookupCompanyByCvr, LookupUnavailableError, normalizeCvr } from "../_shared/companyLookup.ts";
 import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
@@ -997,7 +998,7 @@ ${contextData}${pageSnapshotSection}`;
     const toolResults: string[] = [];
 
     while (toolRound < MAX_TOOL_ROUNDS) {
-      const toolResponse = await fetch(ai.url, {
+      const toolResponse = await budgetedFetch(supabase, companyId, "smart-assistant")(ai.url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${ai.apiKey}`,
@@ -1078,7 +1079,7 @@ ${contextData}${pageSnapshotSection}`;
     }
 
     // Fallback: stream final response after tool rounds exhausted
-    const finalResponse = await fetch(ai.url, {
+    const finalResponse = await budgetedFetch(supabase, companyId, "smart-assistant")(ai.url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${ai.apiKey}`,

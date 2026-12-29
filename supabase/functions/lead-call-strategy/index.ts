@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { AI_NOT_CONNECTED_MESSAGE, describeOpenAIError, getCompanyAI } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 import {
   learnFromOutcomes,
@@ -93,7 +94,7 @@ Deno.serve(withSentry("lead-call-strategy", async (req) => {
   for (let attempt = 1; attempt <= STRATEGY_ATTEMPTS && !strategy; attempt++) {
     let aiResp: Response;
     try {
-      aiResp = await fetch(ai.url, {
+      aiResp = await budgetedFetch(client, companyId, "call-strategy")(ai.url, {
         signal: AbortSignal.timeout(45_000),
         method: "POST",
         headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },

@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { requireCompanyAuth, jsonError } from "../_shared/auth.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { buildOutreachRows, clampNote } from "../_shared/linkedinOutreach.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
@@ -142,7 +143,7 @@ Skriv:
 Svar KUN med gyldig JSON med nøglerne "connection_note" og "followup_message".`;
 
         try {
-          const response = await fetch(ai.url, {
+          const response = await budgetedFetch(supabase, companyId, "linkedin-writer")(ai.url, {
             method: "POST",
             headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
             body: JSON.stringify({ model: ai.model, models: ai.models, reasoning: { effort: "none" }, messages: [{ role: "user", content: prompt }] }),

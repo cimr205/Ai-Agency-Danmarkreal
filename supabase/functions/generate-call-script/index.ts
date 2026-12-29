@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
 const corsHeaders = {
@@ -56,7 +57,7 @@ Regler:
 ${notes ? `- Noter: ${notes}` : ""}
 ${email ? `- Email: ${email}` : ""}`;
 
-    const aiResp = await fetch(ai.url, {
+    const aiResp = await budgetedFetch(client, profile.company_id, "call-script")(ai.url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${ai.apiKey}`,

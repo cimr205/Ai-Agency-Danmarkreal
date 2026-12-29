@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { verifyTwilioRequest } from "../_shared/twilioSignature.ts";
 import { type CallDirection, saysGoodbye, voiceLang, VOICE_PHRASES, wantsHuman } from "../_shared/voicePhrases.ts";
 import { hangupTwiml, listenTwiml, transferTwiml, twimlResponse } from "../_shared/voiceTwiml.ts";
@@ -142,7 +143,7 @@ Deno.serve(withSentry("voice-agent-respond", async (req) => {
 
     let raw: string | null = null;
     try {
-      const aiRes = await fetch(ai.url, {
+      const aiRes = await budgetedFetch(serviceClient, call.company_id, "voice-agent")(ai.url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${ai.apiKey}`,

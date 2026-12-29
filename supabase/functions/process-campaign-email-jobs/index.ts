@@ -5,6 +5,7 @@ import { withSentry } from "../_shared/sentry.ts";
 const postgresNormalizedEmail = (email: string) => email.replace(/^ +| +$/g, '').toLowerCase()
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { gmailAccessToken } from '../_shared/gmailToken.ts'
+import { memberGmailAccount, memberMailboxCache } from '../_shared/memberMailbox.ts'
 
 type Delivery = {
   delivery_id: string
@@ -161,25 +162,14 @@ Deno.serve(withSentry("process-campaign-email-jobs", async (req) => {
 
   const deliveries = (data ?? []) as Delivery[]
   const results: Array<{ id: string; status: string; error?: string }> = []
-  const accountCache = new Map<string, Promise<GmailAccount>>()
   const attachmentCache = new Map<string, Promise<Attachment[]>>()
 
-  const getAccount = (userId: string) => {
-    let pending = accountCache.get(userId)
-    if (!pending) {
-      pending = (async () => {
-        const { data: account, error: accountError } = await supabase.from('email_accounts')
-          .select('id,email_address,access_token,refresh_token,token_expires_at')
-          .eq('user_id', userId).eq('provider', 'gmail').eq('status', 'connected').single()
-        if (accountError || !account) throw new Error('The campaign owner does not have a connected Gmail account')
-        const typed = account as GmailAccount
-        await gmailAccessToken(supabase, typed, { clientId: googleClientId, clientSecret: googleClientSecret })
-        return typed
-      })()
-      accountCache.set(userId, pending)
-    }
-    return pending
-  }
+  const getAccount = memberMailboxCache(async (companyId, userId) => {
+    const account = await memberGmailAccount(supabase, userId, companyId) as GmailAccount | null
+    if (!account) throw new Error('The campaign owner does not have a connected Gmail account in this workspace')
+    await gmailAccessToken(supabase, account, { clientId: googleClientId, clientSecret: googleClientSecret })
+    return account
+  })
 
   const getAttachments = (campaignId: string) => {
     let pending = attachmentCache.get(campaignId)
@@ -217,7 +207,7 @@ Deno.serve(withSentry("process-campaign-email-jobs", async (req) => {
       }
 
       const [account, attachments] = await Promise.all([
-        getAccount(delivery.sender_user_id),
+        getAccount(delivery.company_id, delivery.sender_user_id),
         getAttachments(delivery.campaign_id),
       ])
       const messageId = `<${delivery.delivery_id}@mail.aiagencydanmark.dk>`

@@ -36,6 +36,16 @@ create or replace function pg_temp.act_as_service() returns void language sql as
          set_config('request.jwt.claim.role', 'service_role', true);
 $$;
 create or replace function pg_temp.h(_t text) returns text language sql as $$ select encode(extensions.digest(_t, 'sha256'), 'hex') $$;
+create or replace function pg_temp.deliver(_quote uuid) returns void language plpgsql as $$
+declare v_id uuid;
+begin
+  insert into public.autopilot_actions(company_id, user_id, action_id, idempotency_key, action_type, category, headline, status,
+    execution_function, execution_payload, payload, connector)
+  values ('8e000000-0000-0000-0000-0000000000a1', '8e000000-0000-0000-0000-0000000000a2', gen_random_uuid()::text, gen_random_uuid()::text,
+    'email.send', 'email', 'Quote', 'executing', 'email.send', jsonb_build_object('key', 'quote.send.' || _quote, 'quote_id', _quote), '{}', 'journey')
+  returning id into v_id;
+  perform public.journey_finish_action(v_id, true, '{}', null);
+end $$;
 grant execute on function pg_temp.act_as(uuid) to authenticated, service_role;
 grant execute on function pg_temp.act_as_service() to authenticated, service_role;
 grant execute on function pg_temp.h(text) to authenticated, service_role;
@@ -100,7 +110,9 @@ select is((select stage from public.sales_journeys where id = (select id from j)
 select public.ai_send_quote('8e000000-0000-0000-0000-0000000000a1', (select (r ->> 'quote_id')::uuid from q1), pg_temp.h('tok-1'),
   '8e000000-0000-0000-0000-0000000000a2');
 select is((select stage from public.sales_journeys where id = (select id from j)), 'quote_draft', 'the journey waits for the quote mail');
-select public.journey_quote_delivered('8e000000-0000-0000-0000-0000000000a1', (select (r ->> 'quote_id')::uuid from q1));
+reset role;
+select pg_temp.deliver((select (r ->> 'quote_id')::uuid from q1));
+set local role service_role;
 select is((select stage from public.sales_journeys where id = (select id from j)), 'quote_sent', 'the quote is sent');
 
 -- 5. Negotiation: 15 % asked, 10 % allowed by the owner → counter at 10 %.
@@ -120,7 +132,9 @@ select is(public.accept_quote_by_token(pg_temp.h('tok-1'), 'Mette Kunde', null, 
 -- 6. Acceptance of exactly the sent version, then invoice and payment.
 select public.ai_send_quote('8e000000-0000-0000-0000-0000000000a1', (select (r ->> 'quote_id')::uuid from n1), pg_temp.h('tok-2'),
   '8e000000-0000-0000-0000-0000000000a2');
-select public.journey_quote_delivered('8e000000-0000-0000-0000-0000000000a1', (select (r ->> 'quote_id')::uuid from n1));
+reset role;
+select pg_temp.deliver((select (r ->> 'quote_id')::uuid from n1));
+set local role service_role;
 select throws_ok($$select public.ai_invoice_from_quote('8e000000-0000-0000-0000-0000000000a1', (select (r ->> 'quote_id')::uuid from n1),
   '8e000000-0000-0000-0000-0000000000a2')$$, '55000', null, 'no invoice before a documented acceptance');
 select is(public.accept_quote_by_token(pg_temp.h('tok-2'), 'Mette Kunde', null, null) ->> 'status', 'accepted', 'the customer accepts');

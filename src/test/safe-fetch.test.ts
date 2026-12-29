@@ -5,6 +5,7 @@ import {
   isSafeWebhookUrl,
   readCapped,
   safeFetch,
+  UnresolvedHostError,
   UnsafeUrlError,
 } from '../../supabase/functions/_shared/safeFetch';
 
@@ -23,9 +24,22 @@ describe('safeFetch', () => {
 
   it('refuses a public name that resolves to a private address, without sending anything', async () => {
     const fetch = vi.fn();
-    for (const dns of [resolves(['10.0.0.5']), resolves(['93.184.216.34'], ['::1']), resolves([])]) {
+    for (const dns of [resolves(['10.0.0.5']), resolves(['93.184.216.34'], ['::1'])]) {
       await expect(safeFetch('https://rebind.example.com/', {}, { fetch, resolveDns: dns })).rejects.toBeInstanceOf(UnsafeUrlError);
     }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps a failed lookup apart from an unsafe address, and still sends nothing', async () => {
+    const fetch = vi.fn();
+    const noResolver = async () => { throw new Error('DNS lookup is not available in this runtime'); };
+    for (const resolveDns of [resolves([]), noResolver]) {
+      const error = await safeFetch('https://example.com/', {}, { fetch, resolveDns }).catch((e) => e);
+      expect(error).toBeInstanceOf(UnresolvedHostError);
+      expect(error).not.toBeInstanceOf(UnsafeUrlError);
+      expect(error).toMatchObject({ retryable: true, uncertain: false });
+    }
+    await expect(safeFetch('https://example.com/', {}, { fetch, resolveDns: noResolver })).rejects.toThrow('not available');
     expect(fetch).not.toHaveBeenCalled();
   });
 

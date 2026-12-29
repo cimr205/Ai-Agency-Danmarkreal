@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
 const corsHeaders = {
@@ -185,7 +186,7 @@ serve(withSentry("autopilot-brief", async (req) => {
     const ai = await getCompanyAI(supabase, companyId);
     if (!ai) throw new Error(AI_NOT_CONNECTED_MESSAGE);
 
-    const aiResp = await fetch(ai.url, {
+    const aiResp = await budgetedFetch(supabase, companyId, "autopilot-brief")(ai.url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${ai.apiKey}` },
       body: JSON.stringify({

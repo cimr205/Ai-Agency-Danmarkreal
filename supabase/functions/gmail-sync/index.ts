@@ -1,9 +1,11 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveSubscription } from "../_shared/subscriptionGate.ts";
 import { currentHistoryId, listAddedSince } from "../_shared/gmailHistory.ts";
 import { GmailReconnectRequired, gmailAccessToken } from "../_shared/gmailToken.ts";
+import { memberGmailAccount } from "../_shared/memberMailbox.ts";
 
 interface EmailAccount {
   id: string;
@@ -79,15 +81,9 @@ Deno.serve(withSentry("gmail-sync", async (req) => {
     );
 
     // Get email account
-    const { data: account, error: accErr } = await supabaseAdmin
-      .from("email_accounts")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("provider", "gmail")
-      .eq("status", "connected")
-      .single();
+    const account = await memberGmailAccount(supabaseAdmin, userId);
 
-    if (accErr || !account) {
+    if (!account) {
       return new Response(JSON.stringify({ error: "No Gmail account connected" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -353,7 +349,7 @@ async function aiPrioritize(emails: SyncedEmail[], supabaseAdmin: SupabaseClient
   ).join("\n---\n");
 
   try {
-    const aiRes = await fetch(ai.url, {
+    const aiRes = await budgetedFetch(supabaseAdmin, companyId, "email-prioritizer")(ai.url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${ai.apiKey}`,

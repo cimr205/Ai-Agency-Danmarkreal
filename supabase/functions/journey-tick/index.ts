@@ -68,7 +68,12 @@ Deno.serve(async (req) => {
     if (task === "calendar") {
       // A company with a broken calendar connection is counted, not treated as an engine failure.
       if (!vars.GOOGLE_CLIENT_ID || vars.GROWTH_SIMULATED_PROVIDERS === "1") return json({ task, worker, configured: false, errors });
-      const r = await runCalendarSync(db, { clientId: vars.GOOGLE_CLIENT_ID, clientSecret: vars.GOOGLE_CLIENT_SECRET ?? "" });
+      // The same lease as the always-on conductor, so the two never write one meeting twice.
+      let r = null as Awaited<ReturnType<typeof runCalendarSync>> | null;
+      await withLease(db, "calendar-sync", worker, 270, async () => {
+        r = await runCalendarSync(db, { clientId: vars.GOOGLE_CLIENT_ID, clientSecret: vars.GOOGLE_CLIENT_SECRET ?? "" });
+      });
+      if (!r) return json({ task, worker, configured: true, skipped: "lease_held", errors });
       if (r.errors.length) console.error("[journey-tick] calendar:", r.errors.join(" | "));
       return json({ task, worker, configured: true, companies: r.companies, synced: r.synced, failed: r.failed, errors, ms: Date.now() - started });
     }

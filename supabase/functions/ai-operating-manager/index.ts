@@ -8,6 +8,7 @@ import { outreachRefusal, parseOutreachCheck, withOptOut } from "../_shared/outr
 import { executeAdsAction } from "../_shared/adsExecutor.ts";
 import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { checkModelHealth, generateStructured, generateText, resolveModel } from "../_shared/operatingModelRouter.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { refusesSalesJourneyOperation } from "./journeyGuard.ts";
 
 type JsonObject = Record<string, unknown>;
@@ -759,6 +760,7 @@ async function command(db: any, authHeader: string, companyId: string, userId: s
         JSON.stringify({ question: normalized, context: modelContext }),
         22_000,
         96,
+        budgetedFetch(db, companyId, "operating-manager"),
       );
       return {
         reply,
@@ -801,6 +803,7 @@ Regler:
 - Omgå aldrig godkendelse, rettigheder eller connector-krav.`,
       JSON.stringify({ command: normalized, user_roles: roles, registry, context: modelContext }),
       readOnlyQuestion ? 35_000 : 55_000,
+      budgetedFetch(db, companyId, "operating-manager"),
     );
   } catch (error) {
     const isTimeout = error instanceof DOMException && error.name === "AbortError";
