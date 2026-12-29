@@ -45,17 +45,30 @@ export async function paymentAccountProblem(db: Db, companyId: string, eventAcco
 const ZERO_DECIMAL = new Set(["BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "VND", "VUV", "XAF", "XOF", "XPF"]);
 const THREE_DECIMAL = new Set(["BHD", "JOD", "KWD", "OMR", "TND"]);
 
-/** An amount as Stripe expects it for that currency. */
-export function minorUnits(amount: number, currency: string): number {
+const minorFactor = (currency: string) => {
   const code = currency.toUpperCase();
-  return Math.round(amount * (ZERO_DECIMAL.has(code) ? 1 : THREE_DECIMAL.has(code) ? 1000 : 100));
+  return ZERO_DECIMAL.has(code) ? 1 : THREE_DECIMAL.has(code) ? 1000 : 100;
+};
+
+/** An amount as Stripe expects it for that currency. Throws rather than round:
+ *  the customer must be charged exactly what is then booked on the invoice. */
+export function minorUnits(amount: number, currency: string): number {
+  const scaled = amount * minorFactor(currency);
+  const units = Math.round(scaled);
+  if (Math.abs(scaled - units) > 1e-6) throw new Error(`Amount ${amount} cannot be charged exactly in ${currency.toUpperCase()}`);
+  return units;
+}
+
+/** Stripe's minor units back to an amount in that currency. */
+export function majorUnits(units: number, currency: string): number {
+  return units / minorFactor(currency);
 }
 
 /** Stripe amounts are in minor units. */
 export function amountProblem(session: { amount_total?: number | null; currency?: string | null }, invoice: { amount: number; currency?: string | null }): string | null {
   const paid = Number(session.amount_total ?? NaN);
   const want = String(invoice.currency ?? "DKK").toLowerCase();
-  if (!Number.isFinite(paid) || paid !== minorUnits(Number(invoice.amount), want)) return "Checkout amount does not match invoice";
+  if (!Number.isFinite(paid) || Math.abs(Number(invoice.amount) * minorFactor(want) - paid) > 1e-6) return "Checkout amount does not match invoice";
   if (session.currency && String(session.currency).toLowerCase() !== want) return "Checkout currency does not match invoice";
   return null;
 }

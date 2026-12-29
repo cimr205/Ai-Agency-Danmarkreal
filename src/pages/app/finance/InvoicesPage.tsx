@@ -340,7 +340,9 @@ export default function InvoicesPage() {
   // status that is never set — otherwise overdue invoices would be invisible here.
   const isOverdue = (inv: { status: string; due_date?: string | null }) =>
     isInvoicePastDue(inv);
-  const effStatus = (inv: { status: string; due_date?: string | null }) => (isOverdue(inv) ? 'overdue' : inv.status);
+  // A stored 'overdue' with a due date still ahead is only 'sent'.
+  const effStatus = (inv: { status: string; due_date?: string | null }) =>
+    (isOverdue(inv) ? 'overdue' : inv.status === 'overdue' && inv.due_date ? 'sent' : inv.status);
 
   const searchFiltered = invoices.filter(inv =>
     inv.invoice_number.toLowerCase().includes(search.toLowerCase()) ||
@@ -939,12 +941,12 @@ export default function InvoicesPage() {
                           <AlertDialogHeader>
                             <AlertDialogTitle>{t('pages.invoices.confirmMarkPaidTitle')}</AlertDialogTitle>
                             <AlertDialogDescription>
-                              {t('pages.invoices.confirmMarkPaidDesc')} ({invoice.invoice_number} · {formatCurrency(owedOn(invoice), invoice.currency)}){invoice.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
+                              {t('pages.invoices.confirmMarkPaidDesc')} ({invoice.invoice_number} · {allPayments ? formatCurrency(owedOn(invoice), invoice.currency) : '…'}){invoice.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
                             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-                            <AlertDialogAction onClick={async () => {
+                            <AlertDialogAction disabled={!allPayments} onClick={async () => {
                               try { await updateStatus.mutateAsync({ id: invoice.id, status: 'paid' }); toast.success(t3('Markeret som betalt', 'Marked as paid', 'Als bezahlt markiert')); } catch { toast.error(t('common.error')); }
                             }}>{t('profile.markAsPaid')}</AlertDialogAction>
                           </AlertDialogFooter>
@@ -1063,12 +1065,12 @@ export default function InvoicesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t('pages.invoices.confirmMarkPaidTitle')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('pages.invoices.confirmMarkPaidDesc')} ({confirmPaid?.invoice_number} · {confirmPaid ? formatCurrency(owedOn(confirmPaid), confirmPaid.currency) : ''}){confirmPaid?.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
+              {t('pages.invoices.confirmMarkPaidDesc')} ({confirmPaid?.invoice_number} · {confirmPaid && allPayments ? formatCurrency(owedOn(confirmPaid), confirmPaid.currency) : '…'}){confirmPaid?.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={async () => {
+            <AlertDialogAction disabled={!allPayments} onClick={async () => {
               const invoice = confirmPaid;
               if (!invoice) return;
               try {

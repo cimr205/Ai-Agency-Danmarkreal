@@ -2,7 +2,7 @@
 // been verified in index.ts. Kept free of URL imports so it can be tested.
 
 import { claimWebhookReceipt, settleWebhookReceipt } from "../_shared/webhookReceipt.ts";
-import { type AccountUpdatedEvent, amountProblem, applyAccountUpdated, paymentAccountProblem } from "../_shared/stripeConnect.ts";
+import { majorUnits, type AccountUpdatedEvent, amountProblem, applyAccountUpdated, paymentAccountProblem } from "../_shared/stripeConnect.ts";
 
 export interface WebhookResult { status: number; body: Record<string, unknown> }
 
@@ -219,8 +219,8 @@ async function reportMoneyBack(event: CheckoutEvent, { db, alert }: PaymentDeps)
       return { status: 200, body: { received: true, ignored: true } };
     }
 
-    const amount = Number((disputed ? object.amount : object.amount_refunded) ?? 0) / 100;
     const currency = String(object.currency ?? "dkk").toUpperCase();
+    const amount = majorUnits(Number((disputed ? object.amount : object.amount_refunded) ?? 0), currency);
     const what = disputed ? "Kunden har gjort indsigelse mod en betaling" : "En betaling er refunderet";
     const { error } = await db.rpc("open_control_room_request", { _company_id: companyId, _request: {
       kind: "escalation", title: what, amount, currency,

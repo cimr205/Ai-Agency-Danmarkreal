@@ -48,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // change of person empties the query cache (also when it happens in another tab).
   const activeUserIdRef = useRef<string | null>(null);
   // One join/accept run at a time; the profile is read only after it.
-  const redeemingRef = useRef<Promise<boolean> | null>(null);
+  const redeemingRef = useRef<{ userId: string; run: Promise<boolean> } | null>(null);
 
   const fetchProfile = async (userId: string): Promise<UserProfile | null> => {
     const { data, error } = await supabase
@@ -103,21 +103,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return !error;
   };
 
-  const redeemPending = () => {
-    redeemingRef.current ??= (async () => {
-      const joined = await redeem('pending_company_code', (code) => supabase.rpc('join_company_by_code', { _code: code }), 'pending_company_id');
+  // A company code belongs to the account that signed up with it. Another account
+  // on the same browser leaves it alone. (Invitations are checked by the database.)
+  const redeemPending = (userId: string, email: string | undefined) => {
+    if (redeemingRef.current?.userId === userId) return redeemingRef.current.run;
+    const owner = localStorage.getItem('pending_company_email');
+    const mine = !owner || owner === email?.toLowerCase();
+    const run = (async () => {
+      const joined = mine && await redeem('pending_company_code', (code) => supabase.rpc('join_company_by_code', { _code: code }), 'pending_company_id');
+      if (mine && !localStorage.getItem('pending_company_code')) localStorage.removeItem('pending_company_email');
       const accepted = await redeem('pending_invite_token', (token) => supabase.rpc('accept_invitation', { invite_token: token }));
       return joined || accepted;
-    })().finally(() => { redeemingRef.current = null; });
-    return redeemingRef.current;
+    })().finally(() => { if (redeemingRef.current?.run === run) redeemingRef.current = null; });
+    redeemingRef.current = { userId, run };
+    return run;
   };
 
-  const loadUser = async (userId: string, force = false) => {
+  const loadUser = async (userId: string, email: string | undefined, force = false) => {
     if (!force && lastLoadedUserIdRef.current === userId) return;
     lastLoadedUserIdRef.current = userId;
     const isCurrent = () => mountedRef.current && activeUserIdRef.current === userId;
     try {
-      await redeemPending();
+      await redeemPending(userId, email);
       if (!isCurrent()) return;
       const load = () => Promise.all([fetchProfile(userId), fetchRoles(userId)]);
       const [profile, userRoles] = await load().catch(load);
@@ -168,9 +175,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const userId = session.user.id;
           if (!mountedRef.current || activeUserIdRef.current !== userId) return;
           const alreadyLoaded = lastLoadedUserIdRef.current === userId;
-          if (!alreadyLoaded) await loadUser(userId);
+          if (!alreadyLoaded) await loadUser(userId, session.user.email);
           else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-            if (await redeemPending()) await loadUser(userId, true);
+            if (await redeemPending(userId, session.user.email)) await loadUser(userId, session.user.email, true);
           }
         }, 0);
       } else if (event === 'SIGNED_OUT') {
@@ -191,7 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (session?.user) {
         setActiveUser(session.user.id);
-        await loadUser(session.user.id);
+        await loadUser(session.user.id, session.user.email);
       } else {
         if (mountedRef.current) setIsLoading(false);
       }

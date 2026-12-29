@@ -109,6 +109,15 @@ describe('session isolation', () => {
     expect(api.isAuthenticated).toBe(false);
   });
 
+  it('leaves a company code for the account that signed up with it', async () => {
+    localStorage.setItem('pending_company_code', 'ABC');
+    localStorage.setItem('pending_company_email', 'someone-else@example.test');
+    setup();
+    await act(async () => { emit('INITIAL_SESSION', { user: { id: 'a', email: 'a@example.test' } as never }); await new Promise(r => setTimeout(r, 10)); });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pending_company_code')).toBe('ABC');
+  });
+
   it('reads the profile only after a pending join has finished', async () => {
     localStorage.setItem('pending_company_code', 'ABC');
     let finishJoin: (v: unknown) => void = () => {};

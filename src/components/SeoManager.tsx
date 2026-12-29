@@ -37,16 +37,17 @@ export function SeoManager() {
 
   useEffect(() => {
     const { htmlLang, locale, suffix } = splitLocalePath(pathname);
-    // German has its own titles; the canonical locale stays as before.
-    const localized = htmlLang === 'de' ? copy.de : copy[locale];
+    const localized = copy[locale];
     const isPrivate = /^\/(app|auth|admin)(\/|$)/.test(suffix);
     // Guides exist per language (/da|en|de/guide/...), each canonical to itself.
     // GuidePage sets an article's own title and description once it has loaded,
     // and noindex when the guide list or article is empty.
+    const guideCopy = htmlLang === 'de' ? copy.de : localized;
     const isGuide = /^\/guide(\/|$)/.test(suffix);
 
     // The contact page is fully translated, so each language is canonical to itself.
     const isContact = suffix === '/kontakt';
+    const contactCopy = htmlLang === 'de' ? copy.de : localized;
     // The offer portal is indexed once, in Danish: company texts are not translated.
     // Each page sets its own title once its content has loaded.
     const isPortal = /^\/tilbud(\/|$)/.test(suffix);
@@ -63,11 +64,11 @@ export function SeoManager() {
       title = localized.dpaTitle;
       description = localized.dpaDescription;
     } else if (isContact) {
-      title = localized.contactTitle;
-      description = localized.contactDescription;
+      title = contactCopy.contactTitle;
+      description = contactCopy.contactDescription;
     } else if (isGuide) {
-      title = localized.guideTitle;
-      description = localized.guideDescription;
+      title = guideCopy.guideTitle;
+      description = guideCopy.guideDescription;
     } else if (isPortal) {
       title = 'Find priser og tilbud | AI Agency Danmark';
       description = 'Se priser fra lokale virksomheder og send en forespørgsel direkte til den, du vælger.';

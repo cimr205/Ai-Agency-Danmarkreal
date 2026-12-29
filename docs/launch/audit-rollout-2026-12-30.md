@@ -12,7 +12,12 @@ Den kan køres alene og kræver ingen funktionsudrulning.
    `schema_migrations.version` til filnavnets version.
 2. Edge functions (53, fordi delte filer er ændret).
    **Udrul `stripe-payment-webhook` først, før `create-invoice-checkout`:** den gamle
-   webhook antager DKK og vil ikke bogføre en betaling i anden valuta.
+   webhook antager DKK og vil ikke bogføre en betaling i anden valuta. Det gælder også
+   `journey-tick`, som selv opretter betalingslinks.
+
+   Fra migrationerne til frontend er udrullet (trin 6), må ingen oprette tilbud eller
+   fakturaer i anden valuta end DKK: den gamle frontend viser alt som DKK. Pr. 29.12
+   findes der ingen priser i anden valuta i produktion (tjek igen inden udrulning).
    ai-actions ai-email-writer ai-health ai-operating-manager autopilot-agent autopilot-brief chat
    check-subscription composio-integration content-campaign create-checkout create-invoice-checkout
    csv-import-leads deal-coach dinero-sync economic-sync email-track generate-call-script gmail-auth
@@ -50,7 +55,6 @@ Den kan køres alene og kræver ingen funktionsudrulning.
 - ARCH-5: motoren læser ikke formularbeskeder fra eksisterende kunder.
 - AI-3: streamede svar bogføres uden output-tokens; `website-analysis` har intet firma at bogføre på.
 - QA-1: CI typetjekker stadig ikke nogle få funktioner med gamle typefejl.
-- Kommandopaletten viser fakturabeløb uden valuta.
 
 ## Verifikation (lokalt, 29.12)
 54 pgTAP-filer (PGlite med efterlignet auth/storage/cron, ikke rigtig Supabase),

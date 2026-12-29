@@ -32,7 +32,8 @@ export default function JoinCompanyPage() {
       if (!session?.user) return;
 
       const pendingCode = localStorage.getItem('pending_company_code');
-      if (!pendingCode) return;
+      const owner = localStorage.getItem('pending_company_email');
+      if (!pendingCode || (owner && owner !== session.user.email?.toLowerCase())) return;
 
       try {
         const { data, error } = await supabase.rpc('join_company_by_code', { _code: pendingCode });
@@ -100,6 +101,7 @@ export default function JoinCompanyPage() {
       if (companyId) {
         localStorage.setItem('pending_company_code', companyCode.trim());
         localStorage.setItem('pending_company_id', companyId);
+        localStorage.setItem('pending_company_email', email.trim().toLowerCase());
       }
 
       setStep('done');
