@@ -2,7 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
-import { hasEnded, listSubscriptions, selectRelevantSubscription, subscriptionPeriodEnd } from "../_shared/stripeBilling.ts";
+import { hasEnded, listSubscriptions, selectRelevantSubscription, subscriptionPeriodEnd, subscriptionSeats } from "../_shared/stripeBilling.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,6 +76,13 @@ serve(withSentry("check-subscription", async (req) => {
       }
       if (company.stripe_subscription_id) {
         const sub = await stripe.subscriptions.retrieve(company.stripe_subscription_id);
+        // With one line per module a single head count says nothing about which to change.
+        if (sub.items.data.length > 1) {
+          return new Response(JSON.stringify({ error: "Module seats are changed per module, not from the user count" }), {
+            status: 409,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
         const { count } = await supabaseClient
           .from("profiles")
           .select("*", { count: "exact", head: true })
@@ -113,7 +120,7 @@ serve(withSentry("check-subscription", async (req) => {
 
     const status = sub.status; // trialing, active, past_due, canceled, etc.
     const isActive = ["trialing", "active"].includes(status);
-    const currentQuantity = sub.items.data[0]?.quantity || 0;
+    const currentQuantity = subscriptionSeats(sub);
     const trialEnd = sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null;
     const periodEnd = subscriptionPeriodEnd(sub);
 
@@ -134,7 +141,7 @@ serve(withSentry("check-subscription", async (req) => {
     // approval and no role check. Surface the mismatch so the UI can
     // prompt an admin to confirm the seat-count change explicitly instead.
     let seatMismatch: { activeUsers: number; purchasedSeats: number } | null = null;
-    if (status === "trialing" && sub.trial_end) {
+    if (status === "trialing" && sub.trial_end && sub.items.data.length === 1) {
       const trialEndDate = new Date(sub.trial_end * 1000);
       const now = new Date();
       const daysUntilEnd = (trialEndDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
