@@ -3001,6 +3001,11 @@
     "copyToUse": "Kopier til udklipsholder"
   },
   "metaAds": {
+    "leadPages": "Facebook-sider, der sender leads",
+    "leadsOn": "Modtager leads",
+    "leadsOff": "Modtager ikke leads",
+    "noLeadPages": "Ingen Facebook-side sender leads endnu. Forbind igen, og vælg de sider, du vil have leads fra.",
+    "reconnectForLeads": "Forbind igen",
     "funds": "MIDLER",
     "outstanding": "UDESTÅENDE",
     "spend30d": "FORBRUG (30 DAGE)",

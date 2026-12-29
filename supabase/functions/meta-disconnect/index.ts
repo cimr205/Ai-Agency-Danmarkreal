@@ -1,5 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { isCompanyManager } from "../_shared/roles.ts";
+import { graphClient, removePages } from "../_shared/metaPages.ts";
+import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 
 const corsHeaders = {
@@ -61,6 +63,12 @@ Deno.serve(withSentry("meta-disconnect", async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+    // Stop lead delivery first, while the Page tokens can still be used.
+    await removePages({
+      db: supabase, companyId: company_id, appId: Deno.env.get("META_APP_ID") ?? "",
+      graph: graphClient(Deno.env.get("META_GRAPH_VERSION") ?? "v26.0"),
+    }, decryptMetaToken);
 
     // Delete ad accounts
     await supabase.from("meta_ad_accounts").delete().eq("company_id", company_id);

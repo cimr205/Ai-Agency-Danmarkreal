@@ -3001,6 +3001,11 @@
     "copyToUse": "In Zwischenablage kopieren"
   },
   "metaAds": {
+    "leadPages": "Facebook-Seiten, die Leads senden",
+    "leadsOn": "Empfängt Leads",
+    "leadsOff": "Empfängt keine Leads",
+    "noLeadPages": "Noch keine Facebook-Seite sendet Leads. Verbinde erneut und wähle die Seiten aus, von denen du Leads möchtest.",
+    "reconnectForLeads": "Erneut verbinden",
     "funds": "GUTHABEN",
     "outstanding": "AUSSTEHEND",
     "spend30d": "AUSGABEN (30 TAGE)",

@@ -3035,6 +3035,11 @@
     "copyToUse": "Copy to clipboard"
   },
   "metaAds": {
+    "leadPages": "Facebook Pages sending leads",
+    "leadsOn": "Receiving leads",
+    "leadsOff": "Not receiving leads",
+    "noLeadPages": "No Facebook Page is sending leads yet. Connect again and choose the Pages you want leads from.",
+    "reconnectForLeads": "Connect again",
     "funds": "FUNDS",
     "outstanding": "OUTSTANDING",
     "spend30d": "SPEND (30 DAYS)",
