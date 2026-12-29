@@ -13,7 +13,7 @@ begin
      where company_id = new.company_id
        -- The same person can have more than one record with the address.
        and customer_id in (select c.id from public.customers c, public.customers me
-                            where me.id = new.customer_id and c.company_id = new.company_id
+                            where me.id = new.customer_id and me.company_id = new.company_id and c.company_id = new.company_id
                               and (c.id = me.id or c.normalized_email = me.normalized_email))
        and next_action in ('outreach.plan', 'outreach.send', 'outreach.follow_up', 'closer.quote_follow_up')
        -- A journey this very submission just opened has nothing stale to stop.

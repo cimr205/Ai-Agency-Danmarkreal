@@ -6,7 +6,12 @@
 -- later step reads it. route_incoming_email keeps its stricter rule for the
 -- CRM link (contact_id): with duplicates it stays 'ambiguous' for a person.
 --
--- Rollback: drop trigger aa_email_customer and functions
+-- Tenant boundary: these triggers run as definer and trust the row's
+-- company_id, so a user may only write mail into the own workspace and mailbox,
+-- and nobody may point a row at another workspace's mailbox or CRM records.
+--
+-- Rollback: restore the insert/update policies on emails (20260812000008,
+-- 20260818000005); drop trigger aa_email_customer and functions
 -- trg_email_assign_customer, resolve_email_customer,
 -- trg_journey_human_reply (and its trigger zzz_journey_human_reply); restore
 -- trg_resolve_inbound_email from 20260913080825.
@@ -27,13 +32,30 @@ grant execute on function public.resolve_email_customer(uuid,text) to service_ro
 
 create or replace function public.trg_email_assign_customer() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare v_customer uuid; v_count integer;
+declare v_customer uuid; v_count integer; v_ins boolean := tg_op = 'INSERT';
+  v_moved boolean := tg_op = 'UPDATE' and new.company_id is distinct from old.company_id;
 begin
-  -- A customer of another workspace is never accepted, whoever wrote the row.
-  if new.customer_id is null and new.contact_id is not null then
-    select id into v_customer from public.customers where id = new.contact_id and company_id = new.company_id;
-    new.customer_id := v_customer;
+  -- Only what is new or changed is checked, so clean-up by a foreign key never fails here.
+  if v_ins or v_moved or new.email_account_id is distinct from old.email_account_id then
+    if not exists (select 1 from public.email_accounts where id = new.email_account_id and company_id = new.company_id) then
+      raise exception 'Mailbox does not belong to the workspace' using errcode = '42501';
+    end if;
   end if;
+  if new.customer_id is not null and (v_ins or v_moved or new.customer_id is distinct from old.customer_id)
+     and not exists (select 1 from public.customers where id = new.customer_id and company_id = new.company_id) then
+    raise exception 'Customer does not belong to the workspace' using errcode = '42501';
+  end if;
+  if new.contact_id is not null and (v_ins or v_moved or new.contact_id is distinct from old.contact_id)
+     and not exists (select 1 from public.customers where id = new.contact_id and company_id = new.company_id) then
+    raise exception 'Contact does not belong to the workspace' using errcode = '42501';
+  end if;
+  if new.deal_id is not null and (v_ins or v_moved or new.deal_id is distinct from old.deal_id)
+     and not exists (select 1 from public.deals where id = new.deal_id and company_id = new.company_id) then
+    raise exception 'Deal does not belong to the workspace' using errcode = '42501';
+  end if;
+  if not v_ins then return new; end if;
+
+  if new.customer_id is null then new.customer_id := new.contact_id; end if;
   if new.customer_id is null and new.thread_id is not null then
     select count(distinct e.customer_id), (array_agg(e.customer_id))[1] into v_count, v_customer
       from public.emails e
@@ -49,9 +71,25 @@ begin
   end if;
   return new;
 end; $$;
+revoke all on function public.trg_email_assign_customer() from public, anon, authenticated;
 drop trigger if exists aa_email_customer on public.emails;
-create trigger aa_email_customer before insert on public.emails
+create trigger aa_email_customer
+  before insert or update of company_id, email_account_id, customer_id, contact_id, deal_id on public.emails
   for each row execute function public.trg_email_assign_customer();
+
+-- Users write their own mail, in their own workspace, through their own mailbox.
+-- The service role (sync, send, engine) bypasses RLS.
+drop policy if exists "Users can insert own emails" on public.emails;
+create policy "Users can insert own emails" on public.emails for insert to authenticated
+  with check (user_id = auth.uid() and company_id = public.get_user_company_id(auth.uid())
+    and exists (select 1 from public.email_accounts a
+                 where a.id = emails.email_account_id and a.user_id = auth.uid() and a.company_id = emails.company_id));
+drop policy if exists "Users can update own emails" on public.emails;
+create policy "Users can update own emails" on public.emails for update to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and company_id = public.get_user_company_id(auth.uid())
+    and exists (select 1 from public.email_accounts a
+                 where a.id = emails.email_account_id and a.user_id = auth.uid() and a.company_id = emails.company_id));
 
 create or replace function public.trg_resolve_inbound_email()
 returns trigger
