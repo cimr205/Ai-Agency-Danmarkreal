@@ -7,13 +7,14 @@ import { decryptMetaToken } from "./metaToken.ts";
 type Db = any;
 export interface Page { pageId: string; name: string | null; token: string }
 
-export async function companyPages(db: Db, companyId: string): Promise<Page[]> {
+/** `secret` is for the Node worker; edge functions read the key from Deno. */
+export async function companyPages(db: Db, companyId: string, secret?: string): Promise<Page[]> {
   const { data: connection } = await db.from("meta_connections").select("status").eq("company_id", companyId).maybeSingle();
   if (connection?.status !== "connected") return [];
   const { data } = await db.from("meta_pages").select("page_id,page_name,page_access_token_ciphertext,page_token_iv").eq("company_id", companyId);
   const rows = (data ?? []).filter((r: Record<string, string | null>) => r.page_access_token_ciphertext && r.page_token_iv);
   return await Promise.all(rows.map(async (r: Record<string, string>) => ({
-    pageId: r.page_id, name: r.page_name, token: await decryptMetaToken(r.page_access_token_ciphertext, r.page_token_iv),
+    pageId: r.page_id, name: r.page_name, token: await decryptMetaToken(r.page_access_token_ciphertext, r.page_token_iv, secret),
   })));
 }
 
@@ -28,9 +29,10 @@ export async function instagramId(page: Page, version: string): Promise<string |
   return r.instagram_business_account?.id ?? null;
 }
 
-export async function pageForAccount(db: Db, companyId: string, platform: string, accountId: string, version: string): Promise<Page> {
-  for (const page of await companyPages(db, companyId)) {
-    if (platform === "facebook" ? page.pageId === accountId : await instagramId(page, version) === accountId) return page;
+export async function pageForAccount(db: Db, companyId: string, platform: string, accountId: string, version: string, secret?: string): Promise<Page> {
+  for (const page of await companyPages(db, companyId, secret)) {
+    // One Page that cannot be asked must not stop the reply from the right one.
+    if (platform === "facebook" ? page.pageId === accountId : await instagramId(page, version).catch(() => null) === accountId) return page;
   }
   throw new Error(`No connected Page for this ${platform} account`);
 }
