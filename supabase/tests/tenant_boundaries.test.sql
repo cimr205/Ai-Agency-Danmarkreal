@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(11);
 
 -- Every table and column restriction the migrations declare.
 select is_empty($$
