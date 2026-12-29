@@ -166,6 +166,7 @@ export default function WorkflowStudioPage() {
                 {tx("AI-prompt (bruges som AI-trin)", "AI prompt (used as the AI step)")}
               </label>
               <textarea
+                aria-label={tx('AI-prompt', 'AI prompt')}
                 value={aiPrompt} onChange={e => setAiPrompt(e.target.value)}
                 rows={2}
                 className="w-full rounded-lg border border-border/40 bg-card/30 px-3 py-2 text-sm focus-visible:ring-1 focus-visible:ring-primary/40 focus-visible:outline-none"

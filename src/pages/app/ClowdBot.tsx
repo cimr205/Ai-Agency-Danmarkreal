@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { tx } from '@/lib/inlineI18n';
 import { useLocation } from 'react-router-dom';
 import { Bot, Send, Sparkles, Trash2, Paperclip, X, Mail, CheckCircle2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -202,7 +203,7 @@ export default function ClowdBotPage() {
             </div>
           )}
           <div className="flex gap-2 max-w-3xl mx-auto">
-            <Button variant="outline" size="icon" className="shrink-0" onClick={() => imageInputRef.current?.click()} disabled={isLoading}>
+            <Button aria-label={tx('Vedhæft billede', 'Attach image')} variant="outline" size="icon" className="shrink-0" onClick={() => imageInputRef.current?.click()} disabled={isLoading}>
               <Paperclip className="h-4 w-4" />
             </Button>
             <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleImageSelect} />

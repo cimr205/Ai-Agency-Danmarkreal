@@ -233,7 +233,7 @@ export default function WorkflowsPage() {
                 disabled={isLoading}
                 className="flex-1"
               />
-              <Button type="submit" disabled={isLoading || !input.trim()} size="icon">
+              <Button type="submit" disabled={isLoading || !input.trim()} size="icon" aria-label={tx('Send', 'Send')}>
                 <Send className="h-4 w-4" />
               </Button>
             </div>
@@ -286,6 +286,7 @@ export default function WorkflowsPage() {
                           </div>
                           <div className="flex items-center gap-1">
                             <Button
+                              aria-label={tx('Test workflow', 'Test workflow')}
                               variant="ghost"
                               size="icon"
                               className="h-6 w-6"
@@ -294,6 +295,7 @@ export default function WorkflowsPage() {
                               <Play className="h-3 w-3" />
                             </Button>
                             <Button
+                              aria-label={tx('Workflow-handling', 'Workflow action')}
                               variant="ghost"
                               size="icon"
                               className="h-6 w-6"

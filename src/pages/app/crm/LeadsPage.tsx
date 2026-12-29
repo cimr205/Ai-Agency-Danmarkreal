@@ -812,7 +812,7 @@ export default function LeadsPage() {
                   </SelectContent>
                 </Select>
                 {activeFolder && (
-                  <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive flex-shrink-0" onClick={() => { deleteFolder.mutate(activeFolder.id); setActiveFolderId(null); toast.success(t('pages.leads.folderDeleted')); }}>
+                  <Button aria-label={tx('Slet mappe', 'Delete folder')} variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive flex-shrink-0" onClick={() => { deleteFolder.mutate(activeFolder.id); setActiveFolderId(null); toast.success(t('pages.leads.folderDeleted')); }}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 )}
@@ -837,7 +837,7 @@ export default function LeadsPage() {
                       if (e.key === 'Escape') { setShowNewFolderInput(false); setNewFolderName(''); }
                     }}
                   />
-                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setShowNewFolderInput(false); setNewFolderName(''); }}><X className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label={tx('Annuller', 'Cancel')} variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setShowNewFolderInput(false); setNewFolderName(''); }}><X className="h-3.5 w-3.5" /></Button>
                 </div>
               ) : (
                 <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-muted-foreground px-0" onClick={() => setShowNewFolderInput(true)}>
@@ -884,7 +884,7 @@ export default function LeadsPage() {
                   }}
                 />
                 <Button
-                  variant="ghost" size="icon" className="h-8 w-8" disabled={!newFilterTagInput.trim()}
+                  aria-label={tx('Tilføj tag', 'Add tag')} variant="ghost" size="icon" className="h-8 w-8" disabled={!newFilterTagInput.trim()}
                   onClick={() => {
                     const tag = newFilterTagInput.trim();
                     if (tag && !(allTags ?? []).includes(tag)) toggleTagFilter(tag);
@@ -1000,6 +1000,7 @@ export default function LeadsPage() {
                 <TableRow className="border-white/80 hover:bg-transparent">
                   <TableHead className="w-[40px]">
                     <Checkbox
+                      aria-label={tx('Vælg alle', 'Select all')}
                       checked={visibleLeads.length > 0 && selectedIds.size === visibleLeads.length}
                       onCheckedChange={checked => {
                         if (checked) setSelectedIds(new Set(visibleLeads.map((l: Lead) => l.id)));
@@ -1030,6 +1031,7 @@ export default function LeadsPage() {
                     <TableRow key={lead.id} className="group cursor-pointer border-white/80 transition-all hover:bg-blue-50/70" onClick={() => openLeadDetail(lead)}>
                       <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
                         <Checkbox
+                          aria-label={`${tx('Vælg', 'Select')}: ${lead.name}`}
                           checked={selectedIds.has(lead.id)}
                           onCheckedChange={checked => {
                             setSelectedIds(prev => {
@@ -1056,7 +1058,7 @@ export default function LeadsPage() {
                       </TableCell>
                       <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
                         <Select value={lead.status} onValueChange={(v: Enums<'lead_status'>) => handleStatusChange(lead.id, v)}>
-                          <SelectTrigger className="h-7 w-auto border-0 p-0">
+                          <SelectTrigger aria-label={`${t('pages.leads.status')}: ${lead.name}`} className="h-7 w-auto border-0 p-0">
                             <Badge className={statusColors[lead.status] || 'bg-muted text-muted-foreground'}>
                               {statusLabels[lead.status] || lead.status}
                             </Badge>
@@ -1103,7 +1105,7 @@ export default function LeadsPage() {
                           {lead.phone && (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <a href={`tel:${lead.phone}`}><Button variant="ghost" size="icon" className="h-7 w-7"><Phone className="h-3.5 w-3.5" /></Button></a>
+                                <Button asChild variant="ghost" size="icon" className="h-7 w-7"><a href={`tel:${lead.phone}`} aria-label={`${t('pages.leads.callAction')}: ${lead.name}`}><Phone className="h-3.5 w-3.5" /></a></Button>
                               </TooltipTrigger>
                               <TooltipContent>{t('pages.leads.callAction')}</TooltipContent>
                             </Tooltip>
@@ -1118,7 +1120,7 @@ export default function LeadsPage() {
                           </Tooltip>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-3.5 w-3.5" /></Button>
+                              <Button aria-label={`${tx('Flere handlinger', 'More actions')}: ${lead.name}`} variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-3.5 w-3.5" /></Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem onClick={() => openLeadDetail(lead)}>{t('pages.leads.openLead')}</DropdownMenuItem>
