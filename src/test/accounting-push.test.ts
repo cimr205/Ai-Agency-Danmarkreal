@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- hand-written fakes for the database client */
 import { describe, expect, it, vi } from 'vitest';
 import { netLines, pushOnce, UNCONFIRMED_MESSAGE } from '../../supabase/functions/_shared/accountingPush';
 

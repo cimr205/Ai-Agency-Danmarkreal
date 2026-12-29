@@ -11,7 +11,8 @@ function fromBase64(value: string): Uint8Array {
 
 async function encryptionKey(explicit?: string): Promise<CryptoKey> {
   // The worker runs on Node and passes the key; edge functions read it from Deno.
-  const secret = explicit ?? Deno.env.get('META_TOKEN_ENCRYPTION_KEY')
+  const deno = (globalThis as { Deno?: { env: { get(name: string): string | undefined } } }).Deno
+  const secret = explicit ?? deno?.env.get('META_TOKEN_ENCRYPTION_KEY')
   if (!secret || secret.length < 32) throw new Error('META_TOKEN_ENCRYPTION_KEY must be at least 32 characters')
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))
   return crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt', 'decrypt'])

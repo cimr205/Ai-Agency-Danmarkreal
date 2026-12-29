@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- hand-written fakes for the database client */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { unsubscribeRecipient } from '../../supabase/functions/email-track/unsubscribe.ts';

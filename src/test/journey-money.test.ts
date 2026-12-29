@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- hand-written fakes for the database client */
 import { describe, expect, it, vi } from 'vitest';
 import { StripeConnectPaymentProvider } from '../../supabase/functions/_shared/journey/providers';
 import { type ConductorPorts, executeClaimedJourney } from '../../supabase/functions/_shared/journey/conductor';

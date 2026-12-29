@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- hand-written fakes for the database client */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { GmailReconnectRequired, gmailAccessToken } from '../../supabase/functions/_shared/gmailToken';
@@ -38,6 +39,6 @@ describe('Gmail token refresh (INT-3)', () => {
       profiles: [{ user_id: 'u-staff' }],
     };
     const db = { from: (t: string) => { const c: any = { select: () => c, eq: () => c, in: () => c, order: () => c, then: (r: any) => r({ data: tables[t], error: null }) }; return c; } };
-    expect((await ownerAndAccount(db, 'co')).id).toBe('here');
+    expect((await ownerAndAccount(db as never, 'co')).id).toBe('here');
   });
 });
