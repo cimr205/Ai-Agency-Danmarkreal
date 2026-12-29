@@ -43,7 +43,7 @@ function setup() {
 
 describe('session isolation', () => {
   beforeEach(() => {
-    getSession.mockResolvedValue({ data: { session: { user: { id: 'a' } } } });
+    getSession.mockResolvedValue({ data: { session: { user: { id: 'a', email: 'a@example.test' } } } });
     signOut.mockReset();
     profile.mockReset();
     profile.mockImplementation(async (id: string) => row(id));
