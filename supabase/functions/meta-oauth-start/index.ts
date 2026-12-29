@@ -1,5 +1,8 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { metaOAuthConfig, META_NOT_CONFIGURED } from '../_shared/metaOAuthConfig.ts'
+import { META_COMMENT_SCOPES, META_SCOPES } from '../_shared/metaScopes.ts'
+import { isCompanyManager } from '../_shared/roles.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -18,21 +21,20 @@ Deno.serve(withSentry("meta-oauth-start", async (req) => {
 
   const url = Deno.env.get('SUPABASE_URL')!
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-  const appId = Deno.env.get('META_APP_ID')
-  const redirectUri = Deno.env.get('META_REDIRECT_URI')
-  if (!appId || !redirectUri) return json({ error: 'Meta OAuth is not configured' }, 500)
+  const config = metaOAuthConfig()
+  if (!config) return json(META_NOT_CONFIGURED, 503)
+  const { appId, redirectUri } = config
   const supabase = createClient(url, serviceKey, { auth: { persistSession: false } })
   const { data: { user }, error: authError } = await supabase.auth.getUser(auth.replace(/^Bearer\s+/i, ''))
   if (authError || !user) return json({ error: 'Unauthorized' }, 401)
   const { data: profile } = await supabase.from('profiles').select('company_id').eq('user_id', user.id).single()
   if (!profile?.company_id) return json({ error: 'No company' }, 403)
+  if (!(await isCompanyManager(supabase, user.id))) return json({ error: 'Only an owner or admin can connect Meta' }, 403)
 
-  // Page permissions are asked for only when the user connects a Page for comment replies,
-  // so the ads connection keeps working before Meta has approved them.
+  // Comment and message permissions are asked for only when the user connects a Page for
+  // replies, so ads and lead forms keep working before Meta has approved them.
   const { pages } = await req.json().catch(() => ({})) as { pages?: boolean }
-  const scopes = ['ads_read', 'ads_management', 'business_management']
-  if (pages) scopes.push('pages_show_list', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_engagement', 'pages_messaging',
-    'instagram_basic', 'instagram_manage_comments', 'instagram_manage_messages')
+  const scopes = pages ? [...META_SCOPES, ...META_COMMENT_SCOPES] : META_SCOPES
 
   const stateId = crypto.randomUUID()
   const { error } = await supabase.from('oauth_states').insert({

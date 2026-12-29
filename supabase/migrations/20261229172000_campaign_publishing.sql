@@ -4,7 +4,7 @@
 -- TikTok replies are not included: OpenPost collects no TikTok comments.
 --
 -- Rollback: drop function ingest_openpost_comment; restore social_reply_window
--- from 20270101120000; delete rows for the new platforms/source kind, then
+-- from 20261229171000; delete rows for the new platforms/source kind, then
 -- restore the previous check constraints; drop social_posts.publish_settings,
 -- social_comment_campaigns.last_polled_at, activated_at and poll_cursor,
 -- social_comment_events.reply_queued_at.
