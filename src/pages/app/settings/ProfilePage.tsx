@@ -191,12 +191,12 @@ export default function ProfilePage() {
 
           <div className="space-y-2">
             <Label>{t('common.name')}</Label>
-            <Input value={fullName} onChange={e => setFullName(e.target.value)} />
+            <Input aria-label={t('common.name')} value={fullName} onChange={e => setFullName(e.target.value)} />
           </div>
 
           <div className="space-y-2">
             <Label>{t('common.email')}</Label>
-            <Input value={profile?.email || ''} readOnly className="bg-muted/50" />
+            <Input aria-label={t('common.email')} value={profile?.email || ''} readOnly className="bg-muted/50" />
           </div>
 
           <div className="space-y-2">

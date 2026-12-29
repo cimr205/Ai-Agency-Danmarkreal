@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { tx } from '@/lib/inlineI18n';
 import { supabase } from '@/integrations/supabase/client';
 import { reportError, setSentryUser } from '@/lib/sentry';
 
@@ -42,9 +44,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // used to call loadUser (and its profiles + user_roles queries) for the
   // same user, tripling those requests on every fresh load.
   const lastLoadedUserIdRef = useRef<string | null>(null);
-  const loadingUserIdRef = useRef<string | null>(null);
-  // Who the auth client says is signed in; the cache belongs to this user.
-  const sessionUserIdRef = useRef<string | null>(null);
+  // Whose session is current. Late responses for anyone else are dropped, and a
+  // change of person empties the query cache (also when it happens in another tab).
+  const activeUserIdRef = useRef<string | null>(null);
+  // One join/accept run at a time; the profile is read only after it.
+  const redeemingRef = useRef<Promise<boolean> | null>(null);
 
   const fetchProfile = async (userId: string): Promise<UserProfile | null> => {
     const { data, error } = await supabase
@@ -52,61 +56,93 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select('id, user_id, email, full_name, avatar_url, company_id, onboarding_completed')
       .eq('user_id', userId)
       .single();
-    if (error || !data) return null;
-    return data as UserProfile;
+    // PGRST116 = no profile row. Anything else is a failed request, not "no profile".
+    if (error && error.code !== 'PGRST116') throw error;
+    return (data as UserProfile | null) ?? null;
   };
 
   const fetchRoles = async (userId: string) => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('user_roles')
       .select('role, can_grant_permissions')
       .eq('user_id', userId);
+    if (error) throw error;
     return data ?? [];
   };
 
-  const loadUser = async (userId: string, force = false) => {
-    if (!force && (lastLoadedUserIdRef.current === userId || loadingUserIdRef.current === userId)) return;
-    loadingUserIdRef.current = userId;
+  const setActiveUser = (userId: string | null) => {
+    const previous = activeUserIdRef.current;
+    if (previous === userId) return;
+    activeUserIdRef.current = userId;
+    if (!previous) return;
+    queryClient.clear();
+    lastLoadedUserIdRef.current = null;
+    setUser(null);
+    setRoles([]);
+    setIsLoading(!!userId);
+  };
+
+  // Join/accept that was started before signing in. A coded database error is
+  // final; an error without a code (network) keeps the value for the next try.
+  const redeem = async (key: string, run: (value: string) => PromiseLike<{ error: { code?: string; message: string } | null }>, alsoClear?: string) => {
+    const value = localStorage.getItem(key);
+    if (!value) return false;
+    let error: { code?: string; message: string } | null = null;
     try {
-      const [profile, userRoles] = await Promise.all([
-        fetchProfile(userId),
-        fetchRoles(userId),
-      ]);
-      // A response for someone who has since signed out or been replaced.
-      if (mountedRef.current && sessionUserIdRef.current === userId) {
+      ({ error } = await run(value));
+    } catch (e) {
+      error = { message: String(e) };
+    }
+    if (error) {
+      reportError(error, { module: 'auth', action: key });
+      toast.error(tx('Vi kunne ikke tilslutte dig virksomheden. Bed om en ny invitation eller kode.', 'We could not add you to the company. Ask for a new invitation or code.'));
+      if (!error.code) return false;
+    }
+    localStorage.removeItem(key);
+    if (alsoClear) localStorage.removeItem(alsoClear);
+    return !error;
+  };
+
+  const redeemPending = () => {
+    redeemingRef.current ??= (async () => {
+      const joined = await redeem('pending_company_code', (code) => supabase.rpc('join_company_by_code', { _code: code }), 'pending_company_id');
+      const accepted = await redeem('pending_invite_token', (token) => supabase.rpc('accept_invitation', { invite_token: token }));
+      return joined || accepted;
+    })().finally(() => { redeemingRef.current = null; });
+    return redeemingRef.current;
+  };
+
+  const loadUser = async (userId: string, force = false) => {
+    if (!force && lastLoadedUserIdRef.current === userId) return;
+    lastLoadedUserIdRef.current = userId;
+    const isCurrent = () => mountedRef.current && activeUserIdRef.current === userId;
+    try {
+      await redeemPending();
+      if (!isCurrent()) return;
+      const load = () => Promise.all([fetchProfile(userId), fetchRoles(userId)]);
+      const [profile, userRoles] = await load().catch(load);
+      if (isCurrent()) {
         setUser(profile);
         setRoles(userRoles);
         // Only a successful load counts, so the next auth event retries a failed one.
         lastLoadedUserIdRef.current = profile ? userId : null;
       }
     } catch (e) {
-      // Ensure we still clear loading on error
+      // Allow the next auth event to try again.
+      if (lastLoadedUserIdRef.current === userId) lastLoadedUserIdRef.current = null;
       reportError(e, { module: 'auth', action: 'load_user_profile' });
     } finally {
-      if (loadingUserIdRef.current === userId) loadingUserIdRef.current = null;
-      if (mountedRef.current) setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
-  };
-
-  /** Call for every session seen: drops the previous user's data and cache. */
-  const switchUser = (userId: string | null) => {
-    const previous = sessionUserIdRef.current;
-    if (previous === userId) return;
-    sessionUserIdRef.current = userId;
-    lastLoadedUserIdRef.current = null;
-    if (!previous) return;
-    // Query keys are not scoped by user, so the next one must start empty.
-    queryClient.clear();
-    setUser(null);
-    setRoles([]);
-    setIsLoading(!!userId);
   };
 
   const refreshProfile = async () => {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.user) return;
     const profile = await fetchProfile(session.user.id);
-    if (mountedRef.current && profile) setUser(profile);
+    const current = activeUserIdRef.current;
+    // Signed out or switched while we waited: the answer is for someone else.
+    if (mountedRef.current && profile && current === session.user.id) setUser(profile);
   };
 
   // Monitoring only: tag error reports with opaque user/company ids.
@@ -124,45 +160,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }, 8000);
 
-    // Handle pending company code logic. Returns whether there was anything
-    // to apply; concurrent callers share one run.
-    let pending: Promise<boolean> | null = null;
-    const applyPendingCode = async () => {
-      const pendingCode = localStorage.getItem('pending_company_code');
-      const pendingInviteToken = localStorage.getItem('pending_invite_token');
-      if (pendingCode) {
-        try {
-          await supabase.rpc('join_company_by_code', { _code: pendingCode });
-        } catch (e) { /* best effort — invalid/expired code, ignore */ }
-        localStorage.removeItem('pending_company_code');
-        localStorage.removeItem('pending_company_id');
-      }
-
-      if (pendingInviteToken) {
-        try {
-          await supabase.rpc('accept_invitation', { invite_token: pendingInviteToken });
-        } catch (e) { /* best effort — invalid/expired token, ignore */ }
-        localStorage.removeItem('pending_invite_token');
-      }
-      return !!(pendingCode || pendingInviteToken);
-    };
-    const handlePendingCode = () =>
-      (pending ??= applyPendingCode().finally(() => { pending = null; }));
-
-    // The callback runs inside the Supabase client's auth lock: awaiting a
-    // Supabase call in it deadlocks, so that work is deferred.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
-        switchUser(session.user.id);
+        setActiveUser(session.user.id);
+        // Use setTimeout to avoid potential Supabase deadlock inside the auth callback
         setTimeout(async () => {
-          const applied = (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')
-            ? await handlePendingCode()
-            : false;
-          // Joining a company changes the profile, so reload it then.
-          if (mountedRef.current) await loadUser(session.user.id, applied);
+          const userId = session.user.id;
+          if (!mountedRef.current || activeUserIdRef.current !== userId) return;
+          const alreadyLoaded = lastLoadedUserIdRef.current === userId;
+          if (!alreadyLoaded) await loadUser(userId);
+          else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+            if (await redeemPending()) await loadUser(userId, true);
+          }
         }, 0);
       } else if (event === 'SIGNED_OUT') {
-        switchUser(null);
+        setActiveUser(null);
+        lastLoadedUserIdRef.current = null;
         if (mountedRef.current) {
           setUser(null);
           setRoles([]);
@@ -177,9 +190,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       initializedRef.current = true;
 
       if (session?.user) {
-        switchUser(session.user.id);
-        const applied = await handlePendingCode();
-        await loadUser(session.user.id, applied);
+        setActiveUser(session.user.id);
+        await loadUser(session.user.id);
       } else {
         if (mountedRef.current) setIsLoading(false);
       }
@@ -238,7 +250,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    // The session is still there: say so instead of pretending to be signed out.
+    if (error) throw new Error(error.message);
+    activeUserIdRef.current = null;
+    lastLoadedUserIdRef.current = null;
     setUser(null);
     setRoles([]);
     // Without this, a different user signing in on the same tab within the

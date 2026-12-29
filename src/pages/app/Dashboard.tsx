@@ -1,5 +1,6 @@
 import { withOtherCurrencies } from "@/lib/money";
 import { useEffect, type ComponentType } from "react";
+import { ErrorState } from "@/components/shared/ErrorState";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ArrowRight, Briefcase, Calendar, CheckCircle2, Clock3, FileText, Mail, PhoneCall, RadioTower, ShieldCheck, Target, Users, Wallet } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip as RTooltip, XAxis } from "recharts";
@@ -49,7 +50,7 @@ function focusItemText(item: FocusItem): string {
 
 export default function Dashboard() {
   const { profile, isAdmin } = useAuth();
-  const { data: d, isLoading } = useDashboard();
+  const { data: d, isLoading, isError, refetch } = useDashboard();
   const navigate = useNavigate();
   const params = useParams();
   const routeLocale = isLocale(params.locale) ? params.locale : "en";
@@ -124,6 +125,11 @@ export default function Dashboard() {
     ...tasks.slice(0, 2).map((task) => ({ id: "task-" + task.id, label: tx("Opgave", "Task"), title: task.title, meta: task.due_date ? new Date(task.due_date).toLocaleDateString(dateLocale, { day: "numeric", month: "short" }) : tx("uden frist", "no due date"), icon: CheckCircle2, tone: task.priority === "high" ? "risk" : "violet", href: base + "/work/tasks" })),
     ...meetings.slice(0, 1).map((meeting) => ({ id: "meeting-" + meeting.id, label: tx("Kalender", "Calendar"), title: meeting.title, meta: new Date(meeting.start_time).toLocaleTimeString(dateLocale, { hour: "2-digit", minute: "2-digit" }), icon: Calendar, tone: "cyan", href: base + "/work/calendar" })),
   ];
+
+  // Never show zeros for numbers that could not be loaded.
+  if (isError && !d) {
+    return <ErrorState title={tx("Vi kunne ikke hente dit overblik.", "We could not load your overview.")} onRetry={() => { void refetch(); }} />;
+  }
 
   return (
     <>

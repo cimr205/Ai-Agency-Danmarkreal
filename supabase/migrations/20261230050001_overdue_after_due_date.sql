@@ -3,7 +3,8 @@
 --
 -- Money in unlike currencies is never added, and there are no exchange rates
 -- here: every total below is DKK only (identical to before for DKK data), and
--- the other currencies are listed beside it.
+-- the other currencies are listed beside it. Overdue totals are what is still
+-- owed: received, unreversed payments are subtracted.
 CREATE OR REPLACE FUNCTION public.get_dashboard_summary()
  RETURNS jsonb
  LANGUAGE sql
@@ -58,7 +59,7 @@ AS $function$
       count(*) filter (where status = 'paid') as paid,
       count(*) filter (where status in ('sent', 'overdue') and due_date is not null and due_date < (now() at time zone 'Europe/Copenhagen')::date) as overdue,
       coalesce(sum(amount) filter (where currency = 'DKK'), 0) as total_value,
-      coalesce(sum(amount) filter (where currency = 'DKK' and status in ('sent', 'overdue') and due_date is not null and due_date < (now() at time zone 'Europe/Copenhagen')::date), 0) as overdue_value,
+      coalesce(sum(greatest(amount - coalesce((select sum(p.amount) from public.payments p where p.invoice_id = invoices.id and p.status = 'completed' and p.reversed_at is null), 0), 0)) filter (where currency = 'DKK' and status in ('sent', 'overdue') and due_date is not null and due_date < (now() at time zone 'Europe/Copenhagen')::date), 0) as overdue_value,
       coalesce(sum(amount) filter (where currency = 'DKK' and status in ('sent', 'paid', 'overdue') and created_at >= date_trunc('month', now())), 0) as month_value,
       coalesce(sum(amount) filter (
         where currency = 'DKK' and status in ('sent', 'paid', 'overdue')
@@ -70,7 +71,7 @@ AS $function$
   invoice_other as (
     select currency,
       coalesce(sum(amount), 0) as total_value,
-      coalesce(sum(amount) filter (where status in ('sent', 'overdue') and due_date is not null and due_date < (now() at time zone 'Europe/Copenhagen')::date), 0) as overdue_value,
+      coalesce(sum(greatest(amount - coalesce((select sum(p.amount) from public.payments p where p.invoice_id = invoices.id and p.status = 'completed' and p.reversed_at is null), 0), 0)) filter (where status in ('sent', 'overdue') and due_date is not null and due_date < (now() at time zone 'Europe/Copenhagen')::date), 0) as overdue_value,
       coalesce(sum(amount) filter (where status in ('sent', 'paid', 'overdue') and created_at >= date_trunc('month', now())), 0) as month_value,
       coalesce(sum(amount) filter (
         where status in ('sent', 'paid', 'overdue')

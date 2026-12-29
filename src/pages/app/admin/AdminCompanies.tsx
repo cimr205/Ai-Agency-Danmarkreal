@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { getLocaleFromPath } from '@/lib/i18n';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -128,7 +129,7 @@ export default function AdminCompaniesPage() {
     };
   }, [isSystemAdmin, loadData]);
 
-  if (!authLoading && !isSystemAdmin) return <Navigate to="/app" replace />;
+  if (!authLoading && !isSystemAdmin) return <Navigate to={`/${getLocaleFromPath()}/app/dashboard`} replace />;
 
   const totalCompanies = companies.length;
   const totalUsers = companies.reduce((s, c) => s + c.userCount, 0);

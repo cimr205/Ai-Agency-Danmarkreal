@@ -201,12 +201,12 @@ export default function CompanySettingsPage() {
       {/* Company Info */}
       <Card className="p-6 space-y-4 bg-card/70 backdrop-blur border-border">
         <div className="grid gap-4 md:grid-cols-2">
-          <div><div className="text-xs text-muted-foreground mb-1">{t('auth.companyName')}</div><Input value={company.name || ''} onChange={(e) => setCompany({ ...company, name: e.target.value })} /></div>
-          <div><div className="text-xs text-muted-foreground mb-1">{t('companySettings.cvr')}</div><Input value={company.cvr || ''} onChange={(e) => setCompany({ ...company, cvr: e.target.value })} /></div>
-          <div><div className="text-xs text-muted-foreground mb-1">{t('companySettings.address')}</div><Input value={company.address || ''} onChange={(e) => setCompany({ ...company, address: e.target.value })} /></div>
-          <div><div className="text-xs text-muted-foreground mb-1">{t('companySettings.phone')}</div><Input value={company.phone || ''} onChange={(e) => setCompany({ ...company, phone: e.target.value })} /></div>
-          <div><div className="text-xs text-muted-foreground mb-1">{t('auth.email')}</div><Input value={company.email || ''} onChange={(e) => setCompany({ ...company, email: e.target.value })} /></div>
-          <div><div className="text-xs text-muted-foreground mb-1">{t('companySettings.website')}</div><Input value={company.website || ''} onChange={(e) => setCompany({ ...company, website: e.target.value })} /></div>
+          <div><div className="text-xs text-muted-foreground mb-1">{t('auth.companyName')}</div><Input aria-label={t('auth.companyName')} value={company.name || ''} onChange={(e) => setCompany({ ...company, name: e.target.value })} /></div>
+          <div><div className="text-xs text-muted-foreground mb-1">{t('companySettings.cvr')}</div><Input aria-label={t('companySettings.cvr')} value={company.cvr || ''} onChange={(e) => setCompany({ ...company, cvr: e.target.value })} /></div>
+          <div><div className="text-xs text-muted-foreground mb-1">{t('companySettings.address')}</div><Input aria-label={t('companySettings.address')} value={company.address || ''} onChange={(e) => setCompany({ ...company, address: e.target.value })} /></div>
+          <div><div className="text-xs text-muted-foreground mb-1">{t('companySettings.phone')}</div><Input aria-label={t('companySettings.phone')} value={company.phone || ''} onChange={(e) => setCompany({ ...company, phone: e.target.value })} /></div>
+          <div><div className="text-xs text-muted-foreground mb-1">{t('auth.email')}</div><Input aria-label={t('auth.email')} value={company.email || ''} onChange={(e) => setCompany({ ...company, email: e.target.value })} /></div>
+          <div><div className="text-xs text-muted-foreground mb-1">{t('companySettings.website')}</div><Input aria-label={t('companySettings.website')} value={company.website || ''} onChange={(e) => setCompany({ ...company, website: e.target.value })} /></div>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex-1"><div className="text-xs text-muted-foreground mb-1">{t('companySettings.status')}</div><Badge variant={company.status === 'active' ? 'default' : 'secondary'}>{t(`companySettings.status${(company.status || 'setup').replace(/^./, c => c.toUpperCase())}`)}</Badge></div>

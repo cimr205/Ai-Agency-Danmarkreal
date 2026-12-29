@@ -1,5 +1,6 @@
 import type { InvoiceWithCustomer } from '@/hooks/api/useFinance';
 import { daysSinceDue } from '@/lib/businessDate';
+import { isInvoicePastDue } from '@/lib/invoiceStatus';
 import { formatDocumentAmount } from '@/contexts/CurrencyContext';
 import { sumByCurrency, withOtherCurrencies, type Money } from '@/lib/money';
 import { type PriorityItem, type Tr } from './types';
@@ -10,10 +11,10 @@ export function daysPastDue(inv: Pick<InvoiceWithCustomer, 'due_date'>, now: Dat
 }
 
 export function isOverdue(inv: Pick<InvoiceWithCustomer, 'status' | 'due_date'>, now: Date): boolean {
-  if (inv.status === 'overdue') return true;
-  if (inv.status !== 'sent') return false;
-  const days = daysPastDue(inv, now);
-  return days !== null && days > 0;
+  // Without a due date the stored status is all there is. Otherwise the same
+  // rule as the database and the invoice list: open and past its due date.
+  if (inv.status === 'overdue' && !inv.due_date) return true;
+  return isInvoicePastDue(inv, now);
 }
 
 export function financePriorities(invoices: InvoiceWithCustomer[], base: string, fmt: (n: number) => string, tr: Tr, now: Date = new Date()): PriorityItem[] {

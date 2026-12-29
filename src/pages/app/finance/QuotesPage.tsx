@@ -1,5 +1,6 @@
 import { sumByCurrency, withOtherCurrencies } from '@/lib/money';
 import { useState, useCallback } from 'react';
+import { ErrorState } from '@/components/shared/ErrorState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
@@ -70,7 +71,7 @@ export default function QuotesPage() {
   const [lines, setLines] = useState<QuoteLine[]>([{ description: '', quantity: 1, unit_price: 0 }]);
   const [vatRate, setVatRate] = useState(25);
 
-  const { data: quotes, isLoading } = useQuotes();
+  const { data: quotes, isLoading, isError: quotesFailed, refetch: refetchQuotes } = useQuotes();
   const { data: leadsResult } = useLeads({ page: 0 });
   // A converted lead is billed through its customer; listing it again under Leads
   // showed the same name twice (QA RC-023).
@@ -86,6 +87,10 @@ export default function QuotesPage() {
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['quotes'] }),
+    onError: () => {
+      toast.error(tx('Tilbuddets status blev ikke ændret. Prøv igen.', 'The quote status was not changed. Try again.'));
+      queryClient.invalidateQueries({ queryKey: ['quotes'] });
+    },
   });
   const shareAcceptance = useMutation({
     mutationFn: async (id: string) => {
@@ -150,6 +155,7 @@ export default function QuotesPage() {
     // require it up front instead of failing at conversion time.
     if (!leadId) { toast.error(t('quotes.leadRequired')); return; }
     if ((quotes ?? []).some(q => q.title?.trim().toLowerCase() === title.trim().toLowerCase())) { toast.error(t('quotes.duplicateNumber')); return; }
+    if (lines.some(l => !l.description.trim() || !(l.quantity > 0) || !(l.unit_price >= 0)) || !(subtotal > 0)) { toast.error(t('pages.invoices.lineInvalid')); return; }
     if (!(vatRate >= 0 && vatRate <= 100)) { toast.error(t('quotes.vatInvalid')); return; }
     try {
       await createQuote.mutateAsync({
@@ -269,6 +275,8 @@ export default function QuotesPage() {
         <CardContent className="p-0">
           {isLoading ? (
             <div className="p-6 space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : quotesFailed && !quotes ? (
+            <ErrorState bare title={tx('Vi kunne ikke hente dine tilbud.', 'We could not load your quotes.')} onRetry={() => { void refetchQuotes(); }} />
           ) : filteredQuotes.length === 0 ? (
             <div className="text-center py-12">
               <FileText className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
@@ -297,15 +305,15 @@ export default function QuotesPage() {
                     <TableCell className="text-muted-foreground">{new Date(quote.created_at).toLocaleDateString(dateLocaleTag())}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
-                        {quote.status === 'draft' && <Button size="sm" variant="outline" onClick={() => transitionQuote.mutate({ id: quote.id, status: 'sent' })}><ArrowRight className="h-3.5 w-3.5 mr-1" />{t('quotes.markSent')}</Button>}
+                        {quote.status === 'draft' && <Button size="sm" variant="outline" disabled={transitionQuote.isPending} onClick={() => transitionQuote.mutate({ id: quote.id, status: 'sent' })}><ArrowRight className="h-3.5 w-3.5 mr-1" />{t('quotes.markSent')}</Button>}
                         {/* An expired quote can't be accepted any more — the offer has lapsed. */}
                         {quote.status === 'sent' && quote.valid_until && quote.valid_until < localDateString() && (
                           <span className="text-xs text-muted-foreground self-center">{t('quotes.expired')}</span>
                         )}
                         {quote.status === 'sent' && !(quote.valid_until && quote.valid_until < localDateString()) && <>
                           <Button size="sm" variant="outline" disabled={shareAcceptance.isPending} onClick={() => shareAcceptance.mutate(quote.id)}><Link2 className="h-3.5 w-3.5 mr-1" />{t('quotes.copyAcceptLink')}</Button>
-                          <Button size="sm" variant="outline" onClick={() => transitionQuote.mutate({ id: quote.id, status: 'accepted' })}><CheckCircle2 className="h-3.5 w-3.5 mr-1" />{t('quotes.markAccepted')}</Button>
-                          <Button size="sm" variant="ghost" onClick={() => transitionQuote.mutate({ id: quote.id, status: 'rejected' })}>{t('quotes.markRejected')}</Button>
+                          <Button size="sm" variant="outline" disabled={transitionQuote.isPending} onClick={() => transitionQuote.mutate({ id: quote.id, status: 'accepted' })}><CheckCircle2 className="h-3.5 w-3.5 mr-1" />{t('quotes.markAccepted')}</Button>
+                          <Button size="sm" variant="ghost" disabled={transitionQuote.isPending} onClick={() => transitionQuote.mutate({ id: quote.id, status: 'rejected' })}>{t('quotes.markRejected')}</Button>
                         </>}
                         {quote.status === 'accepted' && !quote.converted_invoice_id && <Button size="sm" onClick={() => convertQuote.mutate(quote.id)}><FileText className="h-3.5 w-3.5 mr-1" />{t('quotes.createInvoice')}</Button>}
                       </div>

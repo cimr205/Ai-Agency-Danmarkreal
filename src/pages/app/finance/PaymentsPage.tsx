@@ -1,6 +1,6 @@
 import { sumByCurrency, withOtherCurrencies } from '@/lib/money';
 import { useState, useCallback, useMemo } from 'react';
-import { usePayments, useCreatePayment, useInvoices } from '@/hooks/api/useFinance';
+import { usePayments, useCreatePayment, useInvoices, sumReceived } from '@/hooks/api/useFinance';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +19,7 @@ import { formatDocumentAmount } from '@/contexts/CurrencyContext';
 import { WorkspaceFrame, WorkspaceGradientSurface } from '@/components/workspace/WorkspacePanel';
 import { WorkspaceTile } from '@/components/workspace/Tile';
 import { SegmentedControl } from '@/components/workspace/SegmentedControl';
-import { dateLocaleTag } from '@/lib/inlineI18n';
+import { dateLocaleTag, tx } from '@/lib/inlineI18n';
 
 const paymentMethods = [
   { value: 'bank_transfer', label: 'bankTransfer', icon: Building2 },
@@ -64,6 +64,8 @@ export default function PaymentsPage() {
 
   const unpaidInvoices = invoices?.filter(i => i.status !== 'paid' && i.status !== 'cancelled') ?? [];
   const selectedInvoice = unpaidInvoices.find(i => i.id === selectedInvoiceId);
+  const remainingOn = (inv: { id: string; amount: number | string }) =>
+    Math.max(0, Math.round((Number(inv.amount) - sumReceived(allPayments.filter(p => p.invoice_id === inv.id))) * 100) / 100);
 
   const handleCreate = async () => {
     if (!selectedInvoiceId || !amount) {
@@ -89,8 +91,8 @@ export default function PaymentsPage() {
 
   const handleExport = useCallback(() => {
     if (allPayments.length === 0) return;
-    const csv = ["Invoice,Method,Amount,Status,Paid", ...allPayments.map(p =>
-      `${p.invoices?.invoice_number || ''},${p.payment_method || ''},${p.amount},${p.status},${p.paid_at ? new Date(p.paid_at).toLocaleDateString(dateLocaleTag()) : ''}`
+    const csv = ["Invoice,Method,Amount,Currency,Status,Paid", ...allPayments.map(p =>
+      `${p.invoices?.invoice_number || ''},${p.payment_method || ''},${p.amount},${p.invoices?.currency || 'DKK'},${p.status},${p.paid_at ? new Date(p.paid_at).toLocaleDateString(dateLocaleTag()) : ''}`
     )].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -127,7 +129,7 @@ export default function PaymentsPage() {
                   <Select value={selectedInvoiceId} onValueChange={(v) => {
                     setSelectedInvoiceId(v);
                     const inv = unpaidInvoices.find(i => i.id === v);
-                    if (inv) setAmount(String(inv.amount));
+                    if (inv) setAmount(payments ? String(remainingOn(inv)) : '');
                   }}>
                     <SelectTrigger><SelectValue placeholder={t('payments.selectInvoice')} /></SelectTrigger>
                     <SelectContent>
@@ -170,11 +172,11 @@ export default function PaymentsPage() {
                   <Label>{t('payments.amount')} *</Label>
                   <Input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="10000" />
                   {selectedInvoice && (
-                    <p className="text-xs text-muted-foreground">{t('payments.invoiceAmount')}: {formatCurrency(Number(selectedInvoice.amount), selectedInvoice.currency)}</p>
+                    <p className="text-xs text-muted-foreground">{t('payments.invoiceAmount')}: {formatCurrency(Number(selectedInvoice.amount), selectedInvoice.currency)} {payments ? <> · {tx('Udestående', 'Outstanding')}: {formatCurrency(remainingOn(selectedInvoice), selectedInvoice.currency)}</> : null}</p>
                   )}
                 </div>
 
-                <Button onClick={handleCreate} disabled={createPayment.isPending} className="w-full">
+                <Button onClick={handleCreate} disabled={createPayment.isPending || !payments} className="w-full">
                   {createPayment.isPending ? t('payments.registering') : t('payments.registerBtn')}
                 </Button>
               </div>

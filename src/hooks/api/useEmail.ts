@@ -144,16 +144,13 @@ export function useUpdateEmail() {
       const { error } = await supabase
         .from('emails')
         .update(updates)
-        .eq('id', id);
+        .eq('id', id)
+        .select('id')
+        .single();
       if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['synced-emails'] });
     },
   });
-}
-
-// Legacy exports for backward compatibility
-export function useEmailOAuthCallback() {
-  return useMutation({ mutationFn: async (_data: { code: string; state: string }) => ({}) });
 }

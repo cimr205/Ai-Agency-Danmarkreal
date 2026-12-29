@@ -81,11 +81,19 @@ begin
   perform pg_temp.snap('4 sent overdue');
   perform pg_temp.expect('sent past due is invoiced and overdue', '3b due today', '4 sent overdue', 500, 0, 1, 500, 500);
 
+  -- 4b. A part payment lowers what is overdue, not what was invoiced.
+  insert into public.payments (company_id, invoice_id, amount, status, created_by)
+    select company_id, id, 200, 'completed', v_user from public.invoices where company_id = v_co and invoice_number = 'T-LATE';
+  perform pg_temp.snap('4b part paid');
+  perform pg_temp.expect('part payment lowers overdue value', '4 sent overdue', '4b part paid', 0, 0, 0, -200, 0);
+  update public.payments set reversed_at = now() where company_id = v_co and invoice_id in (select id from public.invoices where company_id = v_co and invoice_number = 'T-LATE');
+  perform pg_temp.snap('4c payment reversed');
+
   -- 5. A PAID invoice is invoiced but never overdue.
   insert into public.invoices (company_id, customer_id, invoice_number, amount, status, due_date, created_by)
     values (v_co, v_cust, 'T-PAID', 250, 'paid', current_date - 30, v_user);
   perform pg_temp.snap('5 paid');
-  perform pg_temp.expect('paid is invoiced, not overdue', '4 sent overdue', '5 paid', 250, 0, 0, 0, 250);
+  perform pg_temp.expect('paid is invoiced, not overdue', '4c payment reversed', '5 paid', 250, 0, 0, 0, 250);
 
   -- 6. Lifecycle: sending the draft makes it count (and it is past due).
   update public.invoices set status = 'sent' where id = v_draft;

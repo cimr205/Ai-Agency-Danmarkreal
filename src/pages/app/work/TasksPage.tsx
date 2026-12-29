@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTasks, useCreateTask, useUpdateTask, useTeamProfiles, useBulkUpdateTasks, useBulkDeleteTasks, useDeleteTask } from '@/hooks/api/useTasks';
 import { useAuth } from '@/hooks/useAuth';
 import { useLeads } from '@/hooks/api/useLeads';
@@ -69,6 +70,15 @@ export default function TasksPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newTask, setNewTask] = useState({ title: '', description: '', due_date: '', priority: 'medium', assigned_to: '', lead_id: '', deal_id: '' });
+  // "New task" shortcuts elsewhere link here with ?create=true.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get('create') !== 'true') return;
+    setIsCreateOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('create');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const priorityColors: Record<string, string> = {
     low: 'bg-muted text-muted-foreground',
@@ -136,6 +146,16 @@ export default function TasksPage() {
       }
     });
   }, [allTasks, search, assigneeFilter, priorityFilter, view, profile?.user_id]);
+
+  // Bulk actions only ever touch tasks that are on screen.
+  useEffect(() => {
+    setSelectedIds(prev => {
+      const shown = new Set(viewFiltered.map(t => t.id));
+      const next = [...prev].filter(id => shown.has(id));
+      return next.length === prev.size ? prev : new Set(next);
+    });
+  }, [viewFiltered]);
+
 
   const counts = useMemo(() => {
     const now = new Date();
@@ -298,7 +318,7 @@ export default function TasksPage() {
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0"><MoreHorizontal className="h-4 w-4" /></Button>
+                <Button aria-label={`${tx('Flere handlinger', 'More actions')}: ${task.title}`} variant="ghost" size="icon" className="h-7 w-7 shrink-0"><MoreHorizontal className="h-4 w-4" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => updateTask.mutate({ id: task.id, data: { archived: !task.archived } })}>

@@ -15,7 +15,9 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
 
 // Maps a route path (relative, e.g. "crm/leads") to its module key, for
 // gating direct URL navigation the same way the sidebar is gated.
-export function pathToModule(path: string): ModuleKey | null {
+export function pathToModule(rawPath: string): ModuleKey | null {
+  // The router ignores case and extra slashes, so this has to as well.
+  const path = rawPath.toLowerCase().replace(/\/{2,}/g, '/').replace(/^\/|\/$/g, '');
   // Every user needs their own profile and the help centre.
   if (path === 'settings/profile' || path === 'help') return null;
   if (path.startsWith('crm/')) return 'crm';
@@ -35,6 +37,11 @@ export function pathToModule(path: string): ModuleKey | null {
  * page load/refresh before the real restrictions arrive.
  */
 export function useMyBlockedModules(): Set<string> {
+  return useMyModuleAccess().blocked;
+}
+
+/** Same as useMyBlockedModules, but tells "not known yet" and "could not load" apart. */
+export function useMyModuleAccess(): { blocked: Set<string>; isLoading: boolean; isError: boolean; retry: () => void } {
   const { user, roles } = useAuth();
   const isUnrestricted = roles.some(r => ['system_admin', 'company_admin', 'owner'].includes(r.role));
 
@@ -51,11 +58,12 @@ export function useMyBlockedModules(): Set<string> {
     },
   });
 
-  if (isUnrestricted) return new Set<string>();
-  if (query.data) return query.data;
+  const retry = () => { void query.refetch(); };
+  if (isUnrestricted) return { blocked: new Set<string>(), isLoading: false, isError: false, retry };
+  if (query.data) return { blocked: query.data, isLoading: false, isError: false, retry };
   // Loading (or not yet enabled because we don't have a user id yet): fail
   // closed so gated UI stays hidden/blocked until we know for sure.
-  return new Set<string>(MODULE_KEYS);
+  return { blocked: new Set<string>(MODULE_KEYS), isLoading: !query.isError, isError: query.isError, retry };
 }
 
 /** A specific employee's blocked modules — for the admin UI. */
@@ -80,16 +88,20 @@ export function useSetModuleRestrictions() {
   return useMutation({
     mutationFn: async ({ userId, blockedModules }: { userId: string; blockedModules: ModuleKey[] }) => {
       if (!user?.company_id) throw new Error('No company');
-      const { error: deleteError } = await supabase
+      const { data: current, error: readError } = await supabase
         .from('module_restrictions')
-        .delete()
+        .select('module')
         .eq('user_id', userId);
-      if (deleteError) throw deleteError;
+      if (readError) throw readError;
+      const existing = new Set((current ?? []).map(r => r.module));
+      const added = blockedModules.filter(m => !existing.has(m));
+      const removed = [...existing].filter(m => !(blockedModules as string[]).includes(m));
 
-      if (blockedModules.length > 0) {
+      // Add before removing: a failure part-way never leaves fewer blocks than before.
+      if (added.length > 0) {
         const { error: insertError } = await supabase
           .from('module_restrictions')
-          .insert(blockedModules.map(module => ({
+          .insert(added.map(module => ({
             company_id: user.company_id!,
             user_id: userId,
             module,
@@ -97,8 +109,16 @@ export function useSetModuleRestrictions() {
           })));
         if (insertError) throw insertError;
       }
+      if (removed.length > 0) {
+        const { error: deleteError } = await supabase
+          .from('module_restrictions')
+          .delete()
+          .eq('user_id', userId)
+          .in('module', removed);
+        if (deleteError) throw deleteError;
+      }
     },
-    onSuccess: (_d, vars) => {
+    onSettled: (_d, _e, vars) => {
       qc.invalidateQueries({ queryKey: ['module-restrictions', vars.userId] });
       qc.invalidateQueries({ queryKey: ['module-restrictions', 'self'] });
     },

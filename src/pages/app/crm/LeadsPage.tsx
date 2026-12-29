@@ -1,4 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { parseDelimited, mapCsvHeaders } from '@/lib/csv';
 import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { isLocale } from '@/lib/i18n';
 import { contactEmail } from '@/lib/contactEmail';
@@ -137,6 +139,7 @@ function isStale(lead: Lead): boolean {
 type QuickView = 'all' | 'new' | 'followup' | 'stale' | 'mine';
 
 export default function LeadsPage() {
+  const queryClient = useQueryClient();
   const { t } = useI18n();
   const navigate = useNavigate();
   const params = useParams();
@@ -219,17 +222,21 @@ export default function LeadsPage() {
   }, []);
 
   // Open a specific lead's detail sheet if navigated with ?leadId=... (e.g. from the dashboard follow-up feed)
+  const deepLinkId = searchParams.get('leadId');
   useEffect(() => {
-    const deepLinkId = searchParams.get('leadId');
     if (!deepLinkId) return;
+    let stale = false;
     (async () => {
       const { data } = await supabase.from('customers').select('*').eq('id', deepLinkId).eq('record_type', 'lead').single();
+      if (stale) return;
       if (data) openLeadDetail(data as Lead);
-      searchParams.delete('leadId');
-      setSearchParams(searchParams, { replace: true });
+      const next = new URLSearchParams(searchParams);
+      next.delete('leadId');
+      setSearchParams(next, { replace: true });
     })();
+    return () => { stale = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [deepLinkId]);
 
   const handleSearchChange = useCallback((value: string) => {
     setSearch(value);
@@ -284,7 +291,7 @@ export default function LeadsPage() {
   }, [allLeads, sortCol, sortDir, hideConverted]);
   const totalCount = Math.max(0, (result?.count ?? 0) - (hideConverted ? convertedOnPage : 0));
   const pageSize = result?.pageSize ?? 100;
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const totalPages = Math.max(1, Math.ceil((result?.count ?? 0) / pageSize));
 
   const ownerOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -309,6 +316,15 @@ export default function LeadsPage() {
   }), [leads, ownerFilter, quickView, user]);
   const [selectedIds, setSelectedIds] = useVisibleSelection(visibleLeads.map((l: Lead) => l.id));
 
+  // Bulk actions only ever touch rows that are on screen.
+  useEffect(() => {
+    setSelectedIds(prev => {
+      const shown = new Set(visibleLeads.map(l => l.id));
+      const next = [...prev].filter(id => shown.has(id));
+      return next.length === prev.size ? prev : new Set(next);
+    });
+  }, [visibleLeads]);
+
   const statusLabels: Record<string, string> = {
     new: t('pages.leads.statusNew'), contacted: t('pages.leads.statusContacted'),
     qualified: t('pages.leads.statusQualified'), unqualified: t('pages.leads.statusUnqualified'),
@@ -318,9 +334,11 @@ export default function LeadsPage() {
   // Checked when a lead is opened, so the call button below can be blocked.
   const selectedProtection = useAdvertisingProtection(selectedLead, true);
   const callBlocked = selectedProtection?.state === 'protected' || selectedProtection?.state === 'checking';
-  const relatedDeals = selectedLead ? (allDeals ?? []).filter((d: Deal) => d.customer_id === selectedLead.id || d.customer_id === selectedLead.converted_customer_id) : [];
+  const relatedDeals = selectedLead ? (allDeals ?? []).filter((d: Deal) => d.customer_id === selectedLead.id || (!!selectedLead.converted_customer_id && d.customer_id === selectedLead.converted_customer_id)) : [];
 
+  const openedRef = useRef(0);
   const openLeadDetail = (lead: Lead) => {
+    openedRef.current += 1;
     setSelectedLead(lead);
     setEditNotes(lead.notes || '');
     setEditPhone(lead.phone || '');
@@ -338,7 +356,7 @@ export default function LeadsPage() {
     if (vatEditInvalid) { toast.error(t('clients.invalidVat')); return; }
     try {
       await updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry || null } });
-      setSelectedLead({ ...selectedLead, notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry });
+      setSelectedLead(cur => cur?.id === selectedLead.id ? { ...cur, notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry } : cur);
       toast.success(t('common.saved'));
     } catch { toast.error(t('common.error')); }
   };
@@ -346,7 +364,7 @@ export default function LeadsPage() {
   const handleScoreChange = async (leadId: string, score: number) => {
     try {
       await updateScore.mutateAsync({ id: leadId, score });
-      if (selectedLead?.id === leadId) setSelectedLead({ ...selectedLead, score });
+      setSelectedLead(cur => cur?.id === leadId ? { ...cur, score } : cur);
       toast.success(t('common.saved'));
     } catch { toast.error(t('common.error')); }
   };
@@ -375,7 +393,7 @@ export default function LeadsPage() {
   const handleStatusChange = async (id: string, status: Enums<'lead_status'>) => {
     try {
       await updateLead.mutateAsync({ id, data: { status } });
-      if (selectedLead?.id === id) setSelectedLead({ ...selectedLead, status });
+      setSelectedLead(cur => cur?.id === id ? { ...cur, status } : cur);
       toast.success(t('common.saved'));
     } catch { toast.error(t('common.error')); }
   };
@@ -435,18 +453,8 @@ export default function LeadsPage() {
       const lines = text.split(/\r?\n/).filter(l => l.trim());
       if (lines.length < 2) { toast.error(t3("CSV-filen skal have mindst én header og én data-række", "The CSV file needs at least one header row and one data row", "Die CSV-Datei braucht mindestens eine Kopf- und eine Datenzeile")); return; }
 
-      const firstLine = lines[0];
-      const semicolons = (firstLine.match(/;/g) || []).length;
-      const commas = (firstLine.match(/,/g) || []).length;
-      const delimiter = semicolons > commas ? ';' : ',';
-
-      const headers = lines[0].split(delimiter).map(h => h.trim().replace(/^["']|["']$/g, ''));
-      const rows = lines.slice(1).map(line => {
-        const vals = line.split(delimiter).map(v => v.trim().replace(/^["']|["']$/g, ''));
-        const row: Record<string, string> = {};
-        headers.forEach((h, i) => { row[h] = vals[i] || ''; });
-        return row;
-      }).filter(r => Object.values(r).some(v => v));
+      const [headers, ...records] = parseDelimited(text);
+      const rows = records.map(vals => Object.fromEntries(headers.map((h, i) => [h, vals[i] || ''])) as Record<string, string>);
 
       // Auto-map columns
       const aliases: Record<string, string[]> = {
@@ -462,15 +470,7 @@ export default function LeadsPage() {
         tags: ['tags', 'labels', 'etiketter', 'tag'],
       };
       const autoMap: Record<string, string> = {};
-      for (const h of headers) {
-        const lower = h.toLowerCase();
-        for (const [field, keys] of Object.entries(aliases)) {
-          if (keys.some(k => lower.includes(k)) && !Object.values(autoMap).includes(field)) {
-            autoMap[h] = field;
-            break;
-          }
-        }
-      }
+      Object.assign(autoMap, mapCsvHeaders(headers, aliases));
 
       const mappedFields = Object.values(autoMap).filter(Boolean);
       if (!mappedFields.includes('name') || !mappedFields.includes('email')) {
@@ -530,6 +530,7 @@ export default function LeadsPage() {
       });
 
       if (result?.error) throw new Error(result.error);
+      await queryClient.invalidateQueries({ queryKey: ['leads'] });
       const removedCount = rows.length - filteredRows.length;
       toast.success(
         `✅ ${result.imported} leads importeret${removedCount > 0 ? ` · ${removedCount} ugyldige emails fjernet` : ''}${result.duplicates > 0 ? ` · ${result.duplicates} dubletter` : ''}${result.ai_classified ? ' · AI-klassificeret' : ''}`,
@@ -541,7 +542,7 @@ export default function LeadsPage() {
       setAutoImporting(false);
       setAutoImportProgress('');
     }
-  }, [t]);
+  }, [t, queryClient]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault(); setIsDragging(false);
@@ -812,7 +813,7 @@ export default function LeadsPage() {
                   </SelectContent>
                 </Select>
                 {activeFolder && (
-                  <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive flex-shrink-0" onClick={() => { deleteFolder.mutate(activeFolder.id); setActiveFolderId(null); toast.success(t('pages.leads.folderDeleted')); }}>
+                  <Button aria-label={tx('Slet mappe', 'Delete folder')} variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive flex-shrink-0" onClick={() => { deleteFolder.mutate(activeFolder.id); setActiveFolderId(null); toast.success(t('pages.leads.folderDeleted')); }}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 )}
@@ -837,7 +838,7 @@ export default function LeadsPage() {
                       if (e.key === 'Escape') { setShowNewFolderInput(false); setNewFolderName(''); }
                     }}
                   />
-                  <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setShowNewFolderInput(false); setNewFolderName(''); }}><X className="h-3.5 w-3.5" /></Button>
+                  <Button aria-label={tx('Annuller', 'Cancel')} variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setShowNewFolderInput(false); setNewFolderName(''); }}><X className="h-3.5 w-3.5" /></Button>
                 </div>
               ) : (
                 <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-muted-foreground px-0" onClick={() => setShowNewFolderInput(true)}>
@@ -884,7 +885,7 @@ export default function LeadsPage() {
                   }}
                 />
                 <Button
-                  variant="ghost" size="icon" className="h-8 w-8" disabled={!newFilterTagInput.trim()}
+                  aria-label={tx('Tilføj tag', 'Add tag')} variant="ghost" size="icon" className="h-8 w-8" disabled={!newFilterTagInput.trim()}
                   onClick={() => {
                     const tag = newFilterTagInput.trim();
                     if (tag && !(allTags ?? []).includes(tag)) toggleTagFilter(tag);
@@ -911,8 +912,8 @@ export default function LeadsPage() {
                     onKeyDown={e => { if (e.key === 'Enter') handleSaveList(); if (e.key === 'Escape') setSaveListOpen(false); }}
                     autoFocus
                   />
-                  <Button size="sm" className="h-8" onClick={handleSaveList} disabled={!newListName.trim() || createSavedFilter.isPending}><Save className="h-3.5 w-3.5" /></Button>
-                  <Button variant="ghost" size="sm" className="h-8" onClick={() => setSaveListOpen(false)}><X className="h-3.5 w-3.5" /></Button>
+                  <Button size="sm" className="h-8" onClick={handleSaveList} aria-label={t('common.save')} disabled={!newListName.trim() || createSavedFilter.isPending}><Save className="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="sm" className="h-8" aria-label={t('common.cancel')} onClick={() => setSaveListOpen(false)}><X className="h-3.5 w-3.5" /></Button>
                 </div>
               )}
             </div>
@@ -977,7 +978,7 @@ export default function LeadsPage() {
           <Button variant="destructive" size="sm" className="gap-1.5" onClick={() => setDeleteTargetId('__bulk__')}>
             <Trash2 className="h-3.5 w-3.5" /> {t('pages.leads.bulkDelete')}
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}><X className="h-3.5 w-3.5" /></Button>
+          <Button variant="ghost" size="sm" aria-label={t('common.cancel')} onClick={() => setSelectedIds(new Set())}><X className="h-3.5 w-3.5" /></Button>
         </div>
       )}
 
@@ -1000,6 +1001,7 @@ export default function LeadsPage() {
                 <TableRow className="border-white/80 hover:bg-transparent">
                   <TableHead className="w-[40px]">
                     <Checkbox
+                      aria-label={tx('Vælg alle', 'Select all')}
                       checked={visibleLeads.length > 0 && selectedIds.size === visibleLeads.length}
                       onCheckedChange={checked => {
                         if (checked) setSelectedIds(new Set(visibleLeads.map((l: Lead) => l.id)));
@@ -1030,6 +1032,7 @@ export default function LeadsPage() {
                     <TableRow key={lead.id} className="group cursor-pointer border-white/80 transition-all hover:bg-blue-50/70" onClick={() => openLeadDetail(lead)}>
                       <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
                         <Checkbox
+                          aria-label={`${tx('Vælg', 'Select')}: ${lead.name}`}
                           checked={selectedIds.has(lead.id)}
                           onCheckedChange={checked => {
                             setSelectedIds(prev => {
@@ -1056,7 +1059,7 @@ export default function LeadsPage() {
                       </TableCell>
                       <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
                         <Select value={lead.status} onValueChange={(v: Enums<'lead_status'>) => handleStatusChange(lead.id, v)}>
-                          <SelectTrigger className="h-7 w-auto border-0 p-0">
+                          <SelectTrigger aria-label={`${t('pages.leads.status')}: ${lead.name}`} className="h-7 w-auto border-0 p-0">
                             <Badge className={statusColors[lead.status] || 'bg-muted text-muted-foreground'}>
                               {statusLabels[lead.status] || lead.status}
                             </Badge>
@@ -1103,7 +1106,7 @@ export default function LeadsPage() {
                           {lead.phone && (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <a href={`tel:${lead.phone}`}><Button variant="ghost" size="icon" className="h-7 w-7"><Phone className="h-3.5 w-3.5" /></Button></a>
+                                <Button asChild variant="ghost" size="icon" className="h-7 w-7"><a href={`tel:${lead.phone}`} aria-label={`${t('pages.leads.callAction')}: ${lead.name}`}><Phone className="h-3.5 w-3.5" /></a></Button>
                               </TooltipTrigger>
                               <TooltipContent>{t('pages.leads.callAction')}</TooltipContent>
                             </Tooltip>
@@ -1111,14 +1114,14 @@ export default function LeadsPage() {
                           <Tooltip>
                             <TooltipTrigger asChild>
                               {contactEmail(lead.email)
-                                ? <a href={`mailto:${contactEmail(lead.email)}`} aria-label={t('pages.leads.emailAction')}><Button variant="ghost" size="icon" className="h-7 w-7"><Mail className="h-3.5 w-3.5" /></Button></a>
+                                ? <Button asChild variant="ghost" size="icon" className="h-7 w-7"><a href={`mailto:${contactEmail(lead.email)}`} aria-label={`${t('pages.leads.emailAction')}: ${lead.name}`}><Mail className="h-3.5 w-3.5" /></a></Button>
                                 : <span><Button variant="ghost" size="icon" className="h-7 w-7" disabled aria-label={t('pages.leads.noEmail')}><Mail className="h-3.5 w-3.5" /></Button></span>}
                             </TooltipTrigger>
                             <TooltipContent>{t(contactEmail(lead.email) ? 'pages.leads.emailAction' : 'pages.leads.noEmail')}</TooltipContent>
                           </Tooltip>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-3.5 w-3.5" /></Button>
+                              <Button aria-label={`${tx('Flere handlinger', 'More actions')}: ${lead.name}`} variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-3.5 w-3.5" /></Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem onClick={() => openLeadDetail(lead)}>{t('pages.leads.openLead')}</DropdownMenuItem>
@@ -1180,11 +1183,11 @@ export default function LeadsPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))}>
+            <Button aria-label={tx('Forrige side', 'Previous page')} variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))}>
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="text-sm text-muted-foreground">{page + 1} / {totalPages}</span>
-            <Button variant="outline" size="sm" disabled={page + 1 >= totalPages} onClick={() => setPage(p => p + 1)}>
+            <Button aria-label={tx('Næste side', 'Next page')} variant="outline" size="sm" disabled={page + 1 >= totalPages} onClick={() => setPage(p => p + 1)}>
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -1201,7 +1204,7 @@ export default function LeadsPage() {
             </div>
             <div className="flex gap-2 flex-shrink-0">
               <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setIsImportOpen(true)}><Upload className="h-3.5 w-3.5" /> {t('pages.leads.import')}</Button>
-              <Button size="sm" className="gap-1.5" onClick={() => navigate(`/${isLocale(params.locale) ? params.locale : 'en'}/app/leadgen`)}><Sparkles className="h-3.5 w-3.5" /> {t('pages.leads.startLeadGen')}</Button>
+              <Button size="sm" className="gap-1.5" onClick={() => navigate(`/${isLocale(params.locale) ? params.locale : 'en'}/app/crm/lead-generation`)}><Sparkles className="h-3.5 w-3.5" /> {t('pages.leads.startLeadGen')}</Button>
             </div>
           </CardContent>
         </Card>
@@ -1223,9 +1226,17 @@ export default function LeadsPage() {
           if (dirty) {
             // Keep the saved number, but don't lose the other edits.
             if (vatEditInvalid) toast.error(t('clients.invalidVat'));
+            const lead = selectedLead;
+            const opened = openedRef.current;
             updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: vatEditInvalid ? selectedLead.vat_number : editVat.trim() || null, tags: editTags, industry: editIndustry || null } })
               .then(() => toast.success(t('common.saved')))
-              .catch(() => toast.error(t('common.error')));
+              .catch(() => {
+                toast.error(t('common.error'));
+                // Reopen with what was typed. If another lead has been opened since, the
+                // fields now belong to that one, so only name what was not saved.
+                if (openedRef.current === opened) setSelectedLead(lead);
+                else toast.error(`${tx('Ikke gemt', 'Not saved')}: ${lead.name}`);
+              });
           }
         }
         setSelectedLead(null);
@@ -1294,7 +1305,7 @@ export default function LeadsPage() {
                       const folderId = v === 'none' ? null : v;
                       moveToFolder.mutate({ leadId: selectedLead.id, folderId }, {
                         onSuccess: () => {
-                          setSelectedLead({ ...selectedLead, folder_id: folderId });
+                          setSelectedLead(cur => cur?.id === selectedLead.id ? { ...cur, folder_id: folderId } : cur);
                           toast.success(t('pages.leads.leadMoved'));
                         },
                       });

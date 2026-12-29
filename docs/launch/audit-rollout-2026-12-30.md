@@ -10,7 +10,9 @@ Den kan køres alene og kræver ingen funktionsudrulning.
 ## Resten, i denne rækkefølge
 1. De 15 migrationer `20261230*.sql`. Efter `apply_migration` sættes
    `schema_migrations.version` til filnavnets version.
-2. Edge functions (53, fordi delte filer er ændret):
+2. Edge functions (53, fordi delte filer er ændret).
+   **Udrul `stripe-payment-webhook` først, før `create-invoice-checkout`:** den gamle
+   webhook antager DKK og vil ikke bogføre en betaling i anden valuta.
    ai-actions ai-email-writer ai-health ai-operating-manager autopilot-agent autopilot-brief chat
    check-subscription composio-integration content-campaign create-checkout create-invoice-checkout
    csv-import-leads deal-coach dinero-sync economic-sync email-track generate-call-script gmail-auth
