@@ -245,7 +245,7 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
         if (!res.ok || !body.id || !body.url) throw new Error(`Stripe checkout failed: ${res.status} ${body?.error?.message ?? ""}`.trim());
         return { id: body.id, url: body.url };
       },
-    }, { companyId: i.companyId, invoiceId: i.invoiceId, origin: "engine", account });
+    }, { companyId: i.companyId, invoiceId: i.invoiceId, origin: "engine", account, currency: i.currency });
     // The owner approved an amount; a balance that moved since is a new request.
     if (link.amount !== Math.round(i.amount * 100) / 100) throw new Error("The amount owed changed while the link was made");
     return { ref: `${link.account}:${link.sessionId}`, url: link.url };

@@ -1,7 +1,7 @@
 -- Accepted terms keep their currency, payment links remember theirs, and money
 -- in unlike currencies is never added (20261230010000, 20261230050001).
 begin;
-select plan(21);
+select plan(22);
 
 insert into public.companies(id, name) values ('9c000000-0000-0000-0000-0000000000a1', 'Currency tenant');
 insert into auth.users(id, email) values ('9c000000-0000-0000-0000-0000000000a2', 'cur-owner@test.local');
@@ -66,8 +66,10 @@ select is(public.reserve_invoice_checkout('9c000000-0000-0000-0000-0000000000a1'
   'unpayable', 'the old app function, which only asks for DKK, gets no link for EUR');
 select is(public.reserve_invoice_checkout('9c000000-0000-0000-0000-0000000000a1', '9c000000-0000-0000-0000-0000000000f1', 'app', 'acct', 'DKK') ->> 'status',
   'unpayable', 'a caller declaring the wrong currency gets none');
-create temporary table e as select public.reserve_invoice_checkout('9c000000-0000-0000-0000-0000000000a1', '9c000000-0000-0000-0000-0000000000f1', 'engine', 'acct') as j;
-select is((select j ->> 'status' from e), 'create', 'the old engine call keeps working');
+select is(public.reserve_invoice_checkout('9c000000-0000-0000-0000-0000000000a1', '9c000000-0000-0000-0000-0000000000f1', 'engine', 'acct') ->> 'status',
+  'unpayable', 'the old engine call, which only asks for DKK, gets no link for EUR');
+create temporary table e as select public.reserve_invoice_checkout('9c000000-0000-0000-0000-0000000000a1', '9c000000-0000-0000-0000-0000000000f1', 'engine', 'acct', 'EUR') as j;
+select is((select j ->> 'status' from e), 'create', 'the new engine declares the currency');
 -- The ledger's currency differs from the invoice: attach refuses.
 update public.invoice_checkouts set currency = 'DKK' where id = (select (j ->> 'id')::uuid from e);
 select is(public.attach_invoice_checkout((select (j ->> 'id')::uuid from e), 'cs_x', 'https://x/x'), false, 'attach compares the currency');

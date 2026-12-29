@@ -66,9 +66,8 @@ create trigger trg_inherit_invoice_currency before insert on public.invoices
 -- A draft whose currency changes must not keep an open link in the old one.
 -- The links remember their currency. Rollout: this migration runs while the
 -- previous edge functions are still live, and they call with four arguments.
--- The app's previous create-invoice-checkout asks Stripe for DKK whatever the
--- invoice says, so without a declared currency it gets no link for another one.
--- The engine already uses the invoice's currency.
+-- Both previous callers ask Stripe for DKK whatever the invoice says, so
+-- without a declared currency they get no link for another one.
 -- invoices had no currency before this migration: every existing link is DKK.
 alter table public.invoice_checkouts add column if not exists currency text not null default 'DKK';
 update public.invoice_checkouts c set state = case c.state when 'open' then 'closing' else 'closed' end, updated_at = now()
@@ -82,7 +81,7 @@ declare v_row public.invoice_checkouts; v_due numeric; v_currency text; v_id uui
 begin
   select currency into v_currency from public.invoices where id = _invoice_id and company_id = _company_id for update;
   if not found then return jsonb_build_object('status', 'unpayable'); end if;
-  if v_currency is distinct from coalesce(upper(_currency), case when _origin = 'app' then 'DKK' else v_currency end) then
+  if v_currency is distinct from coalesce(upper(_currency), 'DKK') then
     return jsonb_build_object('status', 'unpayable');
   end if;
   v_due := public.invoice_outstanding(_invoice_id);
