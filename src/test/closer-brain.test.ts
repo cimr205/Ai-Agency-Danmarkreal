@@ -84,6 +84,14 @@ describe("server validation rejects what a model must not do", () => {
     expect(optOuts.length).toBeGreaterThan(0);
     for (const s of optOuts) expect(check(s, { move: "ask_needs", intent: "interested", reply: "Må jeg spørge, hvor mange kvadratmeter det er?" }).ok).toBe(false);
   });
+  it("a model that calls a real message spam hands it to the owner instead of dropping it", () => {
+    const s = SCENARIOS.find((x) => x.reference.move === "answer_question")!;
+    const r = check(s, { move: "ignore", intent: "spam" });
+    if (r.ok === false) throw new Error(r.violations.join(", "));
+    expect(r.value.move.move).toBe("escalate");
+    expect(JSON.stringify(r.value)).toContain(s.input.message.text.trim().slice(0, 30));
+  });
+
   it("unknown moves are rejected", () => {
     expect(check(SCENARIOS[0], { move: "send_contract" }).ok).toBe(false);
   });

@@ -44,6 +44,15 @@ Generic provider webhook, only when an external delivery provider is enabled:
 
 - `EMAIL_WEBHOOK_SECRET`
 
+Alerts (Edge Function secrets). **Without at least one channel no critical alert is sent**; the
+function only writes a warning to its log:
+
+- `ALERT_SLACK_WEBHOOK_URL` — Slack incoming webhook;
+- `ALERT_GENERIC_WEBHOOK_URL` — any JSON POST webhook, with optional
+  `ALERT_GENERIC_WEBHOOK_SECRET` sent as `x-webhook-secret`;
+- `ALERT_EMAIL_TO`, `ALERT_EMAIL_API_KEY` (Resend) and `ALERT_EMAIL_FROM` (verified sender) —
+  all three are needed for e-mail.
+
 Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to Edge
 Functions. Never put the service-role key or Meta encryption key in a `VITE_` variable.
 
@@ -69,6 +78,25 @@ own explicit authorization. `process-campaign-email-jobs`, `meta-oauth-start`, a
 must retain gateway JWT verification.
 
 ## 4. Durable email worker
+
+The scheduler job `campaign-email` in `.github/workflows/workflow-scheduler.yml` asks
+`workflow-runner` to run the worker, so the service-role key never leaves Supabase. It is off
+until the repository variable `CAMPAIGN_EMAIL_DRAIN_ENABLED` is `true`. Check the queue first:
+switching it on sends everything already waiting.
+
+### Background schedule (owner decision)
+
+All periodic work is started by GitHub Actions cron. GitHub delays such runs under load and
+**disables the schedules of a public repository after 60 days without activity**; then queued
+work silently stops. Moving the triggers to Supabase `pg_cron` or another external scheduler is
+an open decision. Until then, check the Actions tab for a "scheduled workflows disabled" notice.
+
+### Retention of operational logs (owner decides the period)
+
+`redact_operational_log_payloads(days, dry_run)` blanks full payloads in operational logs
+(webhook receipts except Stripe, Meta lead events, phone call events, finished workflow step
+input/output). It never touches bookkeeping or audit records, refuses less than 90 days, does a
+dry run by default and is **not** scheduled.
 
 Invoke `process-campaign-email-jobs` with the service-role JWT every minute. A request body such
 as `{"limit":25}` is sufficient. Run only a small number of workers until Gmail quota and

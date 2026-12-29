@@ -49,6 +49,8 @@ describeIfService('billing authorization: non-admins cannot touch subscription/b
     // not company_admin — to exercise the "not authorized" path.
     await admin.from('profiles').update({ company_id: companyId }).eq('user_id', employeeId);
     await admin.from('user_roles').insert({ user_id: employeeId, company_id: companyId, role: 'employee' });
+    const { error: customerError } = await admin.from('companies').update({ stripe_customer_id: 'cus_ci_synthetic' }).eq('id', companyId);
+    expect(customerError).toBeNull();
   });
 
   afterAll(async () => {
@@ -63,28 +65,33 @@ describeIfService('billing authorization: non-admins cannot touch subscription/b
     return client;
   }
 
+  // A rejection must be the role check itself: a crashed, unreachable or
+  // unconfigured function also returns an error and must fail these tests.
+  async function call(email: string, name: string, body: Record<string, unknown>) {
+    const client = await loggedInClient(email);
+    const { error } = await client.functions.invoke(name, { body });
+    const res = (error as { context?: Response } | null)?.context;
+    return { status: res?.status, message: res ? String((await res.json()).error) : '' };
+  }
+
   it('a non-admin employee cannot open the billing portal', async () => {
-    const client = await loggedInClient(employeeEmail);
-    const { data, error } = await client.functions.invoke('customer-portal', { body: { locale: 'en' } });
-    // The function returns 200 with an {error} body on its own auth checks
-    // rather than always a non-2xx — assert on the error field either way.
-    expect(error || data?.error).toBeTruthy();
+    expect(await call(employeeEmail, 'customer-portal', { locale: 'en' }))
+      .toEqual({ status: 403, message: 'Only the company owner or admin can manage billing' });
   });
 
   it('a non-admin employee cannot start a checkout session', async () => {
-    const client = await loggedInClient(employeeEmail);
-    const { data, error } = await client.functions.invoke('create-checkout', { body: { currency: 'dkk', locale: 'da' } });
-    expect(error || data?.error).toBeTruthy();
+    expect(await call(employeeEmail, 'create-checkout', { currency: 'dkk', locale: 'da' }))
+      .toEqual({ status: 403, message: 'Only the company owner or admin can start a subscription' });
   });
 
   it('a non-admin employee cannot confirm a seat-count sync', async () => {
-    const client = await loggedInClient(employeeEmail);
-    const { data, error } = await client.functions.invoke('check-subscription', { body: { confirm_seat_sync: true } });
-    // Without a live Stripe subscription this may also just report
-    // "no_company"/none — the important assertion is it never silently
-    // succeeds in changing billing for a non-admin.
-    if (data?.seat_mismatch !== undefined) {
-      expect(error || data?.error).toBeTruthy();
-    }
+    expect(await call(employeeEmail, 'check-subscription', { confirm_seat_sync: true }))
+      .toEqual({ status: 403, message: 'Only the company owner or admin can change seat count' });
+  });
+
+  it('the owner passes the role check, so the 403 above is about the role', async () => {
+    const owner = await call(ownerEmail, 'customer-portal', { locale: 'en' });
+    expect(owner.status).not.toBe(403);
+    expect(owner.message).toBe('No Stripe customer found');
   });
 });

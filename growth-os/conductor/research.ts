@@ -8,6 +8,7 @@
 import type { Db } from "../../supabase/functions/_shared/journey/conductor.ts";
 import type { MissionRow } from "../../supabase/functions/_shared/missionResearch.ts";
 import { runMissionResearch, type RunnerDeps } from "../../supabase/functions/_shared/missionResearchRunner.ts";
+import { budgetGate } from "./usage.ts";
 import { createCache } from "../../supabase/functions/_shared/companyLookupCache.ts";
 import type { QualifierBrain } from "../../supabase/functions/_shared/leadQualifier.ts";
 
@@ -19,8 +20,12 @@ export async function runResearchCycle(db: Db, qualifier: QualifierBrain | null,
     .order("last_evaluated_at", { ascending: true, nullsFirst: true }).limit(limit);
   const lookup = { fetch, env, cache: createCache(db as never) };
   const out: Array<Record<string, unknown>> = [];
+  const aiAllowed = budgetGate(db, env);
   for (const m of (missions ?? []) as MissionRow[]) {
-    try { out.push(await runMissionResearch(db, m, { env, lookup, qualifier, usage })); }
+    try {
+      const judge = qualifier && await aiAllowed(m.company_id) ? qualifier : null;
+      out.push(await runMissionResearch(db, m, { env, lookup, qualifier: judge, usage }));
+    }
     catch (e) { out.push({ mission_id: m.id, kind: "error", error: (e as Error).message }); }
   }
   return out;

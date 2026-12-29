@@ -26,6 +26,21 @@ Deno.serve(withSentry("workflow-runner", async (req) => {
       const workerId = typeof body.worker_id === "string" && body.worker_id.trim() ? body.worker_id : crypto.randomUUID();
       return json(await drainDurableQueue(workerId, typeof body.limit === "number" ? body.limit : 10));
     }
+    if (body.action === "campaign-email") {
+      if (!Deno.env.get("WORKFLOW_DRAIN_SECRET") || token !== Deno.env.get("WORKFLOW_DRAIN_SECRET")) return json({ error: "Internal scheduler secret required" }, 403);
+      // The campaign processor accepts only the service role, which never leaves the server.
+      const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/process-campaign-email-jobs`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ limit: 25 }),
+        signal: AbortSignal.timeout(80_000),
+      });
+      // The answer is printed in public scheduler logs: counts only, no addresses or error text.
+      const out = await res.json().catch(() => ({})) as { results?: Array<{ status: string }> };
+      const counts: Record<string, number> = {};
+      for (const r of out.results ?? []) counts[r.status] = (counts[r.status] ?? 0) + 1;
+      return json({ ok: res.ok, status: res.status, counts }, res.ok ? 200 : 502);
+    }
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,

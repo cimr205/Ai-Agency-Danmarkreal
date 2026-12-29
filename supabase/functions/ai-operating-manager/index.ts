@@ -8,6 +8,7 @@ import { outreachRefusal, parseOutreachCheck, withOptOut } from "../_shared/outr
 import { executeAdsAction } from "../_shared/adsExecutor.ts";
 import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { checkModelHealth, generateStructured, generateText, resolveModel } from "../_shared/operatingModelRouter.ts";
+import { refusesSalesJourneyOperation } from "./journeyGuard.ts";
 
 type JsonObject = Record<string, unknown>;
 type Role = "system_admin" | "owner" | "company_admin" | "manager" | "employee" | "readonly" | "partner";
@@ -868,6 +869,9 @@ Deno.serve(withSentry("ai-operating-manager", async (req) => {
       if (error) throw new Error(error.message);
       await audit(db, companyId, actionId, user.id, operation === "approve" ? "approved" : "rejected", current.status, patch.status, { via: "sales_journey" });
       return response({ ok: true, status: patch.status, handedTo: "journey-conductor" });
+    }
+    if (refusesSalesJourneyOperation(current.entity_type, operation)) {
+      return jsonError("Sales journey actions can only be approved or rejected. / Handlinger fra salgsforløbet kan kun godkendes eller afvises.", 409);
     }
     const name = canonicalAction(current.execution_function || current.action_type);
     const definition = ACTIONS[name];

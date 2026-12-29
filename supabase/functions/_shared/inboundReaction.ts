@@ -23,15 +23,31 @@ export type InboundReaction =
   | { action: "already_handled"; actionId: string }
   | { action: "no_actor" };
 
+/** True when this customer's journey is queued to reply and nothing stops it. A failed read means no. */
+async function salesEngineAnswers(db: Db, lead: InboundLead): Promise<boolean> {
+  const { data: journey } = await db.from("sales_journeys").select("next_action,blocked_reason,channel")
+    .eq("company_id", lead.companyId).eq("customer_id", lead.customerId).maybeSingle();
+  if (journey?.next_action !== "closer.reply" || journey.blocked_reason) return false;
+  const { data: settings } = await db.from("sales_autopilot_settings").select("paused,disabled_channels").eq("company_id", lead.companyId).maybeSingle();
+  if (settings?.paused || (settings?.disabled_channels ?? []).includes(journey.channel)) return false;
+  const { data: mailbox } = await db.from("email_accounts").select("id").eq("company_id", lead.companyId).eq("status", "connected").limit(1).maybeSingle();
+  return !!mailbox;
+}
+
 export async function reactToInboundLead(db: Db, lead: InboundLead): Promise<InboundReaction> {
   const { data: actor } = await db.from("user_roles").select("user_id")
     .eq("company_id", lead.companyId).in("role", ["owner", "company_admin"]).limit(1).maybeSingle();
   if (!actor?.user_id) return { action: "no_actor" };
 
   const key = `inbound:${lead.submissionId}:followup`;
+  // When the sales engine is about to answer, the task says so: two people
+  // (one of them the AI) must not reply to the same message.
+  const aiAnswers = await salesEngineAnswers(db, lead);
   const payload = {
-    title: `Svar på henvendelse fra ${lead.name}`.slice(0, 200),
-    description: "Ny henvendelse fra hjemmesidens formular.",
+    title: (aiAnswers ? `AI besvarer henvendelsen fra ${lead.name} – følg med` : `Svar på henvendelse fra ${lead.name}`).slice(0, 200),
+    description: aiAnswers
+      ? "Ny henvendelse fra hjemmesidens formular. Salgsmotoren forbereder svaret (godkend det i Kontrolrummet, hvis du bliver spurgt). Svarer du selv fra systemet, svarer den ikke også."
+      : "Ny henvendelse fra hjemmesidens formular.",
     priority: "high",
     due_date: lead.today,
     lead_id: lead.customerId,

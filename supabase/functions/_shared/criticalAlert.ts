@@ -146,6 +146,10 @@ async function tryEmail(payload: AlertPayload): Promise<void> {
  */
 export async function sendCriticalAlert(event: CriticalAlertEvent): Promise<void> {
   const payload = buildPayload(event);
+  if (!["ALERT_SLACK_WEBHOOK_URL", "ALERT_GENERIC_WEBHOOK_URL", "ALERT_EMAIL_TO"].some((key) => Deno.env.get(key))) {
+    console.warn(`sendCriticalAlert: no alert channel is configured; ${payload.severity} alert from ${payload.source} was not sent`);
+    return;
+  }
   await Promise.allSettled([
     trySlack(payload),
     tryGenericWebhook(payload),
