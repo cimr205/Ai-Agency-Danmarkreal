@@ -39,8 +39,8 @@ create policy "Members edit content campaigns" on public.content_campaigns
   for update to authenticated
   using (company_id = public.get_user_company_id(auth.uid()))
   with check (company_id = public.get_user_company_id(auth.uid()));
-revoke all on public.content_campaigns from anon;
-revoke insert, delete, update on public.content_campaigns from authenticated;
+revoke all on public.content_campaigns from anon, authenticated;
+grant select on public.content_campaigns to authenticated;
 grant update (variants, updated_at) on public.content_campaigns to authenticated;
 
 alter table public.social_comment_campaigns

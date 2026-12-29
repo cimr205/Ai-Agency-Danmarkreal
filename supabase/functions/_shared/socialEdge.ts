@@ -29,6 +29,9 @@ export interface SocialCtx { db: Db; userId: string; companyId: string; roles: S
 export async function socialAuth(req: Request): Promise<SocialCtx | Response> {
   const ctx = await requireCompanyAuth(req);
   if (ctx instanceof Response) return ctx;
+  // requireCompanyAuth reads the profile alone; a deactivated employee has no company here.
+  const { data: activeCompany, error } = await ctx.supabase.rpc("get_user_company_id", { _user_id: ctx.user.id });
+  if (error || activeCompany !== ctx.companyId) return json({ error: "No active company membership" }, 403);
   // Same rule as public.has_role(): a role counts only in the user's own company (system_admin is global).
   const { data } = await ctx.supabase.from("user_roles").select("role,company_id").eq("user_id", ctx.user.id);
   const roles = new Set<Role>(

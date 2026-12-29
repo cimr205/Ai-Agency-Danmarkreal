@@ -152,3 +152,64 @@ begin
 end; $$;
 revoke all on function public.social_reply_window(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.social_reply_window(uuid,uuid) to service_role;
+
+create or replace function public.claim_comment_reply(_event_id uuid, _company_id uuid)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare v_event public.social_comment_events; v_rule public.social_comment_campaigns; v_rows int;
+begin
+  if auth.role() <> 'service_role' then raise exception 'Service role required' using errcode = '42501'; end if;
+  select * into v_event from public.social_comment_events where id = _event_id and company_id = _company_id;
+  if not found then return 'no_rule'; end if;
+  select * into v_rule from public.social_comment_campaigns where id = v_event.campaign_id and company_id = _company_id and active;
+  if not found then return 'no_rule'; end if;
+  -- Written while the reply was off, or before the current keyword: never answered.
+  if coalesce(v_event.commented_at, v_event.received_at) < v_rule.activated_at then return 'before_activation'; end if;
+  if not exists (select 1 from unnest(v_rule.keywords) k where position(lower(k) in lower(v_event.text)) > 0) then
+    return 'no_rule';
+  end if;
+  if exists (select 1 from public.social_settings where company_id = _company_id and emergency_stop) then return 'emergency_stop'; end if;
+  if coalesce(v_event.commented_at, v_event.received_at) <= now() - interval '7 days' then return 'window_closed'; end if;
+  if exists (select 1 from public.sales_journeys where company_id = _company_id and customer_id = v_event.customer_id and stage = 'opted_out') then
+    return 'opted_out';
+  end if;
+  if v_event.platform = 'instagram' and (select count(*) from public.social_messages
+       where account_id = v_event.account_id and direction = 'outbound' and kind = 'private_reply' and sent_at > now() - interval '1 hour') >= 750 then
+    return 'rate_limited';
+  end if;
+  insert into public.social_reply_claims(company_id, scope_id, platform, from_id, event_id)
+  values (_company_id, coalesce(v_rule.content_campaign_id, v_rule.id), v_event.platform, v_event.from_id, _event_id)
+  on conflict do nothing;
+  get diagnostics v_rows = row_count;
+  return case when v_rows = 1 then 'claimed' else 'already_answered' end;
+end; $$;
+revoke all on function public.claim_comment_reply(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.claim_comment_reply(uuid,uuid) to service_role;
+
+-- A rule must not outlive the connection it was checked against: it decides who
+-- receives comments on an Instagram account and whether they are answered.
+create or replace function public.stop_meta_comment_rules()
+returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_table_name = 'meta_pages' then
+    -- Instagram rules name an account, not a Page, so all of them are turned off.
+    update public.social_comment_campaigns set active = false
+     where company_id = old.company_id and active
+       and (platform = 'instagram' or (platform = 'facebook' and account_id = old.page_id));
+    return old;
+  end if;
+  if tg_op = 'DELETE' or new.status is distinct from 'connected' then
+    update public.social_comment_campaigns set active = false
+     where company_id = old.company_id and active and platform in ('facebook', 'instagram');
+  end if;
+  return coalesce(new, old);
+end; $$;
+revoke all on function public.stop_meta_comment_rules() from public, anon, authenticated;
+
+drop trigger if exists stop_comment_rules_on_page_removal on public.meta_pages;
+create trigger stop_comment_rules_on_page_removal after delete on public.meta_pages
+  for each row execute function public.stop_meta_comment_rules();
+drop trigger if exists stop_comment_rules_on_disconnect on public.meta_connections;
+create trigger stop_comment_rules_on_disconnect after update of status or delete on public.meta_connections
+  for each row execute function public.stop_meta_comment_rules();
