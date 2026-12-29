@@ -96,7 +96,9 @@ Deno.serve(withSentry("social-publish", async (req) => {
       // Back to approved only if it was approved for this exact payload; else it needs approval again.
       const { data: full } = await ctx.db.from("social_posts").select("approved_payload_hash").eq("id", post.id).eq("company_id", ctx.companyId).single();
       const to = full?.approved_payload_hash === post.payload_hash ? "approved" : "awaiting_approval";
-      await ctx.db.from("social_posts").update({ status: to, next_attempt_at: null }).eq("id", post.id).eq("company_id", ctx.companyId).eq("status", post.status);
+      const { data: requeued, error } = await ctx.db.from("social_posts").update({ status: to, next_attempt_at: null }).eq("id", post.id).eq("company_id", ctx.companyId).eq("status", post.status).select("id").maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!requeued) return json({ error: "changed_meanwhile" }, 409);
       await event(ctx, post.id, { event: "post.requeued", from: post.status, to });
       if (to !== "approved") return json({ success: true, status: to });
       const deps = workerDeps(ctx.db, { kind: "user", userId: ctx.userId });
@@ -109,7 +111,9 @@ Deno.serve(withSentry("social-publish", async (req) => {
       if (["scheduled", "scheduling", "published"].includes(post.status)) {
         return json({ error: "already_sent", message_da: "Opslaget er allerede sendt til OpenPost. Annullér det i OpenPost." }, 409);
       }
-      await ctx.db.from("social_posts").update({ status: "cancelled" }).eq("id", post.id).eq("company_id", ctx.companyId).eq("status", post.status);
+      const { data: cancelled, error } = await ctx.db.from("social_posts").update({ status: "cancelled" }).eq("id", post.id).eq("company_id", ctx.companyId).eq("status", post.status).select("id").maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!cancelled) return json({ error: "changed_meanwhile" }, 409);
       await event(ctx, post.id, { event: "post.cancelled", from: post.status, to: "cancelled" });
       return json({ success: true });
     }

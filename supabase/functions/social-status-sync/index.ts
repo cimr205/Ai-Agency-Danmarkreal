@@ -23,8 +23,14 @@ Deno.serve(async (req) => {
   const limit = Math.min(Math.max(Number(body.limit) || 25, 1), 100);
   const nowIso = new Date().toISOString();
 
+  // An approval that was never sent within 30 minutes (refused by a limit or stop, or the sender
+  // was down) is shown to a person again instead of being sent late or left unseen.
+  const { error: expireError } = await db.from("social_posts").update({ status: "blocked", last_error_code: "not_sent_in_time" })
+    .eq("status", "approved").lt("updated_at", new Date(Date.now() - 30 * 60_000).toISOString());
+  if (expireError) console.error("social-status-sync expire", expireError.message);
+
   const staleBefore = new Date(Date.now() - 11 * 60_000).toISOString();
-  const [{ data: scheduled }, { data: due }, { data: stale }] = await Promise.all([
+  const [{ data: scheduled }, { data: due }, { data: stale }, { data: unsent }] = await Promise.all([
     // Only posts whose time has come; least recently synced first so none starve.
     db.from("social_posts").select("id,company_id").eq("status", "scheduled").not("openpost_publication_id", "is", null)
       .or(`scheduled_for.is.null,scheduled_for.lte.${new Date(Date.now() + 5 * 60_000).toISOString()}`)
@@ -33,6 +39,10 @@ Deno.serve(async (req) => {
     // A worker that died mid-publish leaves 'scheduling'; the claim re-takes it after 10 min and
     // the worker re-reads the stored publication instead of creating a second one.
     db.from("social_posts").select("id,company_id").eq("status", "scheduling").lt("updated_at", staleBefore).order("updated_at").limit(limit),
+    // Approved but never sent (the approving request died).
+    db.from("social_posts").select("id,company_id").eq("status", "approved")
+      .lt("updated_at", new Date(Date.now() - 2 * 60_000).toISOString())
+      .order("updated_at").limit(limit),
   ]);
 
   const results: Array<{ post_id: string; outcome: string }> = [];
@@ -43,7 +53,7 @@ Deno.serve(async (req) => {
       results.push({ post_id: p.id, outcome: `error:${e instanceof Error ? e.message.slice(0, 80) : "unknown"}` });
     }
   }
-  for (const p of [...(due ?? []), ...(stale ?? [])] as Array<{ id: string; company_id: string }>) {
+  for (const p of [...(due ?? []), ...(stale ?? []), ...(unsent ?? [])] as Array<{ id: string; company_id: string }>) {
     try {
       results.push(await publishPost(p.company_id, p.id, deps));
     } catch (e) {

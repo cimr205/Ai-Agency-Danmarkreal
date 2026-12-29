@@ -42,9 +42,11 @@ async function edit(ctx: SocialCtx, body: Record<string, unknown>) {
   };
   const hash = await payloadHash(PUBLISH_ACTION, publishPayload({ ...post, ...next }));
   // A changed payload clears approval (DB trigger) — a human edit always needs a new approval.
-  const { error } = await ctx.db.from("social_posts").update({ ...next, payload_hash: hash, approval_required: true, status: "awaiting_approval" })
-    .eq("id", post.id).eq("company_id", ctx.companyId);
+  // Only while the post is still as we read it: a publish run may have claimed it meanwhile.
+  const { data: updated, error } = await ctx.db.from("social_posts").update({ ...next, payload_hash: hash, approval_required: true, status: "awaiting_approval" })
+    .eq("id", post.id).eq("company_id", ctx.companyId).eq("status", post.status).eq("payload_hash", post.payload_hash).select("id").maybeSingle();
   if (error) throw new Error(error.message);
+  if (!updated) return json({ error: "changed_meanwhile" }, 409);
   await ctx.db.from("social_post_events").insert({ company_id: ctx.companyId, post_id: post.id, event: "post.edited", from_status: post.status, to_status: "awaiting_approval", actor_kind: "user", actor_user_id: ctx.userId, detail: { fields: Object.keys(body).filter((k) => k in next) } });
   return json({ success: true, status: "awaiting_approval" });
 }
