@@ -215,7 +215,7 @@ export default function ClowdBotPage() {
               disabled={isLoading}
               className="flex-1"
             />
-            <Button onClick={() => sendMessage(input)} disabled={isLoading || (!input.trim() && pendingImages.length === 0)}>
+            <Button aria-label={tx('Send', 'Send')} onClick={() => sendMessage(input)} disabled={isLoading || (!input.trim() && pendingImages.length === 0)}>
               <Send className="h-4 w-4" />
             </Button>
           </div>
