@@ -227,12 +227,29 @@ export function useLeadGenSessions() {
       const resp = await callLeadGenApi<{ data: { sessions: LeadGenSession[]; total?: number } }>("GET", "sessions");
       return resp.data.sessions;
     },
-    refetchInterval: 30_000,
+    // Only while something is running; starting or cancelling refetches anyway.
+    refetchInterval: (query) =>
+      query.state.data?.some((s) => !isTerminalSession(s.status)) ? 30_000 : false,
   });
+}
+
+/** A search or CVR lookup that reports no change for this long has stalled. */
+const LEADGEN_STALLED_MS = 10 * 60_000;
+
+const isTerminalSession = (status: string | undefined) =>
+  status === "done" || status === "failed" || status === "cancelled";
+
+/** Running, or finished with the CVR worker still updating results. */
+export function shouldPollSession(session: SessionWithResults | undefined, now: number): boolean {
+  if (!session || !isTerminalSession(session.status)) return true;
+  if (session.results.some((r) => leadCvr(r)?.status === "pending")) return true;
+  const completedAt = session.completed_at ? Date.parse(session.completed_at) : NaN;
+  return session.status === "done" && now - completedAt < 20_000;
 }
 
 /** Get a single session with results, polls while running */
 export function useLeadGenSession(sessionId: string | null, enabled = true) {
+  const qc = useQueryClient();
   const query = useQuery({
     queryKey: ["leadgen-session", sessionId],
     queryFn: async () => {
@@ -253,23 +270,39 @@ export function useLeadGenSession(sessionId: string | null, enabled = true) {
   // successful fetch in this app (observed: exactly one GET per session,
   // never again, even minutes later), leaving the progress UI frozen while
   // the backend kept working and completing normally.
+  //
+  // The stop condition is checked on every tick: a refetch that returns the
+  // same data does not re-render, so a condition read during render never ends.
+  const { refetch } = query;
   const status = query.data?.status;
-  const isTerminal = status === "done" || status === "failed" || status === "cancelled";
-  // The CVR worker starts when the search is done and keeps updating results,
-  // so keep refreshing while it works, and briefly after the search ends.
+  // A CVR lookup started on a finished search has to start polling again.
   const cvrPending = query.data?.results.some((r) => leadCvr(r)?.status === "pending") ?? false;
-  const completedAt = query.data?.completed_at ? Date.parse(query.data.completed_at) : NaN;
-  const justFinished = status === "done" && Date.now() - completedAt < 20_000;
-  const shouldPoll = enabled && !!sessionId && (!isTerminal || cvrPending || justFinished);
-
   useEffect(() => {
-    if (!shouldPoll) return;
-    const interval = setInterval(() => {
-      query.refetch();
-    }, isTerminal ? 5000 : 2000);
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldPoll, sessionId, isTerminal]);
+    if (!enabled || !sessionId) return;
+    let previous: unknown;
+    let changedAt = Date.now();
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const tick = async () => {
+      const state = qc.getQueryState<SessionWithResults>(["leadgen-session", sessionId]);
+      const session = state?.data;
+      if (session !== previous) {
+        previous = session;
+        changedAt = Date.now();
+      }
+      failures = state?.status === "error" ? failures + 1 : 0;
+      if (!shouldPollSession(session, Date.now()) || Date.now() - changedAt > LEADGEN_STALLED_MS || failures >= 3) return;
+      if (state?.fetchStatus !== "fetching") await refetch();
+      if (!stopped) schedule();
+    };
+    const schedule = () => {
+      const current = qc.getQueryState<SessionWithResults>(["leadgen-session", sessionId])?.data;
+      timer = setTimeout(tick, current && isTerminalSession(current.status) ? 5000 : 2000);
+    };
+    schedule();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [enabled, sessionId, status, cvrPending, qc, refetch]);
 
   return query;
 }

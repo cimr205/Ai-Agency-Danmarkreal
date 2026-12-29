@@ -6,6 +6,7 @@ import { AIEmailWriter } from '@/components/leads/AIEmailWriter';
 import { LeadAiSummaryPanel } from '@/components/leads/LeadAiSummaryPanel';
 import { LeadFollowupAction } from '@/components/leads/LeadFollowupAction';
 import { useAuth } from '@/hooks/useAuth';
+import { useVisibleSelection } from '@/hooks/useVisibleSelection';
 import { useLeads, useCreateLead, useUpdateLeadScore, useDeleteLead, useUpdateLead, useConvertLeadToDeal, useSavedLeadFilters, useCreateSavedFilter, useDeleteSavedFilter, useAllLeadTags, useLeadFolders, useCreateLeadFolder, useDeleteLeadFolder, useMoveLeadToFolder, useBulkDeleteLeads, useBulkUpdateLeads, type LeadWithOwner } from '@/hooks/api/useLeads';
 import { useCompanyAutofill } from '@/hooks/useCompanyLookup';
 import { isValidVat } from '@/lib/companyLookup';
@@ -198,7 +199,6 @@ export default function LeadsPage() {
   const [newFolderName, setNewFolderName] = useState('');
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [sortCol, setSortCol] = useState<string>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -307,6 +307,7 @@ export default function LeadsPage() {
     if (quickView === 'mine' && l.owner_id !== user?.user_id) return false;
     return true;
   }), [leads, ownerFilter, quickView, user]);
+  const [selectedIds, setSelectedIds] = useVisibleSelection(visibleLeads.map((l: Lead) => l.id));
 
   const statusLabels: Record<string, string> = {
     new: t('pages.leads.statusNew'), contacted: t('pages.leads.statusContacted'),

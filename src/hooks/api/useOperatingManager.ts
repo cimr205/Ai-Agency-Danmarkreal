@@ -1,3 +1,4 @@
+import { uniqueChannel } from '@/lib/realtime';
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -91,7 +92,7 @@ export function useOperatingBrief() {
     if (!companyId) return;
     const invalidate = () => queryClient.invalidateQueries({ queryKey: ["operating-manager", companyId] });
     const channel = supabase
-      .channel(`operating-manager-${companyId}`)
+      .channel(uniqueChannel(`operating-manager-${companyId}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "autopilot_actions", filter: `company_id=eq.${companyId}` }, invalidate)
       .on("postgres_changes", { event: "*", schema: "public", table: "ai_signals", filter: `company_id=eq.${companyId}` }, invalidate)
       .subscribe();

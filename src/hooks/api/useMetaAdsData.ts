@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { allRows, allRowsIn } from '@/lib/allRows';
 
 // Reads the tables `supabase/functions/meta-sync/index.ts` already populates
 // (meta_campaigns, meta_daily_insights) — the sync pipeline is real, only the
@@ -35,27 +36,29 @@ export function useMetaCampaigns() {
     queryFn: async (): Promise<MetaCampaignSummary[]> => {
       const companyId = profile!.company_id!;
 
-      const { data: campaigns, error: campaignsError } = await supabase
+      const campaigns = await allRows((from, to) => supabase
         .from('meta_campaigns')
         .select('id, meta_campaign_id, name, status, effective_status, objective')
         .eq('company_id', companyId)
-        .order('name', { ascending: true });
-      if (campaignsError) throw campaignsError;
-      if (!campaigns?.length) return [];
+        .order('name', { ascending: true })
+        .order('id')
+        .range(from, to));
+      if (!campaigns.length) return [];
 
       const since = new Date(Date.now() - WINDOW_DAYS * 24 * 3600 * 1000).toISOString().slice(0, 10);
       const midpoint = new Date(Date.now() - (WINDOW_DAYS / 2) * 24 * 3600 * 1000).toISOString().slice(0, 10);
 
-      const { data: insights, error: insightsError } = await supabase
+      const insights = await allRows((from, to) => supabase
         .from('meta_daily_insights')
         .select('external_object_id, insight_date, spend, impressions, clicks, conversions')
         .eq('company_id', companyId)
         .eq('level', 'campaign')
-        .gte('insight_date', since);
-      if (insightsError) throw insightsError;
+        .gte('insight_date', since)
+        .order('id')
+        .range(from, to));
 
       return campaigns.map((c) => {
-        const rows = (insights ?? []).filter((i) => i.external_object_id === c.meta_campaign_id);
+        const rows = insights.filter((i) => i.external_object_id === c.meta_campaign_id);
         const recent = rows.filter((r) => r.insight_date >= midpoint);
         const earlier = rows.filter((r) => r.insight_date < midpoint);
         const sum = (list: typeof rows, key: 'spend' | 'impressions' | 'clicks' | 'conversions') =>
@@ -113,38 +116,37 @@ export function useCampaignAttribution() {
     enabled: !!profile?.company_id,
     queryFn: async (): Promise<Record<string, CampaignAttribution>> => {
       const companyId = profile!.company_id!;
-      const { data: customers, error: custErr } = await supabase
+      const customers = await allRows((from, to) => supabase
         .from('customers')
         .select('id, campaign_id, record_type, status')
         .eq('company_id', companyId)
-        .not('campaign_id', 'is', null);
-      if (custErr) throw custErr;
+        .not('campaign_id', 'is', null)
+        .order('id')
+        .range(from, to));
 
       const customerCampaignMap = new Map<string, string>();
       const customerIds: string[] = [];
-      (customers ?? []).forEach((c) => {
+      customers.forEach((c) => {
         if (c.record_type === 'customer' && c.campaign_id) {
           customerCampaignMap.set(c.id, c.campaign_id);
           customerIds.push(c.id);
         }
       });
 
-      const { data: deals, error: dealsErr } = customerIds.length > 0
-        ? await supabase.from('deals').select('customer_id, stage, value').in('customer_id', customerIds)
-        : { data: [] as { customer_id: string | null; stage: string; value: number }[], error: null };
-      if (dealsErr) throw dealsErr;
+      const deals = await allRowsIn<{ customer_id: string | null; stage: string; value: number }>(customerIds, (ids, from, to) =>
+        supabase.from('deals').select('customer_id, stage, value').in('customer_id', ids).order('id').range(from, to));
 
       const result: Record<string, CampaignAttribution> = {};
       const ensure = (id: string) => (result[id] ??= { campaignId: id, leads: 0, qualified: 0, deals: 0, won: 0, revenue: 0 });
 
-      (customers ?? []).forEach((c) => {
+      customers.forEach((c) => {
         if (!c.campaign_id || c.record_type !== 'lead') return;
         const bucket = ensure(c.campaign_id);
         bucket.leads++;
         if (c.status === 'qualified' || c.status === 'customer') bucket.qualified++;
       });
 
-      (deals ?? []).forEach((d) => {
+      deals.forEach((d) => {
         if (!d.customer_id) return;
         const campaignId = customerCampaignMap.get(d.customer_id);
         if (!campaignId) return;

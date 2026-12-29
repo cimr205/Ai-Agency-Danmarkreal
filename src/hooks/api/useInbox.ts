@@ -1,3 +1,4 @@
+import { uniqueChannel } from '@/lib/realtime';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -30,6 +31,25 @@ export interface Conversation {
   pinned: boolean;
 }
 
+const MESSAGE_LIMIT = 300;
+
+export function applyMessageChange(
+  messages: InboxMessage[],
+  change: { eventType: string; new: unknown; old: unknown },
+  userId: string,
+): InboxMessage[] {
+  if (change.eventType === 'DELETE') {
+    const { id } = change.old as Partial<InboxMessage>;
+    return messages.filter((m) => m.id !== id);
+  }
+  const row = change.new as InboxMessage;
+  if (row.sender_id !== userId && row.receiver_id !== userId) return messages;
+  if (messages.some((m) => m.id === row.id)) return messages.map((m) => (m.id === row.id ? row : m));
+  // An update to a message older than the loaded window is not added to it.
+  if (change.eventType !== 'INSERT') return messages;
+  return [row, ...messages].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, MESSAGE_LIMIT);
+}
+
 /** All messages the current user is party to, company-scoped, newest first. */
 export function useMessages() {
   const { profile } = useAuth();
@@ -46,20 +66,29 @@ export function useMessages() {
         .select('*')
         .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
         .order('created_at', { ascending: false })
-        .limit(300);
+        .limit(MESSAGE_LIMIT);
       if (error) throw error;
       return data ?? [];
     },
   });
 
-  // Realtime: any new message or read-state change in this tenant refreshes
-  // the thread/list live, same pattern as useAutopilot's workspace events.
+  // Realtime: apply the changed row to the cached list instead of fetching all
+  // 300 again. While a fetch is running (or none has landed) refetch, because
+  // that response could be older than the event.
   useEffect(() => {
-    if (!companyId) return;
+    if (!companyId || !userId) return;
+    const queryKey = ['inbox-messages', companyId, userId];
     const channel = supabase
-      .channel(`inbox-${companyId}`)
+      .channel(uniqueChannel(`inbox-${companyId}`))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `company_id=eq.${companyId}` },
-        () => qc.invalidateQueries({ queryKey: ['inbox-messages', companyId, userId] }))
+        (change) => {
+          const state = qc.getQueryState<InboxMessage[]>(queryKey);
+          if (!state?.data || state.fetchStatus === 'fetching') {
+            void qc.invalidateQueries({ queryKey });
+            return;
+          }
+          qc.setQueryData<InboxMessage[]>(queryKey, (current) => applyMessageChange(current ?? [], change, userId));
+        })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [companyId, userId, qc]);

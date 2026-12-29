@@ -23,6 +23,7 @@ import { WorkspaceTile } from '@/components/workspace/Tile';
 import type { Json } from '@/integrations/supabase/types';
 import { dateLocaleTag, tx } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
+import { allRows } from '@/lib/allRows';
 
 type QuoteLine = { description: string; quantity: number; unit_price: number };
 
@@ -30,9 +31,7 @@ function useQuotes() {
   return useQuery({
     queryKey: ['quotes'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('quotes').select('*').order('created_at', { ascending: false });
-      if (error) throw error;
-      return data ?? [];
+      return allRows((from, to) => supabase.from('quotes').select('*').order('created_at', { ascending: false }).order('id').range(from, to));
     },
   });
 }
