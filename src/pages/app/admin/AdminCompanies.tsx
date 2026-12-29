@@ -5,6 +5,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
+import { allRows } from '@/lib/allRows';
+import { uniqueChannel } from '@/lib/realtime';
+import { showError } from '@/lib/showError';
 import { useAuth } from '@/hooks/useAuth';
 import { Navigate } from 'react-router-dom';
 import { dateLocaleTag, t3, tx } from '@/lib/inlineI18n';
@@ -44,22 +47,28 @@ export default function AdminCompaniesPage() {
   const [sessionData, setSessionData] = useState<Map<string, SessionAgg>>(new Map());
   const [coldCallerData, setColdCallerData] = useState<Map<string, ColdCallerAgg>>(new Map());
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    const [companiesRes, profilesRes, employeesRes, sessionsRes, coldCallerRes] = await Promise.all([
-      supabase.from('companies').select('id, name, created_at').order('created_at', { ascending: false }),
-      supabase.from('profiles').select('user_id, company_id'),
-      supabase.from('employee_profiles').select('id, company_id, full_name, email, created_at, user_id'),
-      supabase.from('user_sessions').select('user_id, duration_seconds, started_at, ended_at').order('started_at', { ascending: false }),
-      supabase.from('cold_caller_usage').select('user_id'),
-    ]);
-
-    const profiles = profilesRes.data || [];
-    const employees = employeesRes.data || [];
+  // `background` refreshes (realtime) keep the current table on screen.
+  const loadData = useCallback(async (background = false) => {
+    if (!background) setLoading(true);
+    let loaded;
+    try {
+      loaded = await Promise.all([
+        allRows((from, to) => supabase.from('companies').select('id, name, created_at').order('created_at', { ascending: false }).order('id').range(from, to)),
+        allRows((from, to) => supabase.from('profiles').select('user_id, company_id').order('id').range(from, to)),
+        allRows((from, to) => supabase.from('employee_profiles').select('id, company_id, full_name, email, created_at, user_id').order('id').range(from, to)),
+        allRows((from, to) => supabase.from('user_sessions').select('user_id, duration_seconds, started_at, ended_at').order('started_at', { ascending: false }).order('id').range(from, to)),
+        allRows((from, to) => supabase.from('cold_caller_usage').select('user_id').order('id').range(from, to)),
+      ]);
+    } catch (err) {
+      showError(err, { module: 'admin-companies' });
+      setLoading(false);
+      return;
+    }
+    const [companyRows, profiles, employees, sessions, coldCalls] = loaded;
 
     // Aggregate sessions per user
     const sessMap = new Map<string, SessionAgg>();
-    for (const s of (sessionsRes.data || [])) {
+    for (const s of sessions) {
       const existing = sessMap.get(s.user_id);
       const dur = s.duration_seconds || 0;
       const activeTime = s.ended_at || s.started_at;
@@ -74,7 +83,7 @@ export default function AdminCompaniesPage() {
 
     // Aggregate cold caller per user
     const ccMap = new Map<string, ColdCallerAgg>();
-    for (const c of (coldCallerRes.data || [])) {
+    for (const c of coldCalls) {
       const existing = ccMap.get(c.user_id);
       if (existing) existing.count++;
       else ccMap.set(c.user_id, { user_id: c.user_id, count: 1 });
@@ -82,7 +91,7 @@ export default function AdminCompaniesPage() {
     setColdCallerData(ccMap);
 
     setCompanies(
-      (companiesRes.data || []).map(c => ({
+      companyRows.map(c => ({
         id: c.id,
         name: c.name,
         created_at: c.created_at,
@@ -99,18 +108,24 @@ export default function AdminCompaniesPage() {
     if (isSystemAdmin) loadData();
   }, [isSystemAdmin, loadData]);
 
-  // Realtime
+  // Realtime. user_sessions is deliberately not watched: every active user
+  // updates it on a heartbeat, which reloaded all five tables each time.
   useEffect(() => {
     if (!isSystemAdmin) return;
-    const channel = supabase
-      .channel('admin-companies-rt')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'companies' }, () => loadData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'employee_profiles' }, () => loadData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => loadData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_sessions' }, () => loadData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'cold_caller_usage' }, () => loadData())
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { void loadData(true); }, 1000);
+    };
+    const channel = supabase.channel(uniqueChannel('admin-companies-rt'));
+    for (const table of ['companies', 'employee_profiles', 'profiles', 'cold_caller_usage']) {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table }, refresh);
+    }
+    channel.subscribe();
+    return () => {
+      clearTimeout(timer);
+      supabase.removeChannel(channel);
+    };
   }, [isSystemAdmin, loadData]);
 
   if (!authLoading && !isSystemAdmin) return <Navigate to="/app" replace />;
@@ -132,7 +147,7 @@ export default function AdminCompaniesPage() {
     <div className="space-y-8">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Virksomheder</h1>
-        <Button variant="outline" size="sm" onClick={loadData} className="gap-1.5">
+        <Button variant="outline" size="sm" onClick={() => loadData()} className="gap-1.5">
           <RefreshCw className="h-3.5 w-3.5" /> Opdater
         </Button>
       </div>

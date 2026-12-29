@@ -6,6 +6,8 @@
 //   open    = issued but not yet paid (money the customer still owes).
 //   overdue = open and past its due date.
 
+import { daysSinceDue } from '@/lib/businessDate';
+
 export const ISSUED_INVOICE_STATUSES = ['sent', 'paid', 'overdue'] as const;
 export const OPEN_INVOICE_STATUSES = ['sent', 'overdue'] as const;
 
@@ -21,7 +23,8 @@ export function isInvoicePastDue(
   inv: { status: string | null | undefined; due_date?: string | null },
   now: Date = new Date(),
 ): boolean {
-  return isOpenInvoice(inv.status) && !!inv.due_date && new Date(inv.due_date) < now;
+  // Past due from the day after the due date, by the Danish calendar.
+  return isOpenInvoice(inv.status) && !!inv.due_date && daysSinceDue(inv.due_date, now) > 0;
 }
 
 /** Sum of issued invoices (never drafts or cancelled) in a calendar year. */

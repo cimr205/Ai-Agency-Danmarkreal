@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { invokeFunction } from '@/lib/functions';
+import { AppError, invokeFunction } from '@/lib/functions';
+import { reportError } from '@/lib/sentry';
 import { getSessionUserId } from '@/lib/sessionContext';
 
 // Gmail connection status
@@ -116,9 +117,19 @@ export function useEmails() {
 export function useSendEmail() {
   return useMutation({
     mutationFn: async (params: { to: string; subject: string; message: string; html?: string; cc?: string; reply_to_message_id?: string }) => {
-      const data = await invokeFunction<{ error?: string } & Record<string, unknown>>('gmail-send', {
-        body: params,
-      });
+      let data: { error?: string } & Record<string, unknown>;
+      try {
+        data = await invokeFunction('gmail-send', { body: params });
+      } catch (error) {
+        // gmail-send answers 500 with the message id when Gmail accepted the
+        // mail but saving the copy failed. Reporting that as a failed send
+        // makes people send it again.
+        if (error instanceof AppError && typeof error.body?.message_id === 'string') {
+          reportError(error, { module: 'email', action: 'persist_sent_email' });
+          return { success: true, message_id: error.body.message_id };
+        }
+        throw error;
+      }
       if (data?.error) throw new Error(data.error);
       return data;
     },

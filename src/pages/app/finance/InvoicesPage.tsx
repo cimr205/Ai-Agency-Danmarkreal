@@ -8,6 +8,7 @@ import { useModuleAvailability, useSyncFinancePayments } from '@/hooks/api/useIn
 import { useGmailAccount, useConnectGmail, useSendEmail } from '@/hooks/api/useEmail';
 import { supabase } from '@/integrations/supabase/client';
 import { uploadInvoicePdf } from '@/lib/invoiceEmail';
+import { openCheckout } from '@/lib/openCheckout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -265,6 +266,20 @@ export default function InvoicesPage() {
       console.error('PDF generation error:', err);
       reportError(err, { module: 'invoices', action: 'generate_invoice_pdf' });
       toast.error(t('common.error'));
+    }
+  };
+
+  // The ref blocks a second click that arrives before the button re-renders.
+  const checkoutOpening = useRef(false);
+  const openStripeCheckout = async (invoiceId: string) => {
+    if (checkoutOpening.current) return;
+    checkoutOpening.current = true;
+    try {
+      await openCheckout(async () => (await createCheckout.mutateAsync(invoiceId)).checkout_url);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      checkoutOpening.current = false;
     }
   };
 
@@ -899,12 +914,7 @@ export default function InvoicesPage() {
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1" onClick={e => e.stopPropagation()}>
                     {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
-                      <Button variant="ghost" size="icon" title={tl(locale, 'Åbn Stripe-betaling', 'Open Stripe payment')} onClick={async () => {
-                        try {
-                          const checkout = await createCheckout.mutateAsync(invoice.id);
-                          window.open(checkout.checkout_url, '_blank', 'noopener,noreferrer');
-                        } catch (error) { toast.error(getErrorMessage(error)); }
-                      }}>
+                      <Button variant="ghost" size="icon" title={tl(locale, 'Åbn Stripe-betaling', 'Open Stripe payment')} disabled={createCheckout.isPending} onClick={() => openStripeCheckout(invoice.id)}>
                         <ExternalLink className="h-4 w-4" />
                       </Button>
                     )}

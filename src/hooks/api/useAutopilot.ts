@@ -1,3 +1,4 @@
+import { uniqueChannel } from '@/lib/realtime';
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,7 +44,7 @@ export function useWorkspaceEvents(limit = 50) {
   useEffect(() => {
     if (!companyId) return;
     const channel = supabase
-      .channel(`we-${companyId}`)
+      .channel(uniqueChannel(`we-${companyId}`))
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "workspace_events", filter: `company_id=eq.${companyId}` },
         () => qc.invalidateQueries({ queryKey: ["workspace-events", companyId] }))
       .subscribe();
@@ -94,7 +95,7 @@ export function useAutopilotActions() {
   useEffect(() => {
     if (!companyId) return;
     const channel = supabase
-      .channel(`aa-${companyId}`)
+      .channel(uniqueChannel(`aa-${companyId}`))
       .on("postgres_changes", { event: "*", schema: "public", table: "autopilot_actions", filter: `company_id=eq.${companyId}` },
         () => qc.invalidateQueries({ queryKey: ["autopilot-actions", companyId] }))
       .subscribe();
@@ -144,7 +145,7 @@ export function useEventTypeStream(companyId: string | undefined, types: string[
     if (!companyId) return;
     const acceptedTypes = typesKey ? typesKey.split(",") : [];
     const channel = supabase
-      .channel(`et-${companyId}-${typesKey}`)
+      .channel(uniqueChannel(`et-${companyId}-${typesKey}`))
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "workspace_events", filter: `company_id=eq.${companyId}` },
         (p) => {
           const ev = p.new as WorkspaceEvent;

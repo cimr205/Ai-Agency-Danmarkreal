@@ -1,3 +1,4 @@
+import { uniqueChannel } from '@/lib/realtime';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { invokeFunction } from '@/lib/functions';
@@ -128,7 +129,7 @@ export default function VoiceAgentPage() {
   useEffect(() => {
     if (!companyId) return;
     const channel = supabase
-      .channel(`voice-${companyId}`)
+      .channel(uniqueChannel(`voice-${companyId}`))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'voice_calls', filter: `company_id=eq.${companyId}` }, () => loadAll())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'voice_call_events', filter: `company_id=eq.${companyId}` }, (payload) => {
         const ev = payload.new as VoiceCallEvent;

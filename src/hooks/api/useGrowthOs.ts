@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { allRows } from '@/lib/allRows';
 
 // The growth_* tables are newer than the generated Database types, so this
 // module uses an untyped view of the same client. RLS still scopes every read
@@ -70,7 +71,13 @@ export function useGrowthActivity(limit = 100, agentId?: string) {
 export function useGrowthUsage(days = 30) {
   return useQuery({
     queryKey: ['growth-os', 'usage', days],
-    queryFn: () => rows<GrowthUsageRow>(db.from('growth_model_usage').select('*').gte('created_at', new Date(Date.now() - days * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(1000)),
+    queryFn: () => {
+      const since = new Date(Date.now() - days * 86_400_000).toISOString();
+      return allRows<GrowthUsageRow>(async (from, to) => ({
+        data: await rows<GrowthUsageRow>(db.from('growth_model_usage').select('*').gte('created_at', since).order('created_at', { ascending: false }).order('id').range(from, to)),
+        error: null,
+      }));
+    },
     refetchInterval: LIVE,
     retry: false,
   });

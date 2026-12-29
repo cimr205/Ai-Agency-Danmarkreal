@@ -4,7 +4,7 @@ import { SpeedInsights } from "@vercel/speed-insights/react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useParams, Outlet, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { useAuth } from "@/hooks/useAuth";
@@ -21,7 +21,8 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 const CookieConsentLazy = lazy(() => import("@/components/shared/CookieConsent").then(m => ({ default: m.CookieConsent })));
 import { useMyBlockedModules, pathToModule } from '@/hooks/api/useModuleAccess';
 import { SeoManager } from '@/components/SeoManager';
-import { reportError, withSentryRouting } from '@/lib/sentry';
+import { withSentryRouting } from '@/lib/sentry';
+import { createAppQueryClient } from '@/lib/appQueryClient';
 
 // Lazy-load ALL pages for fast initial load
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -132,30 +133,7 @@ const IntelligencePage = lazy(() => import("@/pages/app/workspace/IntelligencePa
 // instead of one transaction per customer id). Renders identically to <Routes>.
 const SentryRoutes = withSentryRouting(Routes);
 
-const queryClient = new QueryClient({
-  // Central error reporting for every query/mutation in the app. Only the
-  // first key segment is sent — later segments hold ids and search terms.
-  // Expected failures (validation, 4xx, RLS denials) are dropped in reportError.
-  queryCache: new QueryCache({
-    onError: (error, query) =>
-      reportError(error, { action: 'query', extra: { queryKey: String(query.queryKey[0] ?? '') } }),
-  }),
-  mutationCache: new MutationCache({
-    onError: (error, _variables, _context, mutation) =>
-      reportError(error, {
-        action: 'mutation',
-        extra: { mutationKey: String(mutation.options.mutationKey?.[0] ?? '') },
-      }),
-  }),
-  defaultOptions: {
-    queries: {
-      staleTime: 5 * 60 * 1000,      // 5 min — don't refetch fresh data
-      gcTime: 10 * 60 * 1000,         // 10 min cache
-      refetchOnWindowFocus: false,     // no flicker on tab switch
-      retry: 1,                        // fast fail
-    },
-  },
-});
+const queryClient = createAppQueryClient();
 
 // Minimal spinner for Suspense boundaries
 const PageLoader = () => (

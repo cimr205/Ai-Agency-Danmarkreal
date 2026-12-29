@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { DuplicateCustomerError, normalizeVat } from '@/lib/companyLookup';
 import { invokeFunction } from '@/lib/functions';
+import { allRows } from '@/lib/allRows';
 import type { Tables, Json, Enums, Database } from '@/integrations/supabase/types';
 
 export type Customer = Tables<'customers'>;
@@ -172,11 +173,12 @@ export function useInvoices() {
   return useQuery({
     queryKey: ['invoices'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await allRows((from, to) => supabase
         .from('invoices')
         .select('*, customers(name, email, country, customer_type, vat_number), quotes!invoices_quote_id_fkey(id, title, deal_id)')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to));
       // Supabase's TS inference doesn't resolve nested-select shapes from the
       // select string, so the join is cast once here to a hand-written type
       // instead of leaking `any` through every call site.
@@ -330,11 +332,12 @@ export function usePayments() {
   return useQuery({
     queryKey: ['payments'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await allRows((from, to) => supabase
         .from('payments')
         .select('*, invoices(invoice_number, amount, currency, status, customers(name))')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to));
       return data as unknown as PaymentWithInvoice[];
     },
   });

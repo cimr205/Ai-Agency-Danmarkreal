@@ -42,6 +42,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // used to call loadUser (and its profiles + user_roles queries) for the
   // same user, tripling those requests on every fresh load.
   const lastLoadedUserIdRef = useRef<string | null>(null);
+  const loadingUserIdRef = useRef<string | null>(null);
+  // Who the auth client says is signed in; the cache belongs to this user.
+  const sessionUserIdRef = useRef<string | null>(null);
 
   const fetchProfile = async (userId: string): Promise<UserProfile | null> => {
     const { data, error } = await supabase
@@ -62,23 +65,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const loadUser = async (userId: string, force = false) => {
-    if (!force && lastLoadedUserIdRef.current === userId) return;
-    lastLoadedUserIdRef.current = userId;
+    if (!force && (lastLoadedUserIdRef.current === userId || loadingUserIdRef.current === userId)) return;
+    loadingUserIdRef.current = userId;
     try {
       const [profile, userRoles] = await Promise.all([
         fetchProfile(userId),
         fetchRoles(userId),
       ]);
-      if (mountedRef.current) {
+      // A response for someone who has since signed out or been replaced.
+      if (mountedRef.current && sessionUserIdRef.current === userId) {
         setUser(profile);
         setRoles(userRoles);
+        // Only a successful load counts, so the next auth event retries a failed one.
+        lastLoadedUserIdRef.current = profile ? userId : null;
       }
     } catch (e) {
       // Ensure we still clear loading on error
       reportError(e, { module: 'auth', action: 'load_user_profile' });
     } finally {
+      if (loadingUserIdRef.current === userId) loadingUserIdRef.current = null;
       if (mountedRef.current) setIsLoading(false);
     }
+  };
+
+  /** Call for every session seen: drops the previous user's data and cache. */
+  const switchUser = (userId: string | null) => {
+    const previous = sessionUserIdRef.current;
+    if (previous === userId) return;
+    sessionUserIdRef.current = userId;
+    lastLoadedUserIdRef.current = null;
+    if (!previous) return;
+    // Query keys are not scoped by user, so the next one must start empty.
+    queryClient.clear();
+    setUser(null);
+    setRoles([]);
+    setIsLoading(!!userId);
   };
 
   const refreshProfile = async () => {
@@ -103,9 +124,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }, 8000);
 
-    // Handle pending company code logic
-    const handlePendingCode = async () => {
+    // Handle pending company code logic. Returns whether there was anything
+    // to apply; concurrent callers share one run.
+    let pending: Promise<boolean> | null = null;
+    const applyPendingCode = async () => {
       const pendingCode = localStorage.getItem('pending_company_code');
+      const pendingInviteToken = localStorage.getItem('pending_invite_token');
       if (pendingCode) {
         try {
           await supabase.rpc('join_company_by_code', { _code: pendingCode });
@@ -114,28 +138,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem('pending_company_id');
       }
 
-      const pendingInviteToken = localStorage.getItem('pending_invite_token');
       if (pendingInviteToken) {
         try {
           await supabase.rpc('accept_invitation', { invite_token: pendingInviteToken });
         } catch (e) { /* best effort — invalid/expired token, ignore */ }
         localStorage.removeItem('pending_invite_token');
       }
+      return !!(pendingCode || pendingInviteToken);
     };
+    const handlePendingCode = () =>
+      (pending ??= applyPendingCode().finally(() => { pending = null; }));
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    // The callback runs inside the Supabase client's auth lock: awaiting a
+    // Supabase call in it deadlocks, so that work is deferred.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-          await handlePendingCode();
-        }
-        // Use setTimeout to avoid potential Supabase deadlock on initial load
-        setTimeout(() => {
-          if (mountedRef.current) {
-            loadUser(session.user.id);
-          }
+        switchUser(session.user.id);
+        setTimeout(async () => {
+          const applied = (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')
+            ? await handlePendingCode()
+            : false;
+          // Joining a company changes the profile, so reload it then.
+          if (mountedRef.current) await loadUser(session.user.id, applied);
         }, 0);
       } else if (event === 'SIGNED_OUT') {
-        lastLoadedUserIdRef.current = null;
+        switchUser(null);
         if (mountedRef.current) {
           setUser(null);
           setRoles([]);
@@ -150,8 +177,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       initializedRef.current = true;
 
       if (session?.user) {
-        await handlePendingCode();
-        await loadUser(session.user.id);
+        switchUser(session.user.id);
+        const applied = await handlePendingCode();
+        await loadUser(session.user.id, applied);
       } else {
         if (mountedRef.current) setIsLoading(false);
       }

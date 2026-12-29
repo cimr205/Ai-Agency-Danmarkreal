@@ -1,15 +1,10 @@
 import type { InvoiceWithCustomer } from '@/hooks/api/useFinance';
-import { MS_DAY, type PriorityItem, type Tr } from './types';
-
-function startOfDay(d: Date): number {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-}
+import { daysSinceDue } from '@/lib/businessDate';
+import { type PriorityItem, type Tr } from './types';
 
 /** Days past due (positive) or until due (negative). Null when there is no due date. */
 export function daysPastDue(inv: Pick<InvoiceWithCustomer, 'due_date'>, now: Date): number | null {
-  if (!inv.due_date) return null;
-  const due = new Date(inv.due_date);
-  return Math.floor((startOfDay(now) - startOfDay(due)) / MS_DAY);
+  return inv.due_date ? daysSinceDue(inv.due_date, now) : null;
 }
 
 export function isOverdue(inv: Pick<InvoiceWithCustomer, 'status' | 'due_date'>, now: Date): boolean {

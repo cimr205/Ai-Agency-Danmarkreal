@@ -5,6 +5,7 @@ import { ilikeContains, quotedIlikeContains } from "@/lib/postgrestFilter";
 import type { Tables } from "@/integrations/supabase/types";
 import { t3 } from '@/lib/inlineI18n';
 import { lastContactAt } from '@/lib/clientIntelligence';
+import { allRows, allRowsIn } from '@/lib/allRows';
 import { invoicedInYear, isInvoicePastDue, isOpenInvoice } from '@/lib/invoiceStatus';
 
 type EmailSummary = Pick<Tables<"emails">, "id" | "subject" | "from_address" | "from_name" | "received_at" | "snippet">;
@@ -82,10 +83,10 @@ export function useClientGraph(customerId: string | undefined) {
       // Quoted, so a comma or parenthesis in the name cannot break the filter.
       const nameLike = quotedIlikeContains(customer.name);
 
-      const [dealsRes, invoicesRes, quotesRes, emailsRes, calRes, activitiesRes, tasksRes] = await Promise.all([
-        supabase.from("deals").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }),
-        supabase.from("invoices").select("*").eq("customer_id", customerId).order("issued_at", { ascending: false }),
-        supabase.from("quotes").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }),
+      const [deals, invoices, quotes, emailsRes, calRes, activitiesRes, tasksRes] = await Promise.all([
+        allRows<Tables<"deals">>((from, to) => supabase.from("deals").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }).order("id").range(from, to)),
+        allRows<Tables<"invoices">>((from, to) => supabase.from("invoices").select("*").eq("customer_id", customerId).order("issued_at", { ascending: false }).order("id").range(from, to)),
+        allRows<Tables<"quotes">>((from, to) => supabase.from("quotes").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }).order("id").range(from, to)),
         customerEmailLower
           ? supabase.from("emails")
               .select("id,subject,from_address,from_name,received_at,snippet")
@@ -114,13 +115,6 @@ export function useClientGraph(customerId: string | undefined) {
           .limit(50),
       ]);
 
-      if (dealsRes.error) throw dealsRes.error;
-      if (invoicesRes.error) throw invoicesRes.error;
-      if (quotesRes.error) throw quotesRes.error;
-
-      const deals = dealsRes.data ?? [];
-      const invoices = invoicesRes.data ?? [];
-      const quotes = quotesRes.data ?? [];
       const emails = (emailsRes.data ?? []) as EmailSummary[];
       const meetings = (calRes.data ?? []) as CalendarEventSummary[];
       const activities = activitiesRes.data ?? [];
@@ -128,10 +122,9 @@ export function useClientGraph(customerId: string | undefined) {
 
       // Payments tied to this customer's invoices
       const invoiceIds = invoices.map(i => i.id);
-      const paymentsRes = invoiceIds.length
-        ? await supabase.from("payments").select("*").in("invoice_id", invoiceIds).order("paid_at", { ascending: false })
-        : { data: [] as Tables<"payments">[], error: null };
-      const payments = paymentsRes.data ?? [];
+      const payments = await allRowsIn<Tables<"payments">>(invoiceIds, (ids, from, to) =>
+        supabase.from("payments").select("*").in("invoice_id", ids).order("paid_at", { ascending: false }).order("id").range(from, to));
+      payments.sort((a, b) => (b.paid_at ?? "").localeCompare(a.paid_at ?? ""));
 
       // Build timeline
       const tl: TimelineEvent[] = [];
