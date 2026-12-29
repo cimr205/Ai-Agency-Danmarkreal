@@ -1,6 +1,9 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { encryptMetaToken } from '../_shared/metaToken.ts'
+import { metaOAuthConfig, META_NOT_CONFIGURED } from '../_shared/metaOAuthConfig.ts'
+import { decryptMetaToken, encryptMetaToken } from '../_shared/metaToken.ts'
+import { connectPages, graphClient, listPages, removePages } from '../_shared/metaPages.ts'
+import { isCompanyManager } from '../_shared/roles.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -29,10 +32,9 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
     if (!auth) return json({ error: 'Unauthorized' }, 401)
     const url = Deno.env.get('SUPABASE_URL')!
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const appId = Deno.env.get('META_APP_ID')
-    const appSecret = Deno.env.get('META_APP_SECRET')
-    const redirectUri = Deno.env.get('META_REDIRECT_URI')
-    if (!appId || !appSecret || !redirectUri) return json({ error: 'Meta OAuth is not configured' }, 500)
+    const config = metaOAuthConfig()
+    if (!config) return json(META_NOT_CONFIGURED, 503)
+    const { appId, appSecret, redirectUri } = config
     const supabase = createClient(url, serviceKey, { auth: { persistSession: false } })
     const { data: { user }, error: authError } = await supabase.auth.getUser(auth.replace(/^Bearer\s+/i, ''))
     if (authError || !user) return json({ error: 'Unauthorized' }, 401)
@@ -44,6 +46,7 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
     if (!oauthState || oauthState.created_by !== user.id) return json({ error: 'Invalid or expired OAuth state' }, 400)
     const { data: profile } = await supabase.from('profiles').select('company_id').eq('user_id', user.id).single()
     if (!profile?.company_id || profile.company_id !== oauthState.company_id) return json({ error: 'OAuth tenant mismatch' }, 403)
+    if (!(await isCompanyManager(supabase, user.id))) return json({ error: 'Only an owner or admin can connect Meta' }, 403)
     const { data: consumed } = await supabase.from('oauth_states').update({ consumed_at: new Date().toISOString() })
       .eq('id', state).is('consumed_at', null).select('id').maybeSingle()
     if (!consumed) return json({ error: 'OAuth state was already consumed' }, 409)
@@ -67,8 +70,18 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
     const accessToken = longBody.access_token ?? shortBody.access_token
     const expiresIn = longBody.expires_in ?? shortBody.expires_in
     const me = await graph('me?fields=id,name', accessToken)
-    const accounts = await graph('me/adaccounts?fields=id,name,account_id,account_status,currency,business{id,name}&limit=100', accessToken)
+    // Someone who granted only Page permissions can still receive leads.
+    let accounts: { data?: Record<string, unknown>[] } = {}
+    try {
+      accounts = await graph('me/adaccounts?fields=id,name,account_id,account_status,currency,business{id,name}&limit=100', accessToken)
+    } catch (cause) {
+      console.error('Meta ad accounts could not be read', cause instanceof Error ? cause.message : String(cause))
+    }
     const encrypted = await encryptMetaToken(accessToken)
+    // What the person actually granted; they can untick permissions in the dialog.
+    const permissions = await graph('me/permissions', accessToken)
+    const grantedScopes = ((permissions.data ?? []) as Array<{ permission: string; status: string }>)
+      .filter((row) => row.status === 'granted').map((row) => row.permission)
 
     const { data: connection, error: connectionError } = await supabase.from('meta_connections').upsert({
       company_id: profile.company_id,
@@ -79,7 +92,7 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
       token_iv: encrypted.iv,
       token_key_version: 1,
       token_expires_at: expiresIn ? new Date(Date.now() + Number(expiresIn) * 1000).toISOString() : null,
-      granted_scopes: ['ads_read', 'ads_management', 'business_management'],
+      granted_scopes: grantedScopes,
       status: 'connected',
       connected_at: new Date().toISOString(),
       disconnected_at: null,
@@ -104,7 +117,21 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
       const { error } = await supabase.from('meta_ad_accounts').upsert(accountRows, { onConflict: 'company_id,account_id' })
       if (error) throw error
     }
-    return json({ success: true, status: 'connected', ad_accounts_count: accountRows.length })
+    // Lead routing. A failure here keeps the ad connection and is reported as
+    // zero Pages, which the app shows with a way to connect again.
+    let pageResult = { connected: 0, failed: 0, taken: 0 }
+    try {
+      const deps = { db: supabase, graph: graphClient(version), appId, companyId: profile.company_id }
+      const pages = await listPages(deps.graph, accessToken)
+      await removePages(deps, decryptMetaToken, pages.map((page) => page.id))
+      pageResult = await connectPages(deps, connection.id, pages, encryptMetaToken)
+    } catch (cause) {
+      console.error('Meta pages could not be connected', cause instanceof Error ? cause.message : String(cause))
+    }
+    return json({
+      success: true, status: 'connected', ad_accounts_count: accountRows.length,
+      pages_connected: pageResult.connected, pages_failed: pageResult.failed, pages_taken: pageResult.taken,
+    })
   } catch (cause) {
     console.error('meta-oauth-callback failed', cause instanceof Error ? cause.message : String(cause))
     return json({ error: 'Meta connection failed', detail: cause instanceof Error ? cause.message : String(cause) }, 500)

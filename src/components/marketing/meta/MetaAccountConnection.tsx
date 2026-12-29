@@ -58,6 +58,7 @@ export function MetaAccountConnection() {
   const [adAccounts, setAdAccounts] = useState<MetaAdAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [pages, setPages] = useState<{ page_id: string; page_name: string | null; leadgen_subscribed: boolean }[]>([]);
 
   const fetchConnection = useCallback(async () => {
     if (!companyId) return;
@@ -68,6 +69,10 @@ export function MetaAccountConnection() {
       const status = data as unknown as MetaConnection & { ad_accounts?: MetaAdAccount[] };
       setConnection(status.status === "disconnected" ? null : status);
       setAdAccounts(status.ad_accounts ?? []);
+      const { data: pageRows, error: pagesError } = await supabase
+        .from("meta_pages").select("page_id,page_name,leadgen_subscribed").order("page_name");
+      if (pagesError) throw pagesError;
+      setPages(pageRows ?? []);
     } catch {
       // silent
     } finally {
@@ -188,6 +193,31 @@ export function MetaAccountConnection() {
                 {cfg.label}
               </Badge>
             </div>
+
+            {/* Pages that deliver lead-form submissions */}
+            {isConnected && (
+              <div>
+                <p className="text-xs font-semibold text-foreground mb-2">{t('metaAds.leadPages')}</p>
+                {pages.length > 0 && (
+                  <div className="space-y-2">
+                    {pages.map((page) => (
+                      <div key={page.page_id} className="flex items-center justify-between p-2.5 rounded-md border border-border bg-muted/20">
+                        <p className="text-sm font-medium text-foreground">{page.page_name || page.page_id}</p>
+                        <Badge variant="outline" className="text-[10px]">
+                          {page.leadgen_subscribed ? t('metaAds.leadsOn') : t('metaAds.leadsOff')}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!pages.some((page) => page.leadgen_subscribed) && (
+                  <div className="flex items-center justify-between gap-3 mt-2">
+                    <p className="text-xs text-muted-foreground">{t('metaAds.noLeadPages')}</p>
+                    <Button size="sm" variant="outline" onClick={handleConnect}>{t('metaAds.reconnectForLeads')}</Button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Ad accounts */}
             {adAccounts.length > 0 && (

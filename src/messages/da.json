@@ -3001,6 +3001,11 @@
     "copyToUse": "Kopier til udklipsholder"
   },
   "metaAds": {
+    "leadPages": "Facebook-sider, der sender leads",
+    "leadsOn": "Modtager leads",
+    "leadsOff": "Modtager ikke leads",
+    "noLeadPages": "Ingen Facebook-side sender leads endnu. Forbind igen, og vælg de sider, du vil have leads fra.",
+    "reconnectForLeads": "Forbind igen",
     "funds": "MIDLER",
     "outstanding": "UDESTÅENDE",
     "spend30d": "FORBRUG (30 DAGE)",
@@ -3508,6 +3513,7 @@
     }
   },
   "errors": {
+    "metaNotConfigured": {"why": "Meta Ads er endnu ikke sat op på platformen.", "what": "Kontakt support for at få det aktiveret."},
     "generic": {
       "title": "Noget gik galt",
       "actionFallback": "Handlingen"

@@ -59,7 +59,13 @@ export async function processMetaLeadPayload(payload: MetaLeadPayload, { db, fet
         outcomes.push({ lead_id: leadId, status: "unresolved_connection" });
         continue;
       }
-      const lead = await fetchLead(leadId, connection);
+      // Lead forms belong to the Page, so its own token reads the submission.
+      const { data: page, error: pageError } = await db.from("meta_pages")
+        .select("page_access_token_ciphertext,page_token_iv").eq("page_id", pageId).eq("company_id", source.company_id).maybeSingle();
+      if (pageError) throw pageError;
+      const lead = await fetchLead(leadId, page?.page_access_token_ciphertext && page.page_token_iv
+        ? { access_token_ciphertext: page.page_access_token_ciphertext, token_iv: page.page_token_iv }
+        : connection);
       const fields = Array.isArray(lead.field_data) ? lead.field_data : [];
       const value = (...names: string[]) => {
         const row = fields.find((f) => names.includes(String(f.name ?? "").toLowerCase()));

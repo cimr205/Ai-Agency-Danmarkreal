@@ -155,3 +155,22 @@ describe('explainError — action context and details', () => {
     expect(explained.details.timestamp).toBeTruthy();
   });
 });
+
+describe('explainError — Meta Ads not set up', () => {
+  // Deployed functions still answer 500 without a code; newer ones 503 with it.
+  const variants = [
+    new AppError({ functionName: 'meta-oauth-start', status: 500, kind: 'http', serverMessage: 'Meta OAuth is not configured' }),
+    new AppError({ functionName: 'meta-oauth-callback', status: 503, kind: 'http', code: 'meta_not_configured' }),
+  ];
+
+  it('says it is not set up instead of asking the user to retry', () => {
+    for (const err of variants) {
+      expect(explainError(err, { locale: 'da' }).message).toBe(
+        'Meta Ads: Meta Ads er endnu ikke sat op på platformen. Kontakt support for at få det aktiveret.',
+      );
+      for (const locale of LOCALES) {
+        expect(explainError(err, { locale }).message).not.toMatch(/errors\.|try again|prøv igen|erneut/i);
+      }
+    }
+  });
+});

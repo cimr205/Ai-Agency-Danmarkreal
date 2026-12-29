@@ -7731,7 +7731,7 @@ export type Database = {
       }
       meta_webhook_sources: {
         Row: {
-          ad_account_id: string
+          ad_account_id: string | null
           company_id: string
           created_at: string
           id: string
@@ -7739,7 +7739,7 @@ export type Database = {
           page_id: string
         }
         Insert: {
-          ad_account_id: string
+          ad_account_id?: string | null
           company_id: string
           created_at?: string
           id?: string
@@ -7747,7 +7747,7 @@ export type Database = {
           page_id: string
         }
         Update: {
-          ad_account_id?: string
+          ad_account_id?: string | null
           company_id?: string
           created_at?: string
           id?: string
@@ -12680,6 +12680,17 @@ export type Database = {
           recipient_name: string
           sender_user_id: string
         }[]
+      }
+      claim_meta_page: {
+        Args: {
+          p_company_id: string
+          p_connection_id: string
+          p_page_id: string
+          p_page_name: string
+          p_token_ciphertext: string
+          p_token_iv: string
+        }
+        Returns: boolean
       }
       claim_workflow_runs: {
         Args: { p_limit?: number; p_worker: string }

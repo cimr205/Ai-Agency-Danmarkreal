@@ -109,13 +109,17 @@ export function explainError(err: unknown, context: ExplainErrorContext = {}): E
     const area = areaKey ? t(`errors.functionAreas.${areaKey}`) : getFunctionAreaName(err.functionName);
     const bucket = statusBucket(err.kind, err.status);
 
+    // A missing platform setup is not a passing fault, so "try again" would be
+    // wrong. The message match covers functions deployed without the code.
+    const metaNotConfigured = err.code === 'meta_not_configured' || err.serverMessage === 'Meta OAuth is not configured';
+
     // Codes whose server message is written for the end user (e.g. CVR
     // lookup quota used up) are shown as-is instead of the generic
     // "something went wrong on our side" text.
     const userFacingCode = err.code === 'QUOTA_EXCEEDED' || err.code === 'AI_MODEL_UNAVAILABLE';
     const serverWhy = bucket === 'badRequest' || userFacingCode ? sanitizeServerMessage(err.serverMessage) : undefined;
-    const why = serverWhy ?? t(`errors.status.${bucket}.why`);
-    const what = err.hint ? (/[.!?]$/.test(err.hint) ? err.hint : `${err.hint}.`) : t(`errors.status.${bucket}.what`);
+    const why = metaNotConfigured ? t('errors.metaNotConfigured.why') : serverWhy ?? t(`errors.status.${bucket}.why`);
+    const what = metaNotConfigured ? t('errors.metaNotConfigured.what') : err.hint ? (/[.!?]$/.test(err.hint) ? err.hint : `${err.hint}.`) : t(`errors.status.${bucket}.what`);
 
     // "Check the AI connection (AI connection)" said the area twice; only add
     // it when the action does not already name it.
