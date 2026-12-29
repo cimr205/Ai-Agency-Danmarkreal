@@ -5,31 +5,16 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { withSentry } from "../_shared/sentry.ts";
 import { watchNeedsRenewal, watchRequest } from "../_shared/gmailPush.ts";
+import { gmailAccessToken, type GmailTokenAccount } from "../_shared/gmailToken.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
-async function accessToken(db: Db, acc: { id: string; access_token: string; refresh_token: string | null; token_expires_at: string | null }) {
-  if (acc.token_expires_at && new Date(acc.token_expires_at).getTime() > Date.now() + 60_000) return acc.access_token;
-  if (!acc.refresh_token) return null;
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: Deno.env.get("GOOGLE_CLIENT_ID")!, client_secret: Deno.env.get("GOOGLE_CLIENT_SECRET")!,
-      refresh_token: acc.refresh_token, grant_type: "refresh_token",
-    }),
-  });
-  if (!res.ok) {
-    if (res.status === 400 || res.status === 401) await db.from("email_accounts").update({ status: "reconnect_required" }).eq("id", acc.id);
-    return null;
-  }
-  const t = await res.json() as { access_token: string; expires_in: number };
-  await db.from("email_accounts").update({ access_token: t.access_token, token_expires_at: new Date(Date.now() + t.expires_in * 1000).toISOString() }).eq("id", acc.id);
-  return t.access_token;
-}
+const accessToken = (db: Db, acc: GmailTokenAccount) =>
+  // Null is reported as token_unavailable; a revoked token also marks the mailbox.
+  gmailAccessToken(db, acc, { clientId: Deno.env.get("GOOGLE_CLIENT_ID")!, clientSecret: Deno.env.get("GOOGLE_CLIENT_SECRET")! }).catch(() => null);
 
 Deno.serve(withSentry("gmail-watch", async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);

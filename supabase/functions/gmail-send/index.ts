@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { requireActiveSubscription } from "../_shared/subscriptionGate.ts";
+import { GmailReconnectRequired, gmailAccessToken } from "../_shared/gmailToken.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -73,29 +74,15 @@ Deno.serve(withSentry("gmail-send", async (req) => {
     }
 
     // Refresh if needed
-    let accessToken = account.access_token;
-    if (account.token_expires_at && new Date(account.token_expires_at) < new Date()) {
-      const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
-      const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
-
-      const refreshRes = await fetch("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: GOOGLE_CLIENT_ID,
-          client_secret: GOOGLE_CLIENT_SECRET,
-          refresh_token: account.refresh_token,
-          grant_type: "refresh_token",
-        }),
-      });
-      const refreshData = await refreshRes.json();
-      if (refreshData.error) throw new Error("Token refresh failed");
-      accessToken = refreshData.access_token;
-
-      await supabaseAdmin.from("email_accounts").update({
-        access_token: accessToken,
-        token_expires_at: new Date(Date.now() + refreshData.expires_in * 1000).toISOString(),
-      }).eq("id", account.id);
+    let accessToken: string;
+    try {
+      accessToken = await gmailAccessToken(supabaseAdmin, account, { clientId: Deno.env.get("GOOGLE_CLIENT_ID")!, clientSecret: Deno.env.get("GOOGLE_CLIENT_SECRET")! });
+    } catch (e) {
+      if (!(e instanceof GmailReconnectRequired)) throw e;
+      return new Response(JSON.stringify({
+        error: "Gmail-forbindelsen er udløbet. Forbind Gmail igen. / The Gmail connection has expired. Reconnect Gmail.",
+        code: "GMAIL_RECONNECT_REQUIRED",
+      }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     // Helper: UTF-8 safe base64url encoding for Gmail API

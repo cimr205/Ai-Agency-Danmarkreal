@@ -4,8 +4,14 @@ import { GmailEmailProvider } from "../../supabase/functions/_shared/journey/pro
 function fakeDb() {
   const inserted: Array<Record<string, unknown>> = [];
   const acc = { id: "a1", user_id: "u1", email_address: "salg@firma.dk", access_token: "tok", refresh_token: "r", token_expires_at: new Date(Date.now() + 3600_000).toISOString(), provider: "gmail" };
-  const chain = () => { const b: Record<string, unknown> = {}; for (const k of ["select", "eq", "order", "limit"]) b[k] = () => b; b.maybeSingle = async () => ({ data: acc, error: null }); return b; };
-  return { inserted, db: { from: () => ({ ...chain(), insert: async (row: Record<string, unknown>) => { inserted.push(row); return { error: null }; } }) } };
+  const chain = (table: string) => {
+    const rows = table === "profiles" ? [{ user_id: "u1" }] : [acc];
+    const b: Record<string, unknown> = {};
+    for (const k of ["select", "eq", "order", "in"]) b[k] = () => b;
+    b.then = (resolve: (v: unknown) => void) => resolve({ data: rows, error: null });
+    return b;
+  };
+  return { inserted, db: { from: (table: string) => ({ ...chain(table), insert: async (row: Record<string, unknown>) => { inserted.push(row); return { error: null }; } }) } };
 }
 const mail = { companyId: "c1", customerId: "k1", to: "kunde@x.dk", subject: "Hej", body: "Tekst", messageId: "<journey-abc@ai-agency.dk>", actionId: "abc" };
 
