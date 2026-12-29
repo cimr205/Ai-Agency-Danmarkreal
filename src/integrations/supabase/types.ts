@@ -13076,6 +13076,7 @@ export type Database = {
         Returns: Json
       }
       create_phone_pairing_session: { Args: never; Returns: Json }
+      current_user_is_deactivated: { Args: never; Returns: boolean }
       deal_close_evidence: {
         Args: { _company_id: string; _deal_id: string }
         Returns: Json
@@ -14234,6 +14235,7 @@ export type Database = {
         }
       }
       reject_business_fact: { Args: { _id: string }; Returns: undefined }
+      reject_deactivated_user: { Args: never; Returns: undefined }
       reschedule_meeting: {
         Args: {
           _by?: string
@@ -14707,6 +14709,7 @@ export type Database = {
         Args: { _success: boolean; _webhook_id: string }
         Returns: undefined
       }
+      user_is_deactivated: { Args: { _user_id: string }; Returns: boolean }
       validate_activation_code: { Args: { _code: string }; Returns: string }
       void_invoice: {
         Args: {
