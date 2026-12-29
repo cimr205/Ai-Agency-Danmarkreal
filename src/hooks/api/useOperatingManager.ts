@@ -31,6 +31,7 @@ export interface OperatingSignal {
 export interface OperatingAction {
   id: string;
   action_type: string;
+  entity_type?: string | null;
   headline: string;
   status: "proposed" | "awaiting_approval" | "approved" | "executing" | "completed" | "executed" | "failed" | "rejected" | "cancelled" | "dismissed" | string;
   rationale: string | null;
