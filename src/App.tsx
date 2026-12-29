@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { tx } from "@/lib/inlineI18n";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import { Toaster } from "@/components/ui/toaster";
@@ -19,7 +20,7 @@ import RoleGate from "@/components/RoleGate";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 // CommandPalette removed — now embedded inside WorkspaceShell
 const CookieConsentLazy = lazy(() => import("@/components/shared/CookieConsent").then(m => ({ default: m.CookieConsent })));
-import { useMyBlockedModules, pathToModule } from '@/hooks/api/useModuleAccess';
+import { useMyModuleAccess, pathToModule } from '@/hooks/api/useModuleAccess';
 import { SeoManager } from '@/components/SeoManager';
 import { reportError, withSentryRouting } from '@/lib/sentry';
 
@@ -223,13 +224,25 @@ const ModuleAccessGuard = ({ children }: { children: ReactNode }) => {
   const params = useParams();
   const location = useLocation();
   const locale = isLocale(params.locale) ? params.locale : 'en';
-  const blockedModules = useMyBlockedModules();
+  const access = useMyModuleAccess();
 
   const base = `/${locale}/app/`;
   const relativePath = location.pathname.startsWith(base) ? location.pathname.slice(base.length) : '';
   const module = pathToModule(relativePath);
 
-  if (module && blockedModules.has(module)) {
+  // Not known yet, or the lookup failed: show neither the page nor a redirect.
+  if (module && access.isLoading) return <ContentLoader />;
+  if (module && access.isError) {
+    return (
+      <div role="alert" className="min-h-[40vh] grid place-items-center text-center">
+        <div className="space-y-3">
+          <p className="text-muted-foreground">{tx('Vi kunne ikke tjekke din adgang.', 'We could not check your access.')}</p>
+          <button type="button" className="text-primary underline" onClick={access.retry}>{tx('Prøv igen', 'Try again')}</button>
+        </div>
+      </div>
+    );
+  }
+  if (module && access.blocked.has(module)) {
     return <Navigate to={`/${locale}/app/dashboard`} replace />;
   }
   return <>{children}</>;

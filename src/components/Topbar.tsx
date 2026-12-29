@@ -1,5 +1,7 @@
 import { Search, LogOut, Sun, Moon, User, Settings, Sparkles, Menu } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
+import { toast } from 'sonner';
+import { tx } from '@/lib/inlineI18n';
 import LanguagePicker from '@/components/LanguagePicker';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -110,7 +112,7 @@ export default function Topbar() {
               <Sparkles className="h-4 w-4 mr-2" /> {t('profile.setupWizard')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive" onClick={async () => { await logout(); navigate(`/${locale}/auth/login`); }}>
+            <DropdownMenuItem className="text-destructive" onClick={async () => { try { await logout(); navigate(`/${locale}/auth/login`); } catch { toast.error(tx('Du blev ikke logget ud. Prøv igen.', 'You were not signed out. Try again.')); } }}>
               <LogOut className="h-4 w-4 mr-2" /> {t('common.signOut')}
             </DropdownMenuItem>
           </DropdownMenuContent>

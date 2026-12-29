@@ -23,7 +23,6 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [rememberMe, setRememberMe] = useState(() => localStorage.getItem('remember_me') === 'true');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const stuckTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
@@ -124,11 +123,7 @@ export default function LoginPage() {
               <PasswordInput id="password" autoComplete="current-password" placeholder={t('auth.password')} value={password} onChange={e => setPassword(e.target.value)} required minLength={8} aria-invalid={!!errors.password} className="h-11" />
               {errors.password && <p className="text-xs text-destructive mt-1">{errors.password}</p>}
             </div>
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={rememberMe} onChange={e => { setRememberMe(e.target.checked); localStorage.setItem('remember_me', String(e.target.checked)); }} className="rounded border-border" />
-                <span className="text-xs text-muted-foreground">{t('auth.rememberMe')}</span>
-              </label>
+            <div className="flex items-center justify-end">
               <Link to={`/${locale}/auth/forgot-password`} className="text-xs text-primary hover:underline">
                 {t('auth.forgotPassword')}
               </Link>

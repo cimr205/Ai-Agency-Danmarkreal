@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { NavLink as RouterNavLink, useNavigate, useParams, useLocation } from "react-router-dom";
 import { isLocale, useI18n } from "@/lib/i18n";
+import { toast } from 'sonner';
+import { tx } from '@/lib/inlineI18n';
 import { useAuth } from "@/hooks/useAuth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
@@ -202,7 +204,7 @@ function RailContent({ onNavigate, collapsed, onToggleCollapse }: { onNavigate?:
             <DropdownMenuItem onClick={() => navigate(`${base}/settings/profile`)}><User className="mr-2" size={16} /> {t("nav.profile") || "Profil"}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate(`${base}/settings/company`)}><GearSix className="mr-2" size={16} /> {t("nav.settings") || "Indstillinger"}</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={async () => { try { await logout(); } finally { navigate(`/${locale}/auth/login`, { replace: true }); } }} className="text-destructive focus:text-destructive"><SignOut className="mr-2" size={16} /> {t("common.signOut") || "Log ud"}</DropdownMenuItem>
+            <DropdownMenuItem onClick={async () => { try { await logout(); navigate(`/${locale}/auth/login`, { replace: true }); } catch { toast.error(tx('Du blev ikke logget ud. Prøv igen.', 'You were not signed out. Try again.')); } }} className="text-destructive focus:text-destructive"><SignOut className="mr-2" size={16} /> {t("common.signOut") || "Log ud"}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         {onToggleCollapse && (
