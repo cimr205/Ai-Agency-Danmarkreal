@@ -2,6 +2,8 @@ import { withSentry } from "../_shared/sentry.ts";
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
+import { isCompanyManager } from "../_shared/roles.ts";
+import { isSafeWebhookUrl, readCapped, safeFetch } from "../_shared/safeFetch.ts";
 
 const MAX_RETRIES = 3;
 const RETRY_DELAYS = [1000, 5000, 15000]; // ms
@@ -17,7 +19,16 @@ Deno.serve(withSentry("webhook-dispatch", async (req) => {
     // never trust a client-supplied company_id here.
     const auth = await requireCompanyAuth(req);
     if (auth instanceof Response) return auth;
-    const { supabase, companyId: company_id } = auth;
+    const { supabase, user, companyId: company_id } = auth;
+
+    // Deliveries are signed with the company's secret, so a receiver trusts
+    // them as coming from the company. Only those who may manage webhooks can
+    // send one.
+    if (!(await isCompanyManager(supabase, user.id))) {
+      return new Response(JSON.stringify({ error: "Only an owner or admin can send webhook events" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const { event, data, test_webhook_id } = await req.json();
 
@@ -80,28 +91,6 @@ Deno.serve(withSentry("webhook-dispatch", async (req) => {
   }
 }));
 
-// Tenant-supplied webhook URLs are fetched from our edge runtime, so they
-// must not be able to reach loopback/link-local/private networks (SSRF) or
-// use plain http. Hostnames are checked literally; IP literals are checked
-// against the private ranges.
-export function isSafeWebhookUrl(raw: string): boolean {
-  let url: URL;
-  try { url = new URL(raw); } catch { return false; }
-  if (url.protocol !== "https:") return false;
-  if (url.username || url.password) return false;
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return false;
-  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    if (a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224) return false;
-  }
-  if (host.includes(":")) {
-    if (host === "::" || host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80") || host.startsWith("::ffff:")) return false;
-  }
-  return true;
-}
-
 async function deliverWithRetry(
   supabase: SupabaseClient,
   webhook: { id: string; url: string; secret_key: string | null },
@@ -153,16 +142,15 @@ async function deliverWithRetry(
         headers["X-Webhook-Signature-V2"] = hex(await crypto.subtle.sign("HMAC", key, encoder.encode(`${ts}.${body}`)));
       }
 
-      const res = await fetch(webhook.url, {
+      const res = await safeFetch(webhook.url, {
         method: "POST",
         headers,
         body: JSON.stringify(payload),
         signal: controller.signal,
-        redirect: "manual",
       });
 
       lastStatusCode = res.status;
-      lastBody = (await res.text()).slice(0, 1000);
+      lastBody = await readCapped(res, 1000);
 
       if (res.ok) {
         // Log success

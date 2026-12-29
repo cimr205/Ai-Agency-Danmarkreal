@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
 import { requireActiveSubscription } from "../_shared/subscriptionGate.ts";
+import { safeFetch } from "../_shared/safeFetch.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -306,7 +307,7 @@ async function executeTool(
           data: Object.fromEntries((wf.payload_fields || ["name", "email"]).map((f: string) => [f, `test_${f}`])),
         };
         try {
-          const resp = await fetch(wf.webhook_url, {
+          const resp = await safeFetch(wf.webhook_url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(testPayload),
