@@ -46,6 +46,8 @@ import { reportError } from '@/lib/sentry';
 import { dateLocaleTag, t3, tl } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
 import { isInvoicePastDue } from '@/lib/invoiceStatus';
+import { invoiceTotals, linesIncludeVat } from '@/lib/invoiceMath';
+import { useQueryClient } from '@tanstack/react-query';
 
 type Lead = LeadWithOwner;
 
@@ -96,7 +98,6 @@ function buildPdfData(invoice: InvoiceWithCustomer, company: Company | null | un
   };
 }
 
-const roundOre = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 // Without a due date an invoice can never become "overdue", so default to
 // the usual Danish 14 days net when none is picked.
 const defaultDueDate = () => {
@@ -106,6 +107,8 @@ const defaultDueDate = () => {
 };
 
 export default function InvoicesPage() {
+  const [confirmPaid, setConfirmPaid] = useState<InvoiceWithCustomer | null>(null);
+  const queryClient = useQueryClient();
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const formatCurrency = useFormatCurrency();
@@ -229,7 +232,8 @@ export default function InvoicesPage() {
       const { error: uploadErr } = await supabase.storage.from('company-logos').upload(path, file, { upsert: true });
       if (uploadErr) throw uploadErr;
       const { data: urlData } = supabase.storage.from('company-logos').getPublicUrl(path);
-      await supabase.from('companies').update({ logo_url: urlData.publicUrl }).eq('id', company.id);
+      const { error: saveErr } = await supabase.from('companies').update({ logo_url: urlData.publicUrl }).eq('id', company.id).select('id').single();
+      if (saveErr) throw saveErr;
       refetchCompany();
       toast.success(t('pages.invoices.logoUploaded'));
     } catch {
@@ -361,10 +365,7 @@ export default function InvoicesPage() {
   // All money is rounded to øre (2 decimals) so stored subtotal + vat_amount
   // always equals amount — previously vat_amount was saved unrounded
   // (e.g. 24.9975) and drifted from the total in exports/accounting sync.
-  const lineSubtotal = roundOre(lines.reduce((s, l) => s + l.total, 0));
-  const subtotal = roundOre(priceMode === 'incl' ? lineSubtotal / (1 + vatInfo.rate / 100) : lineSubtotal);
-  const vatAmount = roundOre(subtotal * (vatInfo.rate / 100));
-  const totalAmount = roundOre(subtotal + vatAmount);
+  const { lineSum: lineSubtotal, subtotal, vatAmount, total: totalAmount } = invoiceTotals(lines, vatInfo.rate, priceMode === 'incl');
 
   const updateLine = (index: number, field: keyof InvoiceLine, value: string | number) => {
     const updated = [...lines];
@@ -908,7 +909,7 @@ export default function InvoicesPage() {
                         <ExternalLink className="h-4 w-4" />
                       </Button>
                     )}
-                    {invoice.status !== 'paid' && (
+                    {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
                       // Registers a payment for the full remaining amount, so ask
                       // first — it used to happen on a single stray click, even
                       // on drafts that were never sent.
@@ -1041,6 +1042,29 @@ export default function InvoicesPage() {
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={!!confirmPaid} onOpenChange={(open) => { if (!open) setConfirmPaid(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('pages.invoices.confirmMarkPaidTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('pages.invoices.confirmMarkPaidDesc')} ({confirmPaid?.invoice_number} · {formatCurrency(Number(confirmPaid?.amount || 0))}){confirmPaid?.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={async () => {
+              const invoice = confirmPaid;
+              if (!invoice) return;
+              try {
+                await updateStatus.mutateAsync({ id: invoice.id, status: 'paid' });
+                setSelectedInvoice(current => current && current.id === invoice.id ? { ...current, status: 'paid' } : current);
+                toast.success(t3('Markeret som betalt', 'Marked as paid', 'Als bezahlt markiert'));
+              } catch { toast.error(t('common.error')); }
+            }}>{t('profile.markAsPaid')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Invoice detail Sheet with edit */}
       <Sheet open={!!selectedInvoice} onOpenChange={(open) => { if (!open) { setSelectedInvoice(null); setEditingInvoice(null); } }}>
         <SheetContent className="sm:max-w-lg overflow-y-auto">
@@ -1056,8 +1080,10 @@ export default function InvoicesPage() {
                 {/* Status & actions */}
                 <div className="flex items-center gap-3">
                   <StatusBadge status={effStatus(selectedInvoice)} label={statusLabels[effStatus(selectedInvoice)]} />
-                  {selectedInvoice.status !== 'paid' && (
+                  {selectedInvoice.status !== 'paid' && selectedInvoice.status !== 'cancelled' && (
                     <Select value={selectedInvoice.status} onValueChange={async (v) => {
+                      // Marking paid registers a payment: same confirmation as in the list.
+                      if (v === 'paid') { setConfirmPaid(selectedInvoice); return; }
                       try {
                         await updateStatus.mutateAsync({ id: selectedInvoice.id, status: v });
                         setSelectedInvoice({ ...selectedInvoice, status: v as InvoiceWithCustomer['status'] });
@@ -1252,16 +1278,16 @@ export default function InvoicesPage() {
                     setSavingEdit(true);
                     try {
                       const editLines = editingInvoice.editLines;
-                      const editSubtotal = roundOre(editLines.reduce((s, l) => s + l.total, 0));
-                      const editVatRate = editingInvoice.vat_rate || 25;
-                      const editVatAmount = roundOre(editSubtotal * (editVatRate / 100));
-                      const editTotal = roundOre(editSubtotal + editVatAmount);
+                      if (editLines.some(l => !l.description.trim() || l.total <= 0)) { toast.error(t('pages.invoices.lineInvalid')); return; }
+                      const editVatRate = editingInvoice.vat_rate ?? 25;
+                      const inclusive = linesIncludeVat({ ...editingInvoice, lines: (editingInvoice.lines as unknown as InvoiceLine[]) || [] });
+                      const totals = invoiceTotals(editLines, editVatRate, inclusive);
 
                       const { error } = await supabase.from('invoices').update({
                         lines: editLines as unknown as Tables<'invoices'>['lines'],
-                        subtotal: editSubtotal,
-                        vat_amount: editVatAmount,
-                        amount: editTotal,
+                        subtotal: totals.subtotal,
+                        vat_amount: totals.vatAmount,
+                        amount: totals.total,
                         due_date: editingInvoice.editDueDate || defaultDueDate(),
                         notes: editingInvoice.editNotes || null,
                       }).eq('id', editingInvoice.id);
@@ -1269,7 +1295,7 @@ export default function InvoicesPage() {
                       toast.success(t('common.saved') || 'Gemt');
                       setEditingInvoice(null);
                       setSelectedInvoice(null);
-                      window.location.reload();
+                      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
                     } catch (err) {
                       toast.error(getErrorMessage(err) || t('common.error'));
                     } finally {

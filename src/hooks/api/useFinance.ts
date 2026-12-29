@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { DuplicateCustomerError, normalizeVat } from '@/lib/companyLookup';
 import { invokeFunction } from '@/lib/functions';
@@ -294,14 +295,18 @@ export function useUpdateInvoiceStatus() {
       if (status === 'sent') update = update.not('status', 'in', '(paid,cancelled)');
       const { data, error } = await update.select().maybeSingle();
       if (error) throw error;
+      // No row means the invoice changed meanwhile (paid or cancelled elsewhere).
+      if (!data) throw new Error('Invoice was not updated');
       return data;
     },
     // Marking paid registers a payment row, so the Payments page (and the
     // finance dashboards) must refetch too — they used to keep showing the
     // stale list until a full page reload.
+    onError: () => qc.invalidateQueries({ queryKey: ['invoices'] }),
     onSuccess: (_data, { id, status }) => {
       if (status === 'paid' || status === 'cancelled') void closePaymentLink(id);
       qc.invalidateQueries({ queryKey: ['invoices'] });
+      qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       qc.invalidateQueries({ queryKey: ['payments'] });
     },
   });
@@ -342,19 +347,25 @@ export function usePayments() {
 
 export function useCreatePayment() {
   const qc = useQueryClient();
+  // Same key for a repeat of the same attempt, so a lost answer cannot book it twice.
+  const attempt = useRef<{ signature: string; key: string } | null>(null);
   return useMutation({
     mutationFn: async (input: { invoice_id: string; amount: number; payment_method?: string; status?: string }) => {
+      const signature = `${input.invoice_id}:${input.amount}:${input.payment_method || 'manual'}`;
+      if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
       const { data, error } = await supabase.rpc('register_invoice_payment', {
         p_invoice_id: input.invoice_id,
         p_amount: input.amount,
         p_payment_method: input.payment_method || 'manual',
-        p_idempotency_key: crypto.randomUUID(),
+        p_idempotency_key: attempt.current.key,
       });
       if (error) throw error;
       return data;
     },
     onSuccess: (_data, { invoice_id }) => {
+      attempt.current = null;
       void closePaymentLink(invoice_id);
+      qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       qc.invalidateQueries({ queryKey: ['payments'] });
       qc.invalidateQueries({ queryKey: ['invoices'] });
     },
