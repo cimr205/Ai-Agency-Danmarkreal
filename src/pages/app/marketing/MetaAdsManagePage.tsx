@@ -7,6 +7,7 @@ import { MetaAdSetsTable } from "@/components/marketing/meta/MetaAdSetsTable";
 import { MetaAdsTable } from "@/components/marketing/meta/MetaAdsTable";
 import { MetaAIRecommendations } from "@/components/marketing/meta/MetaAIRecommendations";
 import { MetaAIAdGenerator } from "@/components/marketing/meta/MetaAIAdGenerator";
+import { MetaStrategies } from "@/components/marketing/meta/MetaStrategies";
 import { MetaReports } from "@/components/marketing/meta/MetaReports";
 import { MetaQuickAnalyst } from "@/components/marketing/meta/MetaQuickAnalyst";
 import { MetaPerformanceCharts } from "@/components/marketing/meta/MetaPerformanceCharts";
@@ -16,7 +17,7 @@ import { Plus } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SegmentedControl } from "@/components/workspace/SegmentedControl";
 
-type MetaSection = "overview" | "campaigns" | "adsets" | "insights" | "reports" | "media";
+type MetaSection = "overview" | "campaigns" | "adsets" | "insights" | "strategies" | "reports" | "media";
 
 export default function MetaAdsManagePage() {
   const { t } = useI18n();
@@ -28,6 +29,7 @@ export default function MetaAdsManagePage() {
     { value: "campaigns", label: t('pages.meta.campaigns') },
     { value: "adsets", label: t('pages.meta.adSets') },
     { value: "insights", label: t('pages.meta.insights') },
+    { value: "strategies", label: t('metaStrategies.tab') },
     { value: "reports", label: t('pages.meta.reports') },
     { value: "media", label: t('pages.meta.aiMedia') },
   ];
@@ -75,6 +77,7 @@ export default function MetaAdsManagePage() {
           </div>
         )}
 
+        {activeSection === "strategies" && <MetaStrategies />}
         {activeSection === "reports" && <MetaReports />}
         {activeSection === "media" && <AiMediaContent />}
       </div>

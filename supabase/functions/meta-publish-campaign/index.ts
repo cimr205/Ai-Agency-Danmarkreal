@@ -12,6 +12,8 @@ const corsHeaders = {
 
 const META_API_VERSION = Deno.env.get("META_GRAPH_VERSION") || "v26.0";
 const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`;
+// New campaigns never start spending by themselves; a person switches them on.
+const PUBLISH_STATUS = "PAUSED";
 
 serve(withSentry("meta-publish-campaign", async (req) => {
   if (req.method === "OPTIONS")
@@ -77,7 +79,6 @@ serve(withSentry("meta-publish-campaign", async (req) => {
       daily_budget,
       campaign_daily_budget,
       budget_level,
-      status,
       start_time,
       end_time,
       targeting,
@@ -87,6 +88,9 @@ serve(withSentry("meta-publish-campaign", async (req) => {
     } = body;
 
     if (!idempotency_key) throw new Error("Missing idempotency_key.");
+    // Budgets are whole minor units (øre); never invent one.
+    const budget = budget_level === "campaign" ? campaign_daily_budget : daily_budget;
+    if (!Number.isInteger(budget) || budget <= 0) throw new Error("Angiv et dagsbudget større end 0.");
 
     // Has this exact publish attempt already run? Return the cached result
     // instead of creating a second live campaign. A concurrent attempt
@@ -139,7 +143,7 @@ serve(withSentry("meta-publish-campaign", async (req) => {
     const campaignParams = new URLSearchParams({
       name: campaign_name,
       objective: objective || "OUTCOME_TRAFFIC",
-      status: status || "ACTIVE",
+      status: PUBLISH_STATUS,
       special_ad_categories: "[]",
       is_budget_schedule_enabled: "false",
     });
@@ -175,13 +179,13 @@ serve(withSentry("meta-publish-campaign", async (req) => {
                          objective === "OUTCOME_LEADS" ? "LEAD_GENERATION" :
                          objective === "OUTCOME_SALES" ? "OFFSITE_CONVERSIONS" :
                          objective === "OUTCOME_AWARENESS" ? "REACH" : "LINK_CLICKS",
-      status: status || "ACTIVE",
+      status: PUBLISH_STATUS,
       targeting: JSON.stringify(targeting || { geo_locations: { countries: ["DK"] }, age_min: 18, age_max: 65 }),
     };
 
     // Only set daily_budget on ad set if not using campaign-level budget
     if (!isCampaignBudget) {
-      adSetBody.daily_budget = daily_budget || 5000;
+      adSetBody.daily_budget = daily_budget;
     }
 
     if (start_time) adSetBody.start_time = start_time;
@@ -279,7 +283,7 @@ serve(withSentry("meta-publish-campaign", async (req) => {
       name: `${campaign_name} – Ad`,
       adset_id: adSetId,
       creative: JSON.stringify({ creative_id: creativeId }),
-      status: status || "ACTIVE",
+      status: PUBLISH_STATUS,
     });
 
     const adRes = await fetch(`${META_API_BASE}/act_${adAccountId}/ads`, {
@@ -315,7 +319,7 @@ serve(withSentry("meta-publish-campaign", async (req) => {
       ad_set_id: adSetId,
       creative_id: creativeId,
       ad_id: adData.id,
-      status: status || "ACTIVE",
+      status: PUBLISH_STATUS,
       scheduled: !!schedule,
     };
 

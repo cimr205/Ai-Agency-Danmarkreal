@@ -13,6 +13,7 @@ const VideoStudioPage = lazy(() => import('./VideoStudioPage'));
 // reference image; the old AiMediaPage was Danish-only with no upload, so
 // Studio had no way to upload a file at all.
 const AiMediaContent = lazy(() => import('@/components/marketing/AiMediaContent'));
+const UgcCalendarPage = lazy(() => import('./UgcCalendarPage'));
 
 const TAB_LOADER = (
   <div className="space-y-4">
@@ -23,7 +24,7 @@ const TAB_LOADER = (
   </div>
 );
 
-type StudioTab = 'editor' | 'generate';
+type StudioTab = 'editor' | 'generate' | 'calendar';
 
 /** Unified entry point for Video Studio (editing) and the AI image/video
  * generator — previously two separate sidebar items. The video editor
@@ -32,7 +33,7 @@ type StudioTab = 'editor' | 'generate';
  * squeeze it under extra padding. */
 export default function StudioPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useState<StudioTab>('editor');
+  const [tab, setTab] = useState<StudioTab>(() => (new URLSearchParams(window.location.search).has('state') ? 'calendar' : 'editor'));
   const [editorOpen, setEditorOpen] = useState(false);
 
   if (editorOpen) {
@@ -58,6 +59,7 @@ export default function StudioPage() {
         options={[
           { value: 'editor', label: t('studio.editorTab') || 'Editor' },
           { value: 'generate', label: t('studio.generateTab') || 'AI Generate' },
+          { value: 'calendar', label: t('studio.calendarTab') },
         ]}
       />
 
@@ -68,7 +70,7 @@ export default function StudioPage() {
           </Suspense>
         ) : (
           <Suspense fallback={TAB_LOADER}>
-            <AiMediaContent />
+            {tab === 'calendar' ? <UgcCalendarPage /> : <AiMediaContent />}
           </Suspense>
         )}
       </div>

@@ -234,3 +234,26 @@ test("worker crash recovery: a stale 'scheduling' post re-reads its publication 
   assert.equal(server.calls("POST", /\/publications$/).length, 1);
   assert.equal(server.calls("POST", /publish-now$/).length, 1);
 });
+
+test("an AUTO-approved post is not sent after the account leaves AUTO", async () => {
+  const { store, server } = setup();
+  store.addPost({ id: "p1", company_id: "co-a", social_account_id: "acct-a", approved_at: "2026-12-12T09:00:00Z" });
+  const r = await publishPost("co-a", "p1", workerDeps(store, server));
+  assert.equal(r.outcome, "blocked");
+  assert.equal(server.log.length, 0);
+  // It is handed to a person instead of staying 'approved'.
+  assert.equal(store.posts.get("p1")!.status, "awaiting_approval");
+});
+
+test("two status syncs ask OpenPost to retry a failed rendition only once", async () => {
+  const { store, server } = setup();
+  store.addPost({ id: "p1", company_id: "co-a", social_account_id: "acct-a" });
+  const deps = workerDeps(store, server);
+  await publishPost("co-a", "p1", deps);
+  server.renditionState["acc_acct-a"] = { error_code: "rate_limited", error_retryable: true, delivery: { state: "retrying" } };
+  await Promise.all([syncPostStatus("co-a", "p1", deps), syncPostStatus("co-a", "p1", deps)]);
+  assert.equal(server.calls("POST", /\/retry$/).length, 1);
+  // A later run that still sees the old failure does not ask again.
+  await syncPostStatus("co-a", "p1", deps);
+  assert.equal(server.calls("POST", /\/retry$/).length, 1);
+});

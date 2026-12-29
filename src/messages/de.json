@@ -3672,7 +3672,8 @@
   "studio": {
     "editorTab": "Editor",
     "generateTab": "KI-Generierung",
-    "pageDescription": "Bearbeite und erstelle Video- und Bildinhalte, ohne die Plattform zu verlassen."
+    "pageDescription": "Bearbeite und erstelle Video- und Bildinhalte, ohne die Plattform zu verlassen.",
+    "calendarTab": "Videokalender"
   },
   "growthOs": {
     "subtitle": "35 Spezialisten, unabhängige Prüfung und kontrolliertes Lernen. Der Status stammt nur aus gespeicherten Daten.",
@@ -5374,6 +5375,254 @@
       "recipients": "Die Daten können von Anbietern für Betrieb, Datenbank und Hosting verarbeitet werden sowie, falls das Unternehmen sie nutzt, für E-Mail, SMS und künstliche Intelligenz. Einige Anbieter können Daten außerhalb der EU/des EWR verarbeiten. Schreiben Sie an {email}, um zu erfahren, welche und auf welcher Grundlage.",
       "keep": "Die Daten werden so lange gespeichert, wie es für die Anfrage und eine etwaige Kundenbeziehung nötig ist und wie das Gesetz es verlangt, etwa Buchführungsvorschriften für Rechnungen.",
       "rights": "Sie können Auskunft, Berichtigung, Löschung oder Einschränkung verlangen, widersprechen und Ihre Daten erhalten, indem Sie an {email} schreiben. Sie können sich bei der dänischen Datenschutzbehörde beschweren (datatilsynet.dk)."
+    }
+  },
+  "ugc": {
+    "notGeneratingYet": "Hier planen Sie Videos, genehmigen Text und Video und bestimmen, wann sie erscheinen. Die neuen Funktionen arbeiten, sobald Video-Engine und Instagram eingerichtet sind.",
+    "planTitle": "Ihr Plan",
+    "videosPerWeek": "Videos pro Woche",
+    "fewer": "Weniger Videos",
+    "more": "Mehr Videos",
+    "tooFewSlots": "Mit den gewählten Tagen und Zeiten ist nur Platz für {max} pro Woche.",
+    "days": "Wochentage",
+    "times": "Uhrzeiten (dänische Zeit)",
+    "time": "Uhrzeit",
+    "addTime": "Uhrzeit hinzufügen",
+    "removeTime": "Uhrzeit entfernen",
+    "brief": "Worum sollen die Videos gehen?",
+    "briefPlaceholder": "Z. B. wir sind ein kleiner Maurerbetrieb in Aarhus und möchten mehr Badaufträge.",
+    "paused": "Plan pausieren",
+    "save": "Plan speichern",
+    "saved": "Plan gespeichert",
+    "planReadOnly": "Nur Inhaber, Administratoren und Manager können den Plan ändern.",
+    "calendarTitle": "Die nächsten 4 Wochen",
+    "empty": "Keine Videos geplant. Speichern Sie einen Plan, um den Kalender zu füllen.",
+    "noTopic": "Noch kein Thema",
+    "edit": "Bearbeiten",
+    "close": "Schließen",
+    "approve": "Genehmigen",
+    "remove": "Video entfernen",
+    "when": "Veröffentlichungszeit (dänische Zeit)",
+    "topic": "Thema",
+    "script": "Skript",
+    "saveVideo": "Video speichern",
+    "loadFailed": "Der Kalender konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "status": {
+      "planned": "Geplant",
+      "scripted": "Skript fertig",
+      "approved": "Genehmigt",
+      "cancelled": "Entfernt"
+    },
+    "error": {
+      "ugc_forbidden": "Ihre Rolle darf diese Aktion nicht ausführen.",
+      "ugc_time_in_past": "Wählen Sie eine Zeit in der Zukunft.",
+      "ugc_changed_meanwhile": "Das Video wurde inzwischen geändert. Versuchen Sie es erneut.",
+      "ugc_script_missing": "Schreiben Sie vor der Genehmigung ein Skript.",
+      "generic": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
+      "ugc_time_taken": "Zu dieser Zeit gibt es bereits ein Video."
+    },
+    "draft": "Entwurf mit KI",
+    "draftNote": "KI-Entwürfe stammen von kostenlosen Modellen, die Eingaben speichern können. Gesendet werden Firmenname, Planbeschreibung und die letzten 10 Themen. Keine personenbezogenen Daten eingeben. Entwurf vor dem Speichern prüfen.",
+    "draftFailed": "Die KI konnte gerade keinen Entwurf erstellen. Versuchen Sie es gleich noch einmal.",
+    "duplicateTimes": "Dieselbe Uhrzeit ist doppelt angegeben.",
+    "planConflict": "Jemand anderes hat den Plan geändert. Vor dem Speichern neu laden.",
+    "reload": "Neuen Plan laden",
+    "itemConflict": "Jemand anderes hat dieses Video geändert. Schließen und erneut öffnen.",
+    "draftLimit": "Das Monatslimit für KI-Entwürfe ist erreicht.",
+    "engine": {
+      "presenters": "Person im Video",
+      "noPresenters": "Noch keine Person hinzugefügt.",
+      "source": {
+        "own": "Eigenes Gesicht",
+        "generated": "KI-Person (existiert nicht)"
+      },
+      "withdraw": "Zurückziehen und Bild löschen",
+      "ownFace": "Eigenes Gesicht verwenden",
+      "presenterName": "Name",
+      "photo": "Bild Ihres Gesichts",
+      "consent": "Dies ist ein Bild von mir, und ich erlaube, dass KI mein Gesicht in Videos für mein Unternehmen verwendet. Ich kann das jederzeit widerrufen.",
+      "addOwn": "Mein Gesicht hinzufügen",
+      "aiFace": "Oder eine KI-Person erstellen",
+      "aiDescription": "Z. B. Frau Mitte 40 in Arbeitskleidung",
+      "makeFace": "KI-Person erstellen (ca. $0,10)",
+      "settings": "Video-Engine und Veröffentlichung",
+      "loading": "Lädt …",
+      "unavailable": "Die Video-Engine ist auf dem Server noch nicht eingerichtet.",
+      "ready": "Die Video-Engine ist bereit.",
+      "notReady": "Die Video-Engine ist aus. Es wird kein Video erzeugt und kein Geld ausgegeben.",
+      "budget": "Diesen Monat verbraucht: {used} von {cap}.",
+      "newCap": "Neues Limit in $",
+      "setCap": "Limit speichern",
+      "notConnected": "Nicht verbunden",
+      "instagramMissing": "Instagram ist auf dem Server noch nicht eingerichtet.",
+      "connect": "Instagram verbinden",
+      "disconnect": "Trennen",
+      "connected": "Instagram ist verbunden",
+      "connectFailed": "Instagram konnte nicht verbunden werden",
+      "auto": "Automatisch ohne meine Freigabe veröffentlichen",
+      "autoNote": "Das System schreibt das Skript, erstellt das Video und veröffentlicht es zur Zeit. Niemand sieht es vorher. Das Limit gilt weiter.",
+      "trends": "Was ist gerade angesagt?",
+      "trendsPlaceholder": "Trends, Saison oder Nachrichten, die in die Skripte dürfen.",
+      "saveTrends": "Speichern",
+      "voice": "Eigene Stimme (optional). Skript einsprechen und Audio hochladen:",
+      "voiceAdded": "Ihre Aufnahme ist hinzugefügt. Zum Ersetzen neu wählen:",
+      "makeVideo": "Video erstellen",
+      "video": "Video",
+      "caption": "Beitragstext („KI-generiertes Video“ wird immer ergänzt)",
+      "release": "Video freigeben und planen",
+      "cancelPost": "Veröffentlichung abbrechen",
+      "job": {
+        "queued": "Video in der Warteschlange",
+        "submitting": "Video wird bestellt",
+        "submitted": "Video wird erstellt",
+        "done": "Video ist fertig",
+        "failed": "Video konnte nicht erstellt werden",
+        "unknown": "Unklar, ob die Bestellung ankam. Sie wird nicht automatisch wiederholt.",
+        "cancelled": "Abgebrochen"
+      },
+      "post": {
+        "scheduled": "Geplant",
+        "processing": "Instagram verarbeitet das Video",
+        "publishing": "Wird veröffentlicht",
+        "published": "Auf Instagram veröffentlicht",
+        "failed": "Veröffentlichung fehlgeschlagen",
+        "cancelled": "Veröffentlichung abgebrochen",
+        "unknown": "Unklar, ob veröffentlicht. Bitte auf Instagram prüfen."
+      },
+      "error": {
+        "ugc_forbidden": "Ihre Rolle darf diese Aktion nicht ausführen.",
+        "ugc_consent_missing": "Erst zustimmen.",
+        "ugc_file_missing": "Datei erneut hochladen.",
+        "ugc_upload_failed": "Upload fehlgeschlagen. Typ und Größe prüfen.",
+        "ugc_over_budget": "Das Monatslimit ist erreicht.",
+        "ugc_presenter_missing": "Person wählen.",
+        "ugc_already_queued": "Das Video ist bereits bestellt.",
+        "ugc_not_approved": "Erst das Skript genehmigen.",
+        "ugc_time_in_past": "Der Zeitpunkt ist vorbei.",
+        "ugc_changed_meanwhile": "Inzwischen geändert. Erneut versuchen.",
+        "ugc_video_not_ready": "Das Video ist nicht fertig.",
+        "provider_not_configured": "Die Video-Engine ist nicht aktiviert.",
+        "generic": "Das hat nicht geklappt. Erneut versuchen.",
+        "ugc_script_too_long": "Das Skript ist zu lang für ein Video. Höchstens etwa 65 Wörter.",
+        "ugc_instagram_missing": "Erst Instagram verbinden.",
+        "recording_too_long": "Die Aufnahme darf höchstens 60 Sekunden lang sein."
+      },
+      "voiceConsent": "Das ist meine eigene Stimme, und ich erlaube ihre Verwendung in diesem Video."
+    }
+  },
+  "metaStrategies": {
+    "tab": "Strategien",
+    "loading": "Wird geladen…",
+    "saved": "Gespeichert",
+    "on": "An",
+    "off": "Aus",
+    "limits": "Deine Obergrenzen",
+    "daily": "Höchstes Tagesbudget insgesamt (DKK)",
+    "monthly": "Höchste Ausgaben pro Monat (DKK)",
+    "step": "Größte Änderung auf einmal (DKK)",
+    "auto": "Budgets automatisch ohne Rückfrage ändern",
+    "consent": "Ich erlaube dem System, mein Werbegeld innerhalb der Obergrenzen auszugeben.",
+    "limitsNote": "Die Grenzen gelten für Kampagnen mit Regeln hier. Meta meldet verzögert, setze daher auch ein Ausgabenlimit im Werbekonto bei Meta.",
+    "saveAndStart": "Speichern und einschalten",
+    "stop": "Alles stoppen",
+    "choose": "Strategie für eine Kampagne wählen",
+    "campaign": "Kampagne",
+    "pickCampaign": "Kampagne wählen",
+    "adviceOnly": "Nur Rat",
+    "source": "Quelle",
+    "result": "Was zählt als Ergebnis",
+    "pickResult": "Wählen",
+    "target": "Höchste Kosten pro Ergebnis (DKK)",
+    "tracking": "Ich habe geprüft, dass das Tracking funktioniert. Sonst pausiert das System nie eine Kampagne.",
+    "saveRules": "Regeln speichern",
+    "results": "Was bei dir funktioniert",
+    "best": "Niedrigste gemessene Kosten pro Ergebnis",
+    "tooEarly": "Noch zu früh. Nötig sind mindestens zwei Kampagnen mit je 10 Ergebnissen derselben Art.",
+    "honest": "Die Zahlen umfassen 14 Tage bis vor 3 Tagen. Kampagnen unterscheiden sich in Anzeigen und Zielgruppen und zeigen daher nicht sicher, welche Strategie die beste ist. Dafür braucht es einen kontrollierten Test.",
+    "truncated": "Es gibt mehr Daten, als diese Seite zeigen kann. Die Zahlen sind unvollständig.",
+    "changes": "Änderungen",
+    "noChanges": "Noch keine Vorschläge.",
+    "pause": "Pausieren",
+    "resultsWord": "Ergebnisse",
+    "approve": "Freigeben",
+    "reject": "Ablehnen",
+    "evidence": {
+      "test": "In Experimenten getestet",
+      "platform": "Leitfaden von Meta",
+      "practitioner": "Erfahrung von Werbetreibenden"
+    },
+    "status": {
+      "proposed": "Vorschlag",
+      "approved": "Freigegeben",
+      "sending": "Wird gesendet",
+      "applied": "Ausgeführt",
+      "failed": "Fehlgeschlagen",
+      "unknown": "Wird bei Meta geprüft",
+      "rejected": "Abgelehnt",
+      "expired": "Abgelaufen"
+    },
+    "note": {
+      "stopped": "Alles ist gestoppt",
+      "rules_changed": "Die Regeln wurden geändert",
+      "cooldown": "Wartet: Budget wurde gerade geändert",
+      "stale_data": "Wartet: Zahlen sind zu alt",
+      "step_too_large": "Die Änderung ist größer als erlaubt",
+      "daily_ceiling": "Durch dein Tageslimit gestoppt",
+      "monthly_ceiling": "Durch dein Monatslimit gestoppt",
+      "budget_changed_at_meta": "Budget wurde bei Meta geändert",
+      "not_active": "Kampagne ist nicht aktiv",
+      "reconnect_meta": "Meta neu verbinden",
+      "meta_unreadable": "Meta nicht lesbar",
+      "meta_no_answer": "Meta antwortete nicht",
+      "not_applied": "Änderung kam nicht an"
+    },
+    "error": {
+      "ads_forbidden": "Nur Inhaber oder Administrator dürfen das ändern.",
+      "ads_consent_missing": "Bitte zuerst zustimmen.",
+      "ads_ceiling_missing": "Setze Tages- und Monatslimit.",
+      "ads_campaign_unsupported": "Nur Kampagnen auf einem Werbekonto in dänischen Kronen.",
+      "ads_changed_meanwhile": "Dieser Vorschlag ist nicht mehr aktuell.",
+      "generic": "Etwas ist schiefgelaufen.",
+      "ads_owner_required": "Nur der Inhaber kann automatische Änderungen einschalten."
+    },
+    "strategy": {
+      "scale_winner": {
+        "name": "Gewinner skalieren",
+        "text": "Erhöht das Budget um 10 %, wenn die Kosten pro Ergebnis mindestens 20 % unter dem Ziel liegen und das Budget genutzt wird."
+      },
+      "stop_loss": {
+        "name": "Verlust stoppen",
+        "text": "Pausiert die Kampagne nach dem 3-Fachen deiner Kosten ohne ein Ergebnis. Setzt voraus, dass dieselbe Ergebnisart im Zeitraum im Konto erfasst wurde."
+      },
+      "protect_efficiency": {
+        "name": "Senken, wenn es teuer wird",
+        "text": "Senkt das Budget um 10 %, wenn die Kosten über 25 % über dem Ziel liegen."
+      },
+      "consolidation": {
+        "name": "Anzeigengruppen bündeln",
+        "text": "Wenige Gruppen mit mehr Daten statt vieler kleiner."
+      },
+      "creative_diversification": {
+        "name": "Mehr Anzeigenarten testen",
+        "text": "Deutlich verschiedene Videos und Bilder erstellen und Kosten vergleichen."
+      },
+      "advantage_plus": {
+        "name": "Meta die Zielgruppe finden lassen",
+        "text": "Advantage+ im A/B-Test mit deiner Kampagne vergleichen."
+      },
+      "retargeting": {
+        "name": "Besucher erreichen",
+        "text": "Neuen Besuchern Anzeigen zeigen, Käufer ausschließen, Kontrollgruppe behalten."
+      },
+      "dayparting": {
+        "name": "Zu festen Zeiten werben",
+        "text": "Öffnungszeiten mit rund um die Uhr vergleichen."
+      },
+      "revenue_scaling": {
+        "name": "Nach Gewinn skalieren",
+        "text": "Nach Umsatz minus Kosten steuern. Braucht Kaufwerte und Margen."
+      }
     }
   }
 }
