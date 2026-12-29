@@ -3,7 +3,7 @@
 // claims a platform approval that we cannot observe.
 
 import { CLAUDE_NOT_CONFIGURED } from "./claude.ts";
-import type { BlockedReason, SocialPlatform } from "./types.ts";
+import type { BlockedReason, ComposePlatform } from "./types.ts";
 import { UGCDROP_NOT_CONNECTED } from "./ugcdrop.ts";
 
 export const OPENPOST_NOT_CONFIGURED: BlockedReason = {
@@ -18,7 +18,7 @@ export const OPENPOST_WORKSPACE_MISSING: BlockedReason = {
   en: "The company is not linked to an OpenPost workspace. An administrator must set the workspace id under Social accounts.",
 };
 
-export function noAccount(platform: SocialPlatform): BlockedReason {
+export function noAccount(platform: ComposePlatform): BlockedReason {
   const name = platform === "instagram" ? "Instagram Business/Creator" : "TikTok";
   return {
     code: "account_not_connected",
@@ -33,14 +33,14 @@ export interface ReadinessInput {
   claudeConfigured: boolean;
   ugcdropConnected: boolean;
   ugcdropToolConfigured: boolean;
-  connected: Record<SocialPlatform, number>;
+  connected: Record<ComposePlatform, number>;
   emergencyStop: boolean;
 }
 
 export interface Readiness {
   canConnect: boolean;
   canCompose: boolean;
-  canPublish: Record<SocialPlatform, boolean>;
+  canPublish: Record<ComposePlatform, boolean>;
   blocked: BlockedReason[];
 }
 

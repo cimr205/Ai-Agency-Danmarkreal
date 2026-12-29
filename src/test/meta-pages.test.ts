@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { connectPages, removePages, type Graph } from '../../supabase/functions/_shared/metaPages';
+import { connectPages, removePages, subscribeComments, type Graph } from '../../supabase/functions/_shared/metaPages';
 
 type Row = Record<string, unknown>;
 
@@ -48,6 +48,14 @@ describe('Meta page linking', () => {
     expect(db.tables.meta_webhook_sources[0]).toMatchObject({ company_id: 'co-1', page_id: '1' });
     expect(db.tables.meta_pages[0]).toMatchObject({ page_access_token_ciphertext: 'enc:tok', leadgen_subscribed: true });
     expect(call).toHaveBeenCalledWith('1/subscribed_apps?subscribed_fields=feed,leadgen', 'tok', 'POST');
+  });
+
+  it('adds comment events only to pages the company owns, keeping the lead subscription', async () => {
+    const db = fakeDb({ meta_pages: [{ page_id: '1', company_id: 'co-1' }, { page_id: '2', company_id: 'other' }] });
+    const call = graph(['leadgen']);
+    await subscribeComments({ db, graph: call, appId: 'app', companyId: 'co-1' }, [{ id: '1', access_token: 'tok' }, { id: '2', access_token: 'tok2' }]);
+    expect(call).toHaveBeenCalledWith('1/subscribed_apps?subscribed_fields=leadgen,feed,messages', 'tok', 'POST');
+    expect(call.mock.calls.every(([path]) => path.startsWith('1/'))).toBe(true);
   });
 
   it('never takes over a page that another company holds', async () => {

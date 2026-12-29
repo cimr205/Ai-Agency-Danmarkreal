@@ -75,10 +75,10 @@ export class FakeOpenPost {
     }
     if (method === "POST" && p === "/publications") {
       return this.replay(headers, method, p, body, () => {
-        const b = body as { social_account_ids: string[]; workspace_id: string };
+        const b = body as { social_account_ids?: string[]; renditions?: Array<{ social_account_id: string }>; workspace_id: string };
         const pub: OpenPostPublication = {
           id: `pub_${++this.seq}`, status: "draft", revision: 1, workspace_id: b.workspace_id,
-          renditions: b.social_account_ids.map((a) => ({ id: `ren_${this.seq}`, platform: "tiktok", social_account_id: a, status: "draft", delivery: { state: "draft" } })),
+          renditions: (b.social_account_ids ?? b.renditions!.map((r) => r.social_account_id)).map((a) => ({ id: `ren_${this.seq}`, platform: "tiktok", social_account_id: a, status: "draft", delivery: { state: "draft" } })),
         };
         this.publications.set(pub.id, pub);
         return pub;

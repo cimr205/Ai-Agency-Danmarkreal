@@ -91,6 +91,22 @@ export async function connectPages(
   return result;
 }
 
+/** Adds comment and message events to the Pages this workspace owns, keeping what is there. */
+export async function subscribeComments({ db, graph, appId, companyId }: Deps, pages: MetaPage[]): Promise<void> {
+  const { data, error } = await db.from('meta_pages').select('page_id').eq('company_id', companyId);
+  if (error) throw new Error(error.message);
+  const owned = new Set(((data ?? []) as Array<{ page_id: string }>).map((row) => row.page_id));
+  for (const page of pages) {
+    if (!page.access_token || !owned.has(page.id)) continue;
+    try {
+      const fields = new Set([...await subscribedFields(graph, page.id, page.access_token, appId), 'feed', 'messages']);
+      await graph(`${page.id}/subscribed_apps?subscribed_fields=${[...fields].join(',')}`, page.access_token, 'POST');
+    } catch (cause) {
+      console.error('Meta page comments could not be subscribed', cause instanceof Error ? cause.message : String(cause));
+    }
+  }
+}
+
 /**
  * Removes the workspace\'s Pages, except those in `keep`. Meta is told first:
  * while the rows exist no other workspace can claim the Page and have its new

@@ -150,10 +150,27 @@ export interface CreatePublicationInput {
   source_text: string;
   content_profile: string;
   creation_preset: "short_video" | "video" | "post";
-  social_account_ids: string[];
+  social_account_ids?: string[];
+  renditions?: Array<{ social_account_id: string; body: string; title?: string; settings: Record<string, unknown>; media: Array<{ media_id: string }> }>;
   media: Array<{ media_id: string }>;
   scheduled_at?: string;
   metadata?: Record<string, unknown>;
+}
+
+/** A collected comment (GET /engagement); only the fields we use. */
+export interface OpenPostComment {
+  id: string;
+  platform: string;
+  publication_id?: string | null;
+  author_remote_id?: string | null;
+  author_name?: string | null;
+  body?: string | null;
+  is_ours?: boolean;
+  can_reply?: boolean;
+  created_at?: string | null;
+  remote_created_at?: string | null;
+  replied_at?: string | null;
+  reply_operation_state?: string | null;
 }
 
 /** Provider-neutral contract the business logic depends on. */
@@ -313,7 +330,12 @@ export class OpenPostAdapter implements SocialPublisher {
 
   listAccounts(workspaceId: string) {
     return this.request<OpenPostAccount[] | { items: OpenPostAccount[] }>({ method: "GET", path: "/accounts", query: { workspace_id: workspaceId } })
-      .then((r) => (Array.isArray(r) ? r : r?.items ?? []));
+      .then((r) => {
+        const items = Array.isArray(r) ? r : r?.items;
+        // A half-read entry counts too: a missing account is treated as removed.
+        if (!Array.isArray(items) || items.some((a) => typeof a?.id !== "string" || !a.id || typeof a.platform !== "string")) throw new ProviderError("provider", 200, "OpenPost returned no account list", null, null, null);
+        return items;
+      });
   }
 
   disconnectAccount(accountId: string) {
@@ -378,6 +400,35 @@ export class OpenPostAdapter implements SocialPublisher {
 
   getPublication(id: string) {
     return this.request<OpenPostPublication>({ method: "GET", path: `/publications/${encodeURIComponent(id)}` });
+  }
+
+  /**
+   * Comments OpenPost has collected on one of its own publications. The first
+   * page is always read; older pages continue from `resume`, so a busy post is
+   * worked through over several polls. `cursor` is null when the end is reached.
+   */
+  async listComments(workspaceId: string, publicationId: string, resume: string | null = null, maxPages = 5): Promise<{ items: OpenPostComment[]; cursor: string | null }> {
+    const read = (cursor?: string) => this.request<{ items?: OpenPostComment[] | null; next_cursor?: string | null }>({
+      method: "GET", path: "/engagement",
+      query: { workspace_id: workspaceId, kind: "comment", publication_id: publicationId, limit: "100", cursor },
+    });
+    const first = await read();
+    const items = [...(first?.items ?? [])];
+    let cursor = resume ?? first?.next_cursor ?? null;
+    for (let page = 1; page < maxPages && cursor; page++) {
+      const r = await read(cursor);
+      items.push(...(r?.items ?? []));
+      cursor = r?.next_cursor ?? null;
+    }
+    return { items, cursor };
+  }
+
+  /** Queues a public reply. No Idempotency-Key on this endpoint → single attempt. */
+  async replyToComment(commentId: string, workspaceId: string, message: string, operationId: string): Promise<void> {
+    await this.request<{ job_id: string }>({
+      method: "POST", path: `/engagement/${encodeURIComponent(commentId)}/actions`,
+      body: { action: "reply", workspace_id: workspaceId, message, client_operation_id: operationId },
+    });
   }
 
   /** Not idempotent per the docs → single attempt; caller re-reads state first. */

@@ -17,7 +17,8 @@ That needs the external steps at the end, then one test post on each platform.
 ## How the flow works
 
 1. **Connect** (`social-connect`, owners/admins only):
-   - `set_workspace` links the company to one OpenPost workspace (unique per workspace, verified against the token's workspaces).
+   - `set_workspace` links a company to one OpenPost workspace (unique per workspace, verified against the token's workspaces). Platform operator (`system_admin`) only, because the shared token sees every workspace. A company with connected accounts keeps its workspace.
+   - A company has at most 10 connected accounts (`needs_reauth` counts), enforced by the `social_accounts_limit` trigger. Accounts that do not fit are reported as `skipped_over_limit`; they still exist in OpenPost.
    - `start` returns OpenPost's `GET /accounts/{platform}/auth-url`. The user signs in at Instagram/Meta or TikTok.
    - `complete` (or `sync`) reads `GET /accounts` and stores the accounts per tenant. If OpenPost leaves a pending account selection, `complete` can finish it with `connection_id` + `selection_ids` (`/accounts/selections/{id}/complete`), after checking that the selection belongs to the tenant's workspace.
    - Platform grants stay encrypted inside OpenPost. AAD stores only account ids.
@@ -62,10 +63,20 @@ TikTok privacy and visibility are not set by AAD. OpenPost applies what the conn
 4. Add both provider apps in OpenPost (`OPENPOST_PROVIDER_APPS`: `provider`, `client_id`, `client_secret`, `redirect_uri`) and create an API token (`api:read` + `api:write`).
 5. Set the Supabase secrets from `social.env.example`, deploy the 4 functions, and apply the migration. Production deploys and production DB migrations each need the owner's explicit approval.
 6. In the app, as owner:
-   - Link the OpenPost workspace.
+   - As the platform operator: link each company's OpenPost workspace.
    - Connect UGCdrop and choose `UGCDROP_ASSET_TOOL` from "Show UGCdrop tools".
    - Connect each Instagram/TikTok account.
    - Approve the first post on each account.
    - Set AUTO limits.
 7. Add `SOCIAL_STATUS_SYNC_URL` and `SOCIAL_CRON_SECRET` as GitHub secrets.
 8. **Verify on test accounts:** one real post on Instagram and one on TikTok, with status and URL confirmed. Only then may this be called "working in production".
+
+## Publishing from the content engine and YouTube replies (2026-12-28)
+
+- `content-campaign` action `publish` (owner, admin, manager) stores a `social_posts` row with `source_kind = 'content_campaign'`, approved by the clicking user, and runs the same worker as the UGCdrop flow. Daily limit, gap, pause and emergency stop apply.
+- The file stays in the private `content-media` bucket; the worker downloads it and uploads it to OpenPost. The database only accepts the company's own path.
+- Platforms: Instagram, Facebook, LinkedIn, TikTok, YouTube, Google Business. YouTube needs a title and visibility, TikTok a visibility; both are sent on an explicit rendition.
+- `social-status-sync` also reads OpenPost's collected comments (`GET /engagement`) for active YouTube rules and queues one public reply per person. A reply counts as sent only when OpenPost reports `replied_at`.
+- **TikTok has no automatic replies.** OpenPost collects no TikTok comments, and TikTok's official Business SDK only documents replies to comments on ads.
+
+**Not verified against a running OpenPost instance.** Request shapes were read from OpenPost's source (commit `6a15ac6`) and API docs. Before real use, publish one test post per platform and confirm: the rendition settings are accepted, `GET /engagement` returns YouTube comments for the publication, and a queued reply appears. Google Business availability in OpenPost is unclear (its pages disagree). Each platform also needs its own provider app, scopes and review in OpenPost.

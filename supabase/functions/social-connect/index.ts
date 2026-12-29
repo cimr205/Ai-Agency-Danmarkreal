@@ -2,7 +2,7 @@
 // TikTok) and the UGCdrop sign-in. One endpoint, action-based:
 //
 //   status            readiness (BLOCKED reasons), accounts, policies, settings
-//   set_workspace     link the company to its OpenPost workspace (admin)
+//   set_workspace     link a company to its OpenPost workspace (platform operator)
 //   start             OpenPost OAuth URL for instagram|tiktok (admin)
 //   complete          OAuth return: finish account selection + sync accounts
 //   sync              re-read accounts from OpenPost
@@ -24,6 +24,10 @@ import {
   storeUgcdropTokens, ugcdropClient, ugcdropUrl, type SocialCtx,
 } from "../_shared/socialEdge.ts";
 import { OPENPOST_NOT_CONFIGURED, OPENPOST_WORKSPACE_MISSING } from "../_shared/social/readiness.ts";
+
+// Raised by the social_accounts_limit trigger.
+const ACCOUNT_LIMIT_SQLSTATE = "P0A10";
+const ACCOUNT_LIMIT = 10;
 
 const isPlatform = (p: unknown): p is SocialPlatform => typeof p === "string" && (SOCIAL_PLATFORMS as readonly string[]).includes(p);
 
@@ -49,25 +53,31 @@ function providerFailure(e: unknown): Response {
 async function syncAccounts(ctx: SocialCtx, workspaceId: string) {
   const op = openPost()!;
   const remote = (await op.listAccounts(workspaceId)).filter((a) => isPlatform(a.platform));
-  const seen = new Set<string>();
+  const seen = new Set(remote.map((a) => a.id));
+  // Accounts removed in OpenPost are disconnected first, so their slots are free for new ones.
+  const { data: local, error: localError } = await ctx.db.from("social_accounts").select("id,external_account_id,status").eq("company_id", ctx.companyId);
+  if (localError) throw new Error(localError.message);
+  for (const l of local ?? []) {
+    if (!seen.has(l.external_account_id) && l.status !== "disconnected") {
+      const { error } = await ctx.db.from("social_accounts").update({ status: "disconnected", disconnected_at: new Date().toISOString() }).eq("id", l.id).eq("company_id", ctx.companyId);
+      if (error) throw new Error(error.message);
+    }
+  }
+  // Accounts already here go first: a new one never takes an existing account's slot.
+  const known = new Set((local ?? []).filter((l: { status: string }) => l.status !== "disconnected").map((l: { external_account_id: string }) => l.external_account_id));
+  remote.sort((a, b) => Number(known.has(b.id)) - Number(known.has(a.id)));
+  let skipped = 0;
   for (const a of remote) {
-    seen.add(a.id);
     const { data: row, error } = await ctx.db.from("social_accounts").upsert({
       company_id: ctx.companyId, provider: "openpost", platform: a.platform, external_account_id: a.id,
       username: a.account_username, avatar_url: a.account_avatar_url,
       status: a.is_active ? "connected" : "needs_reauth", disconnected_at: null, connected_by: ctx.userId,
     }, { onConflict: "company_id,external_account_id" }).select("id").single();
+    if (error?.code === ACCOUNT_LIMIT_SQLSTATE) { skipped++; continue; }
     if (error) throw new Error(error.message);
     await ctx.db.from("social_automation_policies").upsert({ social_account_id: row.id, company_id: ctx.companyId, ...DEFAULT_POLICY }, { onConflict: "social_account_id", ignoreDuplicates: true });
   }
-  // Accounts removed in OpenPost are disconnected here too.
-  const { data: local } = await ctx.db.from("social_accounts").select("id,external_account_id,status").eq("company_id", ctx.companyId);
-  for (const l of local ?? []) {
-    if (!seen.has(l.external_account_id) && l.status !== "disconnected") {
-      await ctx.db.from("social_accounts").update({ status: "disconnected", disconnected_at: new Date().toISOString() }).eq("id", l.id).eq("company_id", ctx.companyId);
-    }
-  }
-  return remote.length;
+  return { accounts: remote.length - skipped, skipped_over_limit: skipped };
 }
 
 async function status(ctx: SocialCtx) {
@@ -79,7 +89,7 @@ async function status(ctx: SocialCtx) {
     workspaceOf(ctx),
   ]);
   const list = (accounts.data ?? []) as Array<{ platform: SocialPlatform; status: string }>;
-  const connected = { instagram: 0, tiktok: 0 } as Record<SocialPlatform, number>;
+  const connected = Object.fromEntries(SOCIAL_PLATFORMS.map((p) => [p, 0])) as Record<SocialPlatform, number>;
   for (const a of list) if (a.status === "connected") connected[a.platform]++;
   const r = readiness({
     openpostConfigured: !!openPost(),
@@ -92,7 +102,8 @@ async function status(ctx: SocialCtx) {
   });
   return json({
     readiness: r,
-    openpost_workspace_id: workspace,
+    openpost_workspace_id: ctx.roles.has("system_admin") ? workspace : null,
+    account_limit: ACCOUNT_LIMIT,
     accounts: list,
     policies: policies.data ?? [],
     settings: settings.data ?? { emergency_stop: false, brand_language: "da" },
@@ -189,12 +200,23 @@ Deno.serve(withSentry("social-connect", async (req) => {
     if (!op) return blockedResponse([OPENPOST_NOT_CONFIGURED]);
 
     if (action === "set_workspace") {
-      if (!admin) return forbidden();
+      // Every workspace on the shared OpenPost token is visible here, so only the
+      // platform operator may decide which company gets which one.
+      if (!ctx.roles.has("system_admin")) return forbidden();
       const id = String(body.openpost_workspace_id ?? "").trim();
+      const companyId = String(body.company_id ?? "").trim() || ctx.companyId;
       if (!id) return json({ error: "openpost_workspace_id required" }, 400);
       const workspaces = await op.listWorkspaces();
       if (!workspaces.some((w) => w.id === id)) return json({ error: "OpenPost workspace not found for this API token" }, 404);
-      const { error } = await ctx.db.from("social_openpost_workspaces").upsert({ company_id: ctx.companyId, openpost_workspace_id: id }, { onConflict: "company_id" });
+      // A company with live accounts keeps its workspace: they belong to the old one.
+      const { data: current, error: currentError } = await ctx.db.from("social_openpost_workspaces").select("openpost_workspace_id").eq("company_id", companyId).maybeSingle();
+      if (currentError) throw new Error(currentError.message);
+      if (current && current.openpost_workspace_id !== id) {
+        const { count, error: countError } = await ctx.db.from("social_accounts").select("id", { count: "exact", head: true }).eq("company_id", companyId).neq("status", "disconnected");
+        if (countError) throw new Error(countError.message);
+        if (count) return json({ error: "Disconnect this company's accounts before changing its workspace" }, 409);
+      }
+      const { error } = await ctx.db.from("social_openpost_workspaces").upsert({ company_id: companyId, openpost_workspace_id: id }, { onConflict: "company_id" });
       // unique(openpost_workspace_id): a workspace can never be shared by two tenants.
       if (error) return json({ error: "That OpenPost workspace is already linked to another company" }, 409);
       return json({ success: true });
@@ -205,7 +227,7 @@ Deno.serve(withSentry("social-connect", async (req) => {
 
     if (action === "start") {
       if (!admin) return forbidden();
-      if (!isPlatform(body.platform)) return json({ error: "platform must be instagram or tiktok" }, 400);
+      if (!isPlatform(body.platform)) return json({ error: "Unsupported platform" }, 400);
       const mode = body.connection_mode === "instagram_login" ? "instagram_login" : "oauth";
       const stateId = crypto.randomUUID();
       const { error } = await ctx.db.from("oauth_states").insert({ id: stateId, company_id: ctx.companyId, provider: `openpost:${body.platform}`, created_by: ctx.userId, expires_at: new Date(Date.now() + 30 * 60_000).toISOString() });
@@ -230,13 +252,11 @@ Deno.serve(withSentry("social-connect", async (req) => {
         await op.completeAccountSelection(connectionId, ids);
       }
       await ctx.db.from("oauth_states").update({ consumed_at: new Date().toISOString() }).eq("id", state).is("consumed_at", null);
-      const n = await syncAccounts(ctx, workspaceId);
-      return json({ success: true, accounts: n });
+      return json({ success: true, ...await syncAccounts(ctx, workspaceId) });
     }
 
     if (action === "sync") {
-      const n = await syncAccounts(ctx, workspaceId);
-      return json({ success: true, accounts: n });
+      return json({ success: true, ...await syncAccounts(ctx, workspaceId) });
     }
 
     if (action === "disconnect") {

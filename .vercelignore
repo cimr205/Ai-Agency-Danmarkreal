@@ -19,3 +19,5 @@
 !/supabase/functions/_shared/leadQualifier.ts
 !/supabase/functions/_shared/researchSources.ts
 !/supabase/functions/_shared/outreach.ts
+# Platform names and tracked links shared with the content engine page.
+!/supabase/functions/_shared/contentEngine.ts

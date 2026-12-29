@@ -2,7 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { metaOAuthConfig, META_NOT_CONFIGURED } from '../_shared/metaOAuthConfig.ts'
 import { decryptMetaToken, encryptMetaToken } from '../_shared/metaToken.ts'
-import { connectPages, graphClient, listPages, removePages } from '../_shared/metaPages.ts'
+import { connectPages, graphClient, listPages, removePages, subscribeComments } from '../_shared/metaPages.ts'
 import { isCompanyManager } from '../_shared/roles.ts'
 
 const cors = {
@@ -125,6 +125,7 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
       const pages = await listPages(deps.graph, accessToken)
       await removePages(deps, decryptMetaToken, pages.map((page) => page.id))
       pageResult = await connectPages(deps, connection.id, pages, encryptMetaToken)
+      if (grantedScopes.includes('pages_manage_engagement')) await subscribeComments(deps, pages)
     } catch (cause) {
       console.error('Meta pages could not be connected', cause instanceof Error ? cause.message : String(cause))
     }

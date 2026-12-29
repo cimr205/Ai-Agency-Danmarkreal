@@ -74,6 +74,7 @@ Deno.serve(withSentry("social-compose", async (req) => {
     if (!accountId || !assetId) return json({ error: "social_account_id and ugcdrop_asset_id are required" }, 400);
     const { data: account } = await ctx.db.from("social_accounts").select("id,platform,status,first_publish_approved_at").eq("id", accountId).eq("company_id", ctx.companyId).maybeSingle();
     if (!account) return json({ error: "Account not found" }, 404);
+    if (account.platform !== "instagram" && account.platform !== "tiktok") return json({ error: "UGCdrop captions are written for Instagram and TikTok only" }, 400);
 
     // ---- UGCdrop asset (untrusted) --------------------------------------------
     let client;
