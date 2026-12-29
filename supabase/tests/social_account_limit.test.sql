@@ -25,7 +25,7 @@ select lives_ok(
     on conflict (company_id, external_account_id) do update set status = 'connected'$$,
   'syncing an existing account at the limit still works');
 select lives_ok(
-  $$insert into public.social_accounts (company_id, platform, external_account_id) values ('88000000-0000-0000-0000-00000000000b', 'tiktok', 'cap_1')$$,
+  $$insert into public.social_accounts (company_id, platform, external_account_id) values ('88000000-0000-0000-0000-00000000000b', 'tiktok', 'cap_other')$$,
   'another company has its own limit');
 update public.social_accounts set status = 'needs_reauth' where external_account_id = 'cap_2';
 select throws_ok(
