@@ -17,6 +17,20 @@ export class UnsafeUrlError extends Error {
   }
 }
 
+/**
+ * The address could not be checked (DNS down, no answer, or no resolver in this
+ * runtime). Nothing is sent, but unlike UnsafeUrlError it says nothing against
+ * the URL, so the caller should try again.
+ */
+export class UnresolvedHostError extends Error {
+  readonly retryable = true;
+  readonly uncertain = false;
+  constructor(message: string) {
+    super(message);
+    this.name = "UnresolvedHostError";
+  }
+}
+
 const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
 export function isPublicIp(address: string): boolean {
@@ -78,7 +92,10 @@ export async function assertPublicHost(url: URL, resolveDns: ResolveDns = defaul
   }
   const answers = await Promise.allSettled([resolveDns(host, "A"), resolveDns(host, "AAAA")]);
   const addresses = answers.flatMap((a) => a.status === "fulfilled" ? a.value : []);
-  if (!addresses.length) throw new UnsafeUrlError(`Could not resolve ${host}`);
+  if (!addresses.length) {
+    const why = answers.map((a) => a.status === "rejected" ? String((a.reason as Error)?.message ?? a.reason) : "").find(Boolean);
+    throw new UnresolvedHostError(`Could not resolve ${host}${why ? `: ${why}` : ""}`);
+  }
   if (!addresses.every(isPublicIp)) throw new UnsafeUrlError("URL resolves to a private address");
 }
 
