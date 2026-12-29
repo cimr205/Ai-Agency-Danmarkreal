@@ -55,10 +55,12 @@ async function syncAccounts(ctx: SocialCtx, workspaceId: string) {
   const remote = (await op.listAccounts(workspaceId)).filter((a) => isPlatform(a.platform));
   const seen = new Set(remote.map((a) => a.id));
   // Accounts removed in OpenPost are disconnected first, so their slots are free for new ones.
-  const { data: local } = await ctx.db.from("social_accounts").select("id,external_account_id,status").eq("company_id", ctx.companyId);
+  const { data: local, error: localError } = await ctx.db.from("social_accounts").select("id,external_account_id,status").eq("company_id", ctx.companyId);
+  if (localError) throw new Error(localError.message);
   for (const l of local ?? []) {
     if (!seen.has(l.external_account_id) && l.status !== "disconnected") {
-      await ctx.db.from("social_accounts").update({ status: "disconnected", disconnected_at: new Date().toISOString() }).eq("id", l.id).eq("company_id", ctx.companyId);
+      const { error } = await ctx.db.from("social_accounts").update({ status: "disconnected", disconnected_at: new Date().toISOString() }).eq("id", l.id).eq("company_id", ctx.companyId);
+      if (error) throw new Error(error.message);
     }
   }
   // Accounts already here go first: a new one never takes an existing account's slot.
@@ -207,9 +209,11 @@ Deno.serve(withSentry("social-connect", async (req) => {
       const workspaces = await op.listWorkspaces();
       if (!workspaces.some((w) => w.id === id)) return json({ error: "OpenPost workspace not found for this API token" }, 404);
       // A company with live accounts keeps its workspace: they belong to the old one.
-      const { data: current } = await ctx.db.from("social_openpost_workspaces").select("openpost_workspace_id").eq("company_id", companyId).maybeSingle();
+      const { data: current, error: currentError } = await ctx.db.from("social_openpost_workspaces").select("openpost_workspace_id").eq("company_id", companyId).maybeSingle();
+      if (currentError) throw new Error(currentError.message);
       if (current && current.openpost_workspace_id !== id) {
-        const { count } = await ctx.db.from("social_accounts").select("id", { count: "exact", head: true }).eq("company_id", companyId).neq("status", "disconnected");
+        const { count, error: countError } = await ctx.db.from("social_accounts").select("id", { count: "exact", head: true }).eq("company_id", companyId).neq("status", "disconnected");
+        if (countError) throw new Error(countError.message);
         if (count) return json({ error: "Disconnect this company's accounts before changing its workspace" }, 409);
       }
       const { error } = await ctx.db.from("social_openpost_workspaces").upsert({ company_id: companyId, openpost_workspace_id: id }, { onConflict: "company_id" });

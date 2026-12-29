@@ -332,7 +332,8 @@ export class OpenPostAdapter implements SocialPublisher {
     return this.request<OpenPostAccount[] | { items: OpenPostAccount[] }>({ method: "GET", path: "/accounts", query: { workspace_id: workspaceId } })
       .then((r) => {
         const items = Array.isArray(r) ? r : r?.items;
-        if (!Array.isArray(items)) throw new ProviderError("provider", 200, "OpenPost returned no account list", null, null, null);
+        // A half-read entry counts too: a missing account is treated as removed.
+        if (!Array.isArray(items) || items.some((a) => typeof a?.id !== "string" || !a.id || typeof a.platform !== "string")) throw new ProviderError("provider", 200, "OpenPost returned no account list", null, null, null);
         return items;
       });
   }
