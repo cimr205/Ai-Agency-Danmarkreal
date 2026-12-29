@@ -61,6 +61,10 @@ Deno.serve(withSentry("gmail-oauth-callback", async (req) => {
 
     const state = { user_id: (stateRow.metadata as Record<string, string>).user_id };
 
+    // This callback carries no user token, so a deactivation since the start is checked here.
+    const { data: deactivated, error: memberError } = await supabaseAdmin.rpc("user_is_deactivated", { _user_id: state.user_id });
+    if (memberError || deactivated !== false) return redirectWithError("Account deactivated");
+
     const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
     const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
     const redirectUri = `${SUPABASE_URL}/functions/v1/gmail-oauth-callback`;

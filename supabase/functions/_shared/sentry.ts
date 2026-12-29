@@ -21,6 +21,12 @@
 // token payloads and database rows). Strings are scrubbed for emails, tokens
 // and keys before leaving the function.
 
+import { refuseDeactivated } from "./deactivatedGuard.ts";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const guardConfig = SUPABASE_URL && SERVICE_KEY ? { url: SUPABASE_URL, serviceKey: SERVICE_KEY } : null;
+
 const DSN = Deno.env.get("SENTRY_DSN_EDGE") ?? Deno.env.get("SENTRY_DSN") ?? "";
 const ENVIRONMENT = Deno.env.get("SENTRY_ENVIRONMENT") ?? "production";
 const RELEASE = Deno.env.get("SENTRY_RELEASE") ?? undefined;
@@ -388,7 +394,9 @@ type Handler<A extends unknown[]> = (req: Request, ...rest: A) => Response | Pro
  * Wraps a Deno.serve / std serve handler. The handler's Response is returned
  * untouched and anything it throws is re-thrown unchanged.
  */
-export function withSentry<A extends unknown[]>(fn: string, handler: Handler<A>): Handler<A> {
+export function withSentry<A extends unknown[]>(fn: string, inner: Handler<A>): Handler<A> {
+  // Access control first, and independent of whether monitoring is on.
+  const handler = refuseDeactivated(inner, guardConfig);
   if (!sentryEnabled) return handler;
   currentFunction = fn;
 
