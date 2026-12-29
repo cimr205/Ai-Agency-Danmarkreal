@@ -3508,6 +3508,7 @@
     }
   },
   "errors": {
+    "metaNotConfigured": {"why": "Meta Ads er endnu ikke sat op på platformen.", "what": "Kontakt support for at få det aktiveret."},
     "generic": {
       "title": "Noget gik galt",
       "actionFallback": "Handlingen"

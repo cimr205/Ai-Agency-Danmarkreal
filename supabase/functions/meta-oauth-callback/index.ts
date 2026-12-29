@@ -1,5 +1,6 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { metaOAuthConfig, META_NOT_CONFIGURED } from '../_shared/metaOAuthConfig.ts'
 import { encryptMetaToken } from '../_shared/metaToken.ts'
 
 const cors = {
@@ -29,10 +30,9 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
     if (!auth) return json({ error: 'Unauthorized' }, 401)
     const url = Deno.env.get('SUPABASE_URL')!
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const appId = Deno.env.get('META_APP_ID')
-    const appSecret = Deno.env.get('META_APP_SECRET')
-    const redirectUri = Deno.env.get('META_REDIRECT_URI')
-    if (!appId || !appSecret || !redirectUri) return json({ error: 'Meta OAuth is not configured' }, 500)
+    const config = metaOAuthConfig()
+    if (!config) return json(META_NOT_CONFIGURED, 503)
+    const { appId, appSecret, redirectUri } = config
     const supabase = createClient(url, serviceKey, { auth: { persistSession: false } })
     const { data: { user }, error: authError } = await supabase.auth.getUser(auth.replace(/^Bearer\s+/i, ''))
     if (authError || !user) return json({ error: 'Unauthorized' }, 401)

@@ -3547,6 +3547,7 @@
     }
   },
   "errors": {
+    "metaNotConfigured": {"why": "Meta Ads is not set up on the platform yet.", "what": "Contact support to have it enabled."},
     "generic": {
       "title": "Something went wrong",
       "actionFallback": "The action"

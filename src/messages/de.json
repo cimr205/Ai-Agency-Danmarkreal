@@ -3508,6 +3508,7 @@
     }
   },
   "errors": {
+    "metaNotConfigured": {"why": "Meta Ads ist auf der Plattform noch nicht eingerichtet.", "what": "Wende dich an den Support, um es aktivieren zu lassen."},
     "generic": {
       "title": "Etwas ist schiefgelaufen",
       "actionFallback": "Die Aktion"
