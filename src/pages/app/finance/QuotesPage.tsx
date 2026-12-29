@@ -1,3 +1,4 @@
+import { sumByCurrency, withOtherCurrencies } from '@/lib/money';
 import { useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -161,6 +162,7 @@ export default function QuotesPage() {
     } catch { toast.error(t('common.error')); }
   };
 
+  const openTotals = sumByCurrency(filteredQuotes.filter(q => q.status === 'sent' || q.status === 'accepted'), q => q.total, q => q.currency);
   return (
     <div className="workspace-theme space-y-6">
       <div className="flex items-center justify-between">
@@ -249,7 +251,7 @@ export default function QuotesPage() {
         <WorkspaceGradientSurface className="p-4">
           <div className="grid gap-3 md:grid-cols-4">
             <WorkspaceTile label={t('quotes.totalQuotes')} value={filteredQuotes.length} active />
-            <WorkspaceTile label={t('quotes.totalValue')} value={formatCurrency(filteredQuotes.filter(q => q.status === 'sent' || q.status === 'accepted').reduce((s, q) => s + Number(q.total || 0), 0))} />
+            <WorkspaceTile label={t('quotes.totalValue')} value={withOtherCurrencies(formatCurrency(openTotals.dkk), openTotals.dkk, openTotals.other)} />
             <WorkspaceTile label={t('quotes.accepted')} value={filteredQuotes.filter(q => q.status === 'accepted').length} />
             <WorkspaceTile label={t('quotes.pending')} value={filteredQuotes.filter(q => q.status === 'sent').length} />
           </div>

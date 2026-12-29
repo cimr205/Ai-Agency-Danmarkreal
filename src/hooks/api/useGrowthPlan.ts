@@ -79,7 +79,7 @@ export function useSetMissionStatus() {
 
 export interface MissionScorecard {
   leads_created: number; candidates_seen: number; quotes_sent: number; quotes_accepted: number;
-  paid_deals: number; paid_revenue: number; spent: number; currency: string;
+  paid_deals: number; paid_revenue: number; paid_revenue_other?: { currency: string; amount: number }[]; spent: number; currency: string;
   cost_per_lead: number | null; revenue_after_mission_spend: number;
 }
 

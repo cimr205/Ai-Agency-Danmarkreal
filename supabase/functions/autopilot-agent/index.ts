@@ -99,7 +99,7 @@ function buildTools(companyId: string, userId: string) {
       execute: async () => {
         const today = new Date().toISOString().slice(0, 10);
         const { data, error } = await sb.from("invoices")
-          .select("id,invoice_number,amount,due_date,customer_id,status")
+          .select("id,invoice_number,amount,currency,due_date,customer_id,status")
           .eq("company_id", companyId).in("status", ["sent", "overdue"]).lt("due_date", today).limit(50);
         if (error) throw new Error(error.message);
         return data;

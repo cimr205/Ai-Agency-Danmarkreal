@@ -66,7 +66,7 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
         if(attachError) throw attachError;
         return {id:session.id,url:session.url!};
       },
-    },{companyId:invoice.company_id,invoiceId:body.invoice_id,origin:"app",account:route.account});
+    },{companyId:invoice.company_id,invoiceId:body.invoice_id,origin:"app",account:route.account,currency:invoice.currency});
     return json({checkout_url:link.url,expires_at:link.expiresAt});
   }catch(cause){
     console.error("create-invoice-checkout",cause);

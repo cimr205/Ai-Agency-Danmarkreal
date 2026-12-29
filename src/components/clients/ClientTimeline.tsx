@@ -1,6 +1,6 @@
 import { Mail, FileText, CreditCard, Calendar, Briefcase, Activity, CheckSquare } from "lucide-react";
 import type { TimelineEvent } from "@/hooks/useClientGraph";
-import { useCurrency } from "@/contexts/CurrencyContext";
+import { formatDocumentAmount, useCurrency } from "@/contexts/CurrencyContext";
 import { dateLocaleTag, tx } from '@/lib/inlineI18n';
 import { getLocaleFromPath } from '@/lib/i18n';
 
@@ -56,7 +56,7 @@ export function ClientTimeline({ events }: { events: TimelineEvent[] }) {
                     <div className="flex items-baseline gap-2 flex-wrap">
                       <span className="text-[13px] text-foreground/90 truncate">{e.title}</span>
                       {e.amount != null && (
-                        <span className="text-[12px] font-mono text-foreground/70">{format(e.amount)}</span>
+                        <span className="text-[12px] font-mono text-foreground/70">{e.currency && e.currency !== 'DKK' ? formatDocumentAmount(e.amount, e.currency) : format(e.amount)}</span>
                       )}
                     </div>
                     {e.meta && (

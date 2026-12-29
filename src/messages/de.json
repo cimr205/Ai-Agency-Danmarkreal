@@ -1,4 +1,7 @@
 {
+  "money": {
+    "chartDkkOnly": "Das Diagramm zeigt nur DKK. Andere Währungen stehen in den Summen."
+  },
   "appName": "AIAgency CRM",
   "common": {
     "search": "Suche",

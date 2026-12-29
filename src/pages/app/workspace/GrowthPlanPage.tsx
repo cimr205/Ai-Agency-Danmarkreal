@@ -1,3 +1,4 @@
+import { withOtherCurrencies } from "@/lib/money";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CheckCircle2, CircleDashed, Loader2, Pause, Play, Search, Square, Target } from "lucide-react";
@@ -249,7 +250,7 @@ function MissionResults({ mission, canRun }: { mission: GrowthMission; canRun: b
         <>
           <span>{t("growthPlan.card.leads")}: {card.leads_created}</span>
           <span>{t("growthPlan.card.quotes")}: {card.quotes_sent} / {card.quotes_accepted}</span>
-          <span>{t("growthPlan.card.paid")}: {card.paid_deals} ({Number(card.paid_revenue)} {card.currency})</span>
+          <span>{t("growthPlan.card.paid")}: {card.paid_deals} ({withOtherCurrencies(`${Number(card.paid_revenue)} ${card.currency}`, Number(card.paid_revenue), card.paid_revenue_other)})</span>
           <span>{t("growthPlan.card.net")}: {Number(card.revenue_after_mission_spend)} {card.currency}</span>
         </>
       )}

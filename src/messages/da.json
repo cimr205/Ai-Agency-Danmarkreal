@@ -1,4 +1,7 @@
 {
+  "money": {
+    "chartDkkOnly": "Grafen viser kun DKK. Andre valutaer fremgår af totalerne."
+  },
   "appName": "AIAgency CRM",
   "common": {
     "search": "Søg",

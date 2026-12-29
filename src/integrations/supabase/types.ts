@@ -6040,6 +6040,7 @@ export type Database = {
           claimed_until: string | null
           company_id: string
           created_at: string
+          currency: string
           expires_at: string
           id: string
           invoice_id: string
@@ -6057,6 +6058,7 @@ export type Database = {
           claimed_until?: string | null
           company_id: string
           created_at?: string
+          currency?: string
           expires_at: string
           id?: string
           invoice_id: string
@@ -9155,6 +9157,7 @@ export type Database = {
           accepted_name: string
           company_id: string
           content_hash: string
+          currency: string | null
           id: string
           ip_hash: string | null
           link_id: string
@@ -14255,6 +14258,7 @@ export type Database = {
         Args: {
           _account: string
           _company_id: string
+          _currency?: string
           _invoice_id: string
           _origin: string
         }

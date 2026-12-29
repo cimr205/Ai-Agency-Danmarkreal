@@ -11,8 +11,12 @@
 -- Rollback: drop the triggers trg_protect_invoice, trg_protect_payment,
 -- trg_inherit_quote_currency and trg_inherit_invoice_currency and their
 -- functions; recreate the two payments policies (20260812000008),
--- ai_invoice_from_quote (20261223110000), get_quote_by_token (20261222180000)
--- and trg_checkouts_on_invoice (20261228120000). The currency columns can stay.
+-- ai_invoice_from_quote (20261223110000), get_quote_by_token and
+-- quote_content_hash (20261222180000), trg_checkouts_on_invoice and
+-- reserve/attach/invalidate_invoice_checkout (20261228120000, after dropping the
+-- five-argument reserve); drop triggers trg_protect_quote and
+-- trg_stamp_acceptance_currency. Deploy the previous edge functions first.
+-- The currency columns can stay.
 
 -- ── Currency ────────────────────────────────────────────────────────────────
 alter table public.quotes add column if not exists currency text not null default 'DKK'
@@ -21,11 +25,12 @@ alter table public.invoices add column if not exists currency text not null defa
   check (currency ~ '^[A-Z]{3}$');
 
 -- Quotes made from a priced offer carried that offer's currency only in the
--- response to the caller. Restore it from the offer the line names.
+-- response to the caller. Restore it on drafts alone: a sent or accepted quote
+-- was shown and agreed as DKK, and the offer may have changed since.
 update public.quotes q set currency = o.currency
   from public.tenant_offers o
  where o.company_id = q.company_id and o.id::text = q.lines -> 0 ->> 'offer_id'
-   and q.currency = 'DKK' and o.currency <> 'DKK';
+   and q.status = 'draft' and q.currency = 'DKK' and o.currency <> 'DKK';
 -- Only drafts follow. An issued invoice was shown and collected as DKK.
 update public.invoices i set currency = q.currency
   from public.quotes q
@@ -59,9 +64,124 @@ create trigger trg_inherit_invoice_currency before insert on public.invoices
   for each row execute function public.inherit_invoice_currency();
 
 -- A draft whose currency changes must not keep an open link in the old one.
+-- The links remember their currency. Rollout: this migration runs while the
+-- previous edge functions are still live, and they call with four arguments.
+-- The app's previous create-invoice-checkout asks Stripe for DKK whatever the
+-- invoice says, so without a declared currency it gets no link for another one.
+-- The engine already uses the invoice's currency.
+-- invoices had no currency before this migration: every existing link is DKK.
+alter table public.invoice_checkouts add column if not exists currency text not null default 'DKK';
+update public.invoice_checkouts c set state = case c.state when 'open' then 'closing' else 'closed' end, updated_at = now()
+  from public.invoices i where i.id = c.invoice_id and i.currency <> c.currency and c.state in ('creating', 'open');
+
+drop function if exists public.reserve_invoice_checkout(uuid,uuid,text,text);
+-- _currency: what the caller will ask Stripe for.
+create or replace function public.reserve_invoice_checkout(_company_id uuid, _invoice_id uuid, _origin text, _account text, _currency text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_row public.invoice_checkouts; v_due numeric; v_currency text; v_id uuid; v_expires timestamptz := now() + interval '23 hours';
+begin
+  select currency into v_currency from public.invoices where id = _invoice_id and company_id = _company_id for update;
+  if not found then return jsonb_build_object('status', 'unpayable'); end if;
+  if v_currency is distinct from coalesce(upper(_currency), case when _origin = 'app' then 'DKK' else v_currency end) then
+    return jsonb_build_object('status', 'unpayable');
+  end if;
+  v_due := public.invoice_outstanding(_invoice_id);
+
+  update public.invoice_checkouts set state = 'closed', updated_at = now()
+   where invoice_id = _invoice_id and state <> 'closed'
+     and state = 'creating' and created_at < now() - interval '2 minutes';
+  select * into v_row from public.invoice_checkouts where invoice_id = _invoice_id and state <> 'closed';
+  if found then
+    if v_row.state = 'creating' then return jsonb_build_object('status', 'busy'); end if;
+    if v_row.state = 'open' and v_row.origin = _origin and v_row.account = _account and v_row.amount = v_due
+       and v_row.currency = v_currency and v_row.expires_at > now() + interval '1 hour' then
+      return jsonb_build_object('status', 'reuse', 'id', v_row.id, 'session_id', v_row.session_id, 'url', v_row.url,
+        'account', v_row.account, 'amount', v_row.amount, 'expires_at', v_row.expires_at);
+    end if;
+    update public.invoice_checkouts set state = 'closing', updated_at = now() where id = v_row.id;
+    return jsonb_build_object('status', 'close', 'id', v_row.id, 'session_id', v_row.session_id, 'account', v_row.account);
+  end if;
+
+  if coalesce(v_due, 0) <= 0 then return jsonb_build_object('status', 'unpayable'); end if;
+  insert into public.invoice_checkouts(company_id, invoice_id, origin, account, amount, currency, expires_at)
+    values (_company_id, _invoice_id, _origin, _account, v_due, v_currency, v_expires) returning id into v_id;
+  return jsonb_build_object('status', 'create', 'id', v_id, 'amount', v_due, 'account', _account, 'expires_at', v_expires);
+end; $$;
+revoke all on function public.reserve_invoice_checkout(uuid,uuid,text,text,text) from public, anon, authenticated;
+grant execute on function public.reserve_invoice_checkout(uuid,uuid,text,text,text) to service_role;
+
+create or replace function public.attach_invoice_checkout(_id uuid, _session_id text, _url text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare v_row public.invoice_checkouts; v_currency text; v_ok boolean;
+begin
+  select * into v_row from public.invoice_checkouts where id = _id;
+  if not found then return false; end if;
+  select currency into v_currency from public.invoices where id = v_row.invoice_id for update;
+  select * into v_row from public.invoice_checkouts where id = _id for update;
+  v_ok := v_row.state = 'creating' and public.invoice_outstanding(v_row.invoice_id) = v_row.amount
+          and v_currency = v_row.currency;
+  update public.invoice_checkouts set session_id = _session_id, url = _url,
+     state = case when v_ok then 'open' when state = 'closed' then 'closed' else 'closing' end, updated_at = now() where id = _id;
+  return coalesce(v_ok, false);
+end; $$;
+
+create or replace function public.invalidate_invoice_checkouts(_invoice_id uuid)
+returns void language sql security definer set search_path = public as $$
+  update public.invoice_checkouts c set
+    state = case c.state when 'open' then 'closing' else 'closed' end, claimed_until = null, updated_at = now()
+  where c.invoice_id = _invoice_id and c.state in ('creating', 'open')
+    and (c.amount is distinct from nullif(coalesce(public.invoice_outstanding(_invoice_id), 0), 0)
+         or exists (select 1 from public.invoices i where i.id = _invoice_id and i.currency is distinct from c.currency));
+$$;
+
 drop trigger if exists trg_checkouts_on_invoice on public.invoices;
 create trigger trg_checkouts_on_invoice after update of status, amount, currency, voided_at or delete on public.invoices
   for each row execute function public.trg_checkouts_on_invoice();
+
+-- ── Accepted terms ──────────────────────────────────────────────────────────
+-- Once a quote leaves draft its currency is fixed; once accepted, so is
+-- everything the customer agreed to.
+create or replace function public.protect_quote()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if old.status <> 'draft' and new.currency is distinct from old.currency then
+    raise exception 'The currency of a sent quote cannot be changed' using errcode = '55000';
+  end if;
+  if old.status = 'accepted' and row(new.status, new.company_id, new.title, new.lines, new.subtotal, new.vat_rate,
+         new.vat_amount, new.total, new.valid_until, new.accepted_at)
+     is distinct from row(old.status, old.company_id, old.title, old.lines, old.subtotal, old.vat_rate,
+         old.vat_amount, old.total, old.valid_until, old.accepted_at) then
+    raise exception 'The terms of an accepted quote cannot be changed' using errcode = '55000';
+  end if;
+  return new;
+end; $$;
+revoke all on function public.protect_quote() from public, anon, authenticated;
+drop trigger if exists trg_protect_quote on public.quotes;
+create trigger trg_protect_quote before update on public.quotes
+  for each row execute function public.protect_quote();
+
+-- New acceptance evidence covers the currency. DKK hashes exactly as before, so
+-- links already sent (all shown as DKK) keep working.
+create or replace function public.quote_content_hash(_q public.quotes)
+returns text language sql immutable set search_path = public as $$
+  select encode(extensions.digest(
+    coalesce(_q.lines::text, '') || '|' || coalesce(_q.subtotal::text, '') || '|' || coalesce(_q.vat_amount::text, '') || '|' ||
+    coalesce(_q.total::text, '') || '|' || coalesce(_q.valid_until::text, '') || '|' || coalesce(_q.title, '') ||
+    case when _q.currency <> 'DKK' then '|' || _q.currency else '' end, 'sha256'), 'hex');
+$$;
+
+-- Null on acceptances made before this migration: those were shown as DKK.
+alter table public.quote_acceptances add column if not exists currency text;
+create or replace function public.stamp_acceptance_currency()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  new.currency := (select q.currency from public.quotes q where q.id = new.quote_id);
+  return new;
+end; $$;
+revoke all on function public.stamp_acceptance_currency() from public, anon, authenticated;
+drop trigger if exists trg_stamp_acceptance_currency on public.quote_acceptances;
+create trigger trg_stamp_acceptance_currency before insert on public.quote_acceptances
+  for each row execute function public.stamp_acceptance_currency();
 
 -- ── Invoices ────────────────────────────────────────────────────────────────
 -- auth.uid() is null for the service role (webhook, sync, engine). The rules

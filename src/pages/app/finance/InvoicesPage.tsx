@@ -1,3 +1,4 @@
+import { sumByCurrency, withOtherCurrencies } from '@/lib/money';
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useInvoices, useCreateInvoice, useUpdateInvoiceStatus, useBulkMarkInvoicesSent, useDeleteInvoice, useCustomers, useCreateCustomer, useCompanyInfo, useCreateInvoiceCheckout, usePayments, type InvoiceLine, type InvoiceWithCustomer, type Company } from '@/hooks/api/useFinance';
@@ -434,8 +435,8 @@ export default function InvoicesPage() {
 
   const invoiceStats = useMemo(() => ({
     total: invoices.length,
-    paid: invoices.filter(i => i.status === 'paid').reduce((s, i) => s + Number(i.amount), 0),
-    totalAmount: invoices.reduce((s, i) => s + Number(i.amount), 0),
+    paid: sumByCurrency(invoices.filter(i => i.status === 'paid'), i => i.amount, i => i.currency),
+    totalAmount: sumByCurrency(invoices, i => i.amount, i => i.currency),
     overdue: invoices.filter(isOverdue).length,
   }), [invoices]);
 
@@ -816,8 +817,8 @@ export default function InvoicesPage() {
         <WorkspaceGradientSurface className="p-4">
           <div className="grid gap-3 md:grid-cols-4">
             <WorkspaceTile label={t('pages.invoices.totalInvoices')} value={invoiceStats.total} active />
-            <WorkspaceTile label={t('pages.invoices.paid')} value={formatCurrency(invoiceStats.paid)} />
-            <WorkspaceTile label={t('pages.invoices.totalAmount')} value={formatCurrency(invoiceStats.totalAmount)} />
+            <WorkspaceTile label={t('pages.invoices.paid')} value={withOtherCurrencies(formatCurrency(invoiceStats.paid.dkk), invoiceStats.paid.dkk, invoiceStats.paid.other)} />
+            <WorkspaceTile label={t('pages.invoices.totalAmount')} value={withOtherCurrencies(formatCurrency(invoiceStats.totalAmount.dkk), invoiceStats.totalAmount.dkk, invoiceStats.totalAmount.other)} />
             <WorkspaceTile label={t('pages.invoices.overdue')} value={invoiceStats.overdue} />
           </div>
         </WorkspaceGradientSurface>

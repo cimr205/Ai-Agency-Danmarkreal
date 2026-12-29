@@ -7,6 +7,7 @@
 //   overdue = open and past its due date.
 
 import { daysSinceDue } from '@/lib/businessDate';
+import { sumByCurrency } from '@/lib/money';
 
 export const ISSUED_INVOICE_STATUSES = ['sent', 'paid', 'overdue'] as const;
 export const OPEN_INVOICE_STATUSES = ['sent', 'overdue'] as const;
@@ -27,12 +28,12 @@ export function isInvoicePastDue(
   return isOpenInvoice(inv.status) && !!inv.due_date && daysSinceDue(inv.due_date, now) > 0;
 }
 
-/** Sum of issued invoices (never drafts or cancelled) in a calendar year. */
+/** Issued invoices (never drafts or cancelled) in a calendar year, DKK and each other currency apart. */
 export function invoicedInYear(
-  invoices: Array<{ status: string | null | undefined; amount: number | string | null; issued_at?: string | null; created_at: string }>,
+  invoices: Array<{ status: string | null | undefined; amount: number | string | null; currency?: string | null; issued_at?: string | null; created_at: string }>,
   year: number,
-): number {
-  return invoices
-    .filter(i => isIssuedInvoice(i.status) && new Date(i.issued_at || i.created_at).getFullYear() === year)
-    .reduce((s, i) => s + Number(i.amount || 0), 0);
+) {
+  return sumByCurrency(
+    invoices.filter(i => isIssuedInvoice(i.status) && new Date(i.issued_at || i.created_at).getFullYear() === year),
+    i => i.amount, i => i.currency);
 }

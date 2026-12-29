@@ -69,6 +69,7 @@ export default function ClientView() {
         daysSinceTouch={intelligence.daysSinceTouch}
         pipelineValue={stats.pipelineValue}
         invoicedThisYear={stats.invoicedThisYear}
+        invoicedThisYearOther={stats.invoicedThisYearOther}
         lastTouch={stats.lastTouch}
       />
 

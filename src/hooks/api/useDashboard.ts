@@ -21,10 +21,12 @@ export interface DashboardData {
   invoices: {
     total: number; paid: number; overdue: number; totalValue: number;
     overdueValue: number; monthValue: number; lastMonthValue: number;
+    /** The amounts above are DKK; other currencies are listed here, never added. */
+    otherCurrencies?: { currency: string; totalValue: number; overdueValue: number; monthValue: number; lastMonthValue: number }[];
   };
   /** Actual cash received (completed, non-reversed payments) — distinct from
    * invoices.monthValue, which is the amount *invoiced* this month. */
-  payments: { monthValue: number; lastMonthValue: number };
+  payments: { monthValue: number; lastMonthValue: number; otherCurrencies?: { currency: string; monthValue: number }[] };
 }
 
 export interface FocusItem {

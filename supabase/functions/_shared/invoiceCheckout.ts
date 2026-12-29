@@ -60,10 +60,10 @@ export async function drainCheckoutClosures(db: Db, stripe: Pick<StripeSessions,
 }
 
 export async function ensureCheckout(db: Db, stripe: StripeSessions,
-  i: { companyId: string; invoiceId: string; origin: "app" | "engine"; account: string }): Promise<CheckoutLink> {
+  i: { companyId: string; invoiceId: string; origin: "app" | "engine"; account: string; currency?: string }): Promise<CheckoutLink> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const r = await rpc<{ status: string; id: string; session_id: string; url: string; account: string; amount: number; expires_at: string }>(
-      db, "reserve_invoice_checkout", { _company_id: i.companyId, _invoice_id: i.invoiceId, _origin: i.origin, _account: i.account });
+      db, "reserve_invoice_checkout", { _company_id: i.companyId, _invoice_id: i.invoiceId, _origin: i.origin, _account: i.account, _currency: i.currency });
     if (r.status === "unpayable") throw new Error("Invoice is not payable");
     if (r.status === "busy") throw new Error("A payment link for this invoice is being created; try again shortly");
     if (r.status === "reuse") return { sessionId: r.session_id, url: r.url, account: r.account, amount: Number(r.amount), expiresAt: r.expires_at };

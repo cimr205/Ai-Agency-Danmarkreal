@@ -86,7 +86,7 @@ begin
   delete from public.invoices where id = v_inv;
   if (select state from public.invoice_checkouts where id = (r->>'id')::uuid) <> 'closing' then raise exception 'deleted invoice left the link open'; end if;
 
-  if has_function_privilege('authenticated', 'public.reserve_invoice_checkout(uuid,uuid,text,text)', 'execute')
+  if has_function_privilege('authenticated', 'public.reserve_invoice_checkout(uuid,uuid,text,text,text)', 'execute')
      or has_table_privilege('authenticated', 'public.invoice_checkouts', 'select') then
     raise exception 'signed-in users can reach the checkout ledger';
   end if;

@@ -60,6 +60,8 @@ export interface TimelineEvent {
   title: string;
   meta?: string;         // small secondary line
   amount?: number;
+  /** Unset or DKK for everything that has no currency of its own. */
+  currency?: string | null;
 }
 
 export function useClientGraph(customerId: string | undefined) {
@@ -142,7 +144,7 @@ export function useClientGraph(customerId: string | undefined) {
           at: q.accepted_at || q.sent_at || q.created_at,
           title: `${t3("Tilbud", "Quote", "Angebot")}: ${q.title}`,
           meta: q.accepted_at ? activityTypeLabels().quote_accepted : q.sent_at ? activityTypeLabels().quote_sent : quoteStatusLabels()[q.status] || q.status,
-          amount: Number(q.total),
+          amount: Number(q.total), currency: q.currency,
         });
       }
       for (const inv of invoices) {
@@ -151,7 +153,7 @@ export function useClientGraph(customerId: string | undefined) {
           at: inv.issued_at || inv.created_at,
           title: `${t3("Faktura", "Invoice", "Rechnung")} #${inv.invoice_number}`,
           meta: invoiceStatusLabels()[inv.status] || inv.status,
-          amount: Number(inv.amount),
+          amount: Number(inv.amount), currency: inv.currency,
         });
       }
       for (const p of payments) {
@@ -160,7 +162,7 @@ export function useClientGraph(customerId: string | undefined) {
           id: `p:${p.id}`, kind: "payment",
           at: p.paid_at,
           title: t3("Betaling modtaget", "Payment received", "Zahlung erhalten"),
-          amount: Number(p.amount),
+          amount: Number(p.amount), currency: invoices.find(i => i.id === p.invoice_id)?.currency,
         });
       }
       for (const m of meetings) {
@@ -218,7 +220,8 @@ export function useClientGraph(customerId: string | undefined) {
           openDeals: deals.filter(d => !["won", "lost"].includes(d.stage)).length,
           overdueInvoices: overdue.length,
           pipelineValue,
-          invoicedThisYear,
+          invoicedThisYear: invoicedThisYear.dkk,
+          invoicedThisYearOther: invoicedThisYear.other,
           lastTouch,
         },
       };

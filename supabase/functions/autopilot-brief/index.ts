@@ -89,7 +89,7 @@ serve(withSentry("autopilot-brief", async (req) => {
       supabase.from("deals").select("id, title, value, stage, customer_id, expected_close_date, updated_at, notes, customers!deals_customer_id_fkey(name)")
         .eq("company_id", companyId).not("stage", "in", "(won,lost)").order("value", { ascending: false }).limit(50),
       // Invoices
-      supabase.from("invoices").select("id, invoice_number, amount, status, due_date, customers(name)")
+      supabase.from("invoices").select("id, invoice_number, amount, currency, status, due_date, customers(name)")
         .eq("company_id", companyId).in("status", ["sent", "overdue"]).order("due_date", { ascending: true }).limit(30),
       // Recent payments (24h)
       supabase.from("payments").select("id, amount, paid_at, customers(name)").eq("status", "completed").is("reversed_at", null)
@@ -130,7 +130,10 @@ serve(withSentry("autopilot-brief", async (req) => {
       customer_name: (i as { customers?: { name?: string } }).customers?.name || "Unknown",
     }));
     const invoicesDueSoon = invoices.filter(i => i.due_date && new Date(i.due_date) >= now && i.due_date <= fiveDaysFromNow);
-    const unpaidTotal = invoices.reduce((s, i) => s + Number(i.amount || 0), 0);
+    // Unlike currencies are never added: DKK is one figure, the others are listed.
+    const unpaid: Record<string, number> = {};
+    for (const i of invoices) unpaid[i.currency || "DKK"] = (unpaid[i.currency || "DKK"] ?? 0) + Number(i.amount || 0);
+    const { DKK: unpaidTotal = 0, ...unpaidOther } = unpaid;
 
     // Process payments
     const recentPayments = (paymentsRes.data || []).map(p => ({
@@ -173,6 +176,7 @@ serve(withSentry("autopilot-brief", async (req) => {
         overdue_invoices: overdueInvoices,
         invoices_due_soon: invoicesDueSoon.map(i => ({ ...i, customer_name: (i as { customers?: { name?: string } }).customers?.name })),
         unpaid_total: unpaidTotal,
+        unpaid_total_other_currencies: unpaidOther,
         recent_payments: recentPayments,
       },
     };

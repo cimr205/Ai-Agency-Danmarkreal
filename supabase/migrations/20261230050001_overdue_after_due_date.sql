@@ -1,5 +1,9 @@
 -- An invoice is overdue from the day after its due date, by the Danish calendar
 -- (the same rule as the frontend). due_date < now() counted it on the due day.
+--
+-- Money in unlike currencies is never added, and there are no exchange rates
+-- here: every total below is DKK only (identical to before for DKK data), and
+-- the other currencies are listed beside it.
 CREATE OR REPLACE FUNCTION public.get_dashboard_summary()
  RETURNS jsonb
  LANGUAGE sql
@@ -53,6 +57,18 @@ AS $function$
       count(*) as total,
       count(*) filter (where status = 'paid') as paid,
       count(*) filter (where status in ('sent', 'overdue') and due_date is not null and due_date < (now() at time zone 'Europe/Copenhagen')::date) as overdue,
+      coalesce(sum(amount) filter (where currency = 'DKK'), 0) as total_value,
+      coalesce(sum(amount) filter (where currency = 'DKK' and status in ('sent', 'overdue') and due_date is not null and due_date < (now() at time zone 'Europe/Copenhagen')::date), 0) as overdue_value,
+      coalesce(sum(amount) filter (where currency = 'DKK' and status in ('sent', 'paid', 'overdue') and created_at >= date_trunc('month', now())), 0) as month_value,
+      coalesce(sum(amount) filter (
+        where currency = 'DKK' and status in ('sent', 'paid', 'overdue')
+          and created_at >= date_trunc('month', now()) - interval '1 month'
+          and created_at < date_trunc('month', now())
+      ), 0) as last_month_value
+    from public.invoices
+  ),
+  invoice_other as (
+    select currency,
       coalesce(sum(amount), 0) as total_value,
       coalesce(sum(amount) filter (where status in ('sent', 'overdue') and due_date is not null and due_date < (now() at time zone 'Europe/Copenhagen')::date), 0) as overdue_value,
       coalesce(sum(amount) filter (where status in ('sent', 'paid', 'overdue') and created_at >= date_trunc('month', now())), 0) as month_value,
@@ -62,21 +78,32 @@ AS $function$
           and created_at < date_trunc('month', now())
       ), 0) as last_month_value
     from public.invoices
+    where currency <> 'DKK'
+    group by currency
   ),
   -- Actual cash received: completed, non-reversed payments, bucketed by the
   -- date money moved (paid_at, falling back to created_at like revenue_days
   -- already does below).
+  received as (
+    select p.amount, coalesce(p.paid_at, p.created_at) as at, coalesce(i.currency, 'DKK') as currency
+    from public.payments p
+    left join public.invoices i on i.id = p.invoice_id
+    where p.status = 'completed' and p.reversed_at is null
+  ),
   payment_counts as (
     select
+      coalesce(sum(amount) filter (where at >= date_trunc('month', now())), 0) as month_value,
       coalesce(sum(amount) filter (
-        where coalesce(paid_at, created_at) >= date_trunc('month', now())
-      ), 0) as month_value,
-      coalesce(sum(amount) filter (
-        where coalesce(paid_at, created_at) >= date_trunc('month', now()) - interval '1 month'
-          and coalesce(paid_at, created_at) < date_trunc('month', now())
+        where at >= date_trunc('month', now()) - interval '1 month' and at < date_trunc('month', now())
       ), 0) as last_month_value
-    from public.payments
-    where status = 'completed' and reversed_at is null
+    from received
+    where currency = 'DKK'
+  ),
+  payment_other as (
+    select currency, coalesce(sum(amount) filter (where at >= date_trunc('month', now())), 0) as month_value
+    from received
+    where currency <> 'DKK'
+    group by currency
   ),
 
   -- Pipeline stages: named stages from pipeline_stages, plus any deal stage
@@ -132,7 +159,7 @@ AS $function$
       (coalesce(paid_at, created_at))::date as day,
       sum(amount) as value
     from public.invoices
-    where status in ('sent', 'paid', 'overdue') and created_at >= date_trunc('month', now())
+    where currency = 'DKK' and status in ('sent', 'paid', 'overdue') and created_at >= date_trunc('month', now())
     group by 1
   ),
   revenue_days_recent as (
@@ -248,11 +275,14 @@ AS $function$
     'invoices', (
       select jsonb_build_object(
         'total', total, 'paid', paid, 'overdue', overdue, 'totalValue', total_value,
-        'overdueValue', overdue_value, 'monthValue', month_value, 'lastMonthValue', last_month_value
+        'overdueValue', overdue_value, 'monthValue', month_value, 'lastMonthValue', last_month_value,
+        'otherCurrencies', coalesce((select jsonb_agg(jsonb_build_object('currency', currency, 'totalValue', total_value,
+          'overdueValue', overdue_value, 'monthValue', month_value, 'lastMonthValue', last_month_value) order by currency) from invoice_other), '[]'::jsonb)
       ) from invoice_counts
     ),
     'payments', (
-      select jsonb_build_object('monthValue', month_value, 'lastMonthValue', last_month_value)
+      select jsonb_build_object('monthValue', month_value, 'lastMonthValue', last_month_value,
+        'otherCurrencies', coalesce((select jsonb_agg(jsonb_build_object('currency', currency, 'monthValue', month_value) order by currency) from payment_other), '[]'::jsonb))
       from payment_counts
     ),
     'pipeline', jsonb_build_object(
@@ -331,3 +361,96 @@ as $function$
     )
   );
 $function$;
+
+-- The other two places that add invoice amounts (20261222220000, 20261117130000).
+create or replace function public.mission_scorecard_internal(_mission_id uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_other jsonb;
+  v_m public.growth_missions;
+  v_leads integer; v_seen integer; v_not_qualified integer;
+  v_quotes_sent integer; v_quotes_accepted integer; v_paid integer; v_revenue numeric;
+begin
+  select * into v_m from public.growth_missions where id = _mission_id;
+  if not found then raise exception 'Mission not found' using errcode = 'P0002'; end if;
+
+  select count(*) filter (where outcome = 'lead_created'), count(*), count(*) filter (where outcome = 'not_qualified')
+    into v_leads, v_seen, v_not_qualified
+    from public.mission_lead_candidates where mission_id = _mission_id;
+
+  with leads as (
+    select customer_id from public.mission_lead_candidates where mission_id = _mission_id and customer_id is not null
+  )
+  select count(*) filter (where q.status in ('sent', 'accepted')),
+         count(*) filter (where exists (select 1 from public.quote_acceptances a where a.quote_id = q.id))
+    into v_quotes_sent, v_quotes_accepted
+    from public.quotes q
+   where q.company_id = v_m.company_id
+     and (q.customer_id in (select customer_id from leads) or q.lead_id in (select customer_id from leads));
+
+  with leads as (
+    select customer_id from public.mission_lead_candidates where mission_id = _mission_id and customer_id is not null
+  )
+  select count(*), coalesce(sum(i.amount) filter (where i.currency = v_m.budget_currency), 0) into v_paid, v_revenue
+    from public.invoices i
+   where i.company_id = v_m.company_id and i.status = 'paid' and i.customer_id in (select customer_id from leads);
+
+  -- Paid in another currency than the mission's budget: listed, never added.
+  with leads as (
+    select customer_id from public.mission_lead_candidates where mission_id = _mission_id and customer_id is not null
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('currency', o.currency, 'amount', o.amount) order by o.currency), '[]'::jsonb) into v_other
+    from (select i.currency, sum(i.amount) as amount from public.invoices i
+           where i.company_id = v_m.company_id and i.status = 'paid' and i.currency <> v_m.budget_currency
+             and i.customer_id in (select customer_id from leads)
+           group by i.currency) o;
+
+  return jsonb_build_object(
+    'paid_revenue_other', v_other,
+    'mission_id', v_m.id, 'status', v_m.status, 'goal_type', v_m.goal_type,
+    'target', v_m.target_value, 'progress', v_m.progress_value,
+    'candidates_seen', v_seen, 'not_qualified', v_not_qualified, 'leads_created', v_leads,
+    'quotes_sent', v_quotes_sent, 'quotes_accepted', v_quotes_accepted,
+    'paid_deals', v_paid, 'paid_revenue', v_revenue,
+    'spent', v_m.spent_amount, 'currency', v_m.budget_currency,
+    'cost_per_lead', case when v_leads > 0 then round(v_m.spent_amount / v_leads, 2) end,
+    'cost_per_paid_deal', case when v_paid > 0 then round(v_m.spent_amount / v_paid, 2) end,
+    -- Revenue minus mission spend only; the cost of delivering the work is not known here.
+    'revenue_after_mission_spend', v_revenue - v_m.spent_amount,
+    'qualification_rate', case when v_seen > 0 then round(v_leads::numeric / v_seen, 3) end);
+end; $$;
+
+create or replace function public.growth_business_impact(_from date, _to date)
+returns jsonb language sql stable security definer set search_path to '' as $$
+  with c as (
+    select cu.id, cu.record_type, cu.status::text as status, cu.converted_at, cu.created_at,
+           lower(coalesce(cu.acquisition_source, cu.lead_source, '')) as src
+    from public.customers cu
+    where cu.company_id = public.get_user_company_id(auth.uid())
+      and cu.created_at >= _from and cu.created_at < _to + 1
+  ), paid as (
+    select inv.customer_id, sum(inv.amount) filter (where inv.currency = 'DKK') as amount
+    from public.invoices inv
+    where inv.company_id = public.get_user_company_id(auth.uid()) and inv.status::text = 'paid'
+      and inv.paid_at >= _from and inv.paid_at < _to + 1 and inv.customer_id is not null
+    group by inv.customer_id
+  )
+  select case when auth.uid() is null or public.get_user_company_id(auth.uid()) is null then null else jsonb_build_object(
+    'leads_total', (select count(*) from c where record_type = 'lead'),
+    'leads_without_source', (select count(*) from c where record_type = 'lead' and src = ''),
+    'leads_organic', (select count(*) from c where record_type = 'lead' and src in ('organic','organic_search','seo','google_organic')),
+    'leads_organic_converted', (select count(*) from c where record_type = 'lead' and src in ('organic','organic_search','seo','google_organic') and (status = 'customer' or converted_at is not null)),
+    'paying_customers_total', (select count(*) from paid),
+    'paying_customers_organic', (select count(*) from paid p join public.customers cu on cu.id = p.customer_id
+                                 where lower(coalesce(cu.acquisition_source, cu.lead_source, '')) in ('organic','organic_search','seo','google_organic')),
+    'revenue_organic_other', (select coalesce(jsonb_agg(jsonb_build_object('currency', o.currency, 'amount', o.amount) order by o.currency), '[]'::jsonb)
+      from (select inv.currency, sum(inv.amount) as amount from public.invoices inv join public.customers cu on cu.id = inv.customer_id
+             where inv.company_id = public.get_user_company_id(auth.uid()) and inv.status::text = 'paid' and inv.currency <> 'DKK'
+               and inv.paid_at >= _from and inv.paid_at < _to + 1
+               and lower(coalesce(cu.acquisition_source, cu.lead_source, '')) in ('organic','organic_search','seo','google_organic')
+             group by inv.currency) o),
+    'revenue_organic', (select coalesce(sum(p.amount), 0) from paid p join public.customers cu on cu.id = p.customer_id
+                        where lower(coalesce(cu.acquisition_source, cu.lead_source, '')) in ('organic','organic_search','seo','google_organic'))
+  ) end
+$$;

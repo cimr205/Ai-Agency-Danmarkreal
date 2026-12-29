@@ -1,5 +1,6 @@
+import { sumByCurrency, withOtherCurrencies } from '@/lib/money';
 import { useState, useCallback, useMemo } from 'react';
-import { usePayments, useCreatePayment, useInvoices, sumReceived } from '@/hooks/api/useFinance';
+import { usePayments, useCreatePayment, useInvoices } from '@/hooks/api/useFinance';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -59,7 +60,7 @@ export default function PaymentsPage() {
   const filteredPayments = statusFilter === 'all' ? allPayments : allPayments.filter(p => p.status === statusFilter);
   const completedPayments = allPayments.filter(p => p.status === 'completed' && !p.reversed_at);
   const pendingPayments = allPayments.filter(p => p.status === 'pending');
-  const totalCompleted = sumReceived(allPayments);
+  const totalCompleted = sumByCurrency(completedPayments, p => p.amount, p => p.invoices?.currency);
 
   const unpaidInvoices = invoices?.filter(i => i.status !== 'paid' && i.status !== 'cancelled') ?? [];
   const selectedInvoice = unpaidInvoices.find(i => i.id === selectedInvoiceId);
@@ -186,7 +187,7 @@ export default function PaymentsPage() {
       <WorkspaceFrame>
         <WorkspaceGradientSurface className="p-4">
           <div className="grid gap-3 md:grid-cols-3">
-            <WorkspaceTile label={t('payments.completed')} value={formatCurrency(totalCompleted)} active />
+            <WorkspaceTile label={t('payments.completed')} value={withOtherCurrencies(formatCurrency(totalCompleted.dkk), totalCompleted.dkk, totalCompleted.other)} active />
             <WorkspaceTile label={t('payments.pending')} value={pendingPayments.length} />
             <WorkspaceTile label={t('payments.totalPayments')} value={allPayments.length} />
           </div>

@@ -1,3 +1,4 @@
+import { sumByCurrency, withOtherCurrencies } from '@/lib/money';
 import { useMemo } from 'react';
 import { AlertTriangle, CreditCard, FileText, Receipt, Wallet, CheckCircle2 } from 'lucide-react';
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip as RTooltip, XAxis } from 'recharts';
@@ -29,12 +30,17 @@ export default function FinanceDashboard() {
   const firstName = (profile?.full_name || '').split(' ')[0];
 
   const overdue = invoices.filter(i => isOverdue(i, now));
-  const overdueValue = overdue.reduce((s, i) => s + i.amount, 0);
-  const outstanding = invoices.filter(i => i.status === 'sent' || i.status === 'overdue').reduce((s, i) => s + i.amount, 0);
+  const overdueSum = sumByCurrency(overdue, i => i.amount, i => i.currency);
+  const overdueValue = overdueSum.dkk;
+  const overdueText = withOtherCurrencies(format(overdueValue), overdueValue, overdueSum.other);
+  const outstandingSum = sumByCurrency(invoices.filter(i => i.status === 'sent' || i.status === 'overdue'), i => i.amount, i => i.currency);
+  const outstandingText = withOtherCurrencies(format(outstandingSum.dkk), outstandingSum.dkk, outstandingSum.other);
   const paidCount = invoices.filter(i => i.status === 'paid').length;
   const monthValue = d?.invoices?.monthValue ?? 0;
   const lastMonthValue = d?.invoices?.lastMonthValue ?? 0;
   const delta = lastMonthValue > 0 ? Math.round(((monthValue - lastMonthValue) / lastMonthValue) * 100) : null;
+  const monthOther = (d?.invoices?.otherCurrencies ?? []).map(o => ({ currency: o.currency, amount: o.monthValue }));
+  const monthText = withOtherCurrencies(format(monthValue), monthValue, monthOther);
   const revenue = d?.revenueByDay ?? [];
 
   return (
@@ -69,9 +75,9 @@ export default function FinanceDashboard() {
       <PriorityBoard items={priorities} loading={isLoading} />
 
       <PulseRow>
-        <PulseMetric label={tr('sec.fin.pulseMonth')} value={isLoading ? null : format(monthValue)} detail={delta === null ? tr('sec.fin.firstMonth') : tr(delta >= 0 ? 'sec.fin.vsLastUp' : 'sec.fin.vsLastDown', { n: Math.abs(delta) })} href={`${base}/finance/invoices`} icon={Wallet} tone={delta !== null && delta < 0 ? 'risk' : 'blue'} />
-        <PulseMetric label={tr('sec.fin.pulseOutstanding')} value={isLoading ? null : format(outstanding)} detail={tr('sec.fin.pulseOutstandingDetail')} href={`${base}/finance/invoices`} icon={Receipt} tone="violet" />
-        <PulseMetric label={tr('sec.fin.pulseOverdue')} value={isLoading ? null : format(overdueValue)} detail={tr('sec.fin.pulseOverdueDetail', { n: overdue.length })} href={`${base}/finance/invoices`} icon={AlertTriangle} tone={overdueValue > 0 ? 'risk' : 'cyan'} />
+        <PulseMetric label={tr('sec.fin.pulseMonth')} value={isLoading ? null : monthText} detail={delta === null ? tr('sec.fin.firstMonth') : tr(delta >= 0 ? 'sec.fin.vsLastUp' : 'sec.fin.vsLastDown', { n: Math.abs(delta) })} href={`${base}/finance/invoices`} icon={Wallet} tone={delta !== null && delta < 0 ? 'risk' : 'blue'} />
+        <PulseMetric label={tr('sec.fin.pulseOutstanding')} value={isLoading ? null : outstandingText} detail={tr('sec.fin.pulseOutstandingDetail')} href={`${base}/finance/invoices`} icon={Receipt} tone="violet" />
+        <PulseMetric label={tr('sec.fin.pulseOverdue')} value={isLoading ? null : overdueText} detail={tr('sec.fin.pulseOverdueDetail', { n: overdue.length })} href={`${base}/finance/invoices`} icon={AlertTriangle} tone={overdue.length > 0 ? 'risk' : 'cyan'} />
         <PulseMetric label={tr('sec.fin.pulsePaid')} value={isLoading ? null : String(paidCount)} detail={tr('sec.fin.pulsePaidDetail', { n: invoices.length })} href={`${base}/finance/payments`} icon={CheckCircle2} tone="cyan" />
       </PulseRow>
 
@@ -93,12 +99,13 @@ export default function FinanceDashboard() {
               ) : (
                 <EmptyLane dark title={tr('sec.fin.noRevTitle')} text={tr('sec.fin.noRevText')} href={`${base}/finance/invoices?create=true`} action={tr('sec.cta.createInvoice')} />
               )}
+              {monthOther.some(o => o.amount !== 0) && <p className="mt-2 text-xs text-white/60">{tr('money.chartDkkOnly')}</p>}
             </div>
             <div className="rounded-[1.6rem] border border-white/70 bg-white/72 p-5 dark:border-white/10 dark:bg-white/5">
               <MicroStack items={[
-                { label: tr('sec.fin.invoiced'), value: format(monthValue) },
-                { label: tr('sec.fin.pulseOutstanding'), value: format(outstanding) },
-                { label: tr('sec.fin.pulseOverdue'), value: format(overdueValue), tone: overdueValue > 0 ? 'risk' : undefined },
+                { label: tr('sec.fin.invoiced'), value: monthText },
+                { label: tr('sec.fin.pulseOutstanding'), value: outstandingText },
+                { label: tr('sec.fin.pulseOverdue'), value: overdueText, tone: overdue.length > 0 ? 'risk' : undefined },
                 { label: tr('sec.fin.total'), value: String(invoices.length) },
               ]} />
             </div>
@@ -112,7 +119,7 @@ export default function FinanceDashboard() {
               <BarRows rows={buckets.map(b => ({
                 label: tr(`sec.fin.aging.${b.key}`),
                 value: b.value,
-                display: format(b.value),
+                display: withOtherCurrencies(format(b.value), b.value, b.other),
                 color: b.key === 'd30plus' ? '#f43f5e' : b.key === 'd30' ? '#fb923c' : '#5b7cfa',
                 note: tr('sec.fin.agingCount', { n: b.count }),
               }))} />
