@@ -22,8 +22,8 @@ interface ComposeDialogProps {
   mode: ComposeMode;
   initial: ComposePayload;
   sending: boolean;
-  /** Returns the recipients that were not sent to, so they can be retried. */
-  onSend: (payload: ComposePayload) => Promise<string[] | void> | void;
+  /** On a partial failure: who still needs the mail, so the draft can be retried. */
+  onSend: (payload: ComposePayload) => Promise<{ to: string[]; ccSent: boolean } | void> | void;
 }
 
 const MAX_RECIPIENTS = 10;
@@ -61,7 +61,10 @@ export function ComposeDialog({ open, onOpenChange, mode, initial, sending, onSe
   const handleSend = async () => {
     if (!canSend) return;
     const failed = await onSend({ to, cc, subject, body });
-    if (failed) setTo(failed.join(', '));
+    if (failed) {
+      setTo(failed.to.join(', '));
+      if (failed.ccSent) setCc('');
+    }
   };
 
   return (

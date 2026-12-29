@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { tx } from '@/lib/inlineI18n';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { AlertTriangle, CreditCard, FileText, Receipt, Wallet, CheckCircle2 } from 'lucide-react';
@@ -108,12 +109,12 @@ export default function FinanceDashboard() {
               )}
             </div>
             <div className="rounded-[1.6rem] border border-white/70 bg-white/72 p-5 dark:border-white/10 dark:bg-white/5">
-              <MicroStack items={[
+              {isLoading ? <Skeleton className="h-40 w-full" /> : <MicroStack items={[
                 { label: tr('sec.fin.invoiced'), value: format(monthValue) },
                 { label: tr('sec.fin.pulseOutstanding'), value: format(outstanding) },
                 { label: tr('sec.fin.pulseOverdue'), value: format(overdueValue), tone: overdueValue > 0 ? 'risk' : undefined },
                 { label: tr('sec.fin.total'), value: String(invoices.length) },
-              ]} />
+              ]} />}
             </div>
           </div>
         </Panel>
@@ -122,13 +123,13 @@ export default function FinanceDashboard() {
           <Panel>
             <PanelHeader eyebrow={tr('sec.fin.panelAgingEyebrow')} title={tr('sec.fin.panelAging')} />
             <div className="mt-5 rounded-[1.6rem] border border-white/70 bg-white/70 p-5 dark:border-white/10 dark:bg-white/5">
-              <BarRows rows={buckets.map(b => ({
+              {isLoading ? <Skeleton className="h-32 w-full" /> : <BarRows rows={buckets.map(b => ({
                 label: tr(`sec.fin.aging.${b.key}`),
                 value: b.value,
                 display: format(b.value),
                 color: b.key === 'd30plus' ? '#f43f5e' : b.key === 'd30' ? '#fb923c' : '#5b7cfa',
                 note: tr('sec.fin.agingCount', { n: b.count }),
-              }))} />
+              }))} />}
             </div>
           </Panel>
           <ListPanel

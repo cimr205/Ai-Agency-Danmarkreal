@@ -1,5 +1,7 @@
+import { toast } from 'sonner';
+import { tx } from '@/lib/inlineI18n';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { roundOre } from '@/lib/invoiceMath';
+import { roundOre, withLineTotals } from '@/lib/invoiceMath';
 import { supabase } from '@/integrations/supabase/client';
 import { DuplicateCustomerError, normalizeVat } from '@/lib/companyLookup';
 import { invokeFunction } from '@/lib/functions';
@@ -181,7 +183,10 @@ export function useInvoices() {
       // Supabase's TS inference doesn't resolve nested-select shapes from the
       // select string, so the join is cast once here to a hand-written type
       // instead of leaking `any` through every call site.
-      return data as unknown as InvoiceWithCustomer[];
+      // Invoices converted from a quote have lines without totals.
+      return (data as unknown as InvoiceWithCustomer[]).map(i => Array.isArray(i.lines)
+        ? { ...i, lines: withLineTotals(i.lines as unknown as InvoiceLine[]) as unknown as InvoiceWithCustomer['lines'] }
+        : i);
     },
   });
 }
@@ -327,6 +332,7 @@ export function useBulkMarkInvoicesSent() {
         .select('id');
       if (error) throw error;
       if (!data?.length) throw new Error('No invoices were updated');
+      return data.length;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['invoices'] }),
   });
@@ -347,15 +353,15 @@ export function usePayments() {
   });
 }
 
-// Same key for a repeat of an unanswered attempt, so it cannot be booked twice.
-// It expires, so an intentional equal part-payment later is a new one.
-function paymentAttemptKey(signature: string): string {
+// Same key for every repeat of an unanswered attempt, so it cannot be booked twice.
+// Removed when the database answers, either way.
+function paymentAttemptKey(signature: string): { key: string; repeated: boolean } {
   const storageKey = `payment_attempt:${signature}`;
-  const [key, at] = (localStorage.getItem(storageKey) ?? '').split('|');
-  if (key && Date.now() - Number(at) < 10 * 60 * 1000) return key;
-  const fresh = crypto.randomUUID();
-  localStorage.setItem(storageKey, `${fresh}|${Date.now()}`);
-  return fresh;
+  const stored = localStorage.getItem(storageKey);
+  if (stored) return { key: stored, repeated: true };
+  const key = crypto.randomUUID();
+  localStorage.setItem(storageKey, key);
+  return { key, repeated: false };
 }
 
 export function useCreatePayment() {
@@ -363,14 +369,20 @@ export function useCreatePayment() {
   return useMutation({
     mutationFn: async (input: { invoice_id: string; amount: number; payment_method?: string; status?: string }) => {
       const signature = `${input.invoice_id}:${input.amount}:${input.payment_method || 'manual'}`;
-      const key = paymentAttemptKey(signature);
+      const { key, repeated } = paymentAttemptKey(signature);
       const { data, error } = await supabase.rpc('register_invoice_payment', {
         p_invoice_id: input.invoice_id,
         p_amount: input.amount,
         p_payment_method: input.payment_method || 'manual',
         p_idempotency_key: key,
       });
-      if (error) throw error;
+      if (error) {
+        // A coded answer means nothing was booked; only a lost answer keeps the key.
+        if (error.code) localStorage.removeItem(`payment_attempt:${signature}`);
+        throw error;
+      }
+      // The earlier attempt may be the one that booked it: tell the user to check.
+      if (repeated) toast.info(tx('Et tidligere forsøg på samme beløb fik ikke svar. Tjek betalingslisten.', 'An earlier attempt for this amount got no answer. Check the payment list.'), { duration: 12000 });
       return data;
     },
     onSuccess: (_data, input) => {

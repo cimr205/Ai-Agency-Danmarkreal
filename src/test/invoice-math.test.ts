@@ -46,4 +46,11 @@ describe('review findings', () => {
   it('counts the short daylight-saving day as a day', () => {
     expect(daysPastDue({ due_date: '2026-03-29' }, new Date(2026, 2, 30, 0, 30))).toBe(1);
   });
+
+  it('totals converted quote lines like the quote did (no per-line rounding)', () => {
+    const lines = withLineTotals<{ quantity: number; unit_price: number; total?: number }>([
+      { quantity: 0.5, unit_price: 2.01 }, { quantity: 0.5, unit_price: 2.01 },
+    ]);
+    expect(invoiceTotals(lines, 25, false).total).toBe(2.51);
+  });
 });

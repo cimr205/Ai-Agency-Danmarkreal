@@ -6,7 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useParams, Outlet, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams, Outlet, useLocation, useMatch } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeProvider } from "next-themes";
@@ -228,8 +228,7 @@ const ModuleAccessGuard = ({ children }: { children: ReactNode }) => {
   const locale = isLocale(params.locale) ? params.locale : 'en';
   const access = useMyModuleAccess();
 
-  const base = `/${locale}/app/`;
-  const relativePath = location.pathname.toLowerCase().startsWith(base) ? location.pathname.slice(base.length) : '';
+  const relativePath = useMatch('/:locale/app/*')?.params['*'] ?? '';
   const module = pathToModule(relativePath);
 
   // Not known yet, or the lookup failed: show neither the page nor a redirect.

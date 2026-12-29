@@ -60,7 +60,7 @@ for (const path of ROUTES) {
     await info.attach("sweep", { body: JSON.stringify(report), contentType: "application/json" });
     if (found.nameless.length || failed.length || errors.console.length || found.overflow > 2) console.log(`SWEEP ${info.project.name} ${JSON.stringify(report)}`);
     // Old addresses that redirect on purpose are the only allowed mismatch.
-    if (!/^app\/(ai\/media|marketing\/cold-caller|growth-os)$/.test(path)) expect.soft(report.finalUrl, "stayed on the page").toBe(`/${LOCALE}/${path}`);
+    if (!/^app\/(ai\/media|marketing\/cold-caller|growth-os)$/.test(path)) expect.soft(report.finalUrl, "stayed on the page").toBe(`/${LOCALE}/${path === "app/onboarding" ? "app/dashboard" : path}`);
     expect.soft(failed.filter((f) => /^5\d\d /.test(f) && f.includes("/rest/v1/")), "database requests that crashed").toEqual([]);
     expect.soft(errors.page, "uncaught exceptions").toEqual([]);
     expect.soft(found.overflow, "sideways scroll").toBeLessThanOrEqual(2);

@@ -43,10 +43,10 @@ import { generateInvoicePdf, downloadPdf, getTemplateOptions, type InvoiceTempla
 import type { Tables } from '@/integrations/supabase/types';
 import { getErrorMessage } from '@/lib/errors';
 import { reportError } from '@/lib/sentry';
-import { dateLocaleTag, t3, tl } from '@/lib/inlineI18n';
+import { dateLocaleTag, t3, tl, tx } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
 import { isInvoicePastDue } from '@/lib/invoiceStatus';
-import { invoiceTotals, linesIncludeVat, withLineTotals } from '@/lib/invoiceMath';
+import { invoiceTotals, linesIncludeVat, sameAmounts, withLineTotals } from '@/lib/invoiceMath';
 import { useQueryClient } from '@tanstack/react-query';
 
 type Lead = LeadWithOwner;
@@ -350,8 +350,10 @@ export default function InvoicesPage() {
 
   const handleBulkMarkSent = async () => {
     try {
-      await bulkMarkSent.mutateAsync(Array.from(selectedIds));
-      toast.success(t('pages.invoices.markedSent'));
+      const requested = selectedIds.size;
+      const updated = await bulkMarkSent.mutateAsync(Array.from(selectedIds));
+      if (updated < requested) toast.warning(tx(`${updated} af ${requested} blev markeret som sendt. Kun kladder kan markeres.`, `${updated} of ${requested} were marked as sent. Only drafts can be marked.`));
+      else toast.success(t('pages.invoices.markedSent'));
       clearSelection();
     } catch { toast.error(t('common.error')); }
   };
@@ -1278,16 +1280,16 @@ export default function InvoicesPage() {
                     setSavingEdit(true);
                     try {
                       const editLines = editingInvoice.editLines;
-                      if (editLines.length === 0 || editLines.some(l => !l.description?.trim() || !(l.total > 0))) { toast.error(t('pages.invoices.lineInvalid')); return; }
+                      if (editLines.length === 0 || editLines.some(l => !l.description?.trim() || !(l.total >= 0)) || !(editLines.reduce((s, l) => s + l.total, 0) > 0)) { toast.error(t('pages.invoices.lineInvalid')); return; }
                       const editVatRate = editingInvoice.vat_rate ?? 25;
                       const inclusive = linesIncludeVat({ ...editingInvoice, lines: withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []) });
                       const totals = invoiceTotals(editLines, editVatRate, inclusive);
 
                       const { error } = await supabase.from('invoices').update({
                         lines: editLines as unknown as Tables<'invoices'>['lines'],
-                        subtotal: totals.subtotal,
-                        vat_amount: totals.vatAmount,
-                        amount: totals.total,
+                        // A note or date edit must not move the agreed price by rounding.
+                        ...(sameAmounts(editLines, withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []))
+                          ? {} : { subtotal: totals.subtotal, vat_amount: totals.vatAmount, amount: totals.total }),
                         due_date: editingInvoice.editDueDate || defaultDueDate(),
                         notes: editingInvoice.editNotes || null,
                       }).eq('id', editingInvoice.id).eq('status', 'draft').select('id').single();

@@ -355,7 +355,7 @@ export default function LeadsPage() {
     if (vatEditInvalid) { toast.error(t('clients.invalidVat')); return; }
     try {
       await updateLead.mutateAsync({ id: selectedLead.id, data: { notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry || null } });
-      setSelectedLead({ ...selectedLead, notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry });
+      setSelectedLead(cur => cur?.id === selectedLead.id ? { ...cur, notes: editNotes, phone: editPhone, company_name: editCompany, vat_number: editVat.trim() || null, tags: editTags, industry: editIndustry } : cur);
       toast.success(t('common.saved'));
     } catch { toast.error(t('common.error')); }
   };
@@ -363,7 +363,7 @@ export default function LeadsPage() {
   const handleScoreChange = async (leadId: string, score: number) => {
     try {
       await updateScore.mutateAsync({ id: leadId, score });
-      if (selectedLead?.id === leadId) setSelectedLead({ ...selectedLead, score });
+      setSelectedLead(cur => cur?.id === leadId ? { ...cur, score } : cur);
       toast.success(t('common.saved'));
     } catch { toast.error(t('common.error')); }
   };
@@ -392,7 +392,7 @@ export default function LeadsPage() {
   const handleStatusChange = async (id: string, status: Enums<'lead_status'>) => {
     try {
       await updateLead.mutateAsync({ id, data: { status } });
-      if (selectedLead?.id === id) setSelectedLead({ ...selectedLead, status });
+      setSelectedLead(cur => cur?.id === id ? { ...cur, status } : cur);
       toast.success(t('common.saved'));
     } catch { toast.error(t('common.error')); }
   };
@@ -1302,7 +1302,7 @@ export default function LeadsPage() {
                       const folderId = v === 'none' ? null : v;
                       moveToFolder.mutate({ leadId: selectedLead.id, folderId }, {
                         onSuccess: () => {
-                          setSelectedLead({ ...selectedLead, folder_id: folderId });
+                          setSelectedLead(cur => cur?.id === selectedLead.id ? { ...cur, folder_id: folderId } : cur);
                           toast.success(t('pages.leads.leadMoved'));
                         },
                       });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { tx } from '@/lib/inlineI18n';
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -31,12 +31,14 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
   const [reply, setReply] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{ messages: AiActionMessage[] } | null>(null);
   const ai = useAiActions();
+  const requestRef = useRef(0);
+  const forget = () => { requestRef.current += 1; setReply(null); setPendingConfirm(null); };
 
   useEffect(() => {
     const onExternalOpen = (e: Event) => {
       const prompt = (e as CustomEvent<{ prompt?: string }>).detail?.prompt;
       setOpen(true);
-      if (prompt) { setValue(prompt); setPendingConfirm(null); setReply(null); }
+      if (prompt) { setValue(prompt); forget(); }
     };
     window.addEventListener(AMBIENT_AI_OPEN_EVENT, onExternalOpen);
     return () => window.removeEventListener(AMBIENT_AI_OPEN_EVENT, onExternalOpen);
@@ -45,14 +47,16 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
   useEffect(() => {
     if (!openSignal) return;
     setOpen(true);
-    if (openSignal.prompt) { setValue(openSignal.prompt); setPendingConfirm(null); setReply(null); }
+    if (openSignal.prompt) { setValue(openSignal.prompt); forget(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openSignal?.nonce]);
 
   const run = async (confirm = false) => {
     if (!value.trim() && !pendingConfirm) return;
     const messages = pendingConfirm?.messages ?? [{ role: "user", content: value.trim() }];
+    const request = requestRef.current;
     const res = await ai.mutateAsync({ messages, confirm }).catch(() => null);
+    if (request !== requestRef.current) return;
     if (!res) {
       setReply(tx('AI-assistenten svarede ikke. Prøv igen.', 'The AI assistant did not answer. Try again.'));
       return;
@@ -87,7 +91,7 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="fixed inset-0 z-[80] bg-background/60 backdrop-blur-sm flex items-start justify-center pt-[12vh] px-4"
-            onClick={() => { setOpen(false); setReply(null); setPendingConfirm(null); setValue(""); }}
+            onClick={() => { setOpen(false); forget(); setValue(""); }}
           >
             <motion.div
               initial={{ y: -12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -8, opacity: 0 }}
@@ -102,7 +106,7 @@ export function AmbientAIBar({ openSignal }: Props = {}) {
                 <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   {t("ambientAI.title")}
                 </span>
-                <button type="button" aria-label={tx('Luk', 'Close')} onClick={() => { setOpen(false); setReply(null); setPendingConfirm(null); setValue(""); }} className="ml-auto text-muted-foreground hover:text-foreground">
+                <button type="button" aria-label={tx('Luk', 'Close')} onClick={() => { setOpen(false); forget(); setValue(""); }} className="ml-auto text-muted-foreground hover:text-foreground">
                   <X className="h-4 w-4" />
                 </button>
               </div>

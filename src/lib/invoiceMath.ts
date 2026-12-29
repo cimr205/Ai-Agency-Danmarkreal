@@ -5,7 +5,12 @@ export const roundOre = (n: number) => Math.round(Number(((Number(n) || 0) * 100
 
 /** Lines copied from a quote have no `total`; derive it from quantity × price. */
 export function withLineTotals<T extends { quantity?: number; unit_price?: number; total?: number }>(lines: T[]): (T & { total: number })[] {
-  return lines.map(l => ({ ...l, total: Number.isFinite(l.total) ? Number(l.total) : roundOre(Number(l.quantity) * Number(l.unit_price)) }));
+  return lines.map(l => ({ ...l, total: Number.isFinite(l.total) ? Number(l.total) : Number(l.quantity) * Number(l.unit_price) }));
+}
+
+/** Did an edit change anything that money is calculated from? */
+export function sameAmounts(a: { quantity?: number; unit_price?: number; total: number }[], b: typeof a): boolean {
+  return a.length === b.length && a.every((l, i) => l.quantity === b[i].quantity && l.unit_price === b[i].unit_price && l.total === b[i].total);
 }
 
 /** Totals for invoice lines. With `inclusive`, the line totals already contain VAT. */
