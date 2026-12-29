@@ -188,9 +188,7 @@ Deno.serve(withSentry("gmail-send", async (req) => {
     }
     const encodedEmail = utf8ToBase64url(rawEmail);
 
-    const sendUrl = reply_to_message_id
-      ? `https://gmail.googleapis.com/gmail/v1/users/me/messages/send`
-      : `https://gmail.googleapis.com/gmail/v1/users/me/messages/send`;
+    const sendUrl = `https://gmail.googleapis.com/gmail/v1/users/me/messages/send`;
 
     const sendBody: { raw: string; threadId?: string } = { raw: encodedEmail };
     if (reply_to_message_id) {
@@ -225,12 +223,11 @@ Deno.serve(withSentry("gmail-send", async (req) => {
       labels: ["SENT"], is_read: true, direction: "outbound", routing_status: linkedContactId ? "matched" : "unmatched",
       contact_id: linkedContactId, deal_id: linkedDealId, received_at: new Date().toISOString(),
     }, { onConflict: "email_account_id,gmail_id" });
-    if (persistError) {
-      console.error("Outbound email persistence failed", persistError);
-      return new Response(JSON.stringify({ error: "Email sent but continuity persistence failed", message_id: sendData.id }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
+    // Gmail has accepted the mail. An error status here would invite a retry
+    // that sends it to the customer a second time.
+    if (persistError) console.error("Outbound email persistence failed", persistError);
 
-    return new Response(JSON.stringify({ success: true, message_id: sendData.id, thread_id: sendData.threadId ?? parent?.thread_id }), {
+    return new Response(JSON.stringify({ success: true, message_id: sendData.id, thread_id: sendData.threadId ?? parent?.thread_id, ...(persistError ? { warning: "NOT_SAVED" } : {}) }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
