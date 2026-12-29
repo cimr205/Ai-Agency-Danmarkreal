@@ -100,7 +100,7 @@ const ACTIONS: Record<string, ActionDefinition> = {
   "invoice.create": {
     name: "invoice.create", description: "Opret en fakturakladde", requiredRoles: MANAGER_ROLES,
     requiredFields: { customer_id: "uuid", amount: "number" },
-    optionalFields: { invoice_number: "string", due_date: "date", notes: "string" },
+    optionalFields: { due_date: "date", notes: "string" },
     risk: "high", connector: "internal", rollback: "Kladder kan slettes før afsendelse.",
   },
   "marketing.campaign.create": {
@@ -646,8 +646,8 @@ async function executeRegisteredAction(db: any, authHeader: string, companyId: s
     if (error) throw new Error(error.message); return data;
   }
   if (name === "invoice.create") {
-    const number = (input.invoice_number as string | undefined) ?? `AI-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`;
-    const { data, error } = await db.from("invoices").insert({ company_id: companyId, created_by: userId, status: "draft", invoice_number: number, ...input }).select("id,invoice_number,amount,status").single();
+    // A blank number is assigned by the database, from the consecutive series.
+    const { data, error } = await db.from("invoices").insert({ ...input, company_id: companyId, created_by: userId, status: "draft", invoice_number: "" }).select("id,invoice_number,amount,status").single();
     if (error) throw new Error(error.message); return data;
   }
   if (name === "marketing.campaign.create") {

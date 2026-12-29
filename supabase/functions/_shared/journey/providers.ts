@@ -5,6 +5,7 @@
 // records a real send would, so the rest of the chain is exercised. A
 // simulated provider refuses to run unless explicitly allowed and pointed at
 // a local or QA database. No URL imports (Deno and Node).
+import { minorUnits } from "../stripeConnect.ts";
 import { closeStripeSession, ensureCheckout } from "../invoiceCheckout.ts";
 import type { Db, EmailProvider, OutgoingEmail, OutgoingSocial, PaymentProvider, SocialProvider } from "./conductor.ts";
 
@@ -235,7 +236,7 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
         const form = new URLSearchParams({
           mode: "payment", success_url: this.urls.success, cancel_url: this.urls.cancel,
           "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": i.currency.toLowerCase(),
-          "line_items[0][price_data][unit_amount]": String(Math.round(s.amount * 100)),
+          "line_items[0][price_data][unit_amount]": String(minorUnits(s.amount, i.currency)),
           "line_items[0][price_data][product_data][name]": `Faktura ${i.invoiceId.slice(0, 8)}`,
           "metadata[invoice_id]": i.invoiceId, "metadata[company_id]": i.companyId,
           "payment_intent_data[metadata][invoice_id]": i.invoiceId,
@@ -258,7 +259,7 @@ export class StripeConnectPaymentProvider implements PaymentProvider {
     const body = await res.json();
     if (!res.ok) throw new Error(`Stripe status failed: ${res.status}`);
     if (body.payment_status === "paid") {
-      if (expected && (Number(body.amount_total) !== Math.round(expected.amount * 100) || String(body.currency ?? "").toLowerCase() !== expected.currency.toLowerCase())) return "mismatch";
+      if (expected && (Number(body.amount_total) !== minorUnits(expected.amount, expected.currency) || String(body.currency ?? "").toLowerCase() !== expected.currency.toLowerCase())) return "mismatch";
       return "paid";
     }
     if (body.status === "expired") return "failed";

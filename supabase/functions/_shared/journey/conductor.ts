@@ -605,12 +605,12 @@ const quoteCreate: Handler = async (p, ctx) => {
 };
 
 const quoteSend: Handler = async (p, ctx) => {
-  const q = await one(p.db.from("quotes").select("id,status,title,total").eq("company_id", ctx.j.company_id)
+  const q = await one(p.db.from("quotes").select("id,status,title,total,currency").eq("company_id", ctx.j.company_id)
     .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).in("status", ["draft", "sent"]).order("created_at", { ascending: false }).limit(1).maybeSingle());
   if (!q) return { outcome: "waiting", nextAction: null };
   const neg = needValue<{ discountPct: number; requestedPct: number }>(ctx.j, "last_negotiation");
   const compose = (link: string) => quoteMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, title: q.title, total: Number(q.total),
-    currency: "DKK", link, revised: neg && ctx.j.stage === "negotiating" ? neg : undefined });
+    currency: q.currency ?? "DKK", link, revised: neg && ctx.j.stage === "negotiating" ? neg : undefined });
   const preview = compose("[accept-link]");
   const r = await sendEmail(p, ctx, {
     ...preview, purpose: "service", gateKey: `quote.send.${q.id}`, title: `Send tilbud til ${ctx.customer.name}`, why: "Tilbuddet er klar",
@@ -639,11 +639,11 @@ const quoteFollowUp: Handler = async (p, ctx) => {
 };
 
 const invoiceCreate: Handler = async (p, ctx) => {
-  const q = await one(p.db.from("quotes").select("id,total,status").eq("company_id", ctx.j.company_id)
+  const q = await one(p.db.from("quotes").select("id,total,status,currency").eq("company_id", ctx.j.company_id)
     .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).eq("status", "accepted").order("accepted_at", { ascending: false }).limit(1).maybeSingle());
   if (!q) return { outcome: "waiting", nextAction: null };
-  const g = await gate(p, ctx.j, "invoice.create", { customer_id: ctx.customer.id, amount: Number(q.total), currency: "DKK", quote_id: q.id },
-    "Kunden har accepteret tilbuddet", { title: `Faktura til ${ctx.customer.name}`, why: "Accepteret tilbud", amount: q.total, currency: "DKK", recipient: ctx.customer.email });
+  const g = await gate(p, ctx.j, "invoice.create", { customer_id: ctx.customer.id, amount: Number(q.total), currency: q.currency ?? "DKK", quote_id: q.id },
+    "Kunden har accepteret tilbuddet", { title: `Faktura til ${ctx.customer.name}`, why: "Accepteret tilbud", amount: q.total, currency: q.currency ?? "DKK", recipient: ctx.customer.email });
   if (!g.go) return gateOutcome(g, "invoice.create");
   const res = await call(p.db, "ai_invoice_from_quote", { _company_id: ctx.j.company_id, _quote_id: q.id, _actor: ctx.actor });
   await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: res });
@@ -652,20 +652,20 @@ const invoiceCreate: Handler = async (p, ctx) => {
 
 const paymentRequest: Handler = async (p, ctx) => {
   if (!ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
-  const inv = await one(p.db.from("invoices").select("id,amount,status").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
+  const inv = await one(p.db.from("invoices").select("id,amount,status,currency").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
   if (!inv) return { outcome: "waiting", nextAction: null };
   // Ask for what is still owed; a part may already have been paid.
   const due = Number(await call(p.db, "invoice_outstanding", { _invoice_id: inv.id }));
   if (!(due > 0)) return { outcome: "waiting", nextAction: null };
   const attempts = await many(p.db.from("payments").select("id").eq("invoice_id", inv.id).eq("company_id", ctx.j.company_id));
-  const compose = (url: string) => paymentMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, amount: due, currency: "DKK", url });
+  const compose = (url: string) => paymentMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, amount: due, currency: inv.currency ?? "DKK", url });
   let ref = "";
   const r = await sendEmail(p, ctx, {
     ...compose("[payment-link]"), purpose: "service", gateKey: `payment.request.${inv.id}`, title: `Send betalingslink til ${ctx.customer.name}`,
     why: "Faktura er oprettet", extraInput: { invoice_id: inv.id, amount: due },
     prepare: async () => {
       // The provider de-duplicates on the key: a retry returns the same link, a changed balance a new one.
-      const link = await p.payments.createLink({ companyId: ctx.j.company_id, invoiceId: inv.id, amount: due, currency: "DKK", idempotencyKey: `invoice:${inv.id}:${Math.round(due * 100)}:${attempts.length}` });
+      const link = await p.payments.createLink({ companyId: ctx.j.company_id, invoiceId: inv.id, amount: due, currency: inv.currency ?? "DKK", idempotencyKey: `invoice:${inv.id}:${Math.round(due * 100)}:${attempts.length}` });
       ref = link.ref;
       await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { payment_ref: link.ref, payment_provider: p.payments.name, payment_amount: due, payment_invoice_id: inv.id }, _source_ref: `invoice:${inv.id}` });
       return compose(link.url).body;
@@ -679,7 +679,7 @@ const paymentRequest: Handler = async (p, ctx) => {
 const paymentReconcile: Handler = async (p, ctx) => {
   const ref = needValue<string>(ctx.j, "payment_ref");
   if (!ref || !ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
-  const inv = await one(p.db.from("invoices").select("id,amount").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
+  const inv = await one(p.db.from("invoices").select("id,amount,currency").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
   if (!inv) return { outcome: "waiting", nextAction: null };
   // A link is only ever reconciled against the invoice it was made for.
   const linkedInvoice = needValue<string>(ctx.j, "payment_invoice_id");
@@ -690,7 +690,7 @@ const paymentReconcile: Handler = async (p, ctx) => {
   const settleLink = () => call(p.db, "settle_invoice_checkout", { _session_id: ref.slice(ref.indexOf(":") + 1) });
   if (registered) { await settleLink(); return { outcome: "done" }; }
   const requested = Number(needValue(ctx.j, "payment_amount") ?? inv.amount);
-  const status = await p.payments.status(ref, { amount: requested, currency: "DKK" });
+  const status = await p.payments.status(ref, { amount: requested, currency: inv.currency ?? "DKK" });
   if (status === "pending") return { outcome: "waiting", nextAction: "payment.reconcile", nextAt: new Date(p.now().getTime() + 86400_000).toISOString() };
   if (status === "mismatch") {
     return escalate(p, ctx, { kind: "escalation", title: "Betalingen passer ikke til fakturaen", why: "Stripe melder betaling, men beløb eller valuta afviger fra fakturaen. Den er ikke registreret.",

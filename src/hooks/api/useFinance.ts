@@ -16,7 +16,7 @@ export interface InvoiceWithCustomer extends Tables<'invoices'> {
 }
 
 export interface PaymentWithInvoice extends Tables<'payments'> {
-  invoices: (Pick<Tables<'invoices'>, 'invoice_number' | 'amount' | 'status'> & {
+  invoices: (Pick<Tables<'invoices'>, 'invoice_number' | 'amount' | 'currency' | 'status'> & {
     customers: Pick<Customer, 'name'> | null;
   }) | null;
 }
@@ -332,7 +332,7 @@ export function usePayments() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('payments')
-        .select('*, invoices(invoice_number, amount, status, customers(name))')
+        .select('*, invoices(invoice_number, amount, currency, status, customers(name))')
         .order('created_at', { ascending: false });
       if (error) throw error;
       return data as unknown as PaymentWithInvoice[];

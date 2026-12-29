@@ -1,7 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
-import { checkoutRouting } from "../_shared/stripeConnect.ts";
+import { checkoutRouting, minorUnits } from "../_shared/stripeConnect.ts";
 import { closeStripeSession, drainCheckoutClosures, ensureCheckout } from "../_shared/invoiceCheckout.ts";
 
 const headers={"content-type":"application/json","access-control-allow-origin":"*","access-control-allow-headers":"authorization,apikey,content-type"};
@@ -22,7 +22,7 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
   const adminDb=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false}});
   // The customer pays the company that issued the invoice, on its own
   // connected Stripe account. There is no fallback to the platform account.
-  const {data:invoice,error:invoiceError}=await userDb.from("invoices").select("company_id").eq("id",body.invoice_id).maybeSingle();
+  const {data:invoice,error:invoiceError}=await userDb.from("invoices").select("company_id,currency").eq("id",body.invoice_id).maybeSingle();
   if(invoiceError) return json({error:invoiceError.message},400);
   if(!invoice) return json({error:"Invoice not found"},404);
   const stripeSecretKey=Deno.env.get("STRIPE_SECRET_KEY");
@@ -53,7 +53,7 @@ Deno.serve(withSentry("create-invoice-checkout", async(req)=>{
         const record=reference as {reference_id:string;invoice_number:string;company_id:string};
         const session=await stripe.checkout.sessions.create({
           mode:"payment",
-          line_items:[{price_data:{currency:"dkk",unit_amount:Math.round(s.amount*100),product_data:{name:`Invoice ${record.invoice_number}`}},quantity:1}],
+          line_items:[{price_data:{currency:invoice.currency.toLowerCase(),unit_amount:minorUnits(s.amount,invoice.currency),product_data:{name:`Invoice ${record.invoice_number}`}},quantity:1}],
           success_url:`${appUrl}/en/app/finance/invoices?payment=success`,
           cancel_url:`${appUrl}/en/app/finance/invoices?payment=cancelled`,
           metadata:{invoice_payment_reference:token,company_id:record.company_id},

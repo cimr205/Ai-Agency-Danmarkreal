@@ -135,7 +135,7 @@ export default function PaymentsPage() {
                       )}
                       {unpaidInvoices.map(inv => (
                         <SelectItem key={inv.id} value={inv.id}>
-                          {inv.invoice_number} – {formatCurrency(Number(inv.amount))} ({inv.customers?.name || '–'})
+                          {inv.invoice_number} – {formatCurrency(Number(inv.amount), inv.currency)} ({inv.customers?.name || '–'})
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -169,7 +169,7 @@ export default function PaymentsPage() {
                   <Label>{t('payments.amount')} *</Label>
                   <Input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="10000" />
                   {selectedInvoice && (
-                    <p className="text-xs text-muted-foreground">{t('payments.invoiceAmount')}: {formatCurrency(Number(selectedInvoice.amount))}</p>
+                    <p className="text-xs text-muted-foreground">{t('payments.invoiceAmount')}: {formatCurrency(Number(selectedInvoice.amount), selectedInvoice.currency)}</p>
                   )}
                 </div>
 
@@ -237,7 +237,7 @@ export default function PaymentsPage() {
                 <TableCell>
                   <Badge variant="outline">{methodLabels[payment.payment_method || ''] || payment.payment_method || '–'}</Badge>
                 </TableCell>
-                <TableCell className="text-right font-medium">{formatCurrency(Number(payment.amount))}</TableCell>
+                <TableCell className="text-right font-medium">{formatCurrency(Number(payment.amount), payment.invoices?.currency)}</TableCell>
                 <TableCell><StatusBadge status={payment.status} label={statusLabels[payment.status]} /></TableCell>
                 <TableCell className="text-muted-foreground">{payment.paid_at ? new Date(payment.paid_at).toLocaleDateString(dateLocaleTag()) : '–'}</TableCell>
               </TableRow>

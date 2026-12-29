@@ -71,7 +71,7 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     // Metadata on a connected account is written by its owner: only trust it for that owner's company.
     const problem = await paymentAccountProblem(db, meta.company_id, event.account);
     if (problem) return await unresolved(problem);
-    const { data: inv, error: invError } = await db.from("invoices").select("id,company_id,status").eq("id", meta.invoice_id).eq("company_id", meta.company_id).maybeSingle();
+    const { data: inv, error: invError } = await db.from("invoices").select("id,company_id,status,currency").eq("id", meta.invoice_id).eq("company_id", meta.company_id).maybeSingle();
     if (invError) throw new Error(`Invoice lookup failed: ${invError.message}`);
     if (!inv) return await unresolved("Invoice not found for the company");
     // A link asks for what is still owed, which can be less than the total.
@@ -86,7 +86,7 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
       if (dueError) throw new Error(`Balance lookup failed: ${dueError.message}`);
       due = Number(outstanding);
     }
-    const mismatch = amountProblem(session, { amount: due });
+    const mismatch = amountProblem(session, { amount: due, currency: inv.currency });
     if (mismatch) return await unresolved(mismatch);
     // Same key the conductor's reconciliation uses, so a payment is registered once whichever arrives first.
     const { data, error } = await db.rpc("register_invoice_payment_service", {
@@ -139,13 +139,14 @@ export async function processPaymentEvent(event: CheckoutEvent, { db, alert }: P
     companyId = invoice.company_id;
     const accountProblem = await paymentAccountProblem(db, invoice.company_id, event.account);
     if (accountProblem) return await unresolved(accountProblem);
-    const amount = Number(session.amount_total ?? 0) / 100;
-    const mismatch = amountProblem(session, { amount: Number(invoice.amount) });
+    const { data: issued, error: issuedError } = await db.from("invoices").select("currency").eq("id", invoice.invoice_id).eq("company_id", invoice.company_id).maybeSingle();
+    if (issuedError) throw new Error(`Invoice lookup failed: ${issuedError.message}`);
+    const mismatch = amountProblem(session, { amount: Number(invoice.amount), currency: issued?.currency });
     if (mismatch) return await unresolved(mismatch);
 
     const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
     const { data, error } = await db.rpc("register_invoice_payment_service", {
-      p_company_id: invoice.company_id, p_invoice_id: invoice.invoice_id, p_amount: amount, p_payment_method: "stripe",
+      p_company_id: invoice.company_id, p_invoice_id: invoice.invoice_id, p_amount: Number(invoice.amount), p_payment_method: "stripe",
       p_paid_at: new Date(event.created * 1000).toISOString(), p_idempotency_key: idempotencyKey,
       p_external_reference: String(paymentIntent ?? session.id), p_metadata: { provider: "stripe", event_id: event.id, checkout_session_id: session.id },
     });

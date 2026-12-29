@@ -588,6 +588,7 @@ Deno.serve(withSentry("composio-integration", async (req) => {
               .select("id")
               .eq("company_id", companyId)
               .eq("invoice_number", number)
+              .eq("currency", "DKK") // namedInvoice only returns DKK charges
               .not("status", "in", "(paid,cancelled)")
               .maybeSingle()).data
           : null;

@@ -41,11 +41,21 @@ export async function paymentAccountProblem(db: Db, companyId: string, eventAcco
   return null;
 }
 
+// Stripe's currencies without minor units, and with three decimals.
+const ZERO_DECIMAL = new Set(["BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "VND", "VUV", "XAF", "XOF", "XPF"]);
+const THREE_DECIMAL = new Set(["BHD", "JOD", "KWD", "OMR", "TND"]);
+
+/** An amount as Stripe expects it for that currency. */
+export function minorUnits(amount: number, currency: string): number {
+  const code = currency.toUpperCase();
+  return Math.round(amount * (ZERO_DECIMAL.has(code) ? 1 : THREE_DECIMAL.has(code) ? 1000 : 100));
+}
+
 /** Stripe amounts are in minor units. */
 export function amountProblem(session: { amount_total?: number | null; currency?: string | null }, invoice: { amount: number; currency?: string | null }): string | null {
   const paid = Number(session.amount_total ?? NaN);
-  if (!Number.isFinite(paid) || paid !== Math.round(Number(invoice.amount) * 100)) return "Checkout amount does not match invoice";
   const want = String(invoice.currency ?? "DKK").toLowerCase();
+  if (!Number.isFinite(paid) || paid !== minorUnits(Number(invoice.amount), want)) return "Checkout amount does not match invoice";
   if (session.currency && String(session.currency).toLowerCase() !== want) return "Checkout currency does not match invoice";
   return null;
 }

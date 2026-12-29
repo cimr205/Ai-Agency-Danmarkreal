@@ -65,10 +65,10 @@ function getVatInfo(country: string, customerType: string): { rate: number; note
 }
 
 function useFormatCurrency() {
-  return useCallback((amount: number) => formatDocumentAmount(amount), []);
+  return useCallback((amount: number, currency?: string) => formatDocumentAmount(amount, currency), []);
 }
 
-function buildPdfData(invoice: InvoiceWithCustomer, company: Company | null | undefined, formatCurrency: (n: number) => string, locale: string, statusLabels: Record<string, string>): InvoicePdfData {
+function buildPdfData(invoice: InvoiceWithCustomer, company: Company | null | undefined, formatCurrency: (n: number, currency?: string) => string, locale: string, statusLabels: Record<string, string>): InvoicePdfData {
   return {
     invoiceNumber: invoice.invoice_number,
     issuedAt: invoice.issued_at,
@@ -91,7 +91,7 @@ function buildPdfData(invoice: InvoiceWithCustomer, company: Company | null | un
     total: Number(invoice.amount),
     vatNote: invoice.vat_note || '',
     notes: invoice.notes || '',
-    formatCurrency,
+    formatCurrency: (n: number) => formatCurrency(n, invoice.currency),
     locale,
   };
 }
@@ -274,7 +274,7 @@ export default function InvoicesPage() {
     setEmailTo(customerEmail);
     const companyName = company?.name || 'Company';
     setEmailSubject(t('pages.invoices.emailSubjectDefault').replace('{{invoiceNo}}', invoice.invoice_number).replace('{{company}}', companyName));
-    setEmailMessage(t('pages.invoices.emailMessageDefault').replace('{{invoiceNo}}', invoice.invoice_number).replace('{{amount}}', formatCurrency(Number(invoice.amount))).replace('{{dueDate}}', invoice.due_date ? new Date(invoice.due_date).toLocaleDateString(dateLocaleTag()) : '–').replace('{{company}}', companyName));
+    setEmailMessage(t('pages.invoices.emailMessageDefault').replace('{{invoiceNo}}', invoice.invoice_number).replace('{{amount}}', formatCurrency(Number(invoice.amount), invoice.currency)).replace('{{dueDate}}', invoice.due_date ? new Date(invoice.due_date).toLocaleDateString(dateLocaleTag()) : '–').replace('{{company}}', companyName));
     setEmailDialogInvoice(invoice);
   };
 
@@ -891,9 +891,9 @@ export default function InvoicesPage() {
                 </TableCell>
                 <TableCell className="font-mono font-medium">{invoice.invoice_number}</TableCell>
                 <TableCell>{invoice.customers?.name || '–'}</TableCell>
-                <TableCell className="text-right">{formatCurrency(Number(invoice.subtotal || 0))}</TableCell>
-                <TableCell className="text-right">{formatCurrency(Number(invoice.vat_amount || 0))}</TableCell>
-                <TableCell className="text-right font-medium">{formatCurrency(Number(invoice.amount))}</TableCell>
+                <TableCell className="text-right">{formatCurrency(Number(invoice.subtotal || 0), invoice.currency)}</TableCell>
+                <TableCell className="text-right">{formatCurrency(Number(invoice.vat_amount || 0), invoice.currency)}</TableCell>
+                <TableCell className="text-right font-medium">{formatCurrency(Number(invoice.amount), invoice.currency)}</TableCell>
                 <TableCell><StatusBadge status={effStatus(invoice)} label={statusLabels[effStatus(invoice)]} /></TableCell>
                 <TableCell className="text-muted-foreground">{invoice.issued_at ? new Date(invoice.issued_at).toLocaleDateString(dateLocaleTag()) : '–'}</TableCell>
                 <TableCell className="text-right">
@@ -922,7 +922,7 @@ export default function InvoicesPage() {
                           <AlertDialogHeader>
                             <AlertDialogTitle>{t('pages.invoices.confirmMarkPaidTitle')}</AlertDialogTitle>
                             <AlertDialogDescription>
-                              {t('pages.invoices.confirmMarkPaidDesc')} ({invoice.invoice_number} · {formatCurrency(Number(invoice.amount))}){invoice.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
+                              {t('pages.invoices.confirmMarkPaidDesc')} ({invoice.invoice_number} · {formatCurrency(Number(invoice.amount), invoice.currency)}){invoice.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
@@ -940,9 +940,9 @@ export default function InvoicesPage() {
                     <Button variant="ghost" size="icon" title={t('pages.invoices.generatePdf')} onClick={() => handleDownloadPdf(invoice)}>
                       <Download className="h-4 w-4" />
                     </Button>
-                    {/* A paid (booked) invoice must not be deleted — bookkeeping
-                        rules require it to be credited/voided instead. */}
-                    {invoice.status !== 'paid' && (
+                    {/* An issued invoice is an accounting record: only drafts
+                        can be deleted, the rest are cancelled or credited. */}
+                    {invoice.status === 'draft' && (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button variant="ghost" size="icon" title={t('common.delete') || 'Slet'} className="text-muted-foreground hover:text-destructive">
@@ -1056,7 +1056,7 @@ export default function InvoicesPage() {
                 {/* Status & actions */}
                 <div className="flex items-center gap-3">
                   <StatusBadge status={effStatus(selectedInvoice)} label={statusLabels[effStatus(selectedInvoice)]} />
-                  {selectedInvoice.status !== 'paid' && (
+                  {selectedInvoice.status !== 'paid' && selectedInvoice.status !== 'cancelled' && (
                     <Select value={selectedInvoice.status} onValueChange={async (v) => {
                       try {
                         await updateStatus.mutateAsync({ id: selectedInvoice.id, status: v });
@@ -1066,7 +1066,7 @@ export default function InvoicesPage() {
                     }}>
                       <SelectTrigger className="w-32 h-8 text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="draft">{statusLabels.draft}</SelectItem>
+                        {selectedInvoice.status === 'draft' && <SelectItem value="draft">{statusLabels.draft}</SelectItem>}
                         <SelectItem value="sent">{statusLabels.sent}</SelectItem>
                         <SelectItem value="paid">{statusLabels.paid}</SelectItem>
                         <SelectItem value="overdue">{statusLabels.overdue}</SelectItem>
@@ -1121,7 +1121,7 @@ export default function InvoicesPage() {
                     {((selectedInvoice.lines as unknown as InvoiceLine[]) || []).map((l, i) => (
                       <div key={i} className="flex justify-between text-sm py-1.5 border-b border-border/50 last:border-0">
                         <span>{l.description} <span className="text-muted-foreground">×{l.quantity}</span></span>
-                        <span className="font-medium">{formatCurrency(l.total)}</span>
+                        <span className="font-medium">{formatCurrency(l.total, selectedInvoice.currency)}</span>
                       </div>
                     ))}
                   </div>
@@ -1131,12 +1131,12 @@ export default function InvoicesPage() {
 
                 {/* Totals */}
                 <div className="space-y-1.5 text-sm">
-                  <div className="flex justify-between"><span className="text-muted-foreground">{t('pages.invoices.subtotal')}</span><span>{formatCurrency(Number(selectedInvoice.subtotal || 0))}</span></div>
-                  <div className="flex justify-between"><span className="text-muted-foreground">{t('pages.invoices.vatAmount')} ({selectedInvoice.vat_rate || 0}%)</span><span>{formatCurrency(Number(selectedInvoice.vat_amount || 0))}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">{t('pages.invoices.subtotal')}</span><span>{formatCurrency(Number(selectedInvoice.subtotal || 0), selectedInvoice.currency)}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">{t('pages.invoices.vatAmount')} ({selectedInvoice.vat_rate || 0}%)</span><span>{formatCurrency(Number(selectedInvoice.vat_amount || 0), selectedInvoice.currency)}</span></div>
                   {selectedInvoice.vat_note && <p className="text-xs text-muted-foreground italic">{selectedInvoice.vat_note}</p>}
                   <div className="flex justify-between font-bold text-base text-primary pt-2 border-t border-border">
                     <span>{t('pages.invoices.totalInclVat')}</span>
-                    <span>{formatCurrency(Number(selectedInvoice.amount))}</span>
+                    <span>{formatCurrency(Number(selectedInvoice.amount), selectedInvoice.currency)}</span>
                   </div>
                 </div>
 
@@ -1164,7 +1164,7 @@ export default function InvoicesPage() {
                         {invoicePayments.map((p) => (
                           <div key={p.id} className="flex items-center gap-2 text-sm">
                             <CreditCard className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                            <span className="flex-1">{formatCurrency(Number(p.amount))}</span>
+                            <span className="flex-1">{formatCurrency(Number(p.amount), selectedInvoice.currency)}</span>
                             <span className="text-xs text-muted-foreground">{p.paid_at ? new Date(p.paid_at).toLocaleDateString(dateLocaleTag()) : '–'}</span>
                             <StatusBadge status={p.status} />
                           </div>

@@ -291,7 +291,7 @@ export default function QuotesPage() {
                   <TableRow key={quote.id}>
                     <TableCell className="font-medium">{quote.title}</TableCell>
                     <TableCell><StatusBadge status={quote.status} label={t(`quotes.statusLabels.${quote.status}`) || quote.status} /></TableCell>
-                    <TableCell className="font-medium">{formatCurrency(quote.total)}</TableCell>
+                    <TableCell className="font-medium">{formatCurrency(quote.total, quote.currency)}</TableCell>
                     <TableCell className="text-muted-foreground">{quote.valid_until ? new Date(quote.valid_until).toLocaleDateString(dateLocaleTag()) : '—'}</TableCell>
                     <TableCell className="text-muted-foreground">{new Date(quote.created_at).toLocaleDateString(dateLocaleTag())}</TableCell>
                     <TableCell>

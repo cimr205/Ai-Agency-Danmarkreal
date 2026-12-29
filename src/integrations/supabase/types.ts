@@ -6155,6 +6155,7 @@ export type Database = {
           company_id: string
           created_at: string
           created_by: string
+          currency: string
           customer_country: string | null
           customer_id: string
           customer_type: string | null
@@ -6186,6 +6187,7 @@ export type Database = {
           company_id: string
           created_at?: string
           created_by: string
+          currency?: string
           customer_country?: string | null
           customer_id: string
           customer_type?: string | null
@@ -6217,6 +6219,7 @@ export type Database = {
           company_id?: string
           created_at?: string
           created_by?: string
+          currency?: string
           customer_country?: string | null
           customer_id?: string
           customer_type?: string | null
@@ -9217,6 +9220,7 @@ export type Database = {
           converted_invoice_id: string | null
           created_at: string
           created_by: string
+          currency: string
           customer_id: string | null
           deal_id: string | null
           expired_at: string | null
@@ -9242,6 +9246,7 @@ export type Database = {
           converted_invoice_id?: string | null
           created_at?: string
           created_by: string
+          currency?: string
           customer_id?: string | null
           deal_id?: string | null
           expired_at?: string | null
@@ -9267,6 +9272,7 @@ export type Database = {
           converted_invoice_id?: string | null
           created_at?: string
           created_by?: string
+          currency?: string
           customer_id?: string | null
           deal_id?: string | null
           expired_at?: string | null
