@@ -911,8 +911,8 @@ export default function LeadsPage() {
                     onKeyDown={e => { if (e.key === 'Enter') handleSaveList(); if (e.key === 'Escape') setSaveListOpen(false); }}
                     autoFocus
                   />
-                  <Button size="sm" className="h-8" onClick={handleSaveList} disabled={!newListName.trim() || createSavedFilter.isPending}><Save className="h-3.5 w-3.5" /></Button>
-                  <Button variant="ghost" size="sm" className="h-8" onClick={() => setSaveListOpen(false)}><X className="h-3.5 w-3.5" /></Button>
+                  <Button size="sm" className="h-8" onClick={handleSaveList} aria-label={t('common.save')} disabled={!newListName.trim() || createSavedFilter.isPending}><Save className="h-3.5 w-3.5" /></Button>
+                  <Button variant="ghost" size="sm" className="h-8" aria-label={t('common.cancel')} onClick={() => setSaveListOpen(false)}><X className="h-3.5 w-3.5" /></Button>
                 </div>
               )}
             </div>
@@ -977,7 +977,7 @@ export default function LeadsPage() {
           <Button variant="destructive" size="sm" className="gap-1.5" onClick={() => setDeleteTargetId('__bulk__')}>
             <Trash2 className="h-3.5 w-3.5" /> {t('pages.leads.bulkDelete')}
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}><X className="h-3.5 w-3.5" /></Button>
+          <Button variant="ghost" size="sm" aria-label={t('common.cancel')} onClick={() => setSelectedIds(new Set())}><X className="h-3.5 w-3.5" /></Button>
         </div>
       )}
 
@@ -1113,7 +1113,7 @@ export default function LeadsPage() {
                           <Tooltip>
                             <TooltipTrigger asChild>
                               {contactEmail(lead.email)
-                                ? <a href={`mailto:${contactEmail(lead.email)}`} aria-label={t('pages.leads.emailAction')}><Button variant="ghost" size="icon" className="h-7 w-7"><Mail className="h-3.5 w-3.5" /></Button></a>
+                                ? <Button asChild variant="ghost" size="icon" className="h-7 w-7"><a href={`mailto:${contactEmail(lead.email)}`} aria-label={`${t('pages.leads.emailAction')}: ${lead.name}`}><Mail className="h-3.5 w-3.5" /></a></Button>
                                 : <span><Button variant="ghost" size="icon" className="h-7 w-7" disabled aria-label={t('pages.leads.noEmail')}><Mail className="h-3.5 w-3.5" /></Button></span>}
                             </TooltipTrigger>
                             <TooltipContent>{t(contactEmail(lead.email) ? 'pages.leads.emailAction' : 'pages.leads.noEmail')}</TooltipContent>
