@@ -6245,6 +6245,7 @@ export type Database = {
           vat_amount: number | null
           vat_note: string | null
           vat_rate: number | null
+          vat_treatment: string | null
           version: number
           void_reason: string | null
           voided_at: string | null
@@ -6277,6 +6278,7 @@ export type Database = {
           vat_amount?: number | null
           vat_note?: string | null
           vat_rate?: number | null
+          vat_treatment?: string | null
           version?: number
           void_reason?: string | null
           voided_at?: string | null
@@ -6309,6 +6311,7 @@ export type Database = {
           vat_amount?: number | null
           vat_note?: string | null
           vat_rate?: number | null
+          vat_treatment?: string | null
           version?: number
           void_reason?: string | null
           voided_at?: string | null
@@ -9312,7 +9315,9 @@ export type Database = {
           updated_at: string
           valid_until: string | null
           vat_amount: number
+          vat_note: string | null
           vat_rate: number
+          vat_treatment: string | null
           version: number
         }
         Insert: {
@@ -9338,7 +9343,9 @@ export type Database = {
           updated_at?: string
           valid_until?: string | null
           vat_amount?: number
+          vat_note?: string | null
           vat_rate?: number
+          vat_treatment?: string | null
           version?: number
         }
         Update: {
@@ -9364,7 +9371,9 @@ export type Database = {
           updated_at?: string
           valid_until?: string | null
           vat_amount?: number
+          vat_note?: string | null
           vat_rate?: number
+          vat_treatment?: string | null
           version?: number
         }
         Relationships: [

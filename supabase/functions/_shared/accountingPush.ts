@@ -39,6 +39,19 @@ export function netLines(invoice: {
   });
 }
 
+/**
+ * Neither integration sends a VAT code yet, so the provider would apply its own
+ * (Danish 25 %). Anything else must be booked by hand until the codes are mapped.
+ */
+export function assertSupportedVat(invoice: { vat_rate?: number | string | null; vat_treatment?: string | null }): void {
+  const rate = Number(invoice.vat_rate ?? 25);
+  if (rate === 25 && (!invoice.vat_treatment || invoice.vat_treatment === "dk" || invoice.vat_treatment === "custom")) return;
+  throw new Error(
+    "Kun fakturaer med 25 % dansk moms kan overføres til regnskabssystemet. Bogfør denne faktura manuelt. / " +
+    "Only invoices with 25% Danish VAT can be sent to accounting. Book this invoice by hand.",
+  );
+}
+
 export const UNCONFIRMED_MESSAGE =
   "An earlier transfer of this invoice is running or ended without an answer. Check the accounting system before sending it again.";
 

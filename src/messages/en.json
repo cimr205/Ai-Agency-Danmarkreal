@@ -5087,6 +5087,19 @@
       "approval_requested": "Waiting for approval"
     }
   },
+  "vatTreatment": {
+    "label": "VAT treatment",
+    "rate": "VAT rate (%)",
+    "note": "VAT text on the document",
+    "needsVatNumber": "Reverse charge needs the customer's VAT number.",
+    "options": {
+      "dk": "Danish VAT (25%)",
+      "reverse_charge": "Reverse charge (EU, 0%)",
+      "export": "Sale outside the EU (0%)",
+      "exempt": "VAT exempt (0%)",
+      "custom": "Custom rate"
+    }
+  },
   "quoteAccept": {
     "title": "Quote",
     "vat": "VAT",

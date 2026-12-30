@@ -5087,6 +5087,19 @@
       "approval_requested": "Venter på godkendelse"
     }
   },
+  "vatTreatment": {
+    "label": "Momsbehandling",
+    "rate": "Momssats (%)",
+    "note": "Momstekst på dokumentet",
+    "needsVatNumber": "Omvendt betalingspligt kræver kundens momsnummer.",
+    "options": {
+      "dk": "Dansk moms (25 %)",
+      "reverse_charge": "Omvendt betalingspligt (EU, 0 %)",
+      "export": "Salg uden for EU (0 %)",
+      "exempt": "Momsfritaget (0 %)",
+      "custom": "Egen momssats"
+    }
+  },
   "quoteAccept": {
     "title": "Tilbud",
     "vat": "Moms",

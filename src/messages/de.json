@@ -5087,6 +5087,19 @@
       "approval_requested": "Wartet auf Freigabe"
     }
   },
+  "vatTreatment": {
+    "label": "USt.-Behandlung",
+    "rate": "USt.-Satz (%)",
+    "note": "USt.-Hinweis auf dem Dokument",
+    "needsVatNumber": "Für das Reverse-Charge-Verfahren wird die USt-IdNr. des Kunden benötigt.",
+    "options": {
+      "dk": "Dänische MwSt. (25 %)",
+      "reverse_charge": "Reverse Charge (EU, 0 %)",
+      "export": "Verkauf außerhalb der EU (0 %)",
+      "exempt": "Steuerfrei (0 %)",
+      "custom": "Eigener Satz"
+    }
+  },
   "quoteAccept": {
     "title": "Angebot",
     "vat": "MwSt.",
