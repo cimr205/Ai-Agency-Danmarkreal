@@ -4,6 +4,8 @@
 // at once; otherwise it waits in the Control Room for approval. No message is
 // sent to the lead from here.
 import { parsePolicyDecision } from "./actionPolicy.ts";
+import type { Role } from "./actions/contracts.ts";
+import { executeTaskCreate } from "./actions/tasks.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
@@ -35,7 +37,7 @@ async function salesEngineAnswers(db: Db, lead: InboundLead): Promise<boolean> {
 }
 
 export async function reactToInboundLead(db: Db, lead: InboundLead): Promise<InboundReaction> {
-  const { data: actor } = await db.from("user_roles").select("user_id")
+  const { data: actor } = await db.from("user_roles").select("user_id,role")
     .eq("company_id", lead.companyId).in("role", ["owner", "company_admin"]).limit(1).maybeSingle();
   if (!actor?.user_id) return { action: "no_actor" };
 
@@ -73,13 +75,15 @@ export async function reactToInboundLead(db: Db, lead: InboundLead): Promise<Inb
     return { action: "approval_requested", actionId: action.id, reason: claimError ? "policy_check_failed" : decision!.reason };
   }
 
-  const { data: task, error: taskError } = await db.from("tasks").insert({
-    company_id: lead.companyId, created_by: actor.user_id, status: "pending", ...payload,
-  }).select("id").single();
-  if (taskError) {
-    await db.from("autopilot_actions").update({ status: "failed", failure_reason: taskError.message, updated_at: new Date().toISOString() })
+  let task: { id: string };
+  try {
+    const created = await executeTaskCreate({ db, companyId: lead.companyId, userId: actor.user_id, roles: [actor.role as Role] }, payload);
+    task = { id: created.id };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    await db.from("autopilot_actions").update({ status: "failed", failure_reason: message, updated_at: new Date().toISOString() })
       .eq("id", action.id).eq("company_id", lead.companyId);
-    throw new Error(taskError.message);
+    throw new Error(message);
   }
   const verification = { verified: true, handler: "tasks.create", executed_by: "policy", policy_id: decision.policyId, policy_version: decision.policyVersion, verified_at: new Date().toISOString() };
   await db.from("autopilot_actions").update({

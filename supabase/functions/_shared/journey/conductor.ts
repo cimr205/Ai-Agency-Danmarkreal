@@ -604,15 +604,70 @@ const quoteCreate: Handler = async (p, ctx) => {
   }
 };
 
+interface BoundQuote { id: string; status: string; title: string; total: number; currency: string | null; customer_id: string | null; lead_id: string | null }
+
+/** The quote this journey is selling. Another quote for the same customer is not its business. */
+async function journeyQuote(p: ConductorPorts, ctx: JourneyContext): Promise<BoundQuote | null> {
+  if (!ctx.j.quote_id) return null;
+  return await one<BoundQuote>(p.db.from("quotes").select("id,status,title,total,currency,customer_id,lead_id")
+    .eq("id", ctx.j.quote_id).eq("company_id", ctx.j.company_id).maybeSingle());
+}
+
+/** A bound quote must be this journey's customer's. The database keeps it so; this is checked again before money moves. */
+const isCustomersQuote = (q: BoundQuote, ctx: JourneyContext) => (q.customer_id ?? q.lead_id) === ctx.customer.id;
+
+/**
+ * The journey is bound to something it cannot act on, and it will not fix itself:
+ * parked with the reason, and the owner asked once (the request is de-duplicated
+ * per journey, reason and record, so every later tick finds the same one).
+ */
+async function bindingMismatch(p: ConductorPorts, ctx: JourneyContext, reason: string, ref: string | null,
+  req: { title: string; why: string; data_basis?: Record<string, unknown> }): Promise<StepOutcome> {
+  const out = await escalate(p, ctx, { kind: "escalation", ...req, data_basis: { ...(req.data_basis ?? {}), reason, ref },
+    dedupe_key: `binding:${ctx.j.id}:${reason}:${ref ?? "none"}` });
+  return { ...out, blockedReason: `binding_mismatch:${reason}`, detail: { ...out.detail, reason, ref } };
+}
+
+/**
+ * The database re-checks the binding under lock when the side effect happens
+ * (the quote may have moved since it was read): passed with every send, link
+ * and invoice call, and its refusal is a binding mismatch, not a retry.
+ */
+const bindingArgs = (ctx: JourneyContext) => ({ _journey_id: ctx.j.id, _customer_id: ctx.customer.id });
+const isBindingChanged = (e: unknown) => String((e as Error)?.message ?? "").includes("Journey binding changed");
+
+const bindingChanged = (p: ConductorPorts, ctx: JourneyContext, ref: string, what: string) =>
+  bindingMismatch(p, ctx, "binding_changed", ref, { title: `${what} til ${ctx.customer.name} er stoppet`,
+    why: "Tilbuddet blev flyttet eller erstattet, mens salgsforløbet arbejdede. Intet er sendt eller faktureret. Tjek tilbuddet.",
+    data_basis: { quote_id: ref } });
+
+/** Why a bound quote cannot be sent or invoiced; null when it can. Statuses the journey's own events handle are not mismatches. */
+function quoteProblem(q: BoundQuote | null, ctx: JourneyContext, wanted: string[]): string | null {
+  if (!q) return "no_quote";
+  if (!isCustomersQuote(q, ctx)) return "quote_other_customer";
+  if (!wanted.includes(q.status)) return `quote_${q.status}`;
+  return null;
+}
+
 const quoteSend: Handler = async (p, ctx) => {
-  const q = await one(p.db.from("quotes").select("id,status,title,total,currency").eq("company_id", ctx.j.company_id)
-    .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).in("status", ["draft", "sent"]).order("created_at", { ascending: false }).limit(1).maybeSingle());
-  if (!q) return { outcome: "waiting", nextAction: null };
+  const bound = await journeyQuote(p, ctx);
+  // Accepted, rejected or expired: that event already replanned the journey; this run is stale.
+  if (bound && isCustomersQuote(bound, ctx) && ["accepted", "rejected", "expired"].includes(bound.status)) return { outcome: "waiting", nextAction: null };
+  const problem = quoteProblem(bound, ctx, ["draft", "sent"]);
+  if (problem) {
+    return bindingMismatch(p, ctx, problem, bound?.id ?? null, { title: `Tilbuddet til ${ctx.customer.name} kan ikke sendes`,
+      why: problem === "quote_other_customer"
+        ? "Salgsforløbet er knyttet til et tilbud, der tilhører en anden kunde. Intet er sendt. Lav et nyt tilbud til kunden."
+        : "Salgsforløbet har intet åbent tilbud at sende. Intet er sendt. Lav et nyt tilbud til kunden.",
+      data_basis: { quote_id: bound?.id ?? null, quote_status: bound?.status ?? null } });
+  }
+  const q = bound as BoundQuote;
   const neg = needValue<{ discountPct: number; requestedPct: number }>(ctx.j, "last_negotiation");
   const compose = (link: string) => quoteMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, title: q.title, total: Number(q.total),
     currency: q.currency ?? "DKK", link, revised: neg && ctx.j.stage === "negotiating" ? neg : undefined });
   const preview = compose("[accept-link]");
-  const r = await sendEmail(p, ctx, {
+  let changed = false;
+  const send = () => sendEmail(p, ctx, {
     ...preview, purpose: "service", gateKey: `quote.send.${q.id}`, title: `Send tilbud til ${ctx.customer.name}`, why: "Tilbuddet er klar",
     extraInput: { quote_id: q.id, total: q.total },
     // Only after the gate: mint a fresh acceptance link. The quote and the journey
@@ -622,10 +677,19 @@ const quoteSend: Handler = async (p, ctx) => {
       const hash = await p.sha256Hex(token);
       const current = await one(p.db.from("quotes").select("status").eq("id", q.id).maybeSingle());
       await call(p.db, current?.status === "draft" ? "ai_prepare_quote_delivery" : "ai_reissue_quote_link",
-        { _company_id: ctx.j.company_id, _quote_id: q.id, _token_hash: hash, _actor: ctx.actor });
+        { _company_id: ctx.j.company_id, _quote_id: q.id, _token_hash: hash, _actor: ctx.actor, ...bindingArgs(ctx) })
+        .catch((e) => { changed = isBindingChanged(e); throw e; });
       return compose(`${p.appUrl.replace(/\/$/, "")}/da/q/${token}`).body;
     },
   });
+  let r: SendResult;
+  try {
+    r = await send();
+  } catch (e) {
+    // No link was made, so nothing was mailed; the action is recorded as failed.
+    if (changed) return bindingChanged(p, ctx, q.id, "Tilbuddet");
+    throw e;
+  }
   return r.sent ? { outcome: "done" } : r.outcome;
 };
 
@@ -640,13 +704,28 @@ const quoteFollowUp: Handler = async (p, ctx) => {
 };
 
 const invoiceCreate: Handler = async (p, ctx) => {
-  const q = await one(p.db.from("quotes").select("id,total,status,currency").eq("company_id", ctx.j.company_id)
-    .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).eq("status", "accepted").order("accepted_at", { ascending: false }).limit(1).maybeSingle());
-  if (!q) return { outcome: "waiting", nextAction: null };
+  // Exactly the quote the customer accepted in this journey, never "the latest accepted".
+  const bound = await journeyQuote(p, ctx);
+  const problem = quoteProblem(bound, ctx, ["accepted"]);
+  if (problem) {
+    return bindingMismatch(p, ctx, problem, bound?.id ?? null, { title: `Faktura til ${ctx.customer.name} kan ikke laves`,
+      why: problem === "quote_other_customer"
+        ? "Salgsforløbet er knyttet til et tilbud, der tilhører en anden kunde. Ingen faktura er lavet. Tjek tilbuddet og fakturér manuelt."
+        : "Salgsforløbet har intet accepteret tilbud at fakturere. Ingen faktura er lavet. Tjek tilbuddet og fakturér manuelt.",
+      data_basis: { quote_id: bound?.id ?? null, quote_status: bound?.status ?? null } });
+  }
+  const q = bound as BoundQuote;
   const g = await gate(p, ctx.j, "invoice.create", { customer_id: ctx.customer.id, amount: Number(q.total), currency: q.currency ?? "DKK", quote_id: q.id },
     "Kunden har accepteret tilbuddet", { title: `Faktura til ${ctx.customer.name}`, why: "Accepteret tilbud", amount: q.total, currency: q.currency ?? "DKK", recipient: ctx.customer.email });
   if (!g.go) return gateOutcome(g, "invoice.create");
-  const res = await call(p.db, "ai_invoice_from_quote", { _company_id: ctx.j.company_id, _quote_id: q.id, _actor: ctx.actor });
+  let res;
+  try {
+    res = await call(p.db, "ai_invoice_from_quote", { _company_id: ctx.j.company_id, _quote_id: q.id, _actor: ctx.actor, ...bindingArgs(ctx) });
+  } catch (e) {
+    if (!isBindingChanged(e)) throw e;
+    await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: false, _result: null, _error: (e as Error).message });
+    return bindingChanged(p, ctx, q.id, "Fakturaen");
+  }
   await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: res });
   return { outcome: "done", detail: res };
 };
@@ -709,9 +788,21 @@ const paymentReconcile: Handler = async (p, ctx) => {
   if (!ref || !ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
   const inv = await one(p.db.from("invoices").select("id,amount,currency").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
   if (!inv) return { outcome: "waiting", nextAction: null };
-  // A link is only ever reconciled against the invoice it was made for.
+  // A link is only ever reconciled against the invoice it was made for. A reference
+  // without that record (written before links named their invoice) cannot be verified:
+  // it is recorded for the owner and nothing is registered or advanced.
   const linkedInvoice = needValue<string>(ctx.j, "payment_invoice_id");
-  if (linkedInvoice && linkedInvoice !== inv.id) return { outcome: "waiting", nextAction: null };
+  if (linkedInvoice !== inv.id) {
+    if (linkedInvoice) {
+      // Made for another invoice: never registered against this one.
+      return bindingMismatch(p, ctx, "payment_ref_other_invoice", inv.id, { title: "Betalingslinket hører til en anden faktura",
+        why: "Det seneste betalingslink i salgsforløbet blev lavet til en anden faktura, så en betaling på det bliver ikke bogført på denne. Tjek betalingen og registrér den manuelt.",
+        data_basis: { invoice_id: inv.id, payment_ref: ref, payment_invoice_id: linkedInvoice } });
+    }
+    return escalate(p, ctx, { kind: "escalation", title: "Betalingslinket kan ikke knyttes til fakturaen",
+      why: "Et ældre betalingslink er ikke registreret til en bestemt faktura, så en betaling på det bliver ikke bogført automatisk. Tjek betalingen og registrér den manuelt.",
+      data_basis: { invoice_id: inv.id, payment_ref: ref, unverified: true }, dedupe_key: `payment-unverified:${inv.id}` });
+  }
   // The signed webhook may already have registered this session.
   const registered = await one(p.db.from("payments").select("id").eq("company_id", ctx.j.company_id).eq("idempotency_key", ref).maybeSingle());
   // The ref is "account:session"; its link is released once the money is booked.

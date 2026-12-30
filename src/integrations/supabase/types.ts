@@ -12666,7 +12666,9 @@ export type Database = {
         Args: {
           _actor: string
           _company_id: string
+          _customer_id?: string
           _due_days?: number
+          _journey_id?: string
           _quote_id: string
         }
         Returns: Json
@@ -12683,6 +12685,8 @@ export type Database = {
         Args: {
           _actor: string
           _company_id: string
+          _customer_id?: string
+          _journey_id?: string
           _quote_id: string
           _token_hash: string
           _valid_days?: number
@@ -12693,6 +12697,8 @@ export type Database = {
         Args: {
           _actor: string
           _company_id: string
+          _customer_id?: string
+          _journey_id?: string
           _quote_id: string
           _token_hash: string
           _valid_days?: number
@@ -12703,6 +12709,8 @@ export type Database = {
         Args: {
           _actor: string
           _company_id: string
+          _customer_id?: string
+          _journey_id?: string
           _quote_id: string
           _token_hash: string
           _valid_days?: number
@@ -13436,6 +13444,22 @@ export type Database = {
           status: string
         }[]
       }
+      get_control_room_queue: {
+        Args: { _limit?: number; _offset?: number }
+        Returns: {
+          action_id: string
+          amount: number
+          created_at: string
+          currency: string
+          href: string
+          kind: string
+          kind_count: number
+          severity: string
+          source_id: string
+          title: string
+          total_count: number
+        }[]
+      }
       get_dashboard_summary: { Args: never; Returns: Json }
       get_invitation_by_token: {
         Args: { _token: string }
@@ -13835,6 +13859,29 @@ export type Database = {
         Args: { _journey_id: string; _quote_id: string }
         Returns: undefined
       }
+      journey_assert_binding: {
+        Args: {
+          _company_id: string
+          _customer_id: string
+          _journey_id: string
+          _q: Database["public"]["Tables"]["quotes"]["Row"]
+        }
+        Returns: undefined
+      }
+      journey_binding_rejected: {
+        Args: {
+          _company_id: string
+          _detail?: Json
+          _journey_id: string
+          _kind: string
+          _ref: string
+        }
+        Returns: undefined
+      }
+      journey_binding_resolved: {
+        Args: { _journey_id: string }
+        Returns: undefined
+      }
       journey_deliver_quote: {
         Args: { _company_id: string; _quote_id: string }
         Returns: undefined
@@ -13884,6 +13931,7 @@ export type Database = {
         Args: { _journey_id: string }
         Returns: undefined
       }
+      journey_past_acceptance: { Args: { _stage: string }; Returns: boolean }
       journey_plan: {
         Args: { _j: Database["public"]["Tables"]["sales_journeys"]["Row"] }
         Returns: {
@@ -13892,6 +13940,10 @@ export type Database = {
         }[]
       }
       journey_queue_health: { Args: never; Returns: Json }
+      journey_quote_replaceable: {
+        Args: { _quote_id: string }
+        Returns: boolean
+      }
       journey_stage_rank: { Args: { _stage: string }; Returns: number }
       journey_transition_allowed: {
         Args: { _actor: string; _from: string; _to: string }
@@ -14180,6 +14232,10 @@ export type Database = {
       quote_content_hash: {
         Args: { _q: Database["public"]["Tables"]["quotes"]["Row"] }
         Returns: string
+      }
+      quote_customer_follows: {
+        Args: { _deal_id: string; _new: string; _old: string }
+        Returns: boolean
       }
       quote_to_invoice: {
         Args: {

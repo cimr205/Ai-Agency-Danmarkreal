@@ -3517,7 +3517,10 @@
     }
   },
   "errors": {
-    "metaNotConfigured": {"why": "Meta Ads er endnu ikke sat op på platformen.", "what": "Kontakt support for at få det aktiveret."},
+    "metaNotConfigured": {
+      "why": "Meta Ads er endnu ikke sat op på platformen.",
+      "what": "Kontakt support for at få det aktiveret."
+    },
     "generic": {
       "title": "Noget gik galt",
       "actionFallback": "Handlingen"
@@ -5176,7 +5179,8 @@
       "error": "Teknisk fejl",
       "unknown_action": "Ukendt trin",
       "social_window": "Uden for Metas svarvindue",
-      "social_not_connected": "Facebook/Instagram ikke forbundet"
+      "social_not_connected": "Facebook/Instagram ikke forbundet",
+      "binding_mismatch": "Tilbud eller faktura passer ikke: se Kontrolrummet"
     },
     "actor": {
       "ai": "AI",
@@ -5449,5 +5453,48 @@
       "unlisted": "Skjult",
       "private": "Privat"
     }
+  },
+  "controlRoomQueue": {
+    "eyebrow": "Ejerens indbakke",
+    "title": "Venter på dig",
+    "intro": "Godkendelser, forfaldne fakturaer og arbejde der sidder fast, fra hele systemet, samlet i én liste.",
+    "total": "{count} åbne",
+    "showing": "Viser de første {shown} af {total}.",
+    "empty": "Der venter ikke noget på dig lige nu.",
+    "error": "Indbakken kunne ikke hentes.",
+    "retry": "Prøv igen",
+    "readOnly": "Kun visning",
+    "kind": {
+      "ai_action": "AI-handlinger",
+      "sales_request": "Salgsmotor",
+      "growth_approval": "Vækstgodkendelser",
+      "overdue_invoice": "Forfaldne fakturaer",
+      "blocked_journey": "Salg der sidder fast",
+      "workflow_failure": "Workflow-fejl"
+    },
+    "itemTitle": {
+      "overdue_invoice": "Faktura {title} er forfalden",
+      "blocked_journey": "Salget til {title} sidder fast",
+      "workflow_failure": "Workflow-trin fejlede: {title}"
+    },
+    "severity": {
+      "high": "Haster",
+      "medium": "Snart",
+      "low": "Når du har tid"
+    }
+  },
+  "coreNav": {
+    "core": "Kerne",
+    "today": "I dag",
+    "controlRoom": "Kontrolrum",
+    "inbox": "Indbakke",
+    "customers": "Kunder",
+    "pipeline": "Pipeline",
+    "quotes": "Tilbud",
+    "invoices": "Fakturaer",
+    "payments": "Betalinger",
+    "settings": "Indstillinger",
+    "moreModules": "Flere moduler",
+    "groupWork": "Arbejde"
   }
 }

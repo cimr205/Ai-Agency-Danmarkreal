@@ -53,6 +53,13 @@ describe("action catalog stays in sync with the action registry", () => {
   for (const m of registryBlock.matchAll(/"([a-z]+(?:\.[a-z_]+)+)": \{[\s\S]*?risk: "(low|medium|high|critical)"/g)) {
     registry.set(m[1], m[2]);
   }
+  // Shared definitions (tasks.create) live with their executor in _shared/actions.
+  for (const m of registryBlock.matchAll(/"([a-z]+(?:\.[a-z_]+)+)": ([A-Z_]+),/g)) {
+    const shared = readdirSync(resolve(root, "supabase/functions/_shared/actions")).filter((f) => f.endsWith(".ts") && !f.endsWith("_test.ts"))
+      .map((f) => readFileSync(resolve(root, "supabase/functions/_shared/actions", f), "utf8")).join("\n");
+    const def = shared.match(new RegExp(`export const ${m[2]}: ActionDefinition = \\{[\\s\\S]*?name: "${m[1].replace(/\./g, "\\.")}"[\\s\\S]*?risk: "(low|medium|high|critical)"`));
+    if (def) registry.set(m[1], def[1]);
+  }
   const catalog = new Map<string, { risk: string; autonomy: string }>();
   for (const m of migration.matchAll(/\('([a-z]+(?:\.[a-z_]+)+)',\s*'[a-z]+',\s*'(low|medium|high|critical)',\s*'(grantable|prohibited)'/g)) {
     catalog.set(m[1], { risk: m[2], autonomy: m[3] });

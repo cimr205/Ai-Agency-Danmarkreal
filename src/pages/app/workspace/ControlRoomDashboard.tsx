@@ -9,6 +9,7 @@ import { signalNote } from '@/lib/priorities/types';
 import { useTr } from '@/lib/priorities/useTr';
 import { workspaceEventLabel } from '@/lib/workspaceEvents';
 import { CockpitHero, CockpitPage, ListPanel, PriorityBoard, PulseMetric, PulseRow, useAppBase } from '@/components/dashboard/cockpit';
+import { ControlRoomQueuePanel } from '@/components/workspace/ControlRoomQueuePanel';
 
 export default function ControlRoomDashboard() {
   const tr = useTr();
@@ -61,6 +62,8 @@ export default function ControlRoomDashboard() {
           statusLabel: tr(note.urgent ? 'sec.statusAction' : 'sec.statusOk'),
         }}
       />
+
+      <ControlRoomQueuePanel base={base} />
 
       <PriorityBoard items={priorities} loading={isLoading} />
 

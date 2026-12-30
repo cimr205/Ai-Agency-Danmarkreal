@@ -103,6 +103,25 @@ export function useOperatingBrief() {
   return query;
 }
 
+/**
+ * One action by id, for a link from the Control Room: the brief lists only the
+ * latest 60, so an older action waiting for a decision is loaded on its own.
+ * RLS keeps it to the caller's company; a missing or foreign id gives null.
+ */
+export function useOperatingActionById(actionId: string | null) {
+  const { profile } = useAuth();
+  const companyId = profile?.company_id;
+  return useQuery({
+    queryKey: ["operating-manager", companyId, "action", actionId],
+    enabled: !!companyId && !!actionId,
+    queryFn: async (): Promise<OperatingAction | null> => {
+      const { data, error } = await supabase.from("autopilot_actions").select("*").eq("id", actionId!).maybeSingle();
+      if (error) throw error;
+      return (data as unknown as OperatingAction | null) ?? null;
+    },
+  });
+}
+
 export function useOperatingCommand() {
   const queryClient = useQueryClient();
   return useMutation({

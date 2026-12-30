@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { NavLink as RouterNavLink, useNavigate, useParams, useLocation } from "react-router-dom";
 import { isLocale, useI18n } from "@/lib/i18n";
 import { toast } from 'sonner';
@@ -11,20 +11,12 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  type Icon,
-  SquaresFour, Buildings, CalendarBlank, ListChecks, Tray, ChatCircle,
-  Crosshair, Briefcase, Funnel, UserFocus,
-  PhoneCall, PaperPlaneTilt, Megaphone, Microphone, FilmSlate,
-  Receipt, FileText, CreditCard,
-  UsersThree, Clock, CalendarCheck, CalendarDots, AirplaneTilt, Money, UserPlus, ChartBar, ChartPieSlice,
-  TreeStructure, ChatCenteredDots, ShieldCheck, PlugsConnected, Brain, Lightning, Robot, LinkSimple, Lifebuoy, GearSix, Target,
-  Plus, List, SidebarSimple, User, SignOut,
-  Handshake,
-} from "@phosphor-icons/react";
+import { type Icon, Plus, List, SidebarSimple, User, SignOut, CaretDown, SquaresFour, GearSix } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
-import { useMyBlockedModules, type ModuleKey } from "@/hooks/api/useModuleAccess";
-import { sectionFromPath, type SectionId } from "@/lib/sections";
+import { useMyBlockedModules } from "@/hooks/api/useModuleAccess";
+import {
+  CORE_ACCENT, TOOL_NAV, TOUR_REVEAL_EVENT, isAdvancedRoute, isAllowed, visibleAdvancedNav, visibleCoreNav, type NavEntry,
+} from "@/lib/coreNav";
 
 /* Reference-styled dark liquid-glass rail — floats over the app background,
    the same premium look regardless of the active app theme. Phosphor duotone
@@ -33,89 +25,9 @@ const PANEL = "border border-white/10 bg-[#15181f]/85 backdrop-blur-2xl shadow-[
 const ACTIVE_GREEN = "#37D67A";
 
 interface NavItem { label: string; path: string; icon: Icon; dataTour?: string; }
-interface NavGroup { section: SectionId; label: string; module: ModuleKey | null; accent: string; items: NavItem[]; }
 
-function useNavGroups(): NavGroup[] {
-  const { t } = useI18n();
-  return [
-    {
-      section: "home", label: t("nav.menu") || "Menu", module: null, accent: "#C7CDD6",
-      items: [
-        { label: t("nav.dashboard") || "Dashboard", path: "dashboard", icon: SquaresFour, dataTour: "dashboard" },
-        { label: t("nav.clients"), path: "clients", icon: Buildings },
-        { label: t("nav.calendar") || "Kalender", path: "work/calendar", icon: CalendarBlank },
-        { label: t("nav.tasks") || "Opgaver", path: "work/tasks", icon: ListChecks },
-        { label: t("nav.smartInbox") || "Indbakke", path: "email/emails", icon: Tray },
-        { label: t("nav.messages") || "Beskeder", path: "work/inbox", icon: ChatCircle },
-      ],
-    },
-    {
-      section: "crm", label: t("nav.crm") || "CRM", module: "crm", accent: "#5B8DEF",
-      items: [
-        { label: t("nav.crmDashboard"), path: "crm/dashboard", icon: SquaresFour },
-        { label: t("nav.leads") || "Leads", path: "crm/leads", icon: Crosshair, dataTour: "leads" },
-        { label: t("nav.deals") || "Deals", path: "crm/deals", icon: Briefcase, dataTour: "pipeline" },
-        { label: t("nav.leadGeneration") || "Lead Gen", path: "crm/lead-generation", icon: Funnel },
-        { label: t("nav.icp") || "ICP", path: "crm/icp", icon: UserFocus },
-        { label: t("nav.coldCaller") || "Power Dialer", path: "crm/power-dialer", icon: PhoneCall },
-      ],
-    },
-    {
-      section: "marketing", label: t("nav.marketing") || "Marketing", module: "marketing", accent: "#A78BFA",
-      items: [
-        { label: t("nav.marketingDashboard"), path: "marketing/dashboard", icon: SquaresFour },
-        { label: t("nav.studio") || "Studio", path: "marketing/studio", icon: FilmSlate },
-        { label: t("nav.bulkEmail") || "Bulk email", path: "email/bulk", icon: PaperPlaneTilt },
-        { label: t("nav.metaAds") || "Meta Ads", path: "marketing/meta-ads", icon: Megaphone },
-        { label: t("nav.voiceAgent") || "Voice Agent", path: "marketing/voice-agent", icon: Microphone },
-      ],
-    },
-    {
-      section: "finance", label: t("nav.finance") || "Finance", module: "finance", accent: "#34D399",
-      items: [
-        { label: t("nav.financeDashboard"), path: "finance/dashboard", icon: SquaresFour },
-        { label: t("nav.invoices") || "Fakturaer", path: "finance/invoices", icon: Receipt },
-        { label: t("nav.quotes") || "Tilbud", path: "finance/quotes", icon: FileText },
-        { label: t("nav.payments") || "Betalinger", path: "finance/payments", icon: CreditCard },
-      ],
-    },
-    {
-      section: "hr", label: t("nav.hr") || "HR", module: "hr", accent: "#F6B44D",
-      items: [
-        { label: t("nav.hrDashboard"), path: "hr/dashboard", icon: SquaresFour },
-        { label: t("nav.employees") || "Medarbejdere", path: "hr/employees", icon: UsersThree },
-        { label: t("nav.timeTracking") || "Tidsregistrering", path: "hr/time-tracking", icon: Clock },
-        { label: t("nav.attendance") || "Fremmøde", path: "hr/attendance", icon: CalendarCheck },
-        { label: t("nav.workSchedule") || "Vagtplan", path: "hr/work-schedule", icon: CalendarDots },
-        { label: t("nav.leave") || "Fravær", path: "hr/leave", icon: AirplaneTilt },
-        { label: t("nav.payroll") || "Løn", path: "hr/payroll", icon: Money },
-        { label: t("nav.recruitment") || "Rekruttering", path: "hr/recruitment", icon: UserPlus },
-        { label: t("nav.workforceDashboard") || "Workforce", path: "hr/workforce", icon: ChartBar },
-        { label: t("nav.workforceReports") || "Rapporter", path: "hr/reports", icon: ChartPieSlice },
-      ],
-    },
-    {
-      section: "control", label: t("nav.controlRoom"), module: "system", accent: "#22D3EE",
-      items: [
-        { label: t("nav.controlRoomDashboard"), path: "workspace/control-room", icon: SquaresFour },
-        { label: t("nav.growthPlan"), path: "workspace/growth-plan", icon: Target },
-        { label: t("nav.salesEngine"), path: "workspace/sales-engine", icon: Handshake },
-        { label: t("nav.workflowStudio"), path: "workspace/studio", icon: TreeStructure },
-        { label: t("nav.workflowChat"), path: "workspace/workflow-chat", icon: ChatCenteredDots },
-        { label: t("nav.operatingManager"), path: "workspace/operating-manager", icon: ShieldCheck },
-        { label: t("nav.aiPermissions"), path: "workspace/permissions", icon: ShieldCheck },
-        { label: t("nav.businessMemory"), path: "workspace/memory", icon: Brain },
-        { label: t("nav.connectedApps"), path: "workspace/connected-apps", icon: PlugsConnected },
-        { label: t("nav.inboundForms"), path: "workspace/inbound-forms", icon: LinkSimple },
-        { label: t("nav.insights"), path: "workspace/intelligence", icon: Brain },
-        { label: t("nav.automation"), path: "autopilot", icon: Lightning },
-        { label: t("nav.assistant"), path: "pa", icon: Robot, dataTour: "pa" },
-        { label: t("nav.webhooks") || "Webhooks", path: "settings/webhooks", icon: LinkSimple },
-        { label: t("nav.help"), path: "help", icon: Lifebuoy },
-        { label: t("nav.settings") || "Indstillinger", path: "settings/company", icon: GearSix, dataTour: "settings" },
-      ],
-    },
-  ];
+function toItem(entry: NavEntry, t: (key: string) => string): NavItem {
+  return { label: t(entry.labelKey), path: entry.path, icon: entry.icon, dataTour: entry.dataTour };
 }
 
 interface Props { onOpenPalette: () => void; }
@@ -153,6 +65,34 @@ function RailItem({ item, base, collapsed, accent, onNavigate }: { item: NavItem
   );
 }
 
+function AdvancedToggle({ open, controls, label, collapsed, onToggle }: { open: boolean; controls: string; label: string; collapsed: boolean; onToggle: () => void }) {
+  const button = (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls={controls}
+      aria-label={collapsed ? label : undefined}
+      className={cn(
+        "flex w-full items-center rounded-xl text-[12.5px] font-medium text-white/55 transition-colors hover:bg-white/[0.05] hover:text-white",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40",
+        collapsed ? "h-11 w-11 justify-center" : "gap-3 px-3 py-2",
+      )}
+    >
+      <SquaresFour size={18} weight="duotone" className="shrink-0" aria-hidden="true" />
+      {!collapsed && <span className="flex-1 truncate text-left">{label}</span>}
+      <CaretDown size={14} weight="bold" className={cn("shrink-0 transition-transform", open && "rotate-180", collapsed && "hidden")} aria-hidden="true" />
+    </button>
+  );
+  if (!collapsed) return button;
+  return (
+    <Tooltip delayDuration={0}>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function RailContent({ onNavigate, collapsed, onToggleCollapse }: { onNavigate?: () => void; collapsed: boolean; onToggleCollapse?: () => void }) {
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : "en";
@@ -161,23 +101,33 @@ function RailContent({ onNavigate, collapsed, onToggleCollapse }: { onNavigate?:
   const location = useLocation();
   const { profile, logout } = useAuth();
   const { t } = useI18n();
-  const allGroups = useNavGroups();
   const blockedModules = useMyBlockedModules();
-  // Only the section picked in the top bar is shown. The section comes from the URL.
-  const activeSection = sectionFromPath(location.pathname);
-  const groups = allGroups.filter(g => g.section === activeSection && (!g.module || !blockedModules.has(g.module)));
+  const core = visibleCoreNav(blockedModules).map(e => toItem(e, t));
+  const advanced = visibleAdvancedNav(blockedModules);
+  const onAdvancedRoute = isAdvancedRoute(location.pathname);
+  // Opens itself when the URL is one of its pages (deep link, back button,
+  // command palette), and otherwise stays the way the user left it.
+  const [advancedOpen, setAdvancedOpen] = useState(onAdvancedRoute);
+  useEffect(() => { if (onAdvancedRoute) setAdvancedOpen(true); }, [onAdvancedRoute, location.pathname]);
+  // The onboarding tour can point at an anchor inside "More modules" (Leads, Assistant).
+  const advancedAnchors = advanced.flatMap(g => g.items.map(e => e.dataTour)).filter(Boolean).join(',');
+  useEffect(() => {
+    const onReveal = (e: Event) => {
+      const anchor = (e as CustomEvent<string>).detail;
+      if (typeof anchor === 'string' && advancedAnchors.split(',').includes(anchor)) setAdvancedOpen(true);
+    };
+    window.addEventListener(TOUR_REVEAL_EVENT, onReveal);
+    return () => window.removeEventListener(TOUR_REVEAL_EVENT, onReveal);
+  }, [advancedAnchors]);
+  const advancedId = useId();
+  const advancedLabel = t("coreNav.moreModules");
 
   const name = profile?.full_name || profile?.email || "";
   const initials = (name || "?").split(" ").map(p => p[0]).join("").slice(0, 2).toUpperCase();
   const hour = new Date().getHours();
   const greeting = t(hour < 12 ? "dashboard.greetingMorning" : hour < 18 ? "dashboard.greetingAfternoon" : "dashboard.greetingEvening");
 
-  const tools: { icon: Icon; label: string; path: string }[] = [
-    { icon: GearSix, label: t("nav.settings") || "Indstillinger", path: "settings/company" },
-    { icon: PlugsConnected, label: t("nav.connectedApps"), path: "workspace/connected-apps" },
-    { icon: LinkSimple, label: t("nav.webhooks") || "Webhooks", path: "settings/webhooks" },
-    { icon: Lifebuoy, label: t("nav.help"), path: "help" },
-  ];
+  const tools = TOOL_NAV.filter(e => isAllowed(e.path, blockedModules)).map(e => toItem(e, t));
 
   return (
     <div className={cn("flex h-full w-full flex-col rounded-2xl text-white", PANEL, collapsed ? "p-2" : "p-3")}>
@@ -202,7 +152,9 @@ function RailContent({ onNavigate, collapsed, onToggleCollapse }: { onNavigate?:
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => navigate(`${base}/settings/profile`)}><User className="mr-2" size={16} /> {t("nav.profile") || "Profil"}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => navigate(`${base}/settings/company`)}><GearSix className="mr-2" size={16} /> {t("nav.settings") || "Indstillinger"}</DropdownMenuItem>
+            {isAllowed("settings/company", blockedModules) && (
+              <DropdownMenuItem onClick={() => navigate(`${base}/settings/company`)}><GearSix className="mr-2" size={16} /> {t("nav.settings")}</DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={async () => { try { await logout(); navigate(`/${locale}/auth/login`, { replace: true }); } catch { toast.error(tx('Du blev ikke logget ud. Prøv igen.', 'You were not signed out. Try again.')); } }} className="text-destructive focus:text-destructive"><SignOut className="mr-2" size={16} /> {t("common.signOut") || "Log ud"}</DropdownMenuItem>
           </DropdownMenuContent>
@@ -216,20 +168,38 @@ function RailContent({ onNavigate, collapsed, onToggleCollapse }: { onNavigate?:
 
       <div className="my-3 h-px bg-white/[0.07]" />
 
-      {/* Nav */}
+      {/* Nav: the core money path first, everything else behind "More modules". */}
       <nav className="flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden pr-0.5">
-        {groups.map(group => (
-          <div key={group.section} className="pb-1">
-            {!collapsed && <div className="px-3 pb-1.5 pt-0.5 text-[11px] font-medium text-white/35">{group.label}</div>}
-            <ul className="space-y-0.5">
-              {group.items.map(item => <RailItem key={item.path} item={item} base={base} collapsed={collapsed} accent={group.accent} onNavigate={onNavigate} />)}
-            </ul>
+        <ul className="space-y-0.5 pb-1" aria-label={t("coreNav.core")}>
+          {core.map(item => <RailItem key={item.path} item={item} base={base} collapsed={collapsed} accent={CORE_ACCENT} onNavigate={onNavigate} />)}
+        </ul>
+        {advanced.length > 0 && (
+          <div className="pt-1">
+            <AdvancedToggle
+              open={advancedOpen}
+              controls={advancedId}
+              label={advancedLabel}
+              collapsed={collapsed}
+              onToggle={() => setAdvancedOpen(o => !o)}
+            />
+            {advancedOpen && (
+              <div id={advancedId} className="pt-1">
+                {advanced.map(group => (
+                  <div key={group.section} className="pb-1">
+                    {!collapsed && <div className="px-3 pb-1.5 pt-0.5 text-[11px] font-medium text-white/35">{t(group.labelKey)}</div>}
+                    <ul className="space-y-0.5" aria-label={t(group.labelKey)}>
+                      {group.items.map(entry => <RailItem key={entry.path} item={toItem(entry, t)} base={base} collapsed={collapsed} accent={group.accent} onNavigate={onNavigate} />)}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        ))}
+        )}
       </nav>
 
       {/* Tools row */}
-      {!collapsed && (
+      {!collapsed && tools.length > 0 && (
         <div className="mt-3">
           <div className="px-1 pb-1.5 text-[11px] font-medium text-white/35">{t("nav.tools")}: {tools.length}</div>
           <div className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-white/[0.04] p-1.5">
