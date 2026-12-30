@@ -8,6 +8,7 @@ import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 import { lookupCompanyByCvr, LookupUnavailableError, normalizeCvr } from "../_shared/companyLookup.ts";
 import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
+import { runCreateTaskTool } from "./createTaskTool.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -423,19 +424,8 @@ async function executeTool(
         }
       }
 
-      case "create_task": {
-        const { title, description, priority, due_date } = args;
-        const { data, error } = await supabase.from("tasks").insert({
-          company_id: companyId,
-          created_by: userId,
-          title,
-          description: description || null,
-          priority: priority || "medium",
-          due_date: due_date || null,
-        }).select("id").single();
-        if (error) return { success: false, result: `Opgave fejl: ${error.message}` };
-        return { success: true, result: `✅ Opgave oprettet: "${title}"${due_date ? ` (deadline: ${due_date})` : ""}` };
-      }
+      case "create_task":
+        return await runCreateTaskTool(supabase, userId, companyId, args);
 
       case "create_lead": {
         const { name, email, phone, company_name, notes, value } = args;

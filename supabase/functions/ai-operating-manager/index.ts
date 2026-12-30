@@ -10,31 +10,13 @@ import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { checkModelHealth, generateStructured, generateText, resolveModel } from "../_shared/operatingModelRouter.ts";
 import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { refusesSalesJourneyOperation } from "./journeyGuard.ts";
-
-type JsonObject = Record<string, unknown>;
-type Role = "system_admin" | "owner" | "company_admin" | "manager" | "employee" | "readonly" | "partner";
-
-interface ActionDefinition {
-  name: string;
-  description: string;
-  requiredRoles: Role[];
-  requiredFields: Record<string, "string" | "number" | "date" | "datetime" | "uuid" | "email" | "object">;
-  optionalFields?: Record<string, "string" | "number" | "date" | "datetime" | "uuid" | "email" | "object">;
-  risk: "low" | "medium" | "high" | "critical";
-  connector: "internal" | "email.send" | "integration" | "meta.ads";
-  rollback: string | null;
-}
-
-const MEMBER_ROLES: Role[] = ["system_admin", "owner", "company_admin", "manager", "employee"];
-const MANAGER_ROLES: Role[] = ["system_admin", "owner", "company_admin", "manager"];
+import {
+  type ActionDefinition, canExecute, isObject, type JsonObject, MANAGER_ROLES, MEMBER_ROLES, type Role, validateFields,
+} from "../_shared/actions/contracts.ts";
+import { executeTaskAction, TASK_CREATE } from "./taskActions.ts";
 
 const ACTIONS: Record<string, ActionDefinition> = {
-  "tasks.create": {
-    name: "tasks.create", description: "Opret en intern opgave", requiredRoles: MEMBER_ROLES,
-    requiredFields: { title: "string" },
-    optionalFields: { description: "string", priority: "string", due_date: "date", assigned_to: "uuid", lead_id: "uuid", deal_id: "uuid" },
-    risk: "low", connector: "internal", rollback: "Opgaven kan slettes eller markeres annulleret.",
-  },
+  "tasks.create": TASK_CREATE,
   "tasks.complete": {
     name: "tasks.complete", description: "Markér en opgave som afsluttet", requiredRoles: MEMBER_ROLES,
     requiredFields: { task_id: "uuid" }, risk: "medium", connector: "internal",
@@ -169,38 +151,10 @@ function canonicalAction(name: string) {
   return ACTION_ALIASES[name] ?? name;
 }
 
-function isObject(value: unknown): value is JsonObject {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
-
-function validateField(name: string, type: string, value: unknown): string | null {
-  if (type === "number") return typeof value === "number" && Number.isFinite(value) ? null : `${name} skal være et tal`;
-  if (type === "object") return isObject(value) ? null : `${name} skal være et objekt`;
-  if (typeof value !== "string" || !value.trim()) return `${name} skal være udfyldt`;
-  if (type === "uuid" && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) return `${name} er ikke et gyldigt id`;
-  if (type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return `${name} er ikke en gyldig email`;
-  if (type === "date" && Number.isNaN(Date.parse(`${value}T00:00:00Z`))) return `${name} er ikke en gyldig dato`;
-  if (type === "datetime" && Number.isNaN(Date.parse(value))) return `${name} er ikke et gyldigt tidspunkt`;
-  return null;
-}
-
 function validateInput(definition: ActionDefinition, input: unknown): JsonObject {
-  if (!isObject(input)) throw new Error("Action input skal være et objekt");
-  const allowed = new Set([...Object.keys(definition.requiredFields), ...Object.keys(definition.optionalFields ?? {})]);
-  const unknown = Object.keys(input).filter((key) => !allowed.has(key));
-  if (unknown.length) throw new Error(`Ukendte felter: ${unknown.join(", ")}`);
-  for (const [name, type] of Object.entries(definition.requiredFields)) {
-    const issue = validateField(name, type, input[name]);
-    if (issue) throw new Error(issue);
-  }
-  for (const [name, type] of Object.entries(definition.optionalFields ?? {})) {
-    if (input[name] !== undefined && input[name] !== null && input[name] !== "") {
-      const issue = validateField(name, type, input[name]);
-      if (issue) throw new Error(issue);
-    }
-  }
-  if (definition.name === "crm.lead.update") validateLeadUpdate(input);
-  return input;
+  validateFields(definition, input);
+  if (definition.name === "crm.lead.update") validateLeadUpdate(input as JsonObject);
+  return input as JsonObject;
 }
 
 function previewFor(def: ActionDefinition, input: JsonObject) {
@@ -224,10 +178,6 @@ function response(data: unknown, status = 200) {
 async function getRoles(db: any, userId: string): Promise<Role[]> {
   const { data } = await db.from("user_roles").select("role").eq("user_id", userId);
   return (data ?? []).map((row: { role: Role }) => row.role);
-}
-
-function canExecute(definition: ActionDefinition, roles: Role[]) {
-  return roles.some((role) => definition.requiredRoles.includes(role));
 }
 
 async function audit(
@@ -510,14 +460,14 @@ async function proposeAction(db: any, authHeader: string, companyId: string, use
   }
   if (error) throw new Error(error.message);
   await audit(db, companyId, data.id, userId, "proposed", null, "awaiting_approval", { action: name });
-  return await tryPolicyExecution(db, authHeader, companyId, userId, data, name, input);
+  return await tryPolicyExecution(db, authHeader, companyId, userId, roles, data, name, input);
 }
 
 // Standing permissions: the database evaluates the owner's policy and, if it
 // allows this exact action, claims it under a lock. Anything else (no policy,
 // over a limit, an error, an unexpected answer) leaves the action waiting for
 // a human, exactly as before.
-async function tryPolicyExecution(db: any, authHeader: string, companyId: string, userId: string, action: any, name: string, input: JsonObject) {
+async function tryPolicyExecution(db: any, authHeader: string, companyId: string, userId: string, roles: Role[], action: any, name: string, input: JsonObject) {
   const { data: raw, error } = await db.rpc("claim_ai_action_by_policy", { _action_id: action.id, _company_id: companyId });
   if (error) {
     await audit(db, companyId, action.id, userId, "policy_check_failed", "awaiting_approval", "awaiting_approval", { error: error.message });
@@ -529,17 +479,17 @@ async function tryPolicyExecution(db: any, authHeader: string, companyId: string
     return { ...action, policy_decision: raw };
   }
   await audit(db, companyId, action.id, userId, "policy_approved", "awaiting_approval", "executing", { action: name, policy_id: decision.policyId, policy_version: decision.policyVersion });
-  const outcome = await runClaimedAction(db, authHeader, companyId, userId, action.id, name, input, { policyId: decision.policyId, policyVersion: decision.policyVersion });
+  const outcome = await runClaimedAction(db, authHeader, companyId, userId, roles, action.id, name, input, { policyId: decision.policyId, policyVersion: decision.policyVersion });
   return outcome.action ?? { ...action, status: "failed", failure_reason: outcome.error };
 }
 
 async function runClaimedAction(
-  db: any, authHeader: string, companyId: string, userId: string, actionId: string, name: string, input: JsonObject,
+  db: any, authHeader: string, companyId: string, userId: string, roles: Role[], actionId: string, name: string, input: JsonObject,
   policy: { policyId: string | null; policyVersion: number | null } | null,
 ): Promise<{ action?: any; result?: unknown; error?: string }> {
   const started = Date.now();
   try {
-    const result = await executeRegisteredAction(db, authHeader, companyId, userId, name, input);
+    const result = await executeRegisteredAction(db, authHeader, companyId, userId, roles, name, input);
     const verification = { verified: true, handler: name, verified_at: new Date().toISOString(), executed_by: policy ? "policy" : "human", ...(policy ?? {}) };
     const { data: completed, error } = await db.from("autopilot_actions").update({
       status: "completed", executed_at: new Date().toISOString(), updated_at: new Date().toISOString(), result, verification,
@@ -557,11 +507,8 @@ async function runClaimedAction(
   }
 }
 
-async function executeRegisteredAction(db: any, authHeader: string, companyId: string, userId: string, name: string, input: JsonObject) {
-  if (name === "tasks.create") {
-    const { data, error } = await db.from("tasks").insert({ company_id: companyId, created_by: userId, status: "pending", ...input }).select("id,title,status").single();
-    if (error) throw new Error(error.message); return data;
-  }
+async function executeRegisteredAction(db: any, authHeader: string, companyId: string, userId: string, roles: Role[], name: string, input: JsonObject) {
+  if (name === "tasks.create") return await executeTaskAction(db, companyId, userId, roles, input);
   if (name === "tasks.complete") {
     const { data, error } = await db.from("tasks").update({ status: "completed", completed_at: new Date().toISOString() })
       .eq("id", input.task_id).eq("company_id", companyId).select("id,title,status,completed_at").maybeSingle();
@@ -907,7 +854,7 @@ Deno.serve(withSentry("ai-operating-manager", async (req) => {
     if (["completed", "executed"].includes(claimed.status)) return response({ action: claimed, idempotentReplay: true });
 
     await audit(db, companyId, actionId, user.id, operation === "retry" ? "retry_started" : "approved", current.status, "executing", { action: name });
-    const outcome = await runClaimedAction(db, authHeader, companyId, user.id, actionId, name, input, null);
+    const outcome = await runClaimedAction(db, authHeader, companyId, user.id, roles, actionId, name, input, null);
     if (outcome.error !== undefined) return jsonError(outcome.error, 422);
     return response({ action: outcome.action, result: outcome.result });
   } catch (error) {
