@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { Enums, Json, Tables } from '@/integrations/supabase/types';
 import { logFirstValueActionOnce } from '@/lib/productEvents';
+import { allRows } from '@/lib/allRows';
 
 export const LEADS_PAGE_SIZE = 100;
 
@@ -106,10 +107,9 @@ export function useAllLeadTags() {
   return useQuery({
     queryKey: ['lead_tags_all'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('customers').select('tags').eq('record_type', 'lead');
-      if (error) throw error;
+      const data = await allRows((from, to) => supabase.from('customers').select('tags').eq('record_type', 'lead').order('id').range(from, to));
       const tagSet = new Set<string>();
-      (data ?? []).forEach((r) => {
+      data.forEach((r) => {
         if (Array.isArray(r.tags)) r.tags.forEach((t: string) => tagSet.add(t));
       });
       return Array.from(tagSet).sort();
@@ -121,41 +121,10 @@ export function useCreateLead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { name: string; email: string; phone?: string; company_name?: string; notes?: string; address?: string; vat_number?: string }) => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Not authenticated');
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('company_id')
-        .eq('user_id', session.user.id)
-        .single();
-      if (!profile?.company_id) throw new Error('No company');
-      // Same email (any casing) already a lead/contact in this company →
-      // refuse instead of silently creating a duplicate record.
-      const email = input.email.trim().toLowerCase();
-      const { data: existing } = await supabase
-        .from('customers')
-        .select('id')
-        .ilike('email', email.replace(/[%_\\]/g, ch => `\\${ch}`))
-        .limit(1);
-      if (existing && existing.length > 0) throw new Error('DUPLICATE_LEAD_EMAIL');
-      const { data, error } = await supabase
-        .from('customers')
-        // status/owner defaults: without them a fresh lead had status NULL
-        // (blank pill, never counted under "New") and no owner ("My leads"
-        // stayed 0 for leads you created yourself). Email is normalised so
-        // the same address in another casing isn't stored as a new contact.
-        .insert({
-          ...input,
-          name: input.name.trim(),
-          email,
-          status: 'new',
-          owner_id: session.user.id,
-          company_id: profile.company_id,
-          created_by: session.user.id,
-          record_type: 'lead',
-        })
-        .select()
-        .single();
+      // Duplicate check and insert are one locked transaction in the database:
+      // checked from here, two clicks or two colleagues both got through.
+      const { data, error } = await supabase.rpc('create_manual_lead', { p_input: input });
+      if (error?.message === 'DUPLICATE_LEAD_EMAIL') throw new Error('DUPLICATE_LEAD_EMAIL');
       if (error) throw error;
       return data;
     },
