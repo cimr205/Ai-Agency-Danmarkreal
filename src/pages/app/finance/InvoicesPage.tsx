@@ -300,8 +300,16 @@ export default function InvoicesPage() {
     if (!emailTo || !emailSubject || !emailMessage || !emailDialogInvoice) return;
     setSendingWithPdf(true);
     try {
+      // The list can be stale, and the mail cannot be taken back: read the invoice
+      // again and apply the rule the database only checks after the mail is out.
+      const { data: fresh, error: freshError } = await supabase.from('invoices')
+        .select('*, customers(name, email, country, customer_type, vat_number), quotes!invoices_quote_id_fkey(id, title, deal_id)')
+        .eq('id', emailDialogInvoice.id).single();
+      if (freshError) throw freshError;
+      if (missingBuyerVat(storedVat(fresh), fresh.customers?.vat_number)) { toast.error(t('vatTreatment.needsVatNumber')); return; }
+
       // Generate PDF and upload to storage for download link
-      const pdfData = buildPdfData(emailDialogInvoice, company, formatCurrency, locale, statusLabels);
+      const pdfData = buildPdfData(fresh as unknown as InvoiceWithCustomer, company, formatCurrency, locale, statusLabels);
       const blob = await generateInvoicePdf(pdfData, pdfTemplate);
 
       // No PDF link, no mail: this throws when the upload or the link fails.

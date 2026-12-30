@@ -27,6 +27,8 @@ import { dateLocaleTag, tx } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
 import { allRows } from '@/lib/allRows';
 import { missingBuyerVat, suggestVat, type VatChoice } from '@/lib/vatTreatment';
+// The same rounding as invoices, so a converted quote shows the same amounts.
+import { roundOre } from '@/lib/invoiceMath';
 import { VatTreatmentFields } from '@/components/finance/VatTreatmentFields';
 
 type QuoteLine = { description: string; quantity: number; unit_price: number };
@@ -145,7 +147,6 @@ export default function QuotesPage() {
   const vat = vatOverride && vatOverride.recipientId === leadId ? vatOverride.choice : suggestVat(recipient?.country, recipient?.customer_type);
   const vatRate = vat.rate;
 
-  const roundOre = (n: number) => Math.round(n * 100) / 100;
   const subtotal = roundOre(lines.reduce((sum, l) => sum + l.quantity * l.unit_price, 0));
   const vatAmount = roundOre(subtotal * (vatRate / 100));
   const total = roundOre(subtotal + vatAmount);

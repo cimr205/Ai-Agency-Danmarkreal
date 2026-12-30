@@ -2,8 +2,9 @@
 -- chosen" (every row written before this, and server-side drafts).
 --
 -- Rollback: drop triggers trg_inherit_invoice_vat, trg_protect_quote_vat,
--- trg_protect_invoice_vat, trg_reverse_charge_needs_vat_number and their
--- functions; recreate quote_content_hash (20261230010000) and
+-- trg_protect_invoice_vat, trg_reverse_charge_needs_vat_number, both
+-- trg_reverse_charge_note and their functions; drop the *_vat_treatment_check
+-- and *_vat_note_length constraints; recreate quote_content_hash (20261230010000) and
 -- get_quote_by_token_checked (the body of 20261230010000 get_quote_by_token).
 -- The columns can stay.
 
@@ -15,12 +16,14 @@ alter table public.invoices add column if not exists vat_treatment text;
 alter table public.invoices add column if not exists prices_include_vat boolean;
 
 -- A named treatment fixes the rate; 'custom' allows any.
+alter table public.quotes add constraint quotes_vat_note_length check (char_length(vat_note) <= 600);
 alter table public.quotes add constraint quotes_vat_treatment_check check (
-  vat_treatment is null or vat_treatment = 'custom'
+  vat_treatment is null or (vat_treatment = 'custom' and coalesce(vat_rate between 0 and 100, false))
   or (vat_treatment = 'dk' and vat_rate is not distinct from 25)
   or (vat_treatment in ('reverse_charge', 'export', 'exempt') and vat_rate is not distinct from 0));
+alter table public.invoices add constraint invoices_vat_note_length check (char_length(vat_note) <= 600);
 alter table public.invoices add constraint invoices_vat_treatment_check check (
-  vat_treatment is null or vat_treatment = 'custom'
+  vat_treatment is null or (vat_treatment = 'custom' and coalesce(vat_rate between 0 and 100, false))
   or (vat_treatment = 'dk' and vat_rate is not distinct from 25)
   or (vat_treatment in ('reverse_charge', 'export', 'exempt') and vat_rate is not distinct from 0));
 
@@ -76,7 +79,7 @@ begin
      and (tg_op = 'INSERT' or old.status::text = 'draft')
      and not exists (select 1 from public.customers c
                       where c.id = new.customer_id and c.company_id = new.company_id
-                        and nullif(trim(c.vat_number), '') is not null) then
+                        and c.vat_number ~ '[^[:space:]]') then
     raise exception 'Reverse charge needs the customer''s VAT number' using errcode = '23514';
   end if;
   return new;

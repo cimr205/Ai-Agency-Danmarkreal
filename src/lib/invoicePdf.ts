@@ -313,34 +313,53 @@ export async function generateInvoicePdf(data: InvoicePdfData, template: Invoice
 
   // ─── Notes ────────────────────────────────────
   if (data.notes) {
-    doc.setFillColor(255, 251, 235);
-    doc.roundedRect(margin, y, contentWidth, 20, 3, 3, 'F');
-    doc.setFontSize(8);
-    doc.setFont(t.font, 'bold');
-    doc.setTextColor(146, 64, 14);
-    doc.text(isDa ? 'Bemærkninger' : 'Notes', margin + 5, y + 6);
     doc.setFont(t.font, 'normal');
     doc.setFontSize(8);
-    doc.setTextColor(120, 53, 15);
-    doc.text(data.notes, margin + 5, y + 12, { maxWidth: contentWidth - 10 });
+    let rest: string[] = doc.splitTextToSize(data.notes, contentWidth - 10);
+    // Long notes continue on new pages instead of running under the footer.
+    const bottom = doc.internal.pageSize.getHeight() - 16;
+    while (rest.length) {
+      let fit = Math.floor((bottom - y - 14) / 3.5);
+      if (fit < Math.min(rest.length, 3)) {
+        doc.addPage();
+        y = margin;
+        fit = Math.floor((bottom - y - 14) / 3.5);
+      }
+      const part = rest.slice(0, fit);
+      rest = rest.slice(fit);
+      const height = Math.max(20, 14 + part.length * 3.5);
+      doc.setFillColor(255, 251, 235);
+      doc.roundedRect(margin, y, contentWidth, height, 3, 3, 'F');
+      doc.setFontSize(8);
+      doc.setFont(t.font, 'bold');
+      doc.setTextColor(146, 64, 14);
+      doc.text(isDa ? 'Bemærkninger' : 'Notes', margin + 5, y + 6);
+      doc.setFont(t.font, 'normal');
+      doc.setTextColor(120, 53, 15);
+      doc.text(part, margin + 5, y + 12);
+      y += height + 4;
+    }
   }
 
   // ─── Footer ───────────────────────────────────
   const footerY = doc.internal.pageSize.getHeight() - 12;
-  if (template !== 'minimal') {
-    doc.setFillColor(...t.primary);
-    doc.rect(0, footerY - 2, pageWidth, 14, 'F');
-    doc.setFontSize(7);
-    doc.setTextColor(255, 255, 255);
-  } else {
-    doc.setDrawColor(200, 200, 200);
-    doc.line(margin, footerY - 4, pageWidth - margin, footerY - 4);
-    doc.setFontSize(7);
-    doc.setTextColor(148, 163, 184);
-  }
+  for (let page = 1; page <= doc.getNumberOfPages(); page++) {
+  doc.setPage(page);
+    if (template !== 'minimal') {
+      doc.setFillColor(...t.primary);
+      doc.rect(0, footerY - 2, pageWidth, 14, 'F');
+      doc.setFontSize(7);
+      doc.setTextColor(255, 255, 255);
+    } else {
+      doc.setDrawColor(200, 200, 200);
+      doc.line(margin, footerY - 4, pageWidth - margin, footerY - 4);
+      doc.setFontSize(7);
+      doc.setTextColor(148, 163, 184);
+    }
 
-  const footerParts = [data.companyName, data.companyCvr ? `CVR: ${data.companyCvr}` : '', data.companyEmail].filter(Boolean);
-  doc.text(footerParts.join(' · '), pageWidth / 2, footerY + 2, { align: 'center' });
+    const footerParts = [data.companyName, data.companyCvr ? `CVR: ${data.companyCvr}` : '', data.companyEmail].filter(Boolean);
+    doc.text(footerParts.join(' · '), pageWidth / 2, footerY + 2, { align: 'center' });
+  }
 
   return doc.output('blob');
 }

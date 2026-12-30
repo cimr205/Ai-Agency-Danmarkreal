@@ -1,7 +1,7 @@
 -- The chosen VAT treatment: rate follows the choice, both conversion paths keep
 -- it, issued and accepted records keep it, reverse charge needs a VAT number.
 begin;
-select plan(13);
+select plan(16);
 
 insert into public.companies(id, name) values ('7a000000-0000-0000-0000-0000000000a1', 'VAT tenant');
 insert into auth.users(id, email) values ('7a000000-0000-0000-0000-0000000000a2', 'vat-owner@test.local');
@@ -55,6 +55,17 @@ select throws_ok($$ update public.invoices set vat_treatment = 'export' where id
   '55000', null, 'an issued invoice keeps its treatment');
 select lives_ok($$ update public.invoices set vat_treatment = 'export' where id = '7a000000-0000-0000-0000-0000000000e2' $$,
   'a draft can still change it');
+
+select throws_ok($$ update public.invoices set vat_treatment = 'custom', vat_rate = -1 where id = '7a000000-0000-0000-0000-0000000000e2' $$,
+  null, null, 'a chosen custom rate stays between 0 and 100');
+select throws_ok($$ update public.invoices set vat_note = repeat('x', 601) where id = '7a000000-0000-0000-0000-0000000000e2' $$,
+  '23514', null, 'the VAT text is bounded');
+update public.customers set vat_number = E'\t ' where id = '7a000000-0000-0000-0000-0000000000c2';
+insert into public.invoices(id, company_id, customer_id, invoice_number, amount, status, created_by, subtotal, vat_rate, vat_amount, vat_treatment)
+values ('7a000000-0000-0000-0000-0000000000e3', '7a000000-0000-0000-0000-0000000000a1', '7a000000-0000-0000-0000-0000000000c2', '', 100, 'draft',
+        '7a000000-0000-0000-0000-0000000000a2', 100, 0, 0, 'reverse_charge');
+select throws_ok($$ update public.invoices set status = 'sent' where id = '7a000000-0000-0000-0000-0000000000e3' $$,
+  '23514', null, 'a blank VAT number does not count');
 
 select * from finish();
 rollback;
