@@ -1,7 +1,7 @@
 -- The chosen VAT treatment: rate follows the choice, both conversion paths keep
 -- it, issued and accepted records keep it, reverse charge needs a VAT number.
 begin;
-select plan(11);
+select plan(12);
 
 insert into public.companies(id, name) values ('7a000000-0000-0000-0000-0000000000a1', 'VAT tenant');
 insert into auth.users(id, email) values ('7a000000-0000-0000-0000-0000000000a2', 'vat-owner@test.local');
@@ -23,6 +23,8 @@ values ('7a000000-0000-0000-0000-0000000000d1', '7a000000-0000-0000-0000-0000000
 
 select isnt(public.quote_content_hash(q), public.quote_content_hash(jsonb_populate_record(q, '{"vat_note": "Other"}')),
   'acceptance evidence covers the VAT text') from public.quotes q where id = '7a000000-0000-0000-0000-0000000000d1';
+select isnt(public.quote_content_hash(q), public.quote_content_hash(jsonb_populate_record(q, '{"vat_rate": 12}')),
+  'and the rate') from public.quotes q where id = '7a000000-0000-0000-0000-0000000000d1';
 select is(public.quote_content_hash(jsonb_populate_record(q, '{"vat_treatment": null, "vat_note": null}')),
   encode(extensions.digest(q.lines::text || '|' || q.subtotal::text || '|' || q.vat_amount::text || '|' || q.total::text || '||Q-VAT', 'sha256'), 'hex'),
   'a quote without a choice hashes as before') from public.quotes q where id = '7a000000-0000-0000-0000-0000000000d1';
@@ -40,7 +42,8 @@ select is((select vat_note from public.invoices where id = '7a000000-0000-0000-0
 insert into public.invoices(id, company_id, customer_id, invoice_number, amount, status, created_by, subtotal, vat_rate, vat_amount, vat_treatment)
 values ('7a000000-0000-0000-0000-0000000000e2', '7a000000-0000-0000-0000-0000000000a1', '7a000000-0000-0000-0000-0000000000c2', '', 100, 'draft',
         '7a000000-0000-0000-0000-0000000000a2', 100, 0, 0, 'reverse_charge');
-select pass('a draft may wait for the VAT number');
+select is((select vat_note from public.invoices where id = '7a000000-0000-0000-0000-0000000000e2'),
+  'Omvendt betalingspligt / Reverse charge', 'reverse charge always carries its wording');
 select throws_ok($$ update public.invoices set status = 'sent' where id = '7a000000-0000-0000-0000-0000000000e2' $$,
   '23514', null, 'reverse charge cannot be issued without the VAT number');
 select lives_ok($$ update public.invoices set status = 'sent' where id = '7a000000-0000-0000-0000-0000000000e1' $$,

@@ -6238,6 +6238,7 @@ export type Database = {
           notes: string | null
           paid_at: string | null
           payment_reference: string
+          prices_include_vat: boolean | null
           quote_id: string | null
           status: Database["public"]["Enums"]["invoice_status"]
           subtotal: number | null
@@ -6271,6 +6272,7 @@ export type Database = {
           notes?: string | null
           paid_at?: string | null
           payment_reference?: string
+          prices_include_vat?: boolean | null
           quote_id?: string | null
           status?: Database["public"]["Enums"]["invoice_status"]
           subtotal?: number | null
@@ -6304,6 +6306,7 @@ export type Database = {
           notes?: string | null
           paid_at?: string | null
           payment_reference?: string
+          prices_include_vat?: boolean | null
           quote_id?: string | null
           status?: Database["public"]["Enums"]["invoice_status"]
           subtotal?: number | null

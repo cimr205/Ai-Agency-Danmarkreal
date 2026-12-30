@@ -432,7 +432,7 @@ export default function InvoicesPage() {
     if (lines.some(l => !l.description.trim() || l.total <= 0)) { toast.error(t('pages.invoices.lineInvalid')); return; }
     try {
       if (missingBuyerVat(vatInfo, selectedCustomer?.vat_number)) { toast.error(t('vatTreatment.needsVatNumber')); return; }
-      await createInvoice.mutateAsync({ vat_treatment: vatInfo.treatment, customer_id: selectedCustomerId, lines, subtotal, vat_rate: vatInfo.rate, vat_amount: vatAmount, amount: totalAmount, customer_country: selectedCustomer?.country || 'DK', customer_type: selectedCustomer?.customer_type || 'business', vat_note: vatInfo.note || undefined, due_date: dueDate || defaultDueDate(), notes: notes || undefined });
+      await createInvoice.mutateAsync({ vat_treatment: vatInfo.treatment, prices_include_vat: priceMode === 'incl', customer_id: selectedCustomerId, lines, subtotal, vat_rate: vatInfo.rate, vat_amount: vatAmount, amount: totalAmount, customer_country: selectedCustomer?.country || 'DK', customer_type: selectedCustomer?.customer_type || 'business', vat_note: vatInfo.note || undefined, due_date: dueDate || defaultDueDate(), notes: notes || undefined });
       toast.success(t('pages.invoices.created_success'));
       resetForm(); setIsCreateOpen(false);
     } catch { toast.error(t('pages.invoices.created_error')); }
@@ -1316,7 +1316,7 @@ export default function InvoicesPage() {
                           ? {} : { lines: editLines as unknown as Tables<'invoices'>['lines'] }),
                         // A note or date edit must not move the agreed price by rounding.
                         ...(!rateChanged && sameAmounts(editLines, withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []))
-                          ? {} : { subtotal: totals.subtotal, vat_amount: totals.vatAmount, amount: totals.total }),
+                          ? {} : { subtotal: totals.subtotal, vat_amount: totals.vatAmount, amount: totals.total, prices_include_vat: inclusive }),
                         ...(editVat ? { vat_treatment: editVat.treatment, vat_rate: editVat.rate, vat_note: editVat.note || null } : {}),
                         due_date: editingInvoice.editDueDate || defaultDueDate(),
                         notes: editingInvoice.editNotes || null,

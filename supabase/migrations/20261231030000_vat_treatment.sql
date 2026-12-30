@@ -10,6 +10,9 @@
 alter table public.quotes add column if not exists vat_treatment text;
 alter table public.quotes add column if not exists vat_note text;
 alter table public.invoices add column if not exists vat_treatment text;
+-- At 0 % the amounts cannot tell whether the lines were typed including VAT.
+-- NULL (rows written before this) is derived from the amounts.
+alter table public.invoices add column if not exists prices_include_vat boolean;
 
 -- A named treatment fixes the rate; 'custom' allows any.
 alter table public.quotes add constraint quotes_vat_treatment_check check (
@@ -54,7 +57,8 @@ create trigger trg_protect_quote_vat before update on public.quotes
 create or replace function public.protect_invoice_vat()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if old.status::text <> 'draft' and new.vat_treatment is distinct from old.vat_treatment then
+  if old.status::text <> 'draft' and row(new.vat_treatment, new.prices_include_vat)
+     is distinct from row(old.vat_treatment, old.prices_include_vat) then
     raise exception 'The content of an issued invoice cannot be changed' using errcode = '55000';
   end if;
   return new;
@@ -81,6 +85,22 @@ revoke all on function public.reverse_charge_needs_vat_number() from public, ano
 create trigger trg_reverse_charge_needs_vat_number before insert or update on public.invoices
   for each row execute function public.reverse_charge_needs_vat_number();
 
+-- The reverse-charge wording is required on the document, so it cannot be blank.
+create or replace function public.keep_reverse_charge_note()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.vat_treatment = 'reverse_charge' and nullif(trim(new.vat_note), '') is null then
+    new.vat_note := 'Omvendt betalingspligt / Reverse charge';
+  end if;
+  return new;
+end; $$;
+revoke all on function public.keep_reverse_charge_note() from public, anon, authenticated;
+-- The names sort after the protect triggers, so those reject changes to fixed records first.
+create trigger trg_reverse_charge_note before insert or update on public.quotes
+  for each row execute function public.keep_reverse_charge_note();
+create trigger trg_reverse_charge_note before insert or update on public.invoices
+  for each row execute function public.keep_reverse_charge_note();
+
 -- Acceptance evidence covers the treatment. Quotes without one hash as before,
 -- so links already sent keep working.
 create or replace function public.quote_content_hash(_q public.quotes)
@@ -90,7 +110,7 @@ returns text language sql immutable set search_path = public as $$
     coalesce(_q.total::text, '') || '|' || coalesce(_q.valid_until::text, '') || '|' || coalesce(_q.title, '') ||
     case when _q.currency <> 'DKK' then '|' || _q.currency else '' end ||
     case when _q.vat_treatment is not null or _q.vat_note is not null
-         then '|vat:' || coalesce(_q.vat_treatment, '') || '|' || coalesce(_q.vat_note, '') else '' end, 'sha256'), 'hex');
+         then '|vat:' || coalesce(_q.vat_treatment, '') || '|' || coalesce(_q.vat_rate::text, '') || '|' || coalesce(_q.vat_note, '') else '' end, 'sha256'), 'hex');
 $$;
 
 -- The customer sees the rate and the explanation before accepting.

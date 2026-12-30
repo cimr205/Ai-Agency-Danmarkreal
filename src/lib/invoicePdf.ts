@@ -265,8 +265,13 @@ export async function generateInvoicePdf(data: InvoicePdfData, template: Invoice
   const totalsX = pageWidth - margin - 80;
   const totalsWidth = 80;
 
+  // The VAT text may wrap; everything below moves down by its height.
+  doc.setFontSize(7);
+  const vatNoteLines: string[] = data.vatNote ? doc.splitTextToSize(data.vatNote, totalsWidth) : [];
+  const vatNoteHeight = vatNoteLines.length ? 4 + vatNoteLines.length * 3 : 0;
+
   doc.setFillColor(...t.bodyBg);
-  doc.roundedRect(totalsX - 5, y - 3, totalsWidth + 10, data.vatNote ? 42 : 35, 3, 3, 'F');
+  doc.roundedRect(totalsX - 5, y - 3, totalsWidth + 10, 35 + vatNoteHeight, 3, 3, 'F');
 
   doc.setFontSize(9);
   doc.setFont(t.font, 'normal');
@@ -283,8 +288,8 @@ export async function generateInvoicePdf(data: InvoicePdfData, template: Invoice
   if (data.vatNote) {
     doc.setFontSize(7);
     doc.setTextColor(100, 116, 139);
-    doc.text(data.vatNote, totalsX, y + 17, { maxWidth: totalsWidth });
-    y += 7;
+    doc.text(vatNoteLines, totalsX, y + 17);
+    y += vatNoteHeight;
   }
 
   // Grand total
