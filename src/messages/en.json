@@ -5449,5 +5449,19 @@
       "unlisted": "Unlisted",
       "private": "Private"
     }
+  },
+  "coreNav": {
+    "core": "Core",
+    "today": "Today",
+    "controlRoom": "Control room",
+    "inbox": "Inbox",
+    "customers": "Customers",
+    "pipeline": "Pipeline",
+    "quotes": "Quotes",
+    "invoices": "Invoices",
+    "payments": "Payments",
+    "settings": "Settings",
+    "moreModules": "More modules",
+    "groupWork": "Work"
   }
 }

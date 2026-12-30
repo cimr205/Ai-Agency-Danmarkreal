@@ -5449,5 +5449,19 @@
       "unlisted": "Skjult",
       "private": "Privat"
     }
+  },
+  "coreNav": {
+    "core": "Kerne",
+    "today": "I dag",
+    "controlRoom": "Kontrolrum",
+    "inbox": "Indbakke",
+    "customers": "Kunder",
+    "pipeline": "Pipeline",
+    "quotes": "Tilbud",
+    "invoices": "Fakturaer",
+    "payments": "Betalinger",
+    "settings": "Indstillinger",
+    "moreModules": "Flere moduler",
+    "groupWork": "Arbejde"
   }
 }
