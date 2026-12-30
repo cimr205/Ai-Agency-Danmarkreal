@@ -5449,5 +5449,34 @@
       "unlisted": "Nicht gelistet",
       "private": "Privat"
     }
+  },
+  "controlRoomQueue": {
+    "eyebrow": "Posteingang des Inhabers",
+    "title": "Wartet auf Sie",
+    "intro": "Freigaben, überfällige Rechnungen und festhängende Arbeit aus dem ganzen System in einer Liste.",
+    "total": "{count} offen",
+    "showing": "Die ersten {shown} von {total} werden angezeigt.",
+    "empty": "Gerade wartet nichts auf Sie.",
+    "error": "Der Posteingang konnte nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "readOnly": "Nur ansehen",
+    "kind": {
+      "ai_action": "KI-Aktionen",
+      "sales_request": "Vertriebsmotor",
+      "growth_approval": "Wachstumsfreigaben",
+      "overdue_invoice": "Überfällige Rechnungen",
+      "blocked_journey": "Festhängende Verkäufe",
+      "workflow_failure": "Workflow-Fehler"
+    },
+    "itemTitle": {
+      "overdue_invoice": "Rechnung {title} ist überfällig",
+      "blocked_journey": "Verkauf an {title} hängt fest",
+      "workflow_failure": "Workflow-Schritt fehlgeschlagen: {title}"
+    },
+    "severity": {
+      "high": "Dringend",
+      "medium": "Bald",
+      "low": "Wenn Sie Zeit haben"
+    }
   }
 }

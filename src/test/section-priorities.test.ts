@@ -193,6 +193,11 @@ describe('controlPriorities', () => {
     expect(items.filter(i => i.tier === 2)).toHaveLength(1);
   });
 
+  it('counts actions awaiting approval as pending', () => {
+    const items = controlPriorities([], [action({ status: 'awaiting_approval' }), action({ id: 'b', status: 'pending' }), action({ id: 'c', status: 'completed' })], BASE, tr);
+    expect(items.filter(i => i.tier === 2).map(i => i.id)).toEqual(['act-a', 'act-b']);
+  });
+
   it('nudges to connect an app when none is connected', () => {
     const items = controlPriorities([], [], BASE, tr);
     expect(items.find(i => i.id === 'none')?.tier).toBe(3);
