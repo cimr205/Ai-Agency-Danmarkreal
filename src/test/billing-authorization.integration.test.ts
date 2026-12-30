@@ -92,6 +92,9 @@ describeIfService('billing authorization: non-admins cannot touch subscription/b
   it('the owner passes the role check, so the 403 above is about the role', async () => {
     const owner = await call(ownerEmail, 'customer-portal', { locale: 'en' });
     expect(owner.status).not.toBe(403);
-    expect(owner.message).toBe('No Stripe customer found');
+    // The company has a synthetic Stripe customer, so the owner gets past the
+    // role check to Stripe itself, which rejects CI's placeholder key.
+    expect(owner.message).not.toMatch(/owner or admin/i);
+    expect(owner.message).toMatch(/stripe|api key/i);
   });
 });
