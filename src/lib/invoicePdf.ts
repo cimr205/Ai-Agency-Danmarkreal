@@ -270,6 +270,12 @@ export async function generateInvoicePdf(data: InvoicePdfData, template: Invoice
   const vatNoteLines: string[] = data.vatNote ? doc.splitTextToSize(data.vatNote, totalsWidth) : [];
   const vatNoteHeight = vatNoteLines.length ? 4 + vatNoteLines.length * 3 : 0;
 
+  // Start a new page rather than let the total run under the footer.
+  if (y + 32 + vatNoteHeight > doc.internal.pageSize.getHeight() - 16) {
+    doc.addPage();
+    y = margin;
+  }
+
   doc.setFillColor(...t.bodyBg);
   doc.roundedRect(totalsX - 5, y - 3, totalsWidth + 10, 35 + vatNoteHeight, 3, 3, 'F');
 

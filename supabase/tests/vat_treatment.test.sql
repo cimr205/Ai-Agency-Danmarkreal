@@ -1,7 +1,7 @@
 -- The chosen VAT treatment: rate follows the choice, both conversion paths keep
 -- it, issued and accepted records keep it, reverse charge needs a VAT number.
 begin;
-select plan(12);
+select plan(13);
 
 insert into public.companies(id, name) values ('7a000000-0000-0000-0000-0000000000a1', 'VAT tenant');
 insert into auth.users(id, email) values ('7a000000-0000-0000-0000-0000000000a2', 'vat-owner@test.local');
@@ -44,6 +44,9 @@ values ('7a000000-0000-0000-0000-0000000000e2', '7a000000-0000-0000-0000-0000000
         '7a000000-0000-0000-0000-0000000000a2', 100, 0, 0, 'reverse_charge');
 select is((select vat_note from public.invoices where id = '7a000000-0000-0000-0000-0000000000e2'),
   'Omvendt betalingspligt / Reverse charge', 'reverse charge always carries its wording');
+update public.invoices set vat_note = 'Our ref 7' where id = '7a000000-0000-0000-0000-0000000000e2';
+select is((select vat_note from public.invoices where id = '7a000000-0000-0000-0000-0000000000e2'),
+  'Omvendt betalingspligt / Reverse charge. Our ref 7', 'and own text cannot replace it');
 select throws_ok($$ update public.invoices set status = 'sent' where id = '7a000000-0000-0000-0000-0000000000e2' $$,
   '23514', null, 'reverse charge cannot be issued without the VAT number');
 select lives_ok($$ update public.invoices set status = 'sent' where id = '7a000000-0000-0000-0000-0000000000e1' $$,

@@ -85,12 +85,14 @@ revoke all on function public.reverse_charge_needs_vat_number() from public, ano
 create trigger trg_reverse_charge_needs_vat_number before insert or update on public.invoices
   for each row execute function public.reverse_charge_needs_vat_number();
 
--- The reverse-charge wording is required on the document, so it cannot be blank.
+-- The reverse-charge wording is required on the document. The user's own text
+-- is kept, with the wording in front when it does not already contain it.
 create or replace function public.keep_reverse_charge_note()
 returns trigger language plpgsql set search_path = public as $$
 begin
-  if new.vat_treatment = 'reverse_charge' and nullif(trim(new.vat_note), '') is null then
-    new.vat_note := 'Omvendt betalingspligt / Reverse charge';
+  if new.vat_treatment = 'reverse_charge'
+     and coalesce(new.vat_note, '') !~* '(reverse charge|omvendt betalingspligt|steuerschuldnerschaft)' then
+    new.vat_note := concat_ws('. ', 'Omvendt betalingspligt / Reverse charge', nullif(trim(new.vat_note), ''));
   end if;
   return new;
 end; $$;
