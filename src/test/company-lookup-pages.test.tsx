@@ -39,7 +39,11 @@ vi.mock('@/integrations/supabase/client', () => {
         getUser: async () => ({ data: { user: { id: 'user-1' } } }),
       },
       from,
-      rpc: async () => ({ data: { items: db.leads, total_count: db.leads.length }, error: null }),
+      rpc: async (name: string, args?: { p_input?: Row }) => {
+        if (name !== 'create_manual_lead') return { data: { items: db.leads, total_count: db.leads.length }, error: null };
+        db.inserts.push(args!.p_input!);
+        return { data: { ...args!.p_input, id: 'new', company_id: 'company-a' }, error: null };
+      },
       channel: () => channel,
       removeChannel: () => {},
     },
@@ -161,7 +165,7 @@ describe('New lead', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tilføj Lead' }));
     await waitFor(() => expect(db.inserts).toHaveLength(1));
     expect(db.inserts[0]).toMatchObject({
-      record_type: 'lead', company_id: 'company-a', name: 'Eksempel Firma ApS', company_name: 'Eksempel Firma ApS',
+      name: 'Eksempel Firma ApS', company_name: 'Eksempel Firma ApS',
       email: 'kontakt@eksempel.dk', vat_number: 'DK12345678', address: 'Eksempelvej 12, 8900 Randers',
     });
     expect(JSON.stringify(db.inserts)).not.toMatch(/Anna Ejer|Bo Direktør/);

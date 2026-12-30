@@ -13185,7 +13185,66 @@ export type Database = {
       }
       create_manual_lead: {
         Args: { p_input: Json }
-        Returns: Database["public"]["Tables"]["customers"]["Row"]
+        Returns: {
+          accounting_synced_at: string | null
+          acquisition_detail: string | null
+          acquisition_source: string | null
+          address: string | null
+          ai_recommendation: string | null
+          ai_recommendation_at: string | null
+          attribution: Json
+          campaign_id: string | null
+          city: string | null
+          company_id: string
+          company_name: string | null
+          conversion_status: string
+          converted_at: string | null
+          converted_customer_id: string | null
+          converted_deal_id: string | null
+          converted_from_lead_id: string | null
+          country: string | null
+          created_at: string
+          created_by: string | null
+          crm_sync_synced_at: string | null
+          currency: string | null
+          customer_type: string | null
+          dinero_contact_guid: string | null
+          economic_customer_number: number | null
+          email: string
+          folder_id: string | null
+          hubspot_contact_id: string | null
+          id: string
+          import_batch_id: string | null
+          industry: string | null
+          integration_id: string | null
+          last_touched_at: string | null
+          lead_source: string | null
+          meta_leadgen_id: string | null
+          name: string
+          next_followup_at: string | null
+          normalized_email: string | null
+          normalized_phone: string | null
+          notes: string | null
+          owner_id: string | null
+          phone: string | null
+          pipedrive_person_id: string | null
+          record_type: string
+          salesforce_contact_id: string | null
+          score: number | null
+          source_event_id: string | null
+          source_id: string | null
+          status: Database["public"]["Enums"]["lead_status"] | null
+          tags: string[] | null
+          updated_at: string
+          value: number | null
+          vat_number: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "customers"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       create_phone_call_command: {
         Args: {
