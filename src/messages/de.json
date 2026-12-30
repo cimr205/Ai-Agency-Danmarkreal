@@ -5179,7 +5179,8 @@
       "error": "Technischer Fehler",
       "unknown_action": "Unbekannter Schritt",
       "social_window": "Außerhalb von Metas Antwortfenster",
-      "social_not_connected": "Facebook/Instagram nicht verbunden"
+      "social_not_connected": "Facebook/Instagram nicht verbunden",
+      "binding_mismatch": "Angebot oder Rechnung passt nicht: siehe Kontrollraum"
     },
     "actor": {
       "ai": "KI",

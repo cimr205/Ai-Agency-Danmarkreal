@@ -604,16 +604,51 @@ const quoteCreate: Handler = async (p, ctx) => {
   }
 };
 
+interface BoundQuote { id: string; status: string; title: string; total: number; currency: string | null; customer_id: string | null; lead_id: string | null }
+
 /** The quote this journey is selling. Another quote for the same customer is not its business. */
-async function journeyQuote(p: ConductorPorts, ctx: JourneyContext, statuses: string[]) {
+async function journeyQuote(p: ConductorPorts, ctx: JourneyContext): Promise<BoundQuote | null> {
   if (!ctx.j.quote_id) return null;
-  return await one(p.db.from("quotes").select("id,status,title,total,currency").eq("id", ctx.j.quote_id).eq("company_id", ctx.j.company_id)
-    .in("status", statuses).maybeSingle());
+  return await one<BoundQuote>(p.db.from("quotes").select("id,status,title,total,currency,customer_id,lead_id")
+    .eq("id", ctx.j.quote_id).eq("company_id", ctx.j.company_id).maybeSingle());
+}
+
+/** A bound quote must be this journey's customer's. The database keeps it so; this is checked again before money moves. */
+const isCustomersQuote = (q: BoundQuote, ctx: JourneyContext) => (q.customer_id ?? q.lead_id) === ctx.customer.id;
+
+/**
+ * The journey is bound to something it cannot act on, and it will not fix itself:
+ * parked with the reason, and the owner asked once (the request is de-duplicated
+ * per journey, reason and record, so every later tick finds the same one).
+ */
+async function bindingMismatch(p: ConductorPorts, ctx: JourneyContext, reason: string, ref: string | null,
+  req: { title: string; why: string; data_basis?: Record<string, unknown> }): Promise<StepOutcome> {
+  const out = await escalate(p, ctx, { kind: "escalation", ...req, data_basis: { ...(req.data_basis ?? {}), reason, ref },
+    dedupe_key: `binding:${ctx.j.id}:${reason}:${ref ?? "none"}` });
+  return { ...out, blockedReason: `binding_mismatch:${reason}`, detail: { ...out.detail, reason, ref } };
+}
+
+/** Why a bound quote cannot be sent or invoiced; null when it can. Statuses the journey's own events handle are not mismatches. */
+function quoteProblem(q: BoundQuote | null, ctx: JourneyContext, wanted: string[]): string | null {
+  if (!q) return "no_quote";
+  if (!isCustomersQuote(q, ctx)) return "quote_other_customer";
+  if (!wanted.includes(q.status)) return `quote_${q.status}`;
+  return null;
 }
 
 const quoteSend: Handler = async (p, ctx) => {
-  const q = await journeyQuote(p, ctx, ["draft", "sent"]);
-  if (!q) return { outcome: "waiting", nextAction: null };
+  const bound = await journeyQuote(p, ctx);
+  // Accepted, rejected or expired: that event already replanned the journey; this run is stale.
+  if (bound && isCustomersQuote(bound, ctx) && ["accepted", "rejected", "expired"].includes(bound.status)) return { outcome: "waiting", nextAction: null };
+  const problem = quoteProblem(bound, ctx, ["draft", "sent"]);
+  if (problem) {
+    return bindingMismatch(p, ctx, problem, bound?.id ?? null, { title: `Tilbuddet til ${ctx.customer.name} kan ikke sendes`,
+      why: problem === "quote_other_customer"
+        ? "Salgsforløbet er knyttet til et tilbud, der tilhører en anden kunde. Intet er sendt. Lav et nyt tilbud til kunden."
+        : "Salgsforløbet har intet åbent tilbud at sende. Intet er sendt. Lav et nyt tilbud til kunden.",
+      data_basis: { quote_id: bound?.id ?? null, quote_status: bound?.status ?? null } });
+  }
+  const q = bound as BoundQuote;
   const neg = needValue<{ discountPct: number; requestedPct: number }>(ctx.j, "last_negotiation");
   const compose = (link: string) => quoteMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, title: q.title, total: Number(q.total),
     currency: q.currency ?? "DKK", link, revised: neg && ctx.j.stage === "negotiating" ? neg : undefined });
@@ -647,8 +682,16 @@ const quoteFollowUp: Handler = async (p, ctx) => {
 
 const invoiceCreate: Handler = async (p, ctx) => {
   // Exactly the quote the customer accepted in this journey, never "the latest accepted".
-  const q = await journeyQuote(p, ctx, ["accepted"]);
-  if (!q) return { outcome: "waiting", nextAction: null, detail: { what: "invoice.create", no_accepted_journey_quote: ctx.j.quote_id } };
+  const bound = await journeyQuote(p, ctx);
+  const problem = quoteProblem(bound, ctx, ["accepted"]);
+  if (problem) {
+    return bindingMismatch(p, ctx, problem, bound?.id ?? null, { title: `Faktura til ${ctx.customer.name} kan ikke laves`,
+      why: problem === "quote_other_customer"
+        ? "Salgsforløbet er knyttet til et tilbud, der tilhører en anden kunde. Ingen faktura er lavet. Tjek tilbuddet og fakturér manuelt."
+        : "Salgsforløbet har intet accepteret tilbud at fakturere. Ingen faktura er lavet. Tjek tilbuddet og fakturér manuelt.",
+      data_basis: { quote_id: bound?.id ?? null, quote_status: bound?.status ?? null } });
+  }
+  const q = bound as BoundQuote;
   const g = await gate(p, ctx.j, "invoice.create", { customer_id: ctx.customer.id, amount: Number(q.total), currency: q.currency ?? "DKK", quote_id: q.id },
     "Kunden har accepteret tilbuddet", { title: `Faktura til ${ctx.customer.name}`, why: "Accepteret tilbud", amount: q.total, currency: q.currency ?? "DKK", recipient: ctx.customer.email });
   if (!g.go) return gateOutcome(g, "invoice.create");
@@ -720,7 +763,12 @@ const paymentReconcile: Handler = async (p, ctx) => {
   // it is recorded for the owner and nothing is registered or advanced.
   const linkedInvoice = needValue<string>(ctx.j, "payment_invoice_id");
   if (linkedInvoice !== inv.id) {
-    if (linkedInvoice) return { outcome: "waiting", nextAction: null, detail: { stale_payment_ref: ref, payment_invoice_id: linkedInvoice, invoice_id: inv.id } };
+    if (linkedInvoice) {
+      // Made for another invoice: never registered against this one.
+      return bindingMismatch(p, ctx, "payment_ref_other_invoice", inv.id, { title: "Betalingslinket hører til en anden faktura",
+        why: "Det seneste betalingslink i salgsforløbet blev lavet til en anden faktura, så en betaling på det bliver ikke bogført på denne. Tjek betalingen og registrér den manuelt.",
+        data_basis: { invoice_id: inv.id, payment_ref: ref, payment_invoice_id: linkedInvoice } });
+    }
     return escalate(p, ctx, { kind: "escalation", title: "Betalingslinket kan ikke knyttes til fakturaen",
       why: "Et ældre betalingslink er ikke registreret til en bestemt faktura, så en betaling på det bliver ikke bogført automatisk. Tjek betalingen og registrér den manuelt.",
       data_basis: { invoice_id: inv.id, payment_ref: ref, unverified: true }, dedupe_key: `payment-unverified:${inv.id}` });

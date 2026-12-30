@@ -13343,6 +13343,7 @@ export type Database = {
           currency: string | null
           href: string
           kind: string
+          kind_count: number
           severity: string
           source_id: string
           title: string

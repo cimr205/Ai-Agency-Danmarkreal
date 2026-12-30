@@ -4,7 +4,7 @@
 -- an invoice made from the other quote, paid in full, does not advance the journey.
 -- Customer D accepts a stale manual quote while the journey sells another one.
 begin;
-select plan(27);
+select plan(43);
 
 insert into public.companies(id, name) values ('9b000000-0000-0000-0000-0000000000a1', 'Binding tenant');
 do $$ begin
@@ -109,14 +109,76 @@ select public.register_invoice_payment_service('9b000000-0000-0000-0000-00000000
   1000, 'card', now(), 'pi_own', 'pi_own');
 select is((pg_temp.j('9b000000-0000-0000-0000-0000000000c1')).stage, 'paid', 'paying the journey''s invoice completes the sale');
 
--- ── Customer D: a stale manual quote, then the journey's quote. Accepting the stale one is not this sale.
+-- ── Customer D: the journey's quote is sent; a second quote does not replace it, so
+-- the customer's acceptance of the sent quote completes this sale.
 select public.journey_for_customer('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-0000000000d1', 'crm', 'opportunity');
 select pg_temp.quote('9b000000-0000-0000-0000-0000000000f1', '9b000000-0000-0000-0000-0000000000d1', 700);
 select public.ai_send_quote('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-0000000000f1', pg_temp.h('tok-d1'), '9b000000-0000-0000-0000-0000000000a2');
 select pg_temp.quote('9b000000-0000-0000-0000-0000000000f2', '9b000000-0000-0000-0000-0000000000d1', 900);
-select is((pg_temp.j('9b000000-0000-0000-0000-0000000000d1')).quote_id, '9b000000-0000-0000-0000-0000000000f2'::uuid, 'the journey sells the newer quote');
-select is(public.accept_quote_by_token(pg_temp.h('tok-d1'), 'Kunde D', null, null) ->> 'status', 'accepted', 'the stale quote is accepted');
-select isnt((pg_temp.j('9b000000-0000-0000-0000-0000000000d1')).stage, 'accepted', 'accepting another quote does not advance the journey');
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000d1')).quote_id, '9b000000-0000-0000-0000-0000000000f1'::uuid,
+  'a sent quote stays the journey''s quote when another one is made');
+select is((select payload ->> 'reason' from public.workspace_events where type = 'journey.binding_rejected'
+            and payload ->> 'ref' = '9b000000-0000-0000-0000-0000000000f2'), 'journey_quote_open', 'the second quote is refused and logged');
+select is(public.accept_quote_by_token(pg_temp.h('tok-d1'), 'Kunde D', null, null) ->> 'status', 'accepted', 'the customer accepts the sent quote');
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000d1')).stage, 'accepted', 'accepting the sent quote advances the journey');
+
+-- ── Customer E: replacing a quote only once the old one is off the table.
+insert into public.customers(id, company_id, name, email, record_type, status, created_by) values
+  ('9b000000-0000-0000-0000-0000000000e9', '9b000000-0000-0000-0000-0000000000a1', 'Kunde E', 'e@binding.test', 'customer', 'customer', '9b000000-0000-0000-0000-0000000000a2'),
+  ('9b000000-0000-0000-0000-0000000000f9', '9b000000-0000-0000-0000-0000000000a1', 'Kunde F', 'f@binding.test', 'customer', 'customer', '9b000000-0000-0000-0000-0000000000a2');
+select public.journey_for_customer('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-0000000000e9', 'crm', 'opportunity');
+select pg_temp.quote('9b000000-0000-0000-0000-00000000e001', '9b000000-0000-0000-0000-0000000000e9', 400);
+select pg_temp.quote('9b000000-0000-0000-0000-00000000e002', '9b000000-0000-0000-0000-0000000000e9', 450);
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id, '9b000000-0000-0000-0000-00000000e002'::uuid,
+  'a draft is replaced by a newer quote');
+update public.quotes set status = 'sent', sent_at = now() where id = '9b000000-0000-0000-0000-00000000e002';
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).stage || ':' || (pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).next_action,
+  'quote_sent:closer.quote_follow_up', 'the sent quote gets its reminder');
+select pg_temp.quote('9b000000-0000-0000-0000-00000000e003', '9b000000-0000-0000-0000-0000000000e9', 500);
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id || ':' || (pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).next_action,
+  '9b000000-0000-0000-0000-00000000e002:closer.quote_follow_up', 'while it is sent, a new quote neither binds nor cancels its reminder');
+update public.quotes set status = 'sent', sent_at = now() where id = '9b000000-0000-0000-0000-00000000e003';
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id, '9b000000-0000-0000-0000-00000000e002'::uuid,
+  'sending the other quote does not take the journey from the sent one');
+update public.quotes set status = 'cancelled' where id in ('9b000000-0000-0000-0000-00000000e002', '9b000000-0000-0000-0000-00000000e003');
+select pg_temp.quote('9b000000-0000-0000-0000-00000000e004', '9b000000-0000-0000-0000-0000000000e9', 550);
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id || ':' || (pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).next_action,
+  '9b000000-0000-0000-0000-00000000e004:quote.send', 'once it is cancelled, the new quote binds and is scheduled for delivery');
+update public.quotes set status = 'sent', sent_at = now() where id = '9b000000-0000-0000-0000-00000000e004';
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).next_action, 'closer.quote_follow_up', 'the replacement gets its own reminder');
+
+-- A quote moved to another customer leaves the old journey.
+update public.quotes set customer_id = '9b000000-0000-0000-0000-0000000000f9' where id = '9b000000-0000-0000-0000-00000000e004';
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id, null::uuid, 'a quote moved to another customer is unbound');
+select is((select payload ->> 'reason' from public.workspace_events where type = 'journey.binding_rejected'
+            and payload ->> 'ref' = '9b000000-0000-0000-0000-00000000e004'), 'quote_customer_changed', 'and the unbinding is logged');
+
+-- An accepted quote keeps its customer.
+select throws_ok($$update public.quotes set customer_id = '9b000000-0000-0000-0000-0000000000f9' where id = '9b000000-0000-0000-0000-0000000000f1'$$,
+  '55000', 'The customer of an accepted quote cannot be changed', 'an accepted quote cannot be moved to another customer');
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000d1')).quote_id, '9b000000-0000-0000-0000-0000000000f1'::uuid, 'its journey keeps it');
+-- …except to the customer its lead was converted into.
+update public.customers set converted_customer_id = '9b000000-0000-0000-0000-0000000000f9' where id = '9b000000-0000-0000-0000-0000000000d1';
+select lives_ok($$update public.quotes set customer_id = '9b000000-0000-0000-0000-0000000000f9' where id = '9b000000-0000-0000-0000-0000000000f1'$$,
+  'a lead''s accepted quote may follow it to the converted customer');
+
+-- An accepted journey without a quote takes only an accepted one, never a draft.
+insert into public.customers(id, company_id, name, email, record_type, status, created_by) values
+  ('9b000000-0000-0000-0000-0000000000a9', '9b000000-0000-0000-0000-0000000000a1', 'Kunde G', 'g@binding.test', 'customer', 'customer', '9b000000-0000-0000-0000-0000000000a2');
+select public.journey_for_customer('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-0000000000a9', 'crm', 'accepted');
+select pg_temp.quote('9b000000-0000-0000-0000-00000000a901', '9b000000-0000-0000-0000-0000000000a9', 300);
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000a9')).quote_id, null::uuid, 'a draft does not fill an accepted journey');
+
+-- Every binding decision locks the journey row first, so concurrent quotes and
+-- acceptances decide one after the other (PGlite has one connection, so the
+-- interleaving itself is exercised in CI's Postgres only by the sequential cases above).
+select ok((select prosrc from pg_proc where oid = 'public.trg_journey_on_quote()'::regprocedure)
+  ~ 'from public\.sales_journeys\s+where company_id = new\.company_id and customer_id = v_customer for update', 'the quote trigger locks the journey');
+select ok((select prosrc from pg_proc where oid = 'public.trg_journey_on_acceptance()'::regprocedure)
+  ~ 'from public\.sales_journeys where id = v_id for update', 'the acceptance trigger locks the journey');
+select ok(position('for update' in (select prosrc from pg_proc where oid = 'public.trg_journey_on_quote()'::regprocedure))
+        < position('journey_quote_replaceable' in (select prosrc from pg_proc where oid = 'public.trg_journey_on_quote()'::regprocedure)),
+  'the lock is taken before the binding is evaluated');
 
 select * from finish();
 rollback;

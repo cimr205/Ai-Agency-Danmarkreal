@@ -1,20 +1,31 @@
 -- One owner inbox (20261231010000): what get_control_room_queue lists, what it
 -- hides, and that one company never sees another's items.
 begin;
-select plan(26);
+select plan(36);
 
 insert into public.companies(id, name) values
   ('c7000000-0000-0000-0000-0000000000a1', 'Queue tenant A'),
   ('c7000000-0000-0000-0000-0000000000b1', 'Queue tenant B');
 insert into auth.users(id, email) values
   ('c7000000-0000-0000-0000-0000000000a2', 'queue-owner-a@test.local'),
-  ('c7000000-0000-0000-0000-0000000000b2', 'queue-owner-b@test.local');
+  ('c7000000-0000-0000-0000-0000000000b2', 'queue-owner-b@test.local'),
+  ('c7000000-0000-0000-0000-0000000000a3', 'queue-employee-free@test.local'),
+  ('c7000000-0000-0000-0000-0000000000a4', 'queue-employee-nofinance@test.local');
 update public.profiles set company_id = 'c7000000-0000-0000-0000-0000000000a1' where user_id = 'c7000000-0000-0000-0000-0000000000a2';
 update public.profiles set company_id = 'c7000000-0000-0000-0000-0000000000b1' where user_id = 'c7000000-0000-0000-0000-0000000000b2';
-delete from public.user_roles where user_id in ('c7000000-0000-0000-0000-0000000000a2', 'c7000000-0000-0000-0000-0000000000b2');
+update public.profiles set company_id = 'c7000000-0000-0000-0000-0000000000a1'
+ where user_id in ('c7000000-0000-0000-0000-0000000000a3', 'c7000000-0000-0000-0000-0000000000a4');
+delete from public.user_roles where user_id in ('c7000000-0000-0000-0000-0000000000a2', 'c7000000-0000-0000-0000-0000000000b2',
+  'c7000000-0000-0000-0000-0000000000a3', 'c7000000-0000-0000-0000-0000000000a4');
 insert into public.user_roles(user_id, role, company_id) values
   ('c7000000-0000-0000-0000-0000000000a2', 'owner', 'c7000000-0000-0000-0000-0000000000a1'),
-  ('c7000000-0000-0000-0000-0000000000b2', 'owner', 'c7000000-0000-0000-0000-0000000000b1');
+  ('c7000000-0000-0000-0000-0000000000b2', 'owner', 'c7000000-0000-0000-0000-0000000000b1'),
+  ('c7000000-0000-0000-0000-0000000000a3', 'manager', 'c7000000-0000-0000-0000-0000000000a1'),
+  ('c7000000-0000-0000-0000-0000000000a4', 'manager', 'c7000000-0000-0000-0000-0000000000a1');
+-- Finance is blocked for one manager, and (to no effect) for the owner.
+insert into public.module_restrictions(company_id, user_id, module, created_by) values
+  ('c7000000-0000-0000-0000-0000000000a1', 'c7000000-0000-0000-0000-0000000000a4', 'finance', 'c7000000-0000-0000-0000-0000000000a2'),
+  ('c7000000-0000-0000-0000-0000000000a1', 'c7000000-0000-0000-0000-0000000000a2', 'finance', 'c7000000-0000-0000-0000-0000000000a2');
 
 create or replace function pg_temp.act_as(_user uuid) returns void language sql as $$
   select set_config('request.jwt.claim.sub', coalesce(_user::text, ''), true),
@@ -29,12 +40,14 @@ insert into public.customers(id, company_id, name, email, record_type, status, c
   ('c7000000-0000-0000-0000-0000000000c3', 'c7000000-0000-0000-0000-0000000000a1', 'Kunde Tre', 'q-c3@test.local', 'customer', 'customer', 'c7000000-0000-0000-0000-0000000000a2'),
   ('c7000000-0000-0000-0000-0000000000c9', 'c7000000-0000-0000-0000-0000000000b1', 'Kunde B', 'q-c9@test.local', 'customer', 'customer', 'c7000000-0000-0000-0000-0000000000b2');
 
--- AI actions: one waiting alone, one covered by a sales-engine request, one done, one legacy 'proposed'.
+-- AI actions: one waiting alone, one covered by a sales-engine request, one done, one legacy 'proposed',
+-- one 'pending' (the Operating Manager cannot decide it).
 insert into public.autopilot_actions(id, company_id, user_id, action_id, action_type, category, headline, status, payload, risk_level) values
   ('c7000000-0000-0000-0000-00000000a001', 'c7000000-0000-0000-0000-0000000000a1', 'c7000000-0000-0000-0000-0000000000a2', 'q-a1', 'email.send', 'email', 'Send follow-up', 'awaiting_approval', '{"secret":"x"}', 'medium'),
   ('c7000000-0000-0000-0000-00000000a002', 'c7000000-0000-0000-0000-0000000000a1', 'c7000000-0000-0000-0000-0000000000a2', 'q-a2', 'quote.send', 'quote', 'Send quote', 'awaiting_approval', '{}', 'high'),
   ('c7000000-0000-0000-0000-00000000a003', 'c7000000-0000-0000-0000-0000000000a1', 'c7000000-0000-0000-0000-0000000000a2', 'q-a3', 'email.send', 'email', 'Done already', 'executed', '{}', 'low'),
   ('c7000000-0000-0000-0000-00000000a004', 'c7000000-0000-0000-0000-0000000000a1', 'c7000000-0000-0000-0000-0000000000a2', 'q-a4', 'task.create', 'task', 'Legacy proposal', 'proposed', '{}', 'low'),
+  ('c7000000-0000-0000-0000-00000000a005', 'c7000000-0000-0000-0000-0000000000a1', 'c7000000-0000-0000-0000-0000000000a2', 'q-a5', 'task.create', 'task', 'Pending elsewhere', 'pending', '{}', 'low'),
   ('c7000000-0000-0000-0000-00000000b001', 'c7000000-0000-0000-0000-0000000000b1', 'c7000000-0000-0000-0000-0000000000b2', 'q-b1', 'email.send', 'email', 'B action', 'awaiting_approval', '{}', 'medium');
 
 -- Journeys: one dead-lettered with an open request, one blocked without, one blocked but lost.
@@ -101,6 +114,11 @@ select is((select action_id from qa where source_id = 'c7000000-0000-0000-0000-0
   'the request carries the action it decides');
 select ok(exists (select 1 from qa where kind = 'ai_action' and source_id = 'c7000000-0000-0000-0000-00000000a004'), 'legacy proposed actions still show');
 select ok(not exists (select 1 from qa where source_id = 'c7000000-0000-0000-0000-00000000a003'), 'executed actions do not');
+select ok(not exists (select 1 from qa where source_id = 'c7000000-0000-0000-0000-00000000a005'), 'pending actions, which the Operating Manager cannot decide, do not');
+select is((select href from qa where source_id = 'c7000000-0000-0000-0000-00000000a001'),
+  'workspace/operating-manager?action=c7000000-0000-0000-0000-00000000a001', 'an AI action links to itself by id');
+select ok((select bool_and(kind_count = (select count(*) from qa q2 where q2.kind = qa.kind)) from qa), 'every row carries its kind''s count');
+select ok(exists (select 1 from qa where kind = 'overdue_invoice'), 'an owner with a finance restriction row still sees finance (owners are not restricted)');
 select ok(not exists (select 1 from qa where source_id = 'c7000000-0000-0000-0000-00000000f003'), 'decided requests do not');
 
 select ok(not exists (select 1 from qa where source_id = 'c7000000-0000-0000-0000-00000000e001'),
@@ -125,6 +143,20 @@ select ok(not exists (select 1 from qa where source_id in ('c7000000-0000-0000-0
   'nothing from company B');
 
 select is((select count(*)::int || '/' || max(total_count) from public.get_control_room_queue(2, 8)), '1/9', 'paging keeps the total');
+select is((select kind || '=' || kind_count from public.get_control_room_queue(1, 8)),
+  (select kind || '=' || count(*) over (partition by kind) from qa order by case severity when 'high' then 0 when 'medium' then 1 else 2 end, created_at desc, source_id offset 8 limit 1),
+  'a one-row page still has the full count of its kind');
+
+-- ── managers of A: one free, one without finance ──────────────────────────
+select pg_temp.act_as('c7000000-0000-0000-0000-0000000000a3');
+create temporary table qm on commit drop as select * from public.get_control_room_queue(200, 0);
+select ok(exists (select 1 from qm where kind = 'overdue_invoice'), 'a manager without restrictions sees overdue invoices');
+select pg_temp.act_as('c7000000-0000-0000-0000-0000000000a4');
+create temporary table qf on commit drop as select * from public.get_control_room_queue(200, 0);
+select ok(not exists (select 1 from qf where kind = 'overdue_invoice'), 'a manager with Finance blocked gets no finance rows');
+select is((select count(*)::int from qf), (select count(*)::int from qm where kind <> 'overdue_invoice'), 'and everything else as before');
+select ok((select bool_and(total_count = (select count(*) from qf)) from qf), 'the total leaves the blocked rows out');
+select ok(not exists (select 1 from qf where kind_count <> (select count(*) from qf q2 where q2.kind = qf.kind)), 'so do the per-kind counts');
 
 -- ── owner B ───────────────────────────────────────────────────────────────
 select pg_temp.act_as('c7000000-0000-0000-0000-0000000000b2');

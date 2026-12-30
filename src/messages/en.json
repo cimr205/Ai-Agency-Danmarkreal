@@ -5179,7 +5179,8 @@
       "error": "Technical error",
       "unknown_action": "Unknown step",
       "social_window": "Outside Meta's reply window",
-      "social_not_connected": "Facebook/Instagram not connected"
+      "social_not_connected": "Facebook/Instagram not connected",
+      "binding_mismatch": "Quote or invoice does not match: see the Control Room"
     },
     "actor": {
       "ai": "AI",

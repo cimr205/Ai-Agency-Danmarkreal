@@ -22,12 +22,12 @@ import de from '@/messages/de.json';
 
 const row = (kind: string, id: string, over: Record<string, unknown> = {}) => ({
   kind, source_id: id, action_id: null, title: `T ${id}`, created_at: '2026-12-20T10:00:00Z', severity: 'medium',
-  amount: null, currency: null, href: 'workspace/operating-manager', total_count: 5, ...over,
+  amount: null, currency: null, href: 'workspace/operating-manager', total_count: 5, kind_count: 1, ...over,
 });
 
 const ROWS = [
-  row('overdue_invoice', 'i1', { title: 'F-1001', severity: 'high', amount: 600, currency: 'DKK', href: 'finance/invoices' }),
-  row('overdue_invoice', 'i2', { title: 'F-1002', amount: 50, currency: 'EUR', href: 'finance/invoices' }),
+  row('overdue_invoice', 'i1', { title: 'F-1001', severity: 'high', amount: 600, currency: 'DKK', href: 'finance/invoices', kind_count: 2 }),
+  row('overdue_invoice', 'i2', { title: 'F-1002', amount: 50, currency: 'EUR', href: 'finance/invoices', kind_count: 2 }),
   row('sales_request', 'r1', { title: 'Send quote', action_id: 'a2', href: 'workspace/sales-engine' }),
   row('growth_approval', 'g1', { title: 'Publish page', href: 'growth-os/approvals' }),
   row('workflow_failure', 'w1', { title: 'send_email', severity: 'high', href: 'workspace/studio' }),
@@ -53,6 +53,17 @@ describe('toQueue', () => {
     expect(q.items).toHaveLength(5);
     expect(q.counts).toEqual({ ai_action: 0, sales_request: 1, growth_approval: 1, overdue_invoice: 2, blocked_journey: 0, workflow_failure: 1 });
     expect(q.items[0]).toMatchObject({ amount: 600, currency: 'DKK', severity: 'high' });
+  });
+
+  it('takes per-kind counts from the server, not from the rows loaded', () => {
+    // A page of 2 rows out of a queue with 130 AI actions and 70 overdue invoices.
+    const q = toQueue([
+      row('ai_action', 'a1', { total_count: 200, kind_count: 130 }),
+      row('overdue_invoice', 'i1', { total_count: 200, kind_count: 70 }),
+    ]);
+    expect(q.counts.ai_action).toBe(130);
+    expect(q.counts.overdue_invoice).toBe(70);
+    expect(q.counts.sales_request).toBe(0);
   });
 
   it('is empty without rows', () => {
@@ -100,11 +111,18 @@ describe('ControlRoomQueuePanel', () => {
     expect(state.rpc).toHaveBeenCalledTimes(2);
   });
 
-  it('says when only part of the queue is shown', async () => {
-    const many = Array.from({ length: 12 }, (_, i) => row('ai_action', `a${i}`, { total_count: 240 }));
+  it('says when only part of the queue is shown, and counts the whole queue per kind', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => row('ai_action', `a${i}`, { total_count: 240, kind_count: 240 }));
     state.rpc.mockResolvedValue({ data: many, error: null });
     setup();
     expect(await screen.findByText('Showing the first 8 of 240.')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-count-ai_action')).toHaveTextContent('240');
+  });
+
+  it('links an AI action to that action in the Operating Manager', async () => {
+    state.rpc.mockResolvedValue({ data: [row('ai_action', 'a7', { title: 'Send follow-up', action_id: 'a7', href: 'workspace/operating-manager?action=a7' })], error: null });
+    setup();
+    expect((await screen.findByText('Send follow-up')).closest('a')).toHaveAttribute('href', '/en/app/workspace/operating-manager?action=a7');
   });
 
   it('does not call the RPC without a workspace', async () => {

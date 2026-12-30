@@ -2,7 +2,7 @@
 // function entry points start a server on import, so their wiring is checked
 // in their source; their adapters are run for real.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { executeTaskAction } from "../../ai-operating-manager/taskActions.ts";
+import { executeTaskAction, resolveOperatingManagerRoles } from "../../ai-operating-manager/taskActions.ts";
 import { runCreateTaskTool } from "../../smart-assistant/createTaskTool.ts";
 import { reactToInboundLead } from "../inboundReaction.ts";
 import type { ActionContext } from "./contracts.ts";
@@ -124,4 +124,38 @@ Deno.test("no caller inserts tasks on its own any more", async () => {
   assert(om.includes('"tasks.create": TASK_CREATE') && om.includes("return await executeTaskAction(db, companyId, userId, roles, input)"));
   assert(sa.includes("return await runCreateTaskTool(supabase, userId, companyId, args)"));
   assert(inbound.includes("executeTaskCreate("));
+});
+
+Deno.test("operating manager: roles come from this company only, for an active member", async () => {
+  // Roles in another company do not count: the lookup is scoped to the company (or the older company-less rows).
+  const db = workspace([], (q) => {
+    if (q.table !== "user_roles") return undefined;
+    const scoped = q.filters.some(([op, v]) => op === "or" && v === `company_id.eq.${COMPANY},company_id.is.null`);
+    return { data: scoped ? [{ role: "employee" }] : [{ role: "employee" }, { role: "owner" }], error: null };
+  });
+  assertEquals(await resolveOperatingManagerRoles(db, USER, COMPANY), { roles: ["employee"] });
+  const lookup = db.queries.find((q) => q.table === "user_roles")!;
+  assert(has(lookup, "user_id", USER));
+  assert(lookup.filters.some(([op, v]) => op === "or" && v === `company_id.eq.${COMPANY},company_id.is.null`), "roles scoped to the company");
+
+  const deactivated = workspace(["owner"], (q) => q.table === "employee_profiles" ? { data: { id: "e" }, error: null } : undefined);
+  assertEquals(await resolveOperatingManagerRoles(deactivated, USER, COMPANY), { refused: "Brugeren er deaktiveret" });
+
+  assertEquals(await resolveOperatingManagerRoles(workspace(["owner"]), USER, OTHER), { refused: "Brugeren er ikke medlem af virksomheden" });
+  assertEquals(await resolveOperatingManagerRoles(workspace([]), USER, COMPANY), { refused: "No workspace role" });
+
+  let thrown = "";
+  const broken = workspace([], (q) => q.table === "profiles" ? { data: null, error: { message: "db down" } } : undefined);
+  try { await resolveOperatingManagerRoles(broken, USER, COMPANY); } catch (e) { thrown = (e as Error).message; }
+  assertEquals(thrown, "db down", "a failed lookup is an error, not a refusal");
+});
+
+Deno.test("operating manager: propose and execute both use the shared context", async () => {
+  const om = await Deno.readTextFile(new URL("../../ai-operating-manager/index.ts", import.meta.url));
+  assert(!om.includes("getRoles"), "the cross-company role lookup is back");
+  assert(!/from\("user_roles"\)/.test(om), "index.ts reads user_roles on its own");
+  // One resolution at the top of the request feeds every operation (propose, command, approve, retry).
+  assertEquals(om.match(/resolveOperatingManagerRoles\(/g)?.length, 1);
+  const at = om.indexOf("resolveOperatingManagerRoles(db, user.id, companyId)");
+  assert(at > 0 && at < om.indexOf('operation === "propose"') && at < om.indexOf("claim_ai_action_execution"));
 });

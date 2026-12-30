@@ -6,11 +6,32 @@
 -- payment for that customer could take over or advance the journey.
 --
 -- sales_journeys.quote_id and invoice_id already hold the binding; this makes
--- every path respect it:
---  * a new quote binds only while the journey is still selling, never after the
---    customer accepted (a later quote is new business, not this sale);
+-- every path respect it.
+--
+-- The binding rule (sales_journeys.quote_id):
+--  * A journey keeps its quote while that quote is sent or accepted: the
+--    customer has it, can accept it, and its reminder belongs to it. Another
+--    quote for the customer is then refused (logged, nothing changes).
+--  * A journey moves on to another quote only while its bound quote is a draft,
+--    rejected, expired or cancelled (or it has none), and only while it is
+--    still selling: never once the customer has accepted (an accepted journey
+--    without a quote takes only an accepted one). The new quote then
+--    has to be delivered, so the journey's next action becomes quote.send.
+--    (negotiate_quote cancels the old quote before it creates the revision,
+--    so a revision always takes over.)
+--  * Every decision about the binding is taken with the journey row locked
+--    (select ... for update), in the quote insert, quote status change and
+--    acceptance paths, so two quotes, or a quote and an acceptance, decide one
+--    after the other and an accepted binding is never overwritten.
+--  * A quote moved to another customer (customer_id/lead_id) is unbound from the
+--    old customer's journey. The customer of an accepted quote cannot change,
+--    except to the customer its lead was converted into or its deal's customer
+--    (the paths convert_quote_to_invoice resolves). A bound quote never points
+--    at another customer; the conductor checks this again before it sends or
+--    invoices.
+-- Other paths:
 --  * quote status changes, deliveries and acceptances move the journey only for
---    its bound quote (a journey that has no quote yet takes that one);
+--    its bound quote;
 --  * an invoice binds only when it was made from the journey's quote; status
 --    changes, payment requests and payment failures match by invoice id;
 --  * everything refused is logged as a workspace event journey.binding_rejected
@@ -18,17 +39,20 @@
 -- The conductor (journey-tick) invoices exactly sales_journeys.quote_id with
 -- ai_invoice_from_quote and sends exactly that quote.
 --
--- Additive: function bodies only, no table or data changes (0 sales_journeys
--- rows in production on 2026-12-30). Grants as in the migrations they replace.
--- Deploy with the journey-tick from the same commit: a previous worker would
--- still pick the latest accepted quote; its invoice is then refused here
--- (logged, not bound), so it fails safe but leaves the journey waiting.
+-- Additive: function and trigger bodies only, no table or data changes (0
+-- sales_journeys rows in production on 2026-12-30). Grants as in the migrations
+-- they replace. Deploy with the journey-tick from the same commit: a previous
+-- worker would still pick the latest accepted quote; its invoice is then
+-- refused here (logged, not bound), so it fails safe but leaves the journey
+-- waiting.
 --
--- Rollback: re-run trg_journey_on_quote, journey_deliver_quote
--- (20261230020000), trg_journey_on_acceptance (20261223100000),
--- trg_journey_on_invoice (20261227141000), mark_invoice_payment_requested and
--- record_invoice_payment_failure (20261223110000); drop
--- journey_binding_rejected. Redeploy the previous journey-tick first.
+-- Rollback: re-run trg_journey_on_quote, journey_deliver_quote,
+-- journey_apply_quote_sent (20261230020000), the journey_on_quote trigger and
+-- trg_journey_on_acceptance (20261223100000), trg_journey_on_invoice
+-- (20261227141000), mark_invoice_payment_requested and
+-- record_invoice_payment_failure (20261223110000), protect_quote
+-- (20261230010000); drop journey_binding_rejected, journey_past_acceptance and
+-- journey_quote_replaceable. Redeploy the previous journey-tick first.
 
 create or replace function public.journey_binding_rejected(
   _company_id uuid, _journey_id uuid, _kind text, _ref uuid, _detail jsonb default '{}'::jsonb
@@ -49,31 +73,68 @@ $$;
 revoke all on function public.journey_past_acceptance(text) from public, anon, authenticated;
 grant execute on function public.journey_past_acceptance(text) to service_role;
 
+-- The journey's quote can be replaced only while it is not with the customer.
+create or replace function public.journey_quote_replaceable(_quote_id uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select _quote_id is null
+      or not exists (select 1 from public.quotes q where q.id = _quote_id and q.status in ('sent', 'accepted'));
+$$;
+revoke all on function public.journey_quote_replaceable(uuid) from public, anon, authenticated;
+
+-- As in 20261230020000, and a replacement quote delivered while the journey is
+-- already at quote_sent gets its own reminder.
+create or replace function public.journey_apply_quote_sent(_journey_id uuid, _quote_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.journey_apply(_journey_id, 'quote_sent', 'quote.sent', 'ai', jsonb_build_object('ref', 'quote:' || _quote_id)) is null then
+    update public.sales_journeys set next_action = 'closer.quote_follow_up', next_action_at = now() + interval '3 days', updated_at = now()
+     where id = _journey_id and stage in ('negotiating', 'quote_sent') and quote_id = _quote_id;
+  end if;
+end; $$;
+revoke all on function public.journey_apply_quote_sent(uuid,uuid) from public, anon, authenticated, service_role;
+
 create or replace function public.trg_journey_on_quote() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare v_customer uuid := coalesce(new.customer_id, new.lead_id); v_id uuid; v_stage text; v_quote uuid;
+declare v_customer uuid := coalesce(new.customer_id, new.lead_id); v_old uuid; v_id uuid; v_stage text; v_quote uuid;
 begin
+  if tg_op = 'UPDATE' and coalesce(old.customer_id, old.lead_id) is distinct from v_customer then
+    -- Moved to another customer: no longer the old customer's sale.
+    update public.sales_journeys set quote_id = null, updated_at = now()
+     where company_id = old.company_id and customer_id = coalesce(old.customer_id, old.lead_id) and quote_id = new.id
+    returning id into v_old;
+    if v_old is not null then
+      perform public.journey_binding_rejected(new.company_id, v_old, 'quote', new.id,
+        jsonb_build_object('reason', 'quote_customer_changed', 'customer_id', v_customer));
+    end if;
+  end if;
   if v_customer is null then return new; end if;
+  -- Locked: the binding is decided one quote or acceptance at a time.
   select id, stage, quote_id into v_id, v_stage, v_quote from public.sales_journeys
-   where company_id = new.company_id and customer_id = v_customer;
+   where company_id = new.company_id and customer_id = v_customer for update;
   if v_id is null then return new; end if;
   if tg_op = 'INSERT' then
-    if public.journey_past_acceptance(v_stage) and v_quote is not null then
+    -- After the acceptance only an accepted quote can fill a journey that has none.
+    if (public.journey_past_acceptance(v_stage) and (v_quote is not null or new.status is distinct from 'accepted'))
+       or not public.journey_quote_replaceable(v_quote) then
       perform public.journey_binding_rejected(new.company_id, v_id, 'quote', new.id,
-        jsonb_build_object('reason', 'journey_already_accepted', 'journey_quote_id', v_quote));
+        jsonb_build_object('reason', case when public.journey_past_acceptance(v_stage) then 'journey_already_accepted' else 'journey_quote_open' end,
+          'journey_quote_id', v_quote));
       return new;
     end if;
     update public.sales_journeys set quote_id = new.id, updated_at = now() where id = v_id;
     if public.journey_apply(v_id, 'quote_draft', 'quote.created', 'ai', jsonb_build_object('ref', 'quote:' || new.id)) is null then
-      -- A revised quote during negotiation: it still has to be sent.
+      -- A replacement (a revision, or after the old quote was rejected, expired or
+      -- cancelled): it still has to be sent, and the old one's reminder is void.
       update public.sales_journeys set next_action = 'quote.send', next_action_at = now(), updated_at = now()
-       where id = v_id and stage in ('negotiating', 'rejected', 'expired');
+       where id = v_id and stage in ('quote_sent', 'negotiating', 'rejected', 'expired');
     end if;
   elsif new.status is distinct from old.status then
-    -- Only the quote the journey is selling moves it; a journey without one takes it while still selling.
-    if v_quote is null and not public.journey_past_acceptance(v_stage) then
-      update public.sales_journeys set quote_id = new.id, updated_at = now() where id = v_id and quote_id is null;
-      select quote_id into v_quote from public.sales_journeys where id = v_id;
+    -- Only the quote the journey is selling moves it. While still selling, a quote
+    -- that reaches the customer takes over from one that has not (or from none).
+    if v_quote is distinct from new.id and not public.journey_past_acceptance(v_stage)
+       and (v_quote is null or (new.status = 'sent' and public.journey_quote_replaceable(v_quote))) then
+      update public.sales_journeys set quote_id = new.id, updated_at = now() where id = v_id;
+      v_quote := new.id;
     end if;
     if v_quote is distinct from new.id then return new; end if;
     if new.status = 'sent' then
@@ -87,6 +148,33 @@ begin
   return new;
 end; $$;
 revoke all on function public.trg_journey_on_quote() from public, anon, authenticated;
+drop trigger if exists journey_on_quote on public.quotes;
+create trigger journey_on_quote after insert or update of status, customer_id, lead_id on public.quotes
+  for each row execute function public.trg_journey_on_quote();
+
+-- As in 20261230010000, and an accepted quote keeps its customer: only the
+-- customer its lead became, or its deal's customer, may be filled in.
+create or replace function public.protect_quote()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_old uuid := coalesce(old.customer_id, old.lead_id); v_new uuid := coalesce(new.customer_id, new.lead_id);
+begin
+  if old.status <> 'draft' and new.currency is distinct from old.currency then
+    raise exception 'The currency of a sent quote cannot be changed' using errcode = '55000';
+  end if;
+  if old.status = 'accepted' and row(new.status, new.company_id, new.title, new.lines, new.subtotal, new.vat_rate,
+         new.vat_amount, new.total, new.valid_until, new.accepted_at)
+     is distinct from row(old.status, old.company_id, old.title, old.lines, old.subtotal, old.vat_rate,
+         old.vat_amount, old.total, old.valid_until, old.accepted_at) then
+    raise exception 'The terms of an accepted quote cannot be changed' using errcode = '55000';
+  end if;
+  if old.status = 'accepted' and v_old is not null and v_new is distinct from v_old
+     and not exists (select 1 from public.customers c where c.id = v_old and c.converted_customer_id = v_new)
+     and not exists (select 1 from public.deals d where d.id = old.deal_id and d.customer_id = v_new) then
+    raise exception 'The customer of an accepted quote cannot be changed' using errcode = '55000';
+  end if;
+  return new;
+end; $$;
+revoke all on function public.protect_quote() from public, anon, authenticated;
 
 -- As in 20261230020000, but the journey follows up only the quote it is bound to.
 create or replace function public.journey_deliver_quote(_company_id uuid, _quote_id uuid) returns void
@@ -121,15 +209,19 @@ revoke all on function public.journey_deliver_quote(uuid,uuid) from public, anon
 
 create or replace function public.trg_journey_on_acceptance() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare v_q public.quotes; v_customer uuid; v_id uuid; v_quote uuid;
+declare v_q public.quotes; v_customer uuid; v_id uuid; v_stage text; v_quote uuid;
 begin
   select * into v_q from public.quotes where id = new.quote_id;
   v_customer := coalesce(v_q.customer_id, v_q.lead_id);
   if v_customer is null then return new; end if;
   v_id := public.journey_for_customer(v_q.company_id, v_customer, 'crm', 'accepted');
-  -- A journey without a quote takes the accepted one; atomic, so two acceptances cannot both bind.
-  update public.sales_journeys set quote_id = v_q.id, updated_at = now() where id = v_id and quote_id is null;
-  select quote_id into v_quote from public.sales_journeys where id = v_id;
+  -- Locked, so a concurrent quote cannot take the journey between this check and the bind.
+  select stage, quote_id into v_stage, v_quote from public.sales_journeys where id = v_id for update;
+  -- A journey without a quote, or still selling one the customer never got, takes the accepted one.
+  if v_quote is null or (v_quote <> v_q.id and not public.journey_past_acceptance(v_stage) and public.journey_quote_replaceable(v_quote)) then
+    update public.sales_journeys set quote_id = v_q.id, updated_at = now() where id = v_id;
+    v_quote := v_q.id;
+  end if;
   if v_quote is distinct from v_q.id then
     perform public.journey_binding_rejected(v_q.company_id, v_id, 'acceptance', v_q.id,
       jsonb_build_object('reason', 'not_the_journey_quote', 'journey_quote_id', v_quote, 'acceptance_id', new.id));

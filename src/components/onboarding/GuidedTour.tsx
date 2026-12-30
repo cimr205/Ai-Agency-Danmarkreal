@@ -5,20 +5,21 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useI18n } from '@/lib/i18n';
 import { useAuth } from '@/hooks/useAuth';
+import { requestTourAnchor } from '@/lib/coreNav';
 
 interface TourStep {
-  target: string; // CSS selector
+  anchor: string; // data-tour value of the element to point at
   titleKey: string;
   descriptionKey: string;
   position?: 'top' | 'bottom' | 'left' | 'right';
 }
 
 const TOUR_STEPS: TourStep[] = [
-  { target: '[data-tour="dashboard"]', titleKey: 'tour.dashboardTitle', descriptionKey: 'tour.dashboardDesc', position: 'bottom' },
-  { target: '[data-tour="leads"]', titleKey: 'tour.leadsTitle', descriptionKey: 'tour.leadsDesc', position: 'right' },
-  { target: '[data-tour="pipeline"]', titleKey: 'tour.pipelineTitle', descriptionKey: 'tour.pipelineDesc', position: 'right' },
-  { target: '[data-tour="pa"]', titleKey: 'tour.aiTitle', descriptionKey: 'tour.aiDesc', position: 'right' },
-  { target: '[data-tour="settings"]', titleKey: 'tour.settingsTitle', descriptionKey: 'tour.settingsDesc', position: 'right' },
+  { anchor: 'dashboard', titleKey: 'tour.dashboardTitle', descriptionKey: 'tour.dashboardDesc', position: 'bottom' },
+  { anchor: 'leads', titleKey: 'tour.leadsTitle', descriptionKey: 'tour.leadsDesc', position: 'right' },
+  { anchor: 'pipeline', titleKey: 'tour.pipelineTitle', descriptionKey: 'tour.pipelineDesc', position: 'right' },
+  { anchor: 'pa', titleKey: 'tour.aiTitle', descriptionKey: 'tour.aiDesc', position: 'right' },
+  { anchor: 'settings', titleKey: 'tour.settingsTitle', descriptionKey: 'tour.settingsDesc', position: 'right' },
 ];
 
 export function GuidedTour() {
@@ -44,10 +45,21 @@ export function GuidedTour() {
   useEffect(() => {
     if (!isActive) return;
     const step = TOUR_STEPS[currentStep];
-    const el = document.querySelector(step.target);
-    if (el) {
+    // The anchor may sit behind "More modules": ask the rail to show it, then
+    // give it a few frames to render.
+    requestTourAnchor(step.anchor);
+    const highlight = ['ring-2', 'ring-primary', 'ring-offset-2', 'ring-offset-background', 'relative', 'z-50'];
+    let el: Element | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
+    const place = () => {
+      el = document.querySelector(`[data-tour="${step.anchor}"]`);
+      if (!el) {
+        if (++tries < 10) timer = setTimeout(place, 50);
+        return;
+      }
       const rect = el.getBoundingClientRect();
-      el.classList.add('ring-2', 'ring-primary', 'ring-offset-2', 'ring-offset-background', 'relative', 'z-50');
+      el.classList.add(...highlight);
 
       let top = rect.bottom + 12;
       let left = rect.left;
@@ -66,11 +78,12 @@ export function GuidedTour() {
       top = Math.max(top, 8);
 
       setPosition({ top, left });
-
-      return () => {
-        el.classList.remove('ring-2', 'ring-primary', 'ring-offset-2', 'ring-offset-background', 'relative', 'z-50');
-      };
-    }
+    };
+    place();
+    return () => {
+      if (timer) clearTimeout(timer);
+      el?.classList.remove(...highlight);
+    };
   }, [isActive, currentStep]);
 
   const completeTour = () => {

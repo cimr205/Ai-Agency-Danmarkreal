@@ -15,7 +15,7 @@ import { type Icon, Plus, List, SidebarSimple, User, SignOut, CaretDown, Squares
 import { cn } from "@/lib/utils";
 import { useMyBlockedModules } from "@/hooks/api/useModuleAccess";
 import {
-  CORE_ACCENT, TOOL_NAV, isAdvancedRoute, isAllowed, visibleAdvancedNav, visibleCoreNav, type NavEntry,
+  CORE_ACCENT, TOOL_NAV, TOUR_REVEAL_EVENT, isAdvancedRoute, isAllowed, visibleAdvancedNav, visibleCoreNav, type NavEntry,
 } from "@/lib/coreNav";
 
 /* Reference-styled dark liquid-glass rail — floats over the app background,
@@ -109,6 +109,16 @@ function RailContent({ onNavigate, collapsed, onToggleCollapse }: { onNavigate?:
   // command palette), and otherwise stays the way the user left it.
   const [advancedOpen, setAdvancedOpen] = useState(onAdvancedRoute);
   useEffect(() => { if (onAdvancedRoute) setAdvancedOpen(true); }, [onAdvancedRoute, location.pathname]);
+  // The onboarding tour can point at an anchor inside "More modules" (Leads, Assistant).
+  const advancedAnchors = advanced.flatMap(g => g.items.map(e => e.dataTour)).filter(Boolean).join(',');
+  useEffect(() => {
+    const onReveal = (e: Event) => {
+      const anchor = (e as CustomEvent<string>).detail;
+      if (typeof anchor === 'string' && advancedAnchors.split(',').includes(anchor)) setAdvancedOpen(true);
+    };
+    window.addEventListener(TOUR_REVEAL_EVENT, onReveal);
+    return () => window.removeEventListener(TOUR_REVEAL_EVENT, onReveal);
+  }, [advancedAnchors]);
   const advancedId = useId();
   const advancedLabel = t("coreNav.moreModules");
 

@@ -168,3 +168,14 @@ export function isAdvancedRoute(pathname: string): boolean {
   if (CORE_NAV.some(e => within(rel, e.path))) return false;
   return SECTION_NAV.some(g => g.items.some(e => !CORE_PATHS.has(e.path) && within(rel, e.path)));
 }
+
+/**
+ * The onboarding tour points at rail anchors (data-tour); some, like Leads and
+ * the Assistant, sit behind "More modules". Before a step, the tour asks the
+ * rail to show its anchor, and the rail opens the disclosure if it holds it.
+ */
+export const TOUR_REVEAL_EVENT = 'crater:tour-reveal';
+
+export function requestTourAnchor(anchor: string): void {
+  window.dispatchEvent(new CustomEvent<string>(TOUR_REVEAL_EVENT, { detail: anchor }));
+}

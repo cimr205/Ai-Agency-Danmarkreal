@@ -16,6 +16,7 @@ const LABELS: Record<string, [da: string, en: string, de: string]> = {
   'task.created': ['Opgave oprettet', 'Task created', 'Aufgabe erstellt'],
   'task.completed': ['Opgave fuldført', 'Task completed', 'Aufgabe erledigt'],
   'meeting.booked': ['Møde booket', 'Meeting booked', 'Termin gebucht'],
+  'journey.binding_rejected': ['Salgsforløb: tilbud eller faktura ikke tilknyttet', 'Sales journey: quote or invoice not linked', 'Verkaufsprozess: Angebot oder Rechnung nicht zugeordnet'],
 };
 
 export function workspaceEventLabel(type: string): string {

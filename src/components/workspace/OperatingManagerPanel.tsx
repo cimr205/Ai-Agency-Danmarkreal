@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle, ArrowRight, Check, CheckCircle2, ChevronRight, CircleAlert,
   History, Inbox, Loader2, RefreshCw, Send, ShieldCheck, Sparkles,
@@ -8,7 +8,7 @@ import {
 import { isLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
-  useOperatingAction, useOperatingBrief, useOperatingCommand,
+  useOperatingAction, useOperatingActionById, useOperatingBrief, useOperatingCommand,
   type OperatingAction, type OperatingSignal,
 } from "@/hooks/api/useOperatingManager";
 import { dateLocaleTag, tx } from '@/lib/inlineI18n';
@@ -35,7 +35,11 @@ function formatTime(value: string) {
 }
 
 export function OperatingManagerPanel() {
-  const [view, setView] = useState<View>("today");
+  // ?action=<id>: opened from the Control Room for one action. It is shown first
+  // under Approve, loaded on its own when it is not among the latest in the brief.
+  const [searchParams] = useSearchParams();
+  const focusId = searchParams.get("action");
+  const [view, setView] = useState<View>(focusId ? "approvals" : "today");
   const [commandText, setCommandText] = useState("");
   const [answer, setAnswer] = useState<string | null>(null);
   const brief = useOperatingBrief();
@@ -45,6 +49,9 @@ export function OperatingManagerPanel() {
   const params = useParams();
   const locale = isLocale(params.locale) ? params.locale : "en";
 
+  const listedFocus = focusId ? brief.data?.actions.find((item) => item.id === focusId) : undefined;
+  const fetchedFocus = useOperatingActionById(focusId && brief.data && !listedFocus ? focusId : null);
+  const focused = listedFocus ?? fetchedFocus.data ?? null;
   const awaiting = useMemo(() => (brief.data?.actions ?? []).filter((item) => ["proposed", "awaiting_approval"].includes(item.status)), [brief.data?.actions]);
   const history = useMemo(() => (brief.data?.actions ?? []).filter((item) => !["proposed", "awaiting_approval"].includes(item.status)), [brief.data?.actions]);
   const signals = useMemo(() => brief.data?.signals ?? [], [brief.data?.signals]);
@@ -170,7 +177,13 @@ export function OperatingManagerPanel() {
         ) : view === "today" ? (
           <TodayView stats={brief.data?.stats} signals={today} pending={awaiting.slice(0, 3)} onSignal={openSignal} onOpenApprovals={() => setView("approvals")} />
         ) : view === "approvals" ? (
-          <ActionList actions={awaiting} mutation={actionMutation} empty={tx("Intet afventer din godkendelse.", "Nothing is awaiting your approval.")} />
+          <>
+            {focusId && (
+              <FocusedAction action={focused} loading={!listedFocus && (!brief.data || fetchedFocus.isLoading)} mutation={actionMutation} />
+            )}
+            <ActionList actions={awaiting.filter((item) => item.id !== focusId)} mutation={actionMutation}
+              empty={focusId ? tx("Intet andet afventer din godkendelse.", "Nothing else is awaiting your approval.") : tx("Intet afventer din godkendelse.", "Nothing is awaiting your approval.")} />
+          </>
         ) : view === "signals" ? (
           <SignalList signals={signals} onOpen={openSignal} />
         ) : (
@@ -285,6 +298,22 @@ function ActionList({ actions, mutation, empty, history = false }: {
 }) {
   if (!actions.length) return <PanelState icon={history ? History : Inbox} text={empty} />;
   return <div className="space-y-3 p-4">{actions.map((action) => <ActionCard key={action.id} action={action} mutation={mutation} history={history} />)}</div>;
+}
+
+/** The action a Control Room link points at: decidable here if it is still waiting, otherwise shown as it ended. */
+function FocusedAction({ action, loading, mutation }: { action: OperatingAction | null; loading: boolean; mutation: ReturnType<typeof useOperatingAction> }) {
+  if (loading) return <div className="px-4 pt-4"><EmptyInline icon={Loader2} text={tx("Henter handlingen…", "Loading the action…")} /></div>;
+  if (!action) {
+    return <div className="px-4 pt-4" data-testid="focused-action-missing"><EmptyInline icon={CircleAlert} text={tx("Handlingen findes ikke længere, eller du har ikke adgang til den.", "The action no longer exists, or you do not have access to it.")} /></div>;
+  }
+  const decidable = ["proposed", "awaiting_approval"].includes(action.status);
+  return (
+    <section className="px-4 pt-4" data-testid="focused-action" aria-label={tx("Åbnet fra Kontrolrummet", "Opened from the Control Room")}>
+      <SectionLabel>{tx("Åbnet fra Kontrolrummet", "Opened from the Control Room")}</SectionLabel>
+      {!decidable && <p className="mt-1 text-[11px] text-muted-foreground">{tx("Den er allerede afgjort.", "It has already been decided.")}</p>}
+      <div className="mt-2"><ActionCard action={action} mutation={mutation} history={!decidable} /></div>
+    </section>
+  );
 }
 
 function policyReasonText(reason: string): string | null {

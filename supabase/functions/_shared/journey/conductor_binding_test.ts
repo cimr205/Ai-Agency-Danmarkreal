@@ -127,14 +127,15 @@ Deno.test("invoice.create uses the journey's quote; unrelated invoices and unver
     assertEquals(Number((await one<{ n: number }>(`select count(*) as n from public.payments where invoice_id = $1`, [invoiceId])).n), 0);
     assert((await journey()).stage !== "paid");
 
-    // A ref made for another invoice is ignored the same way.
+    // A ref made for another invoice is not registered either: the journey is parked and the owner asked.
     await pg.query(`update public.sales_journeys set blocked_reason = null,
       needs = needs || jsonb_build_object('payment_ref', jsonb_build_object('value', 'sim_cs_other'), 'payment_invoice_id', jsonb_build_object('value', $2::text))
       where customer_id = $1`, [CUST, other]);
     payments.markPaid("sim_cs_other");
     const stale = await run("payment.reconcile");
-    assertEquals(stale.outcome, "waiting");
-    assertEquals(stale.detail?.stale_payment_ref, "sim_cs_other");
+    assertEquals(stale.outcome, "blocked");
+    assertEquals(stale.blockedReason, "binding_mismatch:payment_ref_other_invoice");
+    assertEquals(stale.detail?.ref, invoiceId);
     assertEquals(Number((await one<{ n: number }>(`select count(*) as n from public.payments where invoice_id = $1`, [invoiceId])).n), 0);
 
     // The journey's own link, named after its invoice (as payment.request records it): paid → registered → paid.

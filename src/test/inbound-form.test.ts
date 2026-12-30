@@ -71,7 +71,7 @@ function fakeDb(opts: { actor?: string | null; claim?: unknown; duplicate?: bool
   const chain = (table: string, op: string, args?: unknown) => {
     calls.push({ op, table, args });
     const result = () => {
-      if (table === "user_roles") return { data: opts.actor ? { user_id: opts.actor } : null, error: null };
+      if (table === "user_roles") return { data: opts.actor ? { user_id: opts.actor, role: "owner" } : null, error: null };
       if (table === "autopilot_actions" && op === "insert") {
         return opts.duplicate ? { data: null, error: { code: "23505", message: "dup" } } : { data: { id: "act-1", status: "awaiting_approval" }, error: null };
       }
@@ -79,6 +79,8 @@ function fakeDb(opts: { actor?: string | null; claim?: unknown; duplicate?: bool
       if (table === "sales_journeys") return { data: opts.journey ?? null, error: null };
       if (table === "email_accounts") return { data: opts.mailbox ? { id: "mb-1" } : null, error: null };
       if (table === "tasks") return { data: { id: "task-1" }, error: null };
+      // The shared tasks.create executor checks the lead belongs to the company.
+      if (table === "customers") return { data: { id: LEAD_ID }, error: null };
       return { data: null, error: null };
     };
     const c: Record<string, unknown> = {};
@@ -104,7 +106,8 @@ function fakeDb(opts: { actor?: string | null; claim?: unknown; duplicate?: bool
   return db;
 }
 
-const lead = { companyId: "c1", customerId: "cust-1", submissionId: "sub-1", eventId: "ev-1", name: "Anne", today: "2026-12-22" };
+const LEAD_ID = "44444444-4444-4444-8444-444444444444";
+const lead = { companyId: "c1", customerId: LEAD_ID, submissionId: "sub-1", eventId: "ev-1", name: "Anne", today: "2026-12-22" };
 
 describe("reactToInboundLead", () => {
   it("creates the follow-up task at once when a policy allows tasks.create", async () => {

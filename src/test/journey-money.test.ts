@@ -91,9 +91,10 @@ describe('expired payment link (INT-1 / BILL-6)', () => {
 });
 
 describe('quote mail (ARCH-1)', () => {
-  const tables = { ...base, quotes: { id: 'q1', status: 'draft', title: 'Tilbud', total: 100 } };
+  // The journey sells q1, its customer's quote (20261231020000).
+  const tables = { ...base, quotes: { id: 'q1', status: 'draft', title: 'Tilbud', total: 100, customer_id: 'c1', lead_id: null } };
   const rpcs = { check_outreach: { allowed: true, reason: 'customer_request' }, journey_gate_action: { go: true, action_id: 'a1' } };
-  const journey = { stage: 'quote_draft', next_action: 'quote.send' };
+  const journey = { stage: 'quote_draft', next_action: 'quote.send', quote_id: 'q1' };
 
   it('records delivery only through the action that completes the send', async () => {
     const w = world(tables, rpcs);
@@ -105,6 +106,15 @@ describe('quote mail (ARCH-1)', () => {
     // A separate advancing call would be lost if the worker died after finishing the action.
     expect(w.names()).not.toContain('journey_quote_delivered');
     expect(w.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing for a quote of another customer, and asks the owner', async () => {
+    const w = world({ ...tables, quotes: { ...tables.quotes, customer_id: 'someone-else' } }, { ...rpcs, open_control_room_request: 'req1' });
+    const out = await run(w.ports, journey);
+    expect(out).toMatchObject({ outcome: 'blocked', blockedReason: 'binding_mismatch:quote_other_customer', detail: { request_id: 'req1' } });
+    expect(w.send).not.toHaveBeenCalled();
+    expect(w.names()).not.toContain('ai_prepare_quote_delivery');
+    expect(w.calls.find((c) => c[0] === 'open_control_room_request')?.[1]._request).toMatchObject({ dedupe_key: 'binding:j1:quote_other_customer:q1' });
   });
 
   it('leaves it for a retry when the mail fails', async () => {

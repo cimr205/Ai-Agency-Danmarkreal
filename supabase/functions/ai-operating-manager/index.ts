@@ -13,7 +13,7 @@ import { refusesSalesJourneyOperation } from "./journeyGuard.ts";
 import {
   type ActionDefinition, canExecute, isObject, type JsonObject, MANAGER_ROLES, MEMBER_ROLES, type Role, validateFields,
 } from "../_shared/actions/contracts.ts";
-import { executeTaskAction, TASK_CREATE } from "./taskActions.ts";
+import { executeTaskAction, resolveOperatingManagerRoles, TASK_CREATE } from "./taskActions.ts";
 
 const ACTIONS: Record<string, ActionDefinition> = {
   "tasks.create": TASK_CREATE,
@@ -173,11 +173,6 @@ function response(data: unknown, status = 200) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-}
-
-async function getRoles(db: any, userId: string): Promise<Role[]> {
-  const { data } = await db.from("user_roles").select("role").eq("user_id", userId);
-  return (data ?? []).map((row: { role: Role }) => row.role);
 }
 
 async function audit(
@@ -786,8 +781,10 @@ Deno.serve(withSentry("ai-operating-manager", async (req) => {
   const operation = typeof body.operation === "string" ? body.operation : "brief";
 
   try {
-    const roles = await getRoles(db, user.id);
-    if (!roles.length) return jsonError("No workspace role", 403);
+    // Roles in this company only, and only for an active member: for proposing and executing alike.
+    const actor = await resolveOperatingManagerRoles(db, user.id, companyId);
+    if ("refused" in actor) return jsonError(actor.refused, 403);
+    const roles = actor.roles;
 
     if (operation === "brief") return response(await loadBrief(db, companyId));
     if (operation === "registry") return response({ actions: Object.values(ACTIONS).map(({ requiredFields, optionalFields, ...definition }) => ({ ...definition, inputSchema: { required: requiredFields, optional: optionalFields ?? {} } })) });
