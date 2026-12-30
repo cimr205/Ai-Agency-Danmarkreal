@@ -8,6 +8,8 @@ import { outreachRefusal, parseOutreachCheck, withOptOut } from "../_shared/outr
 import { executeAdsAction } from "../_shared/adsExecutor.ts";
 import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { checkModelHealth, generateStructured, generateText, resolveModel } from "../_shared/operatingModelRouter.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
+import { refusesSalesJourneyOperation } from "./journeyGuard.ts";
 
 type JsonObject = Record<string, unknown>;
 type Role = "system_admin" | "owner" | "company_admin" | "manager" | "employee" | "readonly" | "partner";
@@ -100,7 +102,7 @@ const ACTIONS: Record<string, ActionDefinition> = {
   "invoice.create": {
     name: "invoice.create", description: "Opret en fakturakladde", requiredRoles: MANAGER_ROLES,
     requiredFields: { customer_id: "uuid", amount: "number" },
-    optionalFields: { invoice_number: "string", due_date: "date", notes: "string" },
+    optionalFields: { due_date: "date", notes: "string" },
     risk: "high", connector: "internal", rollback: "Kladder kan slettes før afsendelse.",
   },
   "marketing.campaign.create": {
@@ -265,9 +267,9 @@ function signalRows(companyId: string, datasets: {
   for (const invoice of datasets.overdueInvoices) rows.push({
     company_id: companyId, fingerprint: `overdue-invoice:${invoice.id}`, signal_type: "invoice.overdue", category: "critical",
     severity: "critical", confidence: 1, title: `Faktura ${invoice.invoice_number} er forfalden`,
-    reason: `${Number(invoice.amount ?? 0).toLocaleString("da-DK")} kr. mangler betaling.`,
+    reason: `${Number(invoice.amount ?? 0).toLocaleString("da-DK")} ${invoice.currency && invoice.currency !== "DKK" ? invoice.currency : "kr."} mangler betaling.`,
     recommended_action: "Gennemgå fakturaen og forbered en rykker.", entity_type: "invoice", entity_id: invoice.id,
-    href: "finance/invoices", deadline: invoice.due_date, estimated_impact: { revenue: invoice.amount }, status: "open", last_detected_at: now,
+    href: "finance/invoices", deadline: invoice.due_date, estimated_impact: { revenue: invoice.amount, currency: invoice.currency ?? "DKK" }, status: "open", last_detected_at: now,
     resolved_at: null, metadata: { engine: "core-v1" },
   });
   for (const lead of datasets.staleLeads) rows.push({
@@ -327,7 +329,7 @@ async function refreshSignals(db: any, companyId: string) {
   const nextDay = new Date(now.getTime() + 86400000).toISOString();
 
   const [invoiceQ, leadQ, dealQ, overdueTaskQ, todayTaskQ, meetingQ, emailQ] = await Promise.all([
-    db.from("invoices").select("id,invoice_number,amount,due_date").eq("company_id", companyId).in("status", ["sent", "overdue"]).lt("due_date", today).limit(30),
+    db.from("invoices").select("id,invoice_number,amount,currency,due_date").eq("company_id", companyId).in("status", ["sent", "overdue"]).lt("due_date", today).limit(30),
     db.from("customers").select("id,name,score,value,last_touched_at").eq("company_id", companyId).eq("record_type", "lead").in("status", ["new", "contacted", "qualified"]).or(`last_touched_at.is.null,last_touched_at.lt.${threeDaysAgo}`).limit(30),
     db.from("deals").select("id,title,value,stage,updated_at").eq("company_id", companyId).not("stage", "in", "(won,lost)").lt("updated_at", fourteenDaysAgo).limit(30),
     db.from("tasks").select("id,title,priority,due_date").eq("company_id", companyId).neq("status", "completed").lt("due_date", today).limit(30),
@@ -396,7 +398,7 @@ async function loadOperatingContext(db: any, companyId: string) {
     db.from("customers").select("id,name,email,phone,company_name,record_type,status,score,value,last_touched_at,updated_at").eq("company_id", companyId).order("updated_at", { ascending: false }).limit(40),
     db.from("deals").select("id,customer_id,title,value,stage,owner_id,expected_close_date,notes,updated_at").eq("company_id", companyId).order("updated_at", { ascending: false }).limit(30),
     db.from("tasks").select("id,title,description,status,priority,assigned_to,due_date,lead_id,deal_id,updated_at").eq("company_id", companyId).neq("status", "completed").order("due_date", { ascending: true, nullsFirst: false }).limit(40),
-    db.from("invoices").select("id,customer_id,invoice_number,amount,status,due_date,created_at").eq("company_id", companyId).order("created_at", { ascending: false }).limit(30),
+    db.from("invoices").select("id,customer_id,invoice_number,amount,currency,status,due_date,created_at").eq("company_id", companyId).order("created_at", { ascending: false }).limit(30),
     db.from("calendar_events").select("id,title,description,start_time,end_time,event_type,employee_profile_id").eq("company_id", companyId).gte("start_time", thirtyDaysAgo).lte("start_time", ninetyDaysAhead).order("start_time", { ascending: true }).limit(40),
     db.from("bulk_email_campaigns").select("id,subject,body_preview,status,total_recipients,total_sent,total_errors,total_opened,total_replied,created_at").eq("company_id", companyId).order("created_at", { ascending: false }).limit(20),
     db.from("employee_profiles").select("id,employee_id,full_name,email,position,department,start_date,is_active").eq("company_id", companyId).eq("is_active", true).order("full_name", { ascending: true }).limit(50),
@@ -646,8 +648,8 @@ async function executeRegisteredAction(db: any, authHeader: string, companyId: s
     if (error) throw new Error(error.message); return data;
   }
   if (name === "invoice.create") {
-    const number = (input.invoice_number as string | undefined) ?? `AI-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`;
-    const { data, error } = await db.from("invoices").insert({ company_id: companyId, created_by: userId, status: "draft", invoice_number: number, ...input }).select("id,invoice_number,amount,status").single();
+    // A blank number is assigned by the database, from the consecutive series.
+    const { data, error } = await db.from("invoices").insert({ ...input, company_id: companyId, created_by: userId, status: "draft", invoice_number: "" }).select("id,invoice_number,amount,status").single();
     if (error) throw new Error(error.message); return data;
   }
   if (name === "marketing.campaign.create") {
@@ -758,6 +760,7 @@ async function command(db: any, authHeader: string, companyId: string, userId: s
         JSON.stringify({ question: normalized, context: modelContext }),
         22_000,
         96,
+        budgetedFetch(db, companyId, "operating-manager"),
       );
       return {
         reply,
@@ -800,6 +803,7 @@ Regler:
 - Omgå aldrig godkendelse, rettigheder eller connector-krav.`,
       JSON.stringify({ command: normalized, user_roles: roles, registry, context: modelContext }),
       readOnlyQuestion ? 35_000 : 55_000,
+      budgetedFetch(db, companyId, "operating-manager"),
     );
   } catch (error) {
     const isTimeout = error instanceof DOMException && error.name === "AbortError";
@@ -868,6 +872,9 @@ Deno.serve(withSentry("ai-operating-manager", async (req) => {
       if (error) throw new Error(error.message);
       await audit(db, companyId, actionId, user.id, operation === "approve" ? "approved" : "rejected", current.status, patch.status, { via: "sales_journey" });
       return response({ ok: true, status: patch.status, handedTo: "journey-conductor" });
+    }
+    if (refusesSalesJourneyOperation(current.entity_type, operation)) {
+      return jsonError("Sales journey actions can only be approved or rejected. / Handlinger fra salgsforløbet kan kun godkendes eller afvises.", 409);
     }
     const name = canonicalAction(current.execution_function || current.action_type);
     const definition = ACTIONS[name];

@@ -79,15 +79,43 @@ export async function deleteEvent(token: string, calendarId: string, eventId: st
 
 export interface CalendarSyncResult { companies: number; busyBlocks: number; synced: number; failed: number; errors: string[] }
 
-/** One sync pass for every company whose booking uses Google Calendar. */
-export async function runCalendarSync(db: Db, google: { clientId: string; clientSecret: string }, fetchFn: Fetch = fetch, now = new Date()): Promise<CalendarSyncResult> {
+const COMPANIES_PER_RUN = 100;
+
+/**
+ * The calendar of the person who set up booking, otherwise another owner or
+ * admin. Never an employee's: their private calendar would be read and get
+ * the company's meetings written into it.
+ */
+async function calendarAccount(db: Db, companyId: string, setBy: string | null) {
+  const { data: admins, error } = await db.from("user_roles").select("user_id").eq("company_id", companyId).in("role", ["owner", "company_admin"]);
+  if (error) throw new Error(error.message);
+  const ids = ((admins ?? []) as Array<{ user_id: string }>).map((a) => a.user_id);
+  if (!ids.length) throw new Error("no_connected_google_account");
+  const { data: accounts, error: accountError } = await db.from("email_accounts").select("id,user_id,access_token,refresh_token,token_expires_at,scopes,provider")
+    .eq("company_id", companyId).eq("status", "connected").in("provider", ["gmail", "google"]).in("user_id", ids).order("connected_at", { ascending: true });
+  if (accountError) throw new Error(accountError.message);
+  const rows = (accounts ?? []) as Array<{ id: string; user_id: string; access_token: string | null; refresh_token: string | null; token_expires_at: string | null; scopes: string | null }>;
+  return rows.find((a) => a.user_id === setBy) ?? rows[0] ?? null;
+}
+
+/**
+ * One sync pass, least recently attempted company first, for as long as the
+ * time budget allows. The rest come first on the next run.
+ */
+export async function runCalendarSync(db: Db, google: { clientId: string; clientSecret: string }, rawFetch: Fetch = fetch, now = new Date(), budgetMs = 90_000): Promise<CalendarSyncResult> {
   const out: CalendarSyncResult = { companies: 0, busyBlocks: 0, synced: 0, failed: 0, errors: [] };
-  const { data: settings } = await db.from("booking_settings").select("company_id,calendar_id,max_days_ahead").eq("provider", "google");
-  for (const s of (settings ?? []) as Array<{ company_id: string; calendar_id: string | null; max_days_ahead: number }>) {
+  const started = Date.now();
+  const fetchFn: Fetch = (input, init) => rawFetch(input, { ...init, signal: AbortSignal.timeout?.(20_000) });
+  const { data: settings, error: settingsError } = await db.from("booking_settings").select("company_id,calendar_id,max_days_ahead,updated_by").eq("provider", "google")
+    .order("calendar_sync_attempted_at", { ascending: true, nullsFirst: true }).limit(COMPANIES_PER_RUN);
+  if (settingsError) throw new Error(settingsError.message);
+  for (const s of (settings ?? []) as Array<{ company_id: string; calendar_id: string | null; max_days_ahead: number; updated_by: string | null }>) {
+    if (Date.now() - started >= budgetMs) break;
     out.companies++;
     try {
-      const { data: acc } = await db.from("email_accounts").select("id,access_token,refresh_token,token_expires_at,scopes,provider")
-        .eq("company_id", s.company_id).eq("status", "connected").in("provider", ["gmail", "google"]).order("connected_at", { ascending: true }).limit(1).maybeSingle();
+      // Stamped before the work, so a company that hangs or fails goes to the back.
+      await db.from("booking_settings").update({ calendar_sync_attempted_at: new Date().toISOString() }).eq("company_id", s.company_id);
+      const acc = await calendarAccount(db, s.company_id, s.updated_by);
       if (!acc) throw new Error("no_connected_google_account");
       if (acc.scopes && !CALENDAR_SCOPES.every((sc) => String(acc.scopes).includes(sc))) throw new Error("calendar_scope_missing");
       const token = await googleAccessToken(db, acc, google, fetchFn);

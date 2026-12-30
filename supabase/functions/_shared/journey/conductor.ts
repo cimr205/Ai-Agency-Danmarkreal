@@ -49,7 +49,7 @@ export interface PaymentProvider {
   readonly name: string;
   createLink(i: { companyId: string; invoiceId: string; amount: number; currency: string; idempotencyKey: string }): Promise<{ ref: string; url: string }>;
   /** "mismatch": paid, but not the amount or currency of the invoice. */
-  status(ref: string, expected?: { amount: number; currency: string }): Promise<"paid" | "pending" | "failed" | "mismatch">;
+  status(ref: string, expected?: { amount: number; currency: string }): Promise<"paid" | "pending" | "failed" | "expired" | "mismatch">;
 }
 export interface ConductorPorts {
   db: Db;
@@ -605,22 +605,23 @@ const quoteCreate: Handler = async (p, ctx) => {
 };
 
 const quoteSend: Handler = async (p, ctx) => {
-  const q = await one(p.db.from("quotes").select("id,status,title,total").eq("company_id", ctx.j.company_id)
+  const q = await one(p.db.from("quotes").select("id,status,title,total,currency").eq("company_id", ctx.j.company_id)
     .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).in("status", ["draft", "sent"]).order("created_at", { ascending: false }).limit(1).maybeSingle());
   if (!q) return { outcome: "waiting", nextAction: null };
   const neg = needValue<{ discountPct: number; requestedPct: number }>(ctx.j, "last_negotiation");
   const compose = (link: string) => quoteMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, title: q.title, total: Number(q.total),
-    currency: "DKK", link, revised: neg && ctx.j.stage === "negotiating" ? neg : undefined });
+    currency: q.currency ?? "DKK", link, revised: neg && ctx.j.stage === "negotiating" ? neg : undefined });
   const preview = compose("[accept-link]");
   const r = await sendEmail(p, ctx, {
     ...preview, purpose: "service", gateKey: `quote.send.${q.id}`, title: `Send tilbud til ${ctx.customer.name}`, why: "Tilbuddet er klar",
     extraInput: { quote_id: q.id, total: q.total },
-    // Only after the gate: mark the quote sent and mint a fresh acceptance link.
+    // Only after the gate: mint a fresh acceptance link. The quote and the journey
+    // move when journey_finish_action records the delivery, in one transaction.
     prepare: async () => {
       const token = p.randomToken();
       const hash = await p.sha256Hex(token);
       const current = await one(p.db.from("quotes").select("status").eq("id", q.id).maybeSingle());
-      await call(p.db, current?.status === "draft" ? "ai_send_quote" : "ai_reissue_quote_link",
+      await call(p.db, current?.status === "draft" ? "ai_prepare_quote_delivery" : "ai_reissue_quote_link",
         { _company_id: ctx.j.company_id, _quote_id: q.id, _token_hash: hash, _actor: ctx.actor });
       return compose(`${p.appUrl.replace(/\/$/, "")}/da/q/${token}`).body;
     },
@@ -639,33 +640,56 @@ const quoteFollowUp: Handler = async (p, ctx) => {
 };
 
 const invoiceCreate: Handler = async (p, ctx) => {
-  const q = await one(p.db.from("quotes").select("id,total,status").eq("company_id", ctx.j.company_id)
+  const q = await one(p.db.from("quotes").select("id,total,status,currency").eq("company_id", ctx.j.company_id)
     .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).eq("status", "accepted").order("accepted_at", { ascending: false }).limit(1).maybeSingle());
   if (!q) return { outcome: "waiting", nextAction: null };
-  const g = await gate(p, ctx.j, "invoice.create", { customer_id: ctx.customer.id, amount: Number(q.total), currency: "DKK", quote_id: q.id },
-    "Kunden har accepteret tilbuddet", { title: `Faktura til ${ctx.customer.name}`, why: "Accepteret tilbud", amount: q.total, currency: "DKK", recipient: ctx.customer.email });
+  const g = await gate(p, ctx.j, "invoice.create", { customer_id: ctx.customer.id, amount: Number(q.total), currency: q.currency ?? "DKK", quote_id: q.id },
+    "Kunden har accepteret tilbuddet", { title: `Faktura til ${ctx.customer.name}`, why: "Accepteret tilbud", amount: q.total, currency: q.currency ?? "DKK", recipient: ctx.customer.email });
   if (!g.go) return gateOutcome(g, "invoice.create");
   const res = await call(p.db, "ai_invoice_from_quote", { _company_id: ctx.j.company_id, _quote_id: q.id, _actor: ctx.actor });
   await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: res });
   return { outcome: "done", detail: res };
 };
 
+/** Replacement links are counted per invoice: a later invoice starts from zero. */
+function paymentLinkRenewals(j: JourneyRow, invoiceId: string): number {
+  const v = needValue<{ invoice: string; count: number }>(j, "payment_link_renewals");
+  return v?.invoice === invoiceId ? Number(v.count) || 0 : 0;
+}
+
+/**
+ * A link staff opened in the app replaces the engine's, which then reads as
+ * expired at Stripe. While theirs can still be paid, the engine must not make
+ * another one: that would close the link they just handed to the customer.
+ */
+async function staffLinkOpen(p: ConductorPorts, ctx: JourneyContext, invoiceId: string): Promise<boolean> {
+  const row = await one(p.db.from("invoice_checkouts").select("origin,state,expires_at").eq("company_id", ctx.j.company_id)
+    .eq("invoice_id", invoiceId).neq("state", "closed").maybeSingle());
+  return row?.origin === "app" && row.state !== "closing" && new Date(row.expires_at) > p.now();
+}
+
+const checkPaymentTomorrow = (p: ConductorPorts): StepOutcome =>
+  ({ outcome: "waiting", nextAction: "payment.reconcile", nextAt: new Date(p.now().getTime() + 86400_000).toISOString() });
+
 const paymentRequest: Handler = async (p, ctx) => {
   if (!ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
-  const inv = await one(p.db.from("invoices").select("id,amount,status").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
+  const inv = await one(p.db.from("invoices").select("id,amount,status,currency").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
   if (!inv) return { outcome: "waiting", nextAction: null };
   // Ask for what is still owed; a part may already have been paid.
   const due = Number(await call(p.db, "invoice_outstanding", { _invoice_id: inv.id }));
   if (!(due > 0)) return { outcome: "waiting", nextAction: null };
   const attempts = await many(p.db.from("payments").select("id").eq("invoice_id", inv.id).eq("company_id", ctx.j.company_id));
-  const compose = (url: string) => paymentMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, amount: due, currency: "DKK", url });
+  const compose = (url: string) => paymentMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, amount: due, currency: inv.currency ?? "DKK", url });
   let ref = "";
+  // Each replacement for an expired link is its own mail, not a replay of the first.
+  const renewals = paymentLinkRenewals(ctx.j, inv.id);
+  if (renewals && await staffLinkOpen(p, ctx, inv.id)) return checkPaymentTomorrow(p);
   const r = await sendEmail(p, ctx, {
-    ...compose("[payment-link]"), purpose: "service", gateKey: `payment.request.${inv.id}`, title: `Send betalingslink til ${ctx.customer.name}`,
+    ...compose("[payment-link]"), purpose: "service", gateKey: `payment.request.${inv.id}${renewals ? `.${renewals}` : ""}`, title: `Send betalingslink til ${ctx.customer.name}`,
     why: "Faktura er oprettet", extraInput: { invoice_id: inv.id, amount: due },
     prepare: async () => {
       // The provider de-duplicates on the key: a retry returns the same link, a changed balance a new one.
-      const link = await p.payments.createLink({ companyId: ctx.j.company_id, invoiceId: inv.id, amount: due, currency: "DKK", idempotencyKey: `invoice:${inv.id}:${Math.round(due * 100)}:${attempts.length}` });
+      const link = await p.payments.createLink({ companyId: ctx.j.company_id, invoiceId: inv.id, amount: due, currency: inv.currency ?? "DKK", idempotencyKey: `invoice:${inv.id}:${Math.round(due * 100)}:${attempts.length}` });
       ref = link.ref;
       await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { payment_ref: link.ref, payment_provider: p.payments.name, payment_amount: due, payment_invoice_id: inv.id }, _source_ref: `invoice:${inv.id}` });
       return compose(link.url).body;
@@ -673,13 +697,17 @@ const paymentRequest: Handler = async (p, ctx) => {
   });
   if (!r.sent) return r.outcome;
   await call(p.db, "mark_invoice_payment_requested", { _company_id: ctx.j.company_id, _invoice_id: inv.id, _provider: p.payments.name, _provider_ref: ref || "reconciled" });
-  return { outcome: "done" };
+  // The journey is already in payment_pending on a renewal, so plan the next check here.
+  return renewals ? checkPaymentTomorrow(p) : { outcome: "done" };
 };
+
+/** How many replacement links are sent before the owner is asked instead. */
+export const MAX_PAYMENT_LINK_RENEWALS = 2;
 
 const paymentReconcile: Handler = async (p, ctx) => {
   const ref = needValue<string>(ctx.j, "payment_ref");
   if (!ref || !ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
-  const inv = await one(p.db.from("invoices").select("id,amount").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
+  const inv = await one(p.db.from("invoices").select("id,amount,currency").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
   if (!inv) return { outcome: "waiting", nextAction: null };
   // A link is only ever reconciled against the invoice it was made for.
   const linkedInvoice = needValue<string>(ctx.j, "payment_invoice_id");
@@ -690,8 +718,8 @@ const paymentReconcile: Handler = async (p, ctx) => {
   const settleLink = () => call(p.db, "settle_invoice_checkout", { _session_id: ref.slice(ref.indexOf(":") + 1) });
   if (registered) { await settleLink(); return { outcome: "done" }; }
   const requested = Number(needValue(ctx.j, "payment_amount") ?? inv.amount);
-  const status = await p.payments.status(ref, { amount: requested, currency: "DKK" });
-  if (status === "pending") return { outcome: "waiting", nextAction: "payment.reconcile", nextAt: new Date(p.now().getTime() + 86400_000).toISOString() };
+  const status = await p.payments.status(ref, { amount: requested, currency: inv.currency ?? "DKK" });
+  if (status === "pending") return checkPaymentTomorrow(p);
   if (status === "mismatch") {
     return escalate(p, ctx, { kind: "escalation", title: "Betalingen passer ikke til fakturaen", why: "Stripe melder betaling, men beløb eller valuta afviger fra fakturaen. Den er ikke registreret.",
       data_basis: { invoice_id: inv.id, payment_ref: ref }, dedupe_key: `payment-mismatch:${inv.id}` });
@@ -703,6 +731,16 @@ const paymentReconcile: Handler = async (p, ctx) => {
     }
     await call(p.db, "register_invoice_payment_service", { p_company_id: ctx.j.company_id, p_invoice_id: inv.id, p_amount: requested, p_payment_method: p.payments.name, p_paid_at: p.now().toISOString(), p_idempotency_key: ref, p_external_reference: ref });
     await settleLink();
+  } else if (status === "expired") {
+    if (await staffLinkOpen(p, ctx, inv.id)) return checkPaymentTomorrow(p);
+    const renewals = paymentLinkRenewals(ctx.j, inv.id);
+    if (renewals >= MAX_PAYMENT_LINK_RENEWALS) {
+      return escalate(p, ctx, { kind: "escalation", title: "Betalingslinket er udløbet uden betaling",
+        why: `Kunden har fået ${renewals + 1} betalingslinks, som alle er udløbet. Følg op med kunden.`,
+        data_basis: { invoice_id: inv.id, payment_ref: ref }, dedupe_key: `payment-expired:${inv.id}` });
+    }
+    await call(p.db, "record_journey_needs", { _journey_id: ctx.j.id, _facts: { payment_link_renewals: { invoice: inv.id, count: renewals + 1 } }, _source_ref: `invoice:${inv.id}` });
+    return { outcome: "done", nextAction: "payment.request" };
   } else {
     await call(p.db, "record_invoice_payment_failure", { _company_id: ctx.j.company_id, _invoice_id: inv.id, _reason: "provider reported failure" });
   }

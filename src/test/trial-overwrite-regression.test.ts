@@ -15,15 +15,13 @@ const CHECKOUT_SRC = readFileSync(
 );
 
 describe('create-checkout no longer grants/extends a trial on its own (regression)', () => {
-  it('does not unconditionally set trial_ends_at on the company row', () => {
-    // The bug: every checkout open set trial_ends_at = now+3d regardless of
-    // whether the company already had a trial, so an admin could keep the
-    // company's trial alive forever by repeatedly opening checkout.
-    expect(CHECKOUT_SRC).not.toMatch(/trial_ends_at:\s*trialEnds\.toISOString\(\)/);
-  });
-
-  it('does not unconditionally set subscription_status to trialing on checkout', () => {
-    expect(CHECKOUT_SRC).not.toMatch(/subscription_status:\s*["']trialing["'],?\s*\n[\s\S]{0,40}\.eq\("id", company\.id\)/);
+  it('writes neither trial_ends_at nor subscription_status, under any variable name', () => {
+    // The bug: every checkout open set trial_ends_at = now+3d and status
+    // trialing, so an admin could keep the trial alive forever.
+    const writes = [...CHECKOUT_SRC.matchAll(/\.(?:update|upsert|insert)\(\s*\{([\s\S]*?)\}\s*\)/g)].map((m) => m[1]);
+    // Guards the pattern itself: if it stops matching, this test must fail.
+    expect(writes.some((w) => w.includes('billing_mode'))).toBe(true);
+    for (const w of writes) expect(w).not.toMatch(/trial_ends_at|subscription_status/);
   });
 
   it('only offers a Stripe trial period when the company has never had one', () => {

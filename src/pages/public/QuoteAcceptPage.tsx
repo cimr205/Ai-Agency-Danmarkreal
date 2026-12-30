@@ -18,6 +18,7 @@ interface QuoteView {
   subtotal?: number;
   vat_amount?: number;
   total?: number;
+  currency?: string;
   valid_until?: string | null;
 }
 
@@ -26,7 +27,6 @@ export default function QuoteAcceptPage() {
   const { t, locale } = useI18n();
   const [name, setName] = useState("");
   const [agree, setAgree] = useState(false);
-  const money = (v?: number) => new Intl.NumberFormat(locale === "de" ? "de-DE" : locale === "en" ? "en-GB" : "da-DK", { style: "currency", currency: "DKK" }).format(Number(v ?? 0));
 
   const view = useQuery({
     queryKey: ["quote-accept", token],
@@ -39,6 +39,7 @@ export default function QuoteAcceptPage() {
     },
     retry: false,
   });
+  const money = (v?: number) => new Intl.NumberFormat(locale === "de" ? "de-DE" : locale === "en" ? "en-GB" : "da-DK", { style: "currency", currency: view.data?.currency ?? "DKK" }).format(Number(v ?? 0));
   const accept = useMutation({
     mutationFn: async () => {
       return invokeFunction<{ status: string }>("quote-accept", { body: { token, action: "accept", name } });

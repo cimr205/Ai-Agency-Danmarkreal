@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
 const corsHeaders = {
@@ -89,7 +90,7 @@ serve(withSentry("autopilot-brief", async (req) => {
       supabase.from("deals").select("id, title, value, stage, customer_id, expected_close_date, updated_at, notes, customers!deals_customer_id_fkey(name)")
         .eq("company_id", companyId).not("stage", "in", "(won,lost)").order("value", { ascending: false }).limit(50),
       // Invoices
-      supabase.from("invoices").select("id, invoice_number, amount, status, due_date, customers(name)")
+      supabase.from("invoices").select("id, invoice_number, amount, currency, status, due_date, customers(name)")
         .eq("company_id", companyId).in("status", ["sent", "overdue"]).order("due_date", { ascending: true }).limit(30),
       // Recent payments (24h)
       supabase.from("payments").select("id, amount, paid_at, customers(name)").eq("status", "completed").is("reversed_at", null)
@@ -130,7 +131,10 @@ serve(withSentry("autopilot-brief", async (req) => {
       customer_name: (i as { customers?: { name?: string } }).customers?.name || "Unknown",
     }));
     const invoicesDueSoon = invoices.filter(i => i.due_date && new Date(i.due_date) >= now && i.due_date <= fiveDaysFromNow);
-    const unpaidTotal = invoices.reduce((s, i) => s + Number(i.amount || 0), 0);
+    // Unlike currencies are never added: DKK is one figure, the others are listed.
+    const unpaid: Record<string, number> = {};
+    for (const i of invoices) unpaid[i.currency || "DKK"] = (unpaid[i.currency || "DKK"] ?? 0) + Number(i.amount || 0);
+    const { DKK: unpaidTotal = 0, ...unpaidOther } = unpaid;
 
     // Process payments
     const recentPayments = (paymentsRes.data || []).map(p => ({
@@ -173,6 +177,7 @@ serve(withSentry("autopilot-brief", async (req) => {
         overdue_invoices: overdueInvoices,
         invoices_due_soon: invoicesDueSoon.map(i => ({ ...i, customer_name: (i as { customers?: { name?: string } }).customers?.name })),
         unpaid_total: unpaidTotal,
+        unpaid_total_other_currencies: unpaidOther,
         recent_payments: recentPayments,
       },
     };
@@ -181,7 +186,7 @@ serve(withSentry("autopilot-brief", async (req) => {
     const ai = await getCompanyAI(supabase, companyId);
     if (!ai) throw new Error(AI_NOT_CONNECTED_MESSAGE);
 
-    const aiResp = await fetch(ai.url, {
+    const aiResp = await budgetedFetch(supabase, companyId, "autopilot-brief")(ai.url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${ai.apiKey}` },
       body: JSON.stringify({

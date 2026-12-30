@@ -32,18 +32,21 @@ export default function JoinCompanyPage() {
       if (!session?.user) return;
 
       const pendingCode = localStorage.getItem('pending_company_code');
-      if (!pendingCode) return;
+      const owner = localStorage.getItem('pending_company_email');
+      if (!pendingCode || !owner || owner !== session.user.email?.toLowerCase()) return;
 
       try {
         const { data, error } = await supabase.rpc('join_company_by_code', { _code: pendingCode });
         if (error) throw error;
         localStorage.removeItem('pending_company_code');
         localStorage.removeItem('pending_company_id');
+        localStorage.removeItem('pending_company_email');
         toast({ title: t('auth.joined'), description: t('auth.joinedDesc') });
         navigate(`/${locale}/app/dashboard`, { replace: true });
       } catch {
         localStorage.removeItem('pending_company_code');
         localStorage.removeItem('pending_company_id');
+        localStorage.removeItem('pending_company_email');
       }
     };
     checkPendingJoin();
@@ -100,6 +103,7 @@ export default function JoinCompanyPage() {
       if (companyId) {
         localStorage.setItem('pending_company_code', companyCode.trim());
         localStorage.setItem('pending_company_id', companyId);
+        localStorage.setItem('pending_company_email', email.trim().toLowerCase());
       }
 
       setStep('done');
@@ -136,7 +140,7 @@ export default function JoinCompanyPage() {
 
               <form onSubmit={handleValidateCode} className="space-y-4">
                 <Input
-                  placeholder={t('auth.joinCompanyCodePlaceholder')}
+                  aria-label={t('auth.joinCompanyTitle')} autoComplete="off" placeholder={t('auth.joinCompanyCodePlaceholder')}
                   value={companyCode}
                   onChange={e => setCompanyCode(e.target.value.toUpperCase())}
                   required
@@ -160,10 +164,10 @@ export default function JoinCompanyPage() {
               </div>
 
               <form onSubmit={handleSignup} className="space-y-4">
-                <Input placeholder={t('auth.fullName')} value={fullName} onChange={e => setFullName(e.target.value)} required />
-                <Input placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required />
-                <Input placeholder={t('auth.password')} type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} />
-                <Input placeholder={t('auth.confirmPassword')} type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={6} />
+                <Input aria-label={t('auth.fullName')} autoComplete="name" placeholder={t('auth.fullName')} value={fullName} onChange={e => setFullName(e.target.value)} required />
+                <Input aria-label={t('auth.email')} autoComplete="email" placeholder={t('auth.email')} type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+                <Input aria-label={t('auth.password')} autoComplete="new-password" placeholder={t('auth.password')} type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} />
+                <Input aria-label={t('auth.confirmPassword')} autoComplete="new-password" placeholder={t('auth.confirmPassword')} type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={8} />
                 <Button type="submit" className="w-full" disabled={loading}>
                   {loading ? t('auth.creatingAccount') : t('auth.signupCta')}
                 </Button>

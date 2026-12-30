@@ -2,22 +2,11 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
 import { createClient } from "npm:@supabase/supabase-js@2.57.2";
-import { assertOnlyCheckout, assertPricesExcludeVat, CheckoutConflictError, hasHadTrial, prepareSubscriptionCheckout } from "../_shared/stripeBilling.ts";
+import { assertOnlyCheckout, assertPricesExcludeVat, CheckoutConflictError, hasHadTrial, MODULE_PRICE_IDS_DKK, prepareSubscriptionCheckout, PRICE_ID_DKK, PRICE_ID_USD } from "../_shared/stripeBilling.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
-
-const PRICE_ID_DKK = "price_1TIWHDRmhuA1UO2DtPQydBJs";
-const PRICE_ID_USD = "price_1TRI6CRmhuA1UO2DFwPscuN5";
-
-// Per-module seat pricing (DKK only for now — USD equivalents not yet set up).
-const MODULE_PRICE_IDS_DKK: Record<string, string> = {
-  crm: "price_1U5RJgRmhuA1UO2D43qQ61hB",
-  hr: "price_1U5RMdRmhuA1UO2DpbJm3pHJ",
-  marketing: "price_1U5ROMRmhuA1UO2D6cZX229M",
-  finance: "price_1U5RQ0RmhuA1UO2DEUz0Meg4",
 };
 
 serve(withSentry("create-checkout", async (req) => {

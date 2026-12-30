@@ -17,7 +17,7 @@ import {
   MODULE_KEYS, MODULE_LABELS, type ModuleKey,
   useUserModuleRestrictions, useSetModuleRestrictions,
 } from '@/hooks/api/useModuleAccess';
-import { t3 } from '@/lib/inlineI18n';
+import { t3, tx } from '@/lib/inlineI18n';
 
 interface EmployeeDetail {
   id: string;
@@ -112,7 +112,10 @@ export default function EmployeeDetailPanel({ employee, open, onClose }: Props) 
     if (!employee.user_id) return;
     setRestrictions.mutate(
       { userId: employee.user_id, blockedModules: [...blocked] as ModuleKey[] },
-      { onSuccess: () => toast.success(t('hr.moduleAccessSaved') || 'Module access updated') },
+      {
+        onSuccess: () => toast.success(t('hr.moduleAccessSaved') || 'Module access updated'),
+        onError: () => toast.error(tx('Adgangen blev ikke gemt. Prøv igen.', 'Access was not saved. Try again.')),
+      },
     );
   };
 

@@ -198,3 +198,68 @@ verify_jwt = true
 # Called by the scheduler with WORKFLOW_DRAIN_SECRET, not a user JWT.
 [functions.journey-tick]
 verify_jwt = false
+
+# Called with the signed-in user's JWT; each of these also checks the user in
+# its own code. Stated here so a deploy never depends on the platform default.
+# (/worker paths are called with the service-role key, which is a valid JWT.)
+
+[functions.ai-actions]
+verify_jwt = true
+
+[functions.ai-health]
+verify_jwt = true
+
+[functions.autopilot-brief]
+verify_jwt = true
+
+[functions.autopilot-execute]
+verify_jwt = true
+
+[functions.check-subscription]
+verify_jwt = true
+
+[functions.composio-integration]
+verify_jwt = true
+
+[functions.create-checkout]
+verify_jwt = true
+
+[functions.customer-portal]
+verify_jwt = true
+
+[functions.generate-call-script]
+verify_jwt = true
+
+[functions.icp-score]
+verify_jwt = true
+
+[functions.lead-call-strategy]
+verify_jwt = true
+
+[functions.lead-gen-api]
+verify_jwt = true
+
+[functions.meta-publish-campaign]
+verify_jwt = true
+
+[functions.redeem-access-code]
+verify_jwt = true
+
+[functions.smart-assistant]
+verify_jwt = true
+
+[functions.verify-emails]
+verify_jwt = true
+
+# Matches production. The function authenticates the caller itself (requireCompanyAuth).
+[functions.voice-telephony]
+verify_jwt = false
+
+[functions.webhook-dispatch]
+verify_jwt = true
+
+[functions.website-analysis]
+verify_jwt = true
+
+[functions.workflow-assistant]
+verify_jwt = true

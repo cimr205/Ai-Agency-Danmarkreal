@@ -16,6 +16,7 @@ import { createClient } from "@supabase/supabase-js";
 import { newStatus, pollOnce } from "../../../growth-os/conductor/loop.ts";
 import { buildPorts } from "../../../growth-os/conductor/ports.ts";
 import { runLearningCycle } from "../../../growth-os/conductor/learning.ts";
+import { withLease } from "../../../growth-os/conductor/lease.ts";
 import { runStrategyCycle } from "../../../growth-os/conductor/strategy.ts";
 import { strategyBrainFromEnv } from "../../../src/mastra/agents/sales/strategist-agent.ts";
 import { runCalendarSync } from "../_shared/googleCalendar.ts";
@@ -55,15 +56,24 @@ Deno.serve(async (req) => {
       const run = async <T>(name: string, fn: () => Promise<T>) => {
         try { return await fn(); } catch (e) { fail(`${name}_failed`, e); return null; }
       };
-      const strategy = await run("strategy", () => runStrategyCycle(db, strategist.brain, new Date(), usage));
-      const learning = await run("learning", () => runLearningCycle(db));
+      // The same lease as the always-on conductor, so the two never learn at once.
+      let strategy: unknown = null, learning: unknown = null;
+      await run("lease", () => withLease(db, "learning", worker, 3300, async () => {
+        strategy = await run("strategy", () => runStrategyCycle(db, strategist.brain, new Date(), usage, ports.aiAllowed));
+        learning = await run("learning", () => runLearningCycle(db));
+      }));
       return json({ task, worker, strategy, learning, errors, ms: Date.now() - started }, errors.length ? 500 : 200);
     }
 
     if (task === "calendar") {
       // A company with a broken calendar connection is counted, not treated as an engine failure.
       if (!vars.GOOGLE_CLIENT_ID || vars.GROWTH_SIMULATED_PROVIDERS === "1") return json({ task, worker, configured: false, errors });
-      const r = await runCalendarSync(db, { clientId: vars.GOOGLE_CLIENT_ID, clientSecret: vars.GOOGLE_CLIENT_SECRET ?? "" });
+      // The same lease as the always-on conductor, so the two never write one meeting twice.
+      let r = null as Awaited<ReturnType<typeof runCalendarSync>> | null;
+      await withLease(db, "calendar-sync", worker, 270, async () => {
+        r = await runCalendarSync(db, { clientId: vars.GOOGLE_CLIENT_ID, clientSecret: vars.GOOGLE_CLIENT_SECRET ?? "" });
+      });
+      if (!r) return json({ task, worker, configured: true, skipped: "lease_held", errors });
       if (r.errors.length) console.error("[journey-tick] calendar:", r.errors.join(" | "));
       return json({ task, worker, configured: true, companies: r.companies, synced: r.synced, failed: r.failed, errors, ms: Date.now() - started });
     }

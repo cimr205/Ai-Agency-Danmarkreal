@@ -35,6 +35,28 @@ jobs:
           done
           exit 1
 
+  campaign-email:
+    # Sends queued bulk e-mail through workflow-runner. Off until the owner sets
+    # the repository variable CAMPAIGN_EMAIL_DRAIN_ENABLED=true: switching it on
+    # also sends whatever is already waiting in the queue.
+    if: ${{ vars.CAMPAIGN_EMAIL_DRAIN_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send due campaign mail
+        env:
+          WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
+        run: |
+          PROJECT_REF=$(bash scripts/supabase-project-ref.sh)
+          test -n "$WORKFLOW_DRAIN_SECRET"
+          curl --fail-with-body --silent --show-error \
+            --connect-timeout 10 --max-time 90 \
+            -H "Authorization: Bearer $WORKFLOW_DRAIN_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"action":"campaign-email"}' \
+            "https://${PROJECT_REF}.supabase.co/functions/v1/workflow-runner"
+
   mission-research:
     # Advances active lead missions (deadline check + one research step each).
     # The URL is derived from project_id, so a missing setup fails visibly.

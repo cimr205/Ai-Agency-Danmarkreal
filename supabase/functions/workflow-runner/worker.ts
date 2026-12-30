@@ -1,16 +1,22 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { workflowActions } from "../_shared/workflowActionRegistry.ts";
 import { sendCriticalAlert } from "../_shared/criticalAlert.ts";
+import { claimOneByOne } from "./claim.ts";
 
-interface ClaimedStep { id:string; company_id:string; workflow_run_id:string; step_type:string; idempotency_key:string; input:Record<string,unknown>; }
+interface ClaimedStep { id:string; company_id:string; workflow_run_id:string; step_type:string; idempotency_key:string; input:Record<string,unknown>; attempt_count:number; max_attempts:number; }
 
 export async function drainDurableQueue(workerId: string, limit = 10) {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data, error } = await db.rpc("claim_workflow_steps", { p_worker: workerId, p_limit: limit, p_lease_seconds: 120 });
-  if (error) throw error;
   const results: Record<string, unknown>[] = [];
-  for (const step of (data ?? []) as ClaimedStep[]) {
+  let claimed = 0;
+  // One step per claim: a batch shared one lease, so the last steps ran after it had expired.
+  for await (const step of claimOneByOne<ClaimedStep>(async () => {
+    const { data, error } = await db.rpc("claim_workflow_steps", { p_worker: workerId, p_limit: 1, p_lease_seconds: 120 });
+    if (error) throw error;
+    return ((data ?? []) as ClaimedStep[])[0] ?? null;
+  }, limit)) {
+    claimed++;
     const definition = workflowActions.get(step.step_type);
     if (!definition) {
       await db.rpc("finish_workflow_step", { p_step_id:step.id,p_worker:workerId,p_success:false,p_error:`Unsupported action: ${step.step_type}`,p_retryable:false });
@@ -45,12 +51,14 @@ export async function drainDurableQueue(workerId: string, limit = 10) {
         await sendCriticalAlert({ severity:"critical",source:"workflow-runner",message:`Workflow step outcome uncertain, needs manual review: ${typed.message}`,companyId:step.company_id,jobId:step.id });
       } else {
         await db.rpc("finish_workflow_step", { p_step_id:step.id,p_worker:workerId,p_success:false,p_error:typed.message,p_retryable:typed.retryable === true });
-        results.push({ step_id:step.id,status:typed.retryable ? "retry_scheduled" : "dead_letter",error:typed.message });
-        if (!typed.retryable) {
+        // The last allowed attempt ends as a dead letter too, and must not end quietly.
+        const dead = !typed.retryable || step.attempt_count >= step.max_attempts;
+        results.push({ step_id:step.id,status:dead ? "dead_letter" : "retry_scheduled",error:typed.message });
+        if (dead) {
           await sendCriticalAlert({ severity:"error",source:"workflow-runner",message:`Workflow step dead-lettered: ${typed.message}`,companyId:step.company_id,jobId:step.id });
         }
       }
     }
   }
-  return { claimed:(data ?? []).length,results };
+  return { claimed,results };
 }

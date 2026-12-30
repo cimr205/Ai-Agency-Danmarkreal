@@ -1,3 +1,4 @@
+import { withOtherCurrencies, type Money } from '@/lib/money';
 import { relationshipTemperature } from "@/lib/clientIntelligence";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatDistanceToNow } from "date-fns";
@@ -13,6 +14,7 @@ interface Props {
   daysSinceTouch: number | null;
   pipelineValue: number;
   invoicedThisYear: number;
+  invoicedThisYearOther?: Money[];
   lastTouch?: string;
 }
 
@@ -28,7 +30,7 @@ const TEMP_COLOR = {
  * The relationship reads like a sentence, with quiet inline metrics below.
  */
 export function ClientRelationshipBar({
-  customer, summary, daysSinceTouch, pipelineValue, invoicedThisYear, lastTouch,
+  customer, summary, daysSinceTouch, pipelineValue, invoicedThisYear, invoicedThisYearOther, lastTouch,
 }: Props) {
   const { format } = useCurrency();
   const temp = daysSinceTouch === null ? null : relationshipTemperature(daysSinceTouch);
@@ -57,7 +59,7 @@ export function ClientRelationshipBar({
         </span>
         <span className="text-muted-foreground/30">·</span>
         <span>
-          {tx("Omsat i år", "Revenue this year")} <span className="text-foreground/85 tabular-nums">{format(invoicedThisYear)}</span>
+          {tx("Omsat i år", "Revenue this year")} <span className="text-foreground/85 tabular-nums">{withOtherCurrencies(format(invoicedThisYear), invoicedThisYear, invoicedThisYearOther)}</span>
         </span>
       </div>
     </div>

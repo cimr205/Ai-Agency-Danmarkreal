@@ -1,3 +1,4 @@
+import { withOtherCurrencies } from '@/lib/money';
 import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Badge } from '@/components/ui/badge';
@@ -277,7 +278,7 @@ export function AnalyticsDashboard({ t: baseT }: { t: (k: string) => string }) {
                 <Kpi t={t} label={t('growthOs.analytics.impact.organicLeads')} value={fmt(impact.data.leads_organic)} note={t('growthOs.analytics.impact.ofLeads', { n: impact.data.leads_total })} />
                 <Kpi t={t} label={t('growthOs.analytics.impact.conversion')} value={impact.data.leads_organic ? pct(impact.data.leads_organic_converted / impact.data.leads_organic) : '—'} note={t('growthOs.analytics.impact.converted', { n: impact.data.leads_organic_converted })} />
                 <Kpi t={t} label={t('growthOs.analytics.impact.payingOrganic')} value={fmt(impact.data.paying_customers_organic)} note={t('growthOs.analytics.impact.ofPaying', { n: impact.data.paying_customers_total })} />
-                <Kpi t={t} label={t('growthOs.analytics.impact.revenue')} value={impact.data.leads_organic ? fmt(impact.data.revenue_organic) : '—'} note={t('growthOs.analytics.impact.revenueNote')} />
+                <Kpi t={t} label={t('growthOs.analytics.impact.revenue')} value={impact.data.leads_organic ? withOtherCurrencies(fmt(impact.data.revenue_organic), impact.data.revenue_organic, impact.data.revenue_organic_other) : '—'} note={t('growthOs.analytics.impact.revenueNote')} />
               </div>
               {impact.data.leads_without_source > 0 && (
                 <Notice title={t('growthOs.analytics.impact.untrackedTitle', { n: impact.data.leads_without_source, total: impact.data.leads_total })} body={t('growthOs.analytics.impact.untrackedBody')} />

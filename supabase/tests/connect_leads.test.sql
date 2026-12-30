@@ -6,6 +6,13 @@ select plan(30);
 
 insert into public.companies(id, name) values
   ('8f000000-0000-0000-0000-0000000000a1', 'Connect tenant A'), ('8f000000-0000-0000-0000-0000000000b1', 'Connect tenant B');
+-- The engine only works for companies with access. Billing fields are server-owned.
+do $$ begin
+  perform set_config('request.jwt.claim.role', 'service_role', true);
+  update public.companies set trial_ends_at = now() + interval '30 days'
+   where id in ('8f000000-0000-0000-0000-0000000000a1', '8f000000-0000-0000-0000-0000000000b1');
+  perform set_config('request.jwt.claim.role', '', true);
+end $$;
 insert into auth.users(id, email) values
   ('8f000000-0000-0000-0000-0000000000a2', 'connect-a@test.local'), ('8f000000-0000-0000-0000-0000000000b2', 'connect-b@test.local');
 update public.profiles set company_id = '8f000000-0000-0000-0000-0000000000a1' where user_id = '8f000000-0000-0000-0000-0000000000a2';

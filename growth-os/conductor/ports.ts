@@ -7,7 +7,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ConductorPorts, EmailProvider, PaymentProvider, SocialProvider } from "../../supabase/functions/_shared/journey/conductor.ts";
-import { decryptMetaToken } from "../../supabase/functions/_shared/metaToken.ts";
+import { pageForAccount } from "../../supabase/functions/_shared/metaPage.ts";
 import {
   assertSimulationAllowed, GmailEmailProvider, MetaSocialProvider, SimulatedEmailProvider, SimulatedPaymentProvider, SimulatedSocialProvider,
   StripeConnectPaymentProvider,
@@ -38,13 +38,10 @@ export function buildPorts(db: SupabaseClient, vars: Record<string, string | und
     payments = stripe;
     const metaKey = env("META_TOKEN_ENCRYPTION_KEY");
     // Facebook/Instagram replies need the Page token, stored encrypted per Page.
-    if (metaKey) social = new MetaSocialProvider(db, async (companyId, platform, accountId) => {
-      const q = db.from("meta_pages").select("page_id,page_access_token_ciphertext,page_token_iv").eq("company_id", companyId);
-      const { data } = platform === "facebook" ? await q.eq("page_id", accountId) : await q;
-      // Instagram goes through the Page it is linked to; with several Pages we cannot tell which.
-      if (!data || data.length !== 1 || !data[0].page_access_token_ciphertext || !data[0].page_token_iv) throw new Error(`no single connected Page for ${platform}`);
-      return { pageId: data[0].page_id, token: await decryptMetaToken(data[0].page_access_token_ciphertext, data[0].page_token_iv, metaKey) };
-    }, env("META_GRAPH_VERSION") ?? "v26.0", bounded);
+    const metaVersion = env("META_GRAPH_VERSION") ?? "v26.0";
+    // Only a connected company's Pages answer; Instagram is matched to the Page it is linked to.
+    if (metaKey) social = new MetaSocialProvider(db, (companyId, platform, accountId) => pageForAccount(db, companyId, platform, accountId, metaVersion, metaKey),
+      metaVersion, bounded);
   }
   console.log(`[conductor] social replies: ${social ? social.name : "not connected"}`);
   // The closer is led by a language model when one is configured; otherwise

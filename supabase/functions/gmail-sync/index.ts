@@ -1,8 +1,11 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveSubscription } from "../_shared/subscriptionGate.ts";
 import { currentHistoryId, listAddedSince } from "../_shared/gmailHistory.ts";
+import { GmailReconnectRequired, gmailAccessToken } from "../_shared/gmailToken.ts";
+import { memberGmailAccount } from "../_shared/memberMailbox.ts";
 
 interface EmailAccount {
   id: string;
@@ -78,25 +81,17 @@ Deno.serve(withSentry("gmail-sync", async (req) => {
     );
 
     // Get email account
-    const { data: account, error: accErr } = await supabaseAdmin
-      .from("email_accounts")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("provider", "gmail")
-      .eq("status", "connected")
-      .single();
+    const account = await memberGmailAccount(supabaseAdmin, userId);
 
-    if (accErr || !account) {
+    if (!account) {
       return new Response(JSON.stringify({ error: "No Gmail account connected" }), {
         status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     // Refresh token if expired
-    let accessToken = account.access_token;
-    if (account.token_expires_at && new Date(account.token_expires_at) < new Date()) {
-      accessToken = await refreshAccessToken(account.refresh_token, supabaseAdmin, account.id);
-    }
+    const google = { clientId: Deno.env.get("GOOGLE_CLIENT_ID")!, clientSecret: Deno.env.get("GOOGLE_CLIENT_SECRET")! };
+    let accessToken = await gmailAccessToken(supabaseAdmin, account, google);
 
     const body = await req.json().catch(() => ({}));
     const maxResults = body.max_results || 50;
@@ -106,7 +101,7 @@ Deno.serve(withSentry("gmail-sync", async (req) => {
 
     // If we got 401 on first try, refresh and retry
     if (emails === null && account.refresh_token) {
-      accessToken = await refreshAccessToken(account.refresh_token, supabaseAdmin, account.id);
+      accessToken = await gmailAccessToken(supabaseAdmin, account, google, fetch, true);
       const retryEmails = await fetchGmailMessages(accessToken, account, userId, supabaseAdmin, maxResults);
       if (retryEmails === null) {
         return new Response(JSON.stringify({ error: "Gmail API error after token refresh" }), {
@@ -146,7 +141,7 @@ Deno.serve(withSentry("gmail-sync", async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    if (err instanceof ReconnectRequiredError) {
+    if (err instanceof GmailReconnectRequired) {
       return new Response(JSON.stringify({
         error: "Gmail-forbindelsen er udløbet. Forbind Gmail igen. / The Gmail connection has expired. Reconnect Gmail.",
         code: "GMAIL_RECONNECT_REQUIRED",
@@ -159,45 +154,6 @@ Deno.serve(withSentry("gmail-sync", async (req) => {
   }
 }));
 
-class ReconnectRequiredError extends Error {
-  constructor() { super("GMAIL_RECONNECT_REQUIRED"); }
-}
-
-async function refreshAccessToken(refreshToken: string, supabaseAdmin: SupabaseClient, accountId: string): Promise<string> {
-  const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
-  const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
-
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: GOOGLE_CLIENT_ID,
-      client_secret: GOOGLE_CLIENT_SECRET,
-      refresh_token: refreshToken,
-      grant_type: "refresh_token",
-    }),
-  });
-
-  const data = await res.json();
-  if (data.error) {
-    if (data.error === "invalid_grant") {
-      // The refresh token was revoked or expired (Google expires them after
-      // 7 days while the OAuth app is in "Testing"). No retry can fix that —
-      // flag the account so the UI asks the user to reconnect.
-      await supabaseAdmin.from("email_accounts").update({ status: "reconnect_required" }).eq("id", accountId);
-      throw new ReconnectRequiredError();
-    }
-    throw new Error(`Token refresh failed: ${data.error}`);
-  }
-
-  const expiresAt = new Date(Date.now() + data.expires_in * 1000).toISOString();
-  await supabaseAdmin
-    .from("email_accounts")
-    .update({ access_token: data.access_token, token_expires_at: expiresAt })
-    .eq("id", accountId);
-
-  return data.access_token;
-}
 
 async function fetchGmailMessages(accessToken: string, account: EmailAccount, userId: string, supabaseAdmin: SupabaseClient, maxResults: number): Promise<SyncedEmail[] | null> {
   let allMessageIds: GmailMessageId[] = [];
@@ -393,7 +349,7 @@ async function aiPrioritize(emails: SyncedEmail[], supabaseAdmin: SupabaseClient
   ).join("\n---\n");
 
   try {
-    const aiRes = await fetch(ai.url, {
+    const aiRes = await budgetedFetch(supabaseAdmin, companyId, "email-prioritizer")(ai.url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${ai.apiKey}`,

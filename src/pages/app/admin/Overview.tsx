@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { getLocaleFromPath } from '@/lib/i18n';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -123,7 +124,7 @@ export default function AdminOverviewPage() {
     if (isSystemAdmin) { loadAll(); loadHealth(); }
   }, [isSystemAdmin, loadAll, loadHealth]);
 
-  if (!authLoading && !isSystemAdmin) return <Navigate to="/app" replace />;
+  if (!authLoading && !isSystemAdmin) return <Navigate to={`/${getLocaleFromPath()}/app/dashboard`} replace />;
 
   const toggleCompany = async (companyId: string, currentDisabled: boolean) => {
     if (!isSystemAdmin) return;

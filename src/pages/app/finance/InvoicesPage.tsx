@@ -1,6 +1,7 @@
+import { sumByCurrency, withOtherCurrencies } from '@/lib/money';
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { useInvoices, useCreateInvoice, useUpdateInvoiceStatus, useBulkMarkInvoicesSent, useDeleteInvoice, useCustomers, useCreateCustomer, useCompanyInfo, useCreateInvoiceCheckout, usePayments, type InvoiceLine, type InvoiceWithCustomer, type Company } from '@/hooks/api/useFinance';
+import { useInvoices, useCreateInvoice, useUpdateInvoiceStatus, useBulkMarkInvoicesSent, useDeleteInvoice, useCustomers, useCreateCustomer, useCompanyInfo, useCreateInvoiceCheckout, usePayments, sumReceived, type InvoiceLine, type InvoiceWithCustomer, type Company } from '@/hooks/api/useFinance';
 import { duplicateCustomerMessage, type LookupCompany } from '@/lib/companyLookup';
 import { useCompanyAutofill } from '@/hooks/useCompanyLookup';
 import { CvrLookupField } from '@/components/shared/CvrLookupField';
@@ -8,6 +9,7 @@ import { useModuleAvailability, useSyncFinancePayments } from '@/hooks/api/useIn
 import { useGmailAccount, useConnectGmail, useSendEmail } from '@/hooks/api/useEmail';
 import { supabase } from '@/integrations/supabase/client';
 import { uploadInvoicePdf } from '@/lib/invoiceEmail';
+import { openCheckout } from '@/lib/openCheckout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,9 +45,11 @@ import { generateInvoicePdf, downloadPdf, getTemplateOptions, type InvoiceTempla
 import type { Tables } from '@/integrations/supabase/types';
 import { getErrorMessage } from '@/lib/errors';
 import { reportError } from '@/lib/sentry';
-import { dateLocaleTag, t3, tl } from '@/lib/inlineI18n';
+import { dateLocaleTag, t3, tl, tx } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
 import { isInvoicePastDue } from '@/lib/invoiceStatus';
+import { roundOre, invoiceTotals, linesIncludeVat, sameAmounts, withLineTotals } from '@/lib/invoiceMath';
+import { useQueryClient } from '@tanstack/react-query';
 
 type Lead = LeadWithOwner;
 
@@ -65,10 +69,10 @@ function getVatInfo(country: string, customerType: string): { rate: number; note
 }
 
 function useFormatCurrency() {
-  return useCallback((amount: number) => formatDocumentAmount(amount), []);
+  return useCallback((amount: number, currency?: string) => formatDocumentAmount(amount, currency), []);
 }
 
-function buildPdfData(invoice: InvoiceWithCustomer, company: Company | null | undefined, formatCurrency: (n: number) => string, locale: string, statusLabels: Record<string, string>): InvoicePdfData {
+function buildPdfData(invoice: InvoiceWithCustomer, company: Company | null | undefined, formatCurrency: (n: number, currency?: string) => string, locale: string, statusLabels: Record<string, string>): InvoicePdfData {
   return {
     invoiceNumber: invoice.invoice_number,
     issuedAt: invoice.issued_at,
@@ -91,12 +95,11 @@ function buildPdfData(invoice: InvoiceWithCustomer, company: Company | null | un
     total: Number(invoice.amount),
     vatNote: invoice.vat_note || '',
     notes: invoice.notes || '',
-    formatCurrency,
+    formatCurrency: (n: number) => formatCurrency(n, invoice.currency),
     locale,
   };
 }
 
-const roundOre = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 // Without a due date an invoice can never become "overdue", so default to
 // the usual Danish 14 days net when none is picked.
 const defaultDueDate = () => {
@@ -106,6 +109,8 @@ const defaultDueDate = () => {
 };
 
 export default function InvoicesPage() {
+  const [confirmPaid, setConfirmPaid] = useState<InvoiceWithCustomer | null>(null);
+  const queryClient = useQueryClient();
   const { t, locale } = useI18n();
   const navigate = useNavigate();
   const formatCurrency = useFormatCurrency();
@@ -195,6 +200,9 @@ export default function InvoicesPage() {
   const { data, isLoading, error } = useInvoices();
   const { data: allDeals } = useDeals();
   const { data: allPayments } = usePayments();
+  // "Mark as paid" books only what is still owed.
+  const owedOn = (inv: InvoiceWithCustomer) =>
+    Math.max(0, roundOre(Number(inv.amount) - sumReceived((allPayments ?? []).filter((p) => p.invoice_id === inv.id))));
   const { data: customers, refetch: refetchCustomers } = useCustomers();
   const { data: company, refetch: refetchCompany } = useCompanyInfo();
   const createInvoice = useCreateInvoice();
@@ -229,7 +237,8 @@ export default function InvoicesPage() {
       const { error: uploadErr } = await supabase.storage.from('company-logos').upload(path, file, { upsert: true });
       if (uploadErr) throw uploadErr;
       const { data: urlData } = supabase.storage.from('company-logos').getPublicUrl(path);
-      await supabase.from('companies').update({ logo_url: urlData.publicUrl }).eq('id', company.id);
+      const { error: saveErr } = await supabase.from('companies').update({ logo_url: urlData.publicUrl }).eq('id', company.id).select('id').single();
+      if (saveErr) throw saveErr;
       refetchCompany();
       toast.success(t('pages.invoices.logoUploaded'));
     } catch {
@@ -268,13 +277,27 @@ export default function InvoicesPage() {
     }
   };
 
+  // The ref blocks a second click that arrives before the button re-renders.
+  const checkoutOpening = useRef(false);
+  const openStripeCheckout = async (invoiceId: string) => {
+    if (checkoutOpening.current) return;
+    checkoutOpening.current = true;
+    try {
+      await openCheckout(async () => (await createCheckout.mutateAsync(invoiceId)).checkout_url);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      checkoutOpening.current = false;
+    }
+  };
+
   const openEmailDialog = (invoice: InvoiceWithCustomer) => {
     const customerEmail = invoice.customers?.email || '';
     if (!customerEmail) { toast.error(t('pages.invoices.noCustomerEmail')); return; }
     setEmailTo(customerEmail);
     const companyName = company?.name || 'Company';
     setEmailSubject(t('pages.invoices.emailSubjectDefault').replace('{{invoiceNo}}', invoice.invoice_number).replace('{{company}}', companyName));
-    setEmailMessage(t('pages.invoices.emailMessageDefault').replace('{{invoiceNo}}', invoice.invoice_number).replace('{{amount}}', formatCurrency(Number(invoice.amount))).replace('{{dueDate}}', invoice.due_date ? new Date(invoice.due_date).toLocaleDateString(dateLocaleTag()) : '–').replace('{{company}}', companyName));
+    setEmailMessage(t('pages.invoices.emailMessageDefault').replace('{{invoiceNo}}', invoice.invoice_number).replace('{{amount}}', formatCurrency(Number(invoice.amount), invoice.currency)).replace('{{dueDate}}', invoice.due_date ? new Date(invoice.due_date).toLocaleDateString(dateLocaleTag()) : '–').replace('{{company}}', companyName));
     setEmailDialogInvoice(invoice);
   };
 
@@ -317,7 +340,9 @@ export default function InvoicesPage() {
   // status that is never set — otherwise overdue invoices would be invisible here.
   const isOverdue = (inv: { status: string; due_date?: string | null }) =>
     isInvoicePastDue(inv);
-  const effStatus = (inv: { status: string; due_date?: string | null }) => (isOverdue(inv) ? 'overdue' : inv.status);
+  // A stored 'overdue' with a due date still ahead is only 'sent'.
+  const effStatus = (inv: { status: string; due_date?: string | null }) =>
+    (isOverdue(inv) ? 'overdue' : inv.status === 'overdue' && inv.due_date ? 'sent' : inv.status);
 
   const searchFiltered = invoices.filter(inv =>
     inv.invoice_number.toLowerCase().includes(search.toLowerCase()) ||
@@ -346,8 +371,10 @@ export default function InvoicesPage() {
 
   const handleBulkMarkSent = async () => {
     try {
-      await bulkMarkSent.mutateAsync(Array.from(selectedIds));
-      toast.success(t('pages.invoices.markedSent'));
+      const requested = selectedIds.size;
+      const updated = await bulkMarkSent.mutateAsync(Array.from(selectedIds));
+      if (updated < requested) toast.warning(tx(`${updated} af ${requested} blev markeret som sendt. Kun kladder kan markeres.`, `${updated} of ${requested} were marked as sent. Only drafts can be marked.`));
+      else toast.success(t('pages.invoices.markedSent'));
       clearSelection();
     } catch { toast.error(t('common.error')); }
   };
@@ -361,10 +388,7 @@ export default function InvoicesPage() {
   // All money is rounded to øre (2 decimals) so stored subtotal + vat_amount
   // always equals amount — previously vat_amount was saved unrounded
   // (e.g. 24.9975) and drifted from the total in exports/accounting sync.
-  const lineSubtotal = roundOre(lines.reduce((s, l) => s + l.total, 0));
-  const subtotal = roundOre(priceMode === 'incl' ? lineSubtotal / (1 + vatInfo.rate / 100) : lineSubtotal);
-  const vatAmount = roundOre(subtotal * (vatInfo.rate / 100));
-  const totalAmount = roundOre(subtotal + vatAmount);
+  const { lineSum: lineSubtotal, subtotal, vatAmount, total: totalAmount } = invoiceTotals(lines, vatInfo.rate, priceMode === 'incl');
 
   const updateLine = (index: number, field: keyof InvoiceLine, value: string | number) => {
     const updated = [...lines];
@@ -419,8 +443,8 @@ export default function InvoicesPage() {
 
   const invoiceStats = useMemo(() => ({
     total: invoices.length,
-    paid: invoices.filter(i => i.status === 'paid').reduce((s, i) => s + Number(i.amount), 0),
-    totalAmount: invoices.reduce((s, i) => s + Number(i.amount), 0),
+    paid: sumByCurrency(invoices.filter(i => i.status === 'paid'), i => i.amount, i => i.currency),
+    totalAmount: sumByCurrency(invoices, i => i.amount, i => i.currency),
     overdue: invoices.filter(isOverdue).length,
   }), [invoices]);
 
@@ -801,8 +825,8 @@ export default function InvoicesPage() {
         <WorkspaceGradientSurface className="p-4">
           <div className="grid gap-3 md:grid-cols-4">
             <WorkspaceTile label={t('pages.invoices.totalInvoices')} value={invoiceStats.total} active />
-            <WorkspaceTile label={t('pages.invoices.paid')} value={formatCurrency(invoiceStats.paid)} />
-            <WorkspaceTile label={t('pages.invoices.totalAmount')} value={formatCurrency(invoiceStats.totalAmount)} />
+            <WorkspaceTile label={t('pages.invoices.paid')} value={withOtherCurrencies(formatCurrency(invoiceStats.paid.dkk), invoiceStats.paid.dkk, invoiceStats.paid.other)} />
+            <WorkspaceTile label={t('pages.invoices.totalAmount')} value={withOtherCurrencies(formatCurrency(invoiceStats.totalAmount.dkk), invoiceStats.totalAmount.dkk, invoiceStats.totalAmount.other)} />
             <WorkspaceTile label={t('pages.invoices.overdue')} value={invoiceStats.overdue} />
           </div>
         </WorkspaceGradientSurface>
@@ -891,24 +915,19 @@ export default function InvoicesPage() {
                 </TableCell>
                 <TableCell className="font-mono font-medium">{invoice.invoice_number}</TableCell>
                 <TableCell>{invoice.customers?.name || '–'}</TableCell>
-                <TableCell className="text-right">{formatCurrency(Number(invoice.subtotal || 0))}</TableCell>
-                <TableCell className="text-right">{formatCurrency(Number(invoice.vat_amount || 0))}</TableCell>
-                <TableCell className="text-right font-medium">{formatCurrency(Number(invoice.amount))}</TableCell>
+                <TableCell className="text-right">{formatCurrency(Number(invoice.subtotal || 0), invoice.currency)}</TableCell>
+                <TableCell className="text-right">{formatCurrency(Number(invoice.vat_amount || 0), invoice.currency)}</TableCell>
+                <TableCell className="text-right font-medium">{formatCurrency(Number(invoice.amount), invoice.currency)}</TableCell>
                 <TableCell><StatusBadge status={effStatus(invoice)} label={statusLabels[effStatus(invoice)]} /></TableCell>
                 <TableCell className="text-muted-foreground">{invoice.issued_at ? new Date(invoice.issued_at).toLocaleDateString(dateLocaleTag()) : '–'}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1" onClick={e => e.stopPropagation()}>
                     {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
-                      <Button variant="ghost" size="icon" title={tl(locale, 'Åbn Stripe-betaling', 'Open Stripe payment')} onClick={async () => {
-                        try {
-                          const checkout = await createCheckout.mutateAsync(invoice.id);
-                          window.open(checkout.checkout_url, '_blank', 'noopener,noreferrer');
-                        } catch (error) { toast.error(getErrorMessage(error)); }
-                      }}>
+                      <Button variant="ghost" size="icon" title={tl(locale, 'Åbn Stripe-betaling', 'Open Stripe payment')} disabled={createCheckout.isPending} onClick={() => openStripeCheckout(invoice.id)}>
                         <ExternalLink className="h-4 w-4" />
                       </Button>
                     )}
-                    {invoice.status !== 'paid' && (
+                    {invoice.status !== 'paid' && invoice.status !== 'cancelled' && (
                       // Registers a payment for the full remaining amount, so ask
                       // first — it used to happen on a single stray click, even
                       // on drafts that were never sent.
@@ -922,12 +941,12 @@ export default function InvoicesPage() {
                           <AlertDialogHeader>
                             <AlertDialogTitle>{t('pages.invoices.confirmMarkPaidTitle')}</AlertDialogTitle>
                             <AlertDialogDescription>
-                              {t('pages.invoices.confirmMarkPaidDesc')} ({invoice.invoice_number} · {formatCurrency(Number(invoice.amount))}){invoice.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
+                              {t('pages.invoices.confirmMarkPaidDesc')} ({invoice.invoice_number} · {allPayments ? formatCurrency(owedOn(invoice), invoice.currency) : '…'}){invoice.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
                             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-                            <AlertDialogAction onClick={async () => {
+                            <AlertDialogAction disabled={!allPayments} onClick={async () => {
                               try { await updateStatus.mutateAsync({ id: invoice.id, status: 'paid' }); toast.success(t3('Markeret som betalt', 'Marked as paid', 'Als bezahlt markiert')); } catch { toast.error(t('common.error')); }
                             }}>{t('profile.markAsPaid')}</AlertDialogAction>
                           </AlertDialogFooter>
@@ -940,9 +959,9 @@ export default function InvoicesPage() {
                     <Button variant="ghost" size="icon" title={t('pages.invoices.generatePdf')} onClick={() => handleDownloadPdf(invoice)}>
                       <Download className="h-4 w-4" />
                     </Button>
-                    {/* A paid (booked) invoice must not be deleted — bookkeeping
-                        rules require it to be credited/voided instead. */}
-                    {invoice.status !== 'paid' && (
+                    {/* An issued invoice is an accounting record: only drafts
+                        can be deleted, the rest are cancelled or credited. */}
+                    {invoice.status === 'draft' && (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button variant="ghost" size="icon" title={t('common.delete') || 'Slet'} className="text-muted-foreground hover:text-destructive">
@@ -1041,6 +1060,29 @@ export default function InvoicesPage() {
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={!!confirmPaid} onOpenChange={(open) => { if (!open) setConfirmPaid(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('pages.invoices.confirmMarkPaidTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('pages.invoices.confirmMarkPaidDesc')} ({confirmPaid?.invoice_number} · {confirmPaid && allPayments ? formatCurrency(owedOn(confirmPaid), confirmPaid.currency) : '…'}){confirmPaid?.status === 'draft' ? ' — ' + t('pages.invoices.confirmMarkPaidDraft') : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction disabled={!allPayments} onClick={async () => {
+              const invoice = confirmPaid;
+              if (!invoice) return;
+              try {
+                await updateStatus.mutateAsync({ id: invoice.id, status: 'paid' });
+                setSelectedInvoice(current => current && current.id === invoice.id ? { ...current, status: 'paid' } : current);
+                toast.success(t3('Markeret som betalt', 'Marked as paid', 'Als bezahlt markiert'));
+              } catch { toast.error(t('common.error')); }
+            }}>{t('profile.markAsPaid')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Invoice detail Sheet with edit */}
       <Sheet open={!!selectedInvoice} onOpenChange={(open) => { if (!open) { setSelectedInvoice(null); setEditingInvoice(null); } }}>
         <SheetContent className="sm:max-w-lg overflow-y-auto">
@@ -1056,8 +1098,10 @@ export default function InvoicesPage() {
                 {/* Status & actions */}
                 <div className="flex items-center gap-3">
                   <StatusBadge status={effStatus(selectedInvoice)} label={statusLabels[effStatus(selectedInvoice)]} />
-                  {selectedInvoice.status !== 'paid' && (
-                    <Select value={selectedInvoice.status} onValueChange={async (v) => {
+                  {selectedInvoice.status !== 'paid' && selectedInvoice.status !== 'cancelled' && (
+                    <Select value={effStatus(selectedInvoice)} onValueChange={async (v) => {
+                      // Marking paid registers a payment: same confirmation as in the list.
+                      if (v === 'paid') { setConfirmPaid(selectedInvoice); return; }
                       try {
                         await updateStatus.mutateAsync({ id: selectedInvoice.id, status: v });
                         setSelectedInvoice({ ...selectedInvoice, status: v as InvoiceWithCustomer['status'] });
@@ -1066,10 +1110,10 @@ export default function InvoicesPage() {
                     }}>
                       <SelectTrigger className="w-32 h-8 text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="draft">{statusLabels.draft}</SelectItem>
+                        {selectedInvoice.status === 'draft' && <SelectItem value="draft">{statusLabels.draft}</SelectItem>}
                         <SelectItem value="sent">{statusLabels.sent}</SelectItem>
                         <SelectItem value="paid">{statusLabels.paid}</SelectItem>
-                        <SelectItem value="overdue">{statusLabels.overdue}</SelectItem>
+                        {effStatus(selectedInvoice) === 'overdue' && <SelectItem value="overdue">{statusLabels.overdue}</SelectItem>}
                         <SelectItem value="cancelled">{statusLabels.cancelled}</SelectItem>
                       </SelectContent>
                     </Select>
@@ -1121,7 +1165,7 @@ export default function InvoicesPage() {
                     {((selectedInvoice.lines as unknown as InvoiceLine[]) || []).map((l, i) => (
                       <div key={i} className="flex justify-between text-sm py-1.5 border-b border-border/50 last:border-0">
                         <span>{l.description} <span className="text-muted-foreground">×{l.quantity}</span></span>
-                        <span className="font-medium">{formatCurrency(l.total)}</span>
+                        <span className="font-medium">{formatCurrency(l.total, selectedInvoice.currency)}</span>
                       </div>
                     ))}
                   </div>
@@ -1131,12 +1175,12 @@ export default function InvoicesPage() {
 
                 {/* Totals */}
                 <div className="space-y-1.5 text-sm">
-                  <div className="flex justify-between"><span className="text-muted-foreground">{t('pages.invoices.subtotal')}</span><span>{formatCurrency(Number(selectedInvoice.subtotal || 0))}</span></div>
-                  <div className="flex justify-between"><span className="text-muted-foreground">{t('pages.invoices.vatAmount')} ({selectedInvoice.vat_rate || 0}%)</span><span>{formatCurrency(Number(selectedInvoice.vat_amount || 0))}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">{t('pages.invoices.subtotal')}</span><span>{formatCurrency(Number(selectedInvoice.subtotal || 0), selectedInvoice.currency)}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">{t('pages.invoices.vatAmount')} ({selectedInvoice.vat_rate || 0}%)</span><span>{formatCurrency(Number(selectedInvoice.vat_amount || 0), selectedInvoice.currency)}</span></div>
                   {selectedInvoice.vat_note && <p className="text-xs text-muted-foreground italic">{selectedInvoice.vat_note}</p>}
                   <div className="flex justify-between font-bold text-base text-primary pt-2 border-t border-border">
                     <span>{t('pages.invoices.totalInclVat')}</span>
-                    <span>{formatCurrency(Number(selectedInvoice.amount))}</span>
+                    <span>{formatCurrency(Number(selectedInvoice.amount), selectedInvoice.currency)}</span>
                   </div>
                 </div>
 
@@ -1164,7 +1208,7 @@ export default function InvoicesPage() {
                         {invoicePayments.map((p) => (
                           <div key={p.id} className="flex items-center gap-2 text-sm">
                             <CreditCard className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                            <span className="flex-1">{formatCurrency(Number(p.amount))}</span>
+                            <span className="flex-1">{formatCurrency(Number(p.amount), selectedInvoice.currency)}</span>
                             <span className="text-xs text-muted-foreground">{p.paid_at ? new Date(p.paid_at).toLocaleDateString(dateLocaleTag()) : '–'}</span>
                             <StatusBadge status={p.status} />
                           </div>
@@ -1180,7 +1224,7 @@ export default function InvoicesPage() {
                     <Button variant="outline" className="flex-1" onClick={() => {
                       setEditingInvoice({
                         ...selectedInvoice,
-                        editLines: [...((selectedInvoice.lines as unknown as InvoiceLine[]) || [])],
+                        editLines: withLineTotals((selectedInvoice.lines as unknown as InvoiceLine[]) || []),
                         editDueDate: selectedInvoice.due_date || '',
                         editNotes: selectedInvoice.notes || '',
                       });
@@ -1252,24 +1296,26 @@ export default function InvoicesPage() {
                     setSavingEdit(true);
                     try {
                       const editLines = editingInvoice.editLines;
-                      const editSubtotal = roundOre(editLines.reduce((s, l) => s + l.total, 0));
-                      const editVatRate = editingInvoice.vat_rate || 25;
-                      const editVatAmount = roundOre(editSubtotal * (editVatRate / 100));
-                      const editTotal = roundOre(editSubtotal + editVatAmount);
+                      if (editLines.length === 0 || editLines.some(l => !l.description?.trim() || !(l.total >= 0)) || !(editLines.reduce((s, l) => s + l.total, 0) > 0)) { toast.error(t('pages.invoices.lineInvalid')); return; }
+                      const editVatRate = editingInvoice.vat_rate ?? 25;
+                      const inclusive = linesIncludeVat({ ...editingInvoice, lines: withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []) });
+                      const totals = invoiceTotals(editLines, editVatRate, inclusive);
 
                       const { error } = await supabase.from('invoices').update({
-                        lines: editLines as unknown as Tables<'invoices'>['lines'],
-                        subtotal: editSubtotal,
-                        vat_amount: editVatAmount,
-                        amount: editTotal,
+                        // Untouched lines are not rewritten: someone else may have changed them.
+                        ...(JSON.stringify(editLines) === JSON.stringify(withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []))
+                          ? {} : { lines: editLines as unknown as Tables<'invoices'>['lines'] }),
+                        // A note or date edit must not move the agreed price by rounding.
+                        ...(sameAmounts(editLines, withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []))
+                          ? {} : { subtotal: totals.subtotal, vat_amount: totals.vatAmount, amount: totals.total }),
                         due_date: editingInvoice.editDueDate || defaultDueDate(),
                         notes: editingInvoice.editNotes || null,
-                      }).eq('id', editingInvoice.id);
+                      }).eq('id', editingInvoice.id).eq('status', 'draft').select('id').single();
                       if (error) throw error;
                       toast.success(t('common.saved') || 'Gemt');
                       setEditingInvoice(null);
                       setSelectedInvoice(null);
-                      window.location.reload();
+                      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
                     } catch (err) {
                       toast.error(getErrorMessage(err) || t('common.error'));
                     } finally {

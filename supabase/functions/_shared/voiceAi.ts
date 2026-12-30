@@ -1,3 +1,4 @@
+import { budgetedFetch } from "./aiBudget.ts";
 import { getCompanyAI } from "./aiConnection.ts";
 import type { AskAi } from "./voiceReceptionist.ts";
 
@@ -7,7 +8,7 @@ export function askCompanyAi(db: any, companyId: string): AskAi {
   return async (system, user) => {
     const ai = await getCompanyAI(db, companyId);
     if (!ai) return null;
-    const res = await fetch(ai.url, {
+    const res = await budgetedFetch(db, companyId, "voice-agent")(ai.url, {
       method: "POST",
       headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({

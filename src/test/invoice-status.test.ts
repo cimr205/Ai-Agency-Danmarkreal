@@ -60,7 +60,7 @@ describe('isInvoicePastDue', () => {
 
 describe('invoicedInYear (client "Omsat i år")', () => {
   it('the live repro: one unsent draft of 4.629,38 is not revenue', () => {
-    expect(invoicedInYear([inv('draft', 4629.38)], 2026)).toBe(0);
+    expect(invoicedInYear([inv('draft', 4629.38)], 2026).dkk).toBe(0);
   });
 
   it('counts only issued invoices of the requested year', () => {
@@ -72,16 +72,16 @@ describe('invoicedInYear (client "Omsat i år")', () => {
       inv('overdue', 500),
       inv('sent', 999, { issued_at: '2025-06-01T00:00:00Z', created_at: '2025-06-01T00:00:00Z' }),
     ];
-    expect(invoicedInYear(rows, 2026)).toBe(4750);
+    expect(invoicedInYear(rows, 2026).dkk).toBe(4750);
   });
 
   it('falls back to created_at when issued_at is missing and accepts string amounts', () => {
-    expect(invoicedInYear([{ status: 'sent', amount: '120.50', created_at: '2026-03-01T00:00:00Z', issued_at: null }], 2026)).toBe(120.5);
+    expect(invoicedInYear([{ status: 'sent', amount: '120.50', created_at: '2026-03-01T00:00:00Z', issued_at: null }], 2026).dkk).toBe(120.5);
   });
 
   it('a draft that is later sent starts counting', () => {
     const draft = inv('draft', 100);
-    expect(invoicedInYear([draft], 2026)).toBe(0);
-    expect(invoicedInYear([{ ...draft, status: 'sent' }], 2026)).toBe(100);
+    expect(invoicedInYear([draft], 2026).dkk).toBe(0);
+    expect(invoicedInYear([{ ...draft, status: 'sent' }], 2026).dkk).toBe(100);
   });
 });

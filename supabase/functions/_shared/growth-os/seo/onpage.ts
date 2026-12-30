@@ -1,6 +1,8 @@
 // onpage-seo-audit@1.0.0: deterministic checks over one public page.
 // Pure functions + a guarded fetch; no DOM library (edge runtime has none).
 
+import { dnsGuardedFetch } from "../../safeFetch.ts";
+
 export type CheckStatus = "pass" | "warn" | "fail";
 export interface SeoCheck { id: string; status: CheckStatus; value: string | number | boolean | null; expected: string }
 export interface PageFetch { url: string; finalUrl: string; status: number; contentType: string; bytes: number; ms: number; html: string }
@@ -31,7 +33,7 @@ export function isPublicHttpUrl(raw: string): { ok: true; url: URL } | { ok: fal
   return { ok: true, url };
 }
 
-export async function fetchPublicPage(raw: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<PageFetch> {
+export async function fetchPublicPage(raw: string, fetchFn: typeof fetch = dnsGuardedFetch, now: () => number = Date.now): Promise<PageFetch> {
   let current = raw;
   const started = now();
   for (let hop = 0; hop <= 5; hop++) {

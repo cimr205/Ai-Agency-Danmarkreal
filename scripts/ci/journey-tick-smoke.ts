@@ -56,7 +56,7 @@ assert(first?.status === 401, "a caller without the scheduler secret is refused"
 const run = randomBytes(3).toString("hex");
 const user = await must(db.auth.admin.createUser({ email: `tick-${run}@e2e.test`, password: `E2e-${randomBytes(9).toString("base64url")}`, email_confirm: true }));
 const ownerId = user.user!.id;
-const company = await must(db.from("companies").insert({ name: `E2E tick ${run}` }).select("id").single());
+const company = await must(db.from("companies").insert({ name: `E2E tick ${run}`, trial_ends_at: new Date(Date.now() + 86_400_000).toISOString() }).select("id").single());
 await must(db.from("profiles").update({ company_id: company.id }).eq("user_id", ownerId));
 await db.from("user_roles").delete().eq("user_id", ownerId);
 await must(db.from("user_roles").insert({ user_id: ownerId, role: "owner", company_id: company.id }));

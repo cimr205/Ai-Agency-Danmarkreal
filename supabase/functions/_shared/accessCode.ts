@@ -8,12 +8,26 @@ export async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Parses the ACCESS_CODE_SHA256 secret: comma/whitespace separated hex hashes. */
+export interface CodeLimit { maxCompanies: number | null; expiresAt: number | null }
+
+// "hash", "hash:maxCompanies" or "hash:maxCompanies:YYYY-MM-DD" (either part may
+// be empty). A plain hash has no limit.
+const ENTRY = /^([0-9a-f]{64})(?::([0-9]*))?(?::(\d{4}-\d{2}-\d{2}))?$/;
+const entries = (secret: string | undefined) =>
+  (secret ?? "").split(/[\s,]+/).map((e) => ENTRY.exec(e.trim().toLowerCase())).filter((m): m is RegExpExecArray => !!m);
+
+/** Parses the ACCESS_CODE_SHA256 secret: comma/whitespace separated entries. */
 export function parseCodeHashes(secret: string | undefined): string[] {
-  return (secret ?? "")
-    .split(/[\s,]+/)
-    .map((h) => h.trim().toLowerCase())
-    .filter((h) => /^[0-9a-f]{64}$/.test(h));
+  return entries(secret).map((m) => m[1]);
+}
+
+/** The limit of one matched code. It expires at the end of its date (UTC). */
+export function codeLimit(secret: string | undefined, hash: string): CodeLimit {
+  const m = entries(secret).find((e) => e[1] === hash);
+  return {
+    maxCompanies: m?.[2] ? Number(m[2]) : null,
+    expiresAt: m?.[3] ? Date.parse(`${m[3]}T23:59:59.999Z`) : null,
+  };
 }
 
 function constantTimeEqual(a: string, b: string): boolean {

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- hand-written fakes for the database client */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { unsubscribeRecipient } from '../../supabase/functions/email-track/unsubscribe.ts';
@@ -16,6 +17,7 @@ function fakeDb(opts: { failSuppression?: number; failLookup?: boolean } = {}) {
       let patch: Row | null = null;
       const chain = {
         select: () => chain,
+        limit: () => chain,
         eq: (c: string, v: unknown) => { filters.push((r) => r[c] === v); return chain; },
         is: (c: string, v: unknown) => { filters.push((r) => (r[c] ?? null) === v); return chain; },
         update: (p: Row) => { patch = p; return chain; },
@@ -94,4 +96,32 @@ it('the worker normalizes like the Postgres generated column (spaces only)', () 
   expect(normalize('  Ane@Firma.DK ')).toBe('ane@firma.dk');
   expect(normalize('ane@firma.dk\t')).toBe('ane@firma.dk\t');
   expect(normalize('ane@firma.dk\u00a0')).toBe('ane@firma.dk\u00a0');
+});
+
+describe('unsubscribe link of a deleted recipient (DATA-6)', () => {
+  it('still suppresses the address the delivery went to', async () => {
+    const suppression: Row[] = [];
+    const db = {
+      from: (table: string) => {
+        let column = '';
+        const chain: any = {
+          select: () => chain, limit: () => chain,
+          eq: (c: string) => { column = c; return chain; },
+          maybeSingle: async () => ({ data: table === 'email_delivery_jobs' && column === 'payload->>deleted_recipient_id' ? { company_id: 'co', recipient_email: 'ane@firma.dk' } : null, error: null }),
+          upsert: async (row: Row) => { suppression.push(row); return { error: null }; },
+        };
+        return chain;
+      },
+      rpc: async () => ({ error: null }),
+    };
+    expect(await unsubscribeRecipient(db, R1)).toBe('unsubscribed');
+    expect(suppression[0]).toMatchObject({ company_id: 'co', email: 'ane@firma.dk' });
+  });
+});
+
+it('the campaign worker renews its lease before sending (DB-3)', () => {
+  const src = readFileSync('supabase/functions/process-campaign-email-jobs/index.ts', 'utf-8');
+  const renew = src.indexOf("rpc('renew_email_delivery_lease'");
+  expect(renew).toBeGreaterThan(-1);
+  expect(renew).toBeLessThan(src.indexOf('messages/send'));
 });

@@ -1,10 +1,12 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { normalizePhoneNumber } from "../_shared/normalizePhone.ts";
 import { constantTimeEqual } from "../_shared/providerSignatures.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 import { guardedGet } from "../_shared/growth-os/seo/site-audit.ts";
+import { dnsGuardedFetch } from "../_shared/safeFetch.ts";
 import {
   buildSearchQueries,
   classifyEmailType,
@@ -319,7 +321,7 @@ async function scrapeWebsite(baseUrl: string, country: string): Promise<ScrapedD
   // through the shared SSRF guard.
   const getPage = async (url: string) => {
     const res = await guardedGet(url, {
-      fetch, now: Date.now, timeoutMs: 4000,
+      fetch: dnsGuardedFetch, now: Date.now, timeoutMs: 4000,
       userAgent: "AIAgencyDanmark-LeadResearch/1.0 (+https://www.aiagencydanmark.dk)",
     });
     return res.status === 200 && res.body ? { url, html: res.body.slice(0, 400_000) } : null;
@@ -1139,7 +1141,7 @@ async function runPipeline(
       await updateProgress(5, "AI analyserer søgning og udvider med relaterede brancher...");
       const niche = typeof filters.niche === "string" ? filters.niche.trim() : "";
       const cleanQuery = [normalizeUserQuery(query), niche].filter(Boolean).join(" ");
-      const expansion = await expandQueryWithRetry(cleanQuery, await getCompanyAI(supabase, companyId));
+      const expansion = await expandQueryWithRetry(cleanQuery, await getCompanyAI(supabase, companyId), budgetedFetch(supabase, companyId, "lead-search"));
       queryVariants = expansion.variants;
       // Only the code and the count: searches can hold personal data.
       console.log(`Query expansion: reason=${expansion.reason} variants=${queryVariants.length} attempts=${expansion.attempts}`);

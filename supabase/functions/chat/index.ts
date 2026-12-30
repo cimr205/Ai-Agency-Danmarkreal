@@ -1,6 +1,7 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
+import { AI_BUDGET_HEADER, AI_BUDGET_MESSAGE, budgetedFetch } from "../_shared/aiBudget.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -55,7 +56,7 @@ serve(withSentry("chat", async (req) => {
     const LOVABLE_API_KEY = (Deno.env.get("AI_GATEWAY_API_KEY") ?? Deno.env.get("LOVABLE_API_KEY"));
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
-    const response = await fetch((Deno.env.get("AI_GATEWAY_URL") ?? "https://ai.gateway.lovable.dev/v1/chat/completions"), {
+    const response = await budgetedFetch(supabase, profile.company_id, "chat")((Deno.env.get("AI_GATEWAY_URL") ?? "https://ai.gateway.lovable.dev/v1/chat/completions"), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${LOVABLE_API_KEY}`,
@@ -94,6 +95,11 @@ Svar altid på dansk medmindre brugeren skriver på et andet sprog. Vær konkret
     });
 
     if (!response.ok) {
+      if (response.headers.get(AI_BUDGET_HEADER)) {
+        return new Response(JSON.stringify({ error: AI_BUDGET_MESSAGE }), {
+          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
       if (response.status === 429) {
         return new Response(JSON.stringify({ error: "Rate limit nået. Prøv igen om lidt." }), {
           status: 429,

@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import type { Database, Tables } from '@/integrations/supabase/types';
+import type { Tables } from '@/integrations/supabase/types';
+import { allRows } from '@/lib/allRows';
 
 type DealStage = string;
 
@@ -10,11 +11,12 @@ export function useDeals() {
   return useQuery({
     queryKey: ['deals'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await allRows((from, to) => supabase
         .from('deals')
         .select('*, customers!deals_customer_id_fkey(name)')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to));
       return data as unknown as DealWithCustomer[];
     },
   });
@@ -71,9 +73,12 @@ export function useUpdateDeal() {
       if (error) throw error;
       return data as unknown as DealWithCustomer;
     },
-    onSuccess: () => {
+    // Also after a failure: the stage and the fields are two writes, so the
+    // first may have been saved even though the mutation as a whole failed.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['deals'] });
       qc.invalidateQueries({ queryKey: ['pipeline-summary'] });
+      qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
   });
 }
@@ -82,12 +87,13 @@ export function usePipelineSummary() {
   return useQuery({
     queryKey: ['pipeline-summary'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await allRows((from, to) => supabase
         .from('deals')
-        .select('stage, value');
-      if (error) throw error;
+        .select('stage, value')
+        .order('id')
+        .range(from, to));
       const stages: Record<string, { count: number; value: number }> = {};
-      (data ?? []).forEach(d => {
+      data.forEach(d => {
         if (!stages[d.stage]) stages[d.stage] = { count: 0, value: 0 };
         stages[d.stage].count++;
         stages[d.stage].value += Number(d.value || 0);

@@ -6,6 +6,7 @@ import { ilikeContains, orIlike, searchTerm } from "../_shared/postgrestFilter.t
 import { Hono } from "npm:hono@4";
 import { McpServer, StreamableHttpTransport } from "npm:mcp-lite@^0.10.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { readCapped, safeFetch } from "../_shared/safeFetch.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -17,7 +18,10 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
 };
 
-type Ctx = { companyId: string; userId: string; tokenId: string };
+type Ctx = { companyId: string; userId: string; tokenId: string; readOnly: boolean };
+
+// The service role bypasses the read-only triggers, so it is enforced here.
+const WRITE_TOOLS = new Set(["create_lead", "create_task", "trigger_webhook"]);
 
 async function authenticate(req: Request): Promise<Ctx | null> {
   const auth = req.headers.get("authorization") ?? "";
@@ -34,7 +38,9 @@ async function authenticate(req: Request): Promise<Ctx | null> {
   // Touch last_used_at (best-effort)
   sb.from("mcp_tokens").update({ last_used_at: new Date().toISOString() })
     .eq("id", row.token_id).then(() => {});
-  return { companyId: row.company_id, userId: row.user_id, tokenId: row.token_id };
+  const { data: readOnly, error: roleError } = await sb.rpc("is_readonly", { _user_id: row.user_id });
+  if (roleError) return null;
+  return { companyId: row.company_id, userId: row.user_id, tokenId: row.token_id, readOnly: readOnly === true };
 }
 
 function buildServer(ctx: Ctx) {
@@ -177,13 +183,14 @@ function buildServer(ctx: Ctx) {
       const url = (integ.metadata as { webhook_url?: string } | null)?.webhook_url;
       if (!url) throw new Error(`No webhook URL stored for ${provider}`);
 
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source: "mcp", provider, payload, ts: new Date().toISOString() }),
+        signal: AbortSignal.timeout(8000),
       });
-      const text = await res.text().catch(() => "");
-      return { content: [{ type: "text", text: `Webhook ${provider} → ${res.status}\n${text.slice(0, 500)}` }] };
+      const text = await readCapped(res, 500).catch(() => "");
+      return { content: [{ type: "text", text: `Webhook ${provider} → ${res.status}\n${text}` }] };
     },
   });
 
@@ -221,6 +228,16 @@ app.all("/*", async (c) => {
     return new Response(JSON.stringify({ error: "Unauthorized — missing or invalid mcp_ token" }), {
       status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
+  }
+  if (ctx.readOnly && c.req.method === "POST") {
+    // A batch is checked entry by entry.
+    const body = await c.req.raw.clone().json().catch(() => null);
+    const calls = (Array.isArray(body) ? body : [body]) as ({ method?: string; params?: { name?: string } } | null)[];
+    if (calls.some((m) => m?.method === "tools/call" && WRITE_TOOLS.has(m.params?.name ?? ""))) {
+      return new Response(JSON.stringify({ error: "Read-only role cannot modify data" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
   }
   const mcp = buildServer(ctx);
   const transport = new StreamableHttpTransport();

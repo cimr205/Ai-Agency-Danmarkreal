@@ -1,6 +1,8 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { requireActiveSubscription } from "../_shared/subscriptionGate.ts";
+import { GmailReconnectRequired, gmailAccessToken } from "../_shared/gmailToken.ts";
+import { memberGmailAccount } from "../_shared/memberMailbox.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -58,13 +60,7 @@ Deno.serve(withSentry("gmail-send", async (req) => {
     );
 
     // Get email account
-    const { data: account } = await supabaseAdmin
-      .from("email_accounts")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("provider", "gmail")
-      .eq("status", "connected")
-      .single();
+    const account = await memberGmailAccount(supabaseAdmin, userId);
 
     if (!account) {
       return new Response(JSON.stringify({ error: "No Gmail account connected" }), {
@@ -73,29 +69,15 @@ Deno.serve(withSentry("gmail-send", async (req) => {
     }
 
     // Refresh if needed
-    let accessToken = account.access_token;
-    if (account.token_expires_at && new Date(account.token_expires_at) < new Date()) {
-      const GOOGLE_CLIENT_ID = Deno.env.get("GOOGLE_CLIENT_ID")!;
-      const GOOGLE_CLIENT_SECRET = Deno.env.get("GOOGLE_CLIENT_SECRET")!;
-
-      const refreshRes = await fetch("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: GOOGLE_CLIENT_ID,
-          client_secret: GOOGLE_CLIENT_SECRET,
-          refresh_token: account.refresh_token,
-          grant_type: "refresh_token",
-        }),
-      });
-      const refreshData = await refreshRes.json();
-      if (refreshData.error) throw new Error("Token refresh failed");
-      accessToken = refreshData.access_token;
-
-      await supabaseAdmin.from("email_accounts").update({
-        access_token: accessToken,
-        token_expires_at: new Date(Date.now() + refreshData.expires_in * 1000).toISOString(),
-      }).eq("id", account.id);
+    let accessToken: string;
+    try {
+      accessToken = await gmailAccessToken(supabaseAdmin, account, { clientId: Deno.env.get("GOOGLE_CLIENT_ID")!, clientSecret: Deno.env.get("GOOGLE_CLIENT_SECRET")! });
+    } catch (e) {
+      if (!(e instanceof GmailReconnectRequired)) throw e;
+      return new Response(JSON.stringify({
+        error: "Gmail-forbindelsen er udløbet. Forbind Gmail igen. / The Gmail connection has expired. Reconnect Gmail.",
+        code: "GMAIL_RECONNECT_REQUIRED",
+      }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     // Helper: UTF-8 safe base64url encoding for Gmail API
@@ -201,9 +183,7 @@ Deno.serve(withSentry("gmail-send", async (req) => {
     }
     const encodedEmail = utf8ToBase64url(rawEmail);
 
-    const sendUrl = reply_to_message_id
-      ? `https://gmail.googleapis.com/gmail/v1/users/me/messages/send`
-      : `https://gmail.googleapis.com/gmail/v1/users/me/messages/send`;
+    const sendUrl = `https://gmail.googleapis.com/gmail/v1/users/me/messages/send`;
 
     const sendBody: { raw: string; threadId?: string } = { raw: encodedEmail };
     if (reply_to_message_id) {
@@ -238,12 +218,11 @@ Deno.serve(withSentry("gmail-send", async (req) => {
       labels: ["SENT"], is_read: true, direction: "outbound", routing_status: linkedContactId ? "matched" : "unmatched",
       contact_id: linkedContactId, deal_id: linkedDealId, received_at: new Date().toISOString(),
     }, { onConflict: "email_account_id,gmail_id" });
-    if (persistError) {
-      console.error("Outbound email persistence failed", persistError);
-      return new Response(JSON.stringify({ error: "Email sent but continuity persistence failed", message_id: sendData.id }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
+    // Gmail has accepted the mail. An error status here would invite a retry
+    // that sends it to the customer a second time.
+    if (persistError) console.error("Outbound email persistence failed", persistError);
 
-    return new Response(JSON.stringify({ success: true, message_id: sendData.id, thread_id: sendData.threadId ?? parent?.thread_id }), {
+    return new Response(JSON.stringify({ success: true, message_id: sendData.id, thread_id: sendData.threadId ?? parent?.thread_id, ...(persistError ? { warning: "NOT_SAVED" } : {}) }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {

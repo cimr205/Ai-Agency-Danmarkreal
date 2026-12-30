@@ -66,7 +66,7 @@ export default function IntelligencePage() {
               {quiet ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               {tx("Stille tilstand", "Quiet mode")}
             </div>
-            <Switch checked={quiet} onCheckedChange={setQuiet} />
+            <Switch aria-label={tx('Stille tilstand', 'Quiet mode')} checked={quiet} onCheckedChange={setQuiet} />
           </div>
         </div>
       </header>

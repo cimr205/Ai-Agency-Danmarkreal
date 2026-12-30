@@ -5,7 +5,9 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { drainDurableQueue } from "./worker.ts";
+import { safeFetch } from "../_shared/safeFetch.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
 const corsHeaders = {
@@ -25,6 +27,21 @@ Deno.serve(withSentry("workflow-runner", async (req) => {
       if (!Deno.env.get("WORKFLOW_DRAIN_SECRET") || token !== Deno.env.get("WORKFLOW_DRAIN_SECRET")) return json({ error: "Internal scheduler secret required" }, 403);
       const workerId = typeof body.worker_id === "string" && body.worker_id.trim() ? body.worker_id : crypto.randomUUID();
       return json(await drainDurableQueue(workerId, typeof body.limit === "number" ? body.limit : 10));
+    }
+    if (body.action === "campaign-email") {
+      if (!Deno.env.get("WORKFLOW_DRAIN_SECRET") || token !== Deno.env.get("WORKFLOW_DRAIN_SECRET")) return json({ error: "Internal scheduler secret required" }, 403);
+      // The campaign processor accepts only the service role, which never leaves the server.
+      const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/process-campaign-email-jobs`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ limit: 25 }),
+        signal: AbortSignal.timeout(80_000),
+      });
+      // The answer is printed in public scheduler logs: counts only, no addresses or error text.
+      const out = await res.json().catch(() => ({})) as { results?: Array<{ status: string }> };
+      const counts: Record<string, number> = {};
+      for (const r of out.results ?? []) counts[r.status] = (counts[r.status] ?? 0) + 1;
+      return json({ ok: res.ok, status: res.status, counts }, res.ok ? 200 : 502);
     }
 
     const supabase = createClient(
@@ -62,7 +79,7 @@ Deno.serve(withSentry("workflow-runner", async (req) => {
       if (!ai) {
         trace.push({ step: "ai", status: "error", detail: AI_NOT_CONNECTED_MESSAGE });
       } else {
-        const res = await fetch(ai.url, {
+        const res = await budgetedFetch(supabase, companyId, "workflow-step")(ai.url, {
           method: "POST",
           headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -89,10 +106,11 @@ Deno.serve(withSentry("workflow-runner", async (req) => {
       trace.push({ step: `action:${wf.action_type}`, status: "skip", detail: "Test-tilstand · handling ikke udført" });
     } else if (wf.action_type === "webhook" && wf.webhook_url) {
       try {
-        const r = await fetch(wf.webhook_url, {
+        const r = await safeFetch(wf.webhook_url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ event: wf.trigger_event, payload, ai_output: aiOutput }),
+          signal: AbortSignal.timeout(20_000),
         });
         trace.push({ step: "action:webhook", status: r.ok ? "ok" : "error", detail: `HTTP ${r.status}` });
         await supabase.from("workflows")

@@ -78,15 +78,15 @@ begin
   if (select state from public.invoice_checkouts where id = (r->>'id')::uuid) <> 'closed' then raise exception 'unpublished reservation left blocking'; end if;
   if public.reserve_invoice_checkout(v_company, v_inv, 'app', 'acct_A')->>'status' <> 'unpayable' then raise exception 'cancelled invoice got a link'; end if;
 
-  -- Deleting an invoice still leaves its link to be closed.
+  -- Deleting an invoice still leaves its link to be closed. Only a draft can go.
   insert into public.invoices (id, company_id, customer_id, invoice_number, amount, status, created_by)
-    values (gen_random_uuid(), v_company, v_customer, 'CO-2', 50, 'sent', v_admin) returning id into v_inv;
+    values (gen_random_uuid(), v_company, v_customer, 'CO-2', 50, 'draft', v_admin) returning id into v_inv;
   r := public.reserve_invoice_checkout(v_company, v_inv, 'app', 'acct_A');
   perform public.attach_invoice_checkout((r->>'id')::uuid, 'cs_4', 'https://x/4');
   delete from public.invoices where id = v_inv;
   if (select state from public.invoice_checkouts where id = (r->>'id')::uuid) <> 'closing' then raise exception 'deleted invoice left the link open'; end if;
 
-  if has_function_privilege('authenticated', 'public.reserve_invoice_checkout(uuid,uuid,text,text)', 'execute')
+  if has_function_privilege('authenticated', 'public.reserve_invoice_checkout(uuid,uuid,text,text,text)', 'execute')
      or has_table_privilege('authenticated', 'public.invoice_checkouts', 'select') then
     raise exception 'signed-in users can reach the checkout ledger';
   end if;

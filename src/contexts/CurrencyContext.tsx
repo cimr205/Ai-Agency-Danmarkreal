@@ -68,12 +68,17 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;
 }
 
-// Invoices, quotes and payments are legal documents issued in DKK: show
-// them in DKK with øre, never converted by the top-bar display-currency
+// Invoices, quotes and payments are legal documents: show them in the currency
+// they were issued in, with øre, never converted by the top-bar display-currency
 // toggle and never rounded to whole kroner (99.99 used to show as "100 kr.").
-const DOCUMENT_FORMATTER = new Intl.NumberFormat('da-DK', { style: 'currency', currency: 'DKK', minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export function formatDocumentAmount(amount: number): string {
-  return DOCUMENT_FORMATTER.format(Number(amount) || 0);
+const documentFormatters = new Map<string, Intl.NumberFormat>();
+export function formatDocumentAmount(amount: number, currency = 'DKK'): string {
+  let formatter = documentFormatters.get(currency);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('da-DK', { style: 'currency', currency });
+    documentFormatters.set(currency, formatter);
+  }
+  return formatter.format(Number(amount) || 0);
 }
 
 export function useCurrency() {

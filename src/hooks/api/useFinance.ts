@@ -1,7 +1,11 @@
+import { toast } from 'sonner';
+import { tx } from '@/lib/inlineI18n';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { roundOre, withLineTotals } from '@/lib/invoiceMath';
 import { supabase } from '@/integrations/supabase/client';
 import { DuplicateCustomerError, normalizeVat } from '@/lib/companyLookup';
 import { invokeFunction } from '@/lib/functions';
+import { allRows } from '@/lib/allRows';
 import type { Tables, Json, Enums, Database } from '@/integrations/supabase/types';
 
 export type Customer = Tables<'customers'>;
@@ -16,7 +20,7 @@ export interface InvoiceWithCustomer extends Tables<'invoices'> {
 }
 
 export interface PaymentWithInvoice extends Tables<'payments'> {
-  invoices: (Pick<Tables<'invoices'>, 'invoice_number' | 'amount' | 'status'> & {
+  invoices: (Pick<Tables<'invoices'>, 'invoice_number' | 'amount' | 'currency' | 'status'> & {
     customers: Pick<Customer, 'name'> | null;
   }) | null;
 }
@@ -172,15 +176,19 @@ export function useInvoices() {
   return useQuery({
     queryKey: ['invoices'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await allRows((from, to) => supabase
         .from('invoices')
         .select('*, customers(name, email, country, customer_type, vat_number), quotes!invoices_quote_id_fkey(id, title, deal_id)')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to));
       // Supabase's TS inference doesn't resolve nested-select shapes from the
       // select string, so the join is cast once here to a hand-written type
       // instead of leaking `any` through every call site.
-      return data as unknown as InvoiceWithCustomer[];
+      // Invoices converted from a quote have lines without totals.
+      return (data as unknown as InvoiceWithCustomer[]).map(i => Array.isArray(i.lines)
+        ? { ...i, lines: withLineTotals(i.lines as unknown as InvoiceLine[]) as unknown as InvoiceWithCustomer['lines'] }
+        : i);
     },
   });
 }
@@ -272,7 +280,7 @@ export function useUpdateInvoiceStatus() {
         ]);
         if (invoiceError || paymentsError) throw invoiceError || paymentsError;
         const alreadyPaid = sumReceived(payments ?? []);
-        const remaining = Number(invoice.amount) - alreadyPaid;
+        const remaining = roundOre(Number(invoice.amount) - alreadyPaid);
         if (remaining <= 0) return invoice;
         const { data, error } = await supabase.rpc('register_invoice_payment', {
           p_invoice_id: id, p_amount: remaining, p_payment_method: 'manual',
@@ -294,14 +302,18 @@ export function useUpdateInvoiceStatus() {
       if (status === 'sent') update = update.not('status', 'in', '(paid,cancelled)');
       const { data, error } = await update.select().maybeSingle();
       if (error) throw error;
+      // No row means the invoice changed meanwhile (paid or cancelled elsewhere).
+      if (!data) throw new Error('Invoice was not updated');
       return data;
     },
     // Marking paid registers a payment row, so the Payments page (and the
     // finance dashboards) must refetch too — they used to keep showing the
     // stale list until a full page reload.
+    onError: () => qc.invalidateQueries({ queryKey: ['invoices'] }),
     onSuccess: (_data, { id, status }) => {
       if (status === 'paid' || status === 'cancelled') void closePaymentLink(id);
       qc.invalidateQueries({ queryKey: ['invoices'] });
+      qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       qc.invalidateQueries({ queryKey: ['payments'] });
     },
   });
@@ -314,12 +326,15 @@ export function useBulkMarkInvoicesSent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (ids: string[]) => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('invoices')
         .update({ status: 'sent' as Enums<'invoice_status'> })
         .in('id', ids)
-        .eq('status', 'draft');
+        .eq('status', 'draft')
+        .select('id');
       if (error) throw error;
+      if (!data?.length) throw new Error('No invoices were updated');
+      return data.length;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['invoices'] }),
   });
@@ -330,31 +345,55 @@ export function usePayments() {
   return useQuery({
     queryKey: ['payments'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await allRows((from, to) => supabase
         .from('payments')
-        .select('*, invoices(invoice_number, amount, status, customers(name))')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
+        .select('*, invoices(invoice_number, amount, currency, status, customers(name))')
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to));
       return data as unknown as PaymentWithInvoice[];
     },
   });
+}
+
+// Same key for every repeat of an unanswered attempt, so it cannot be booked twice.
+// Removed when the database answers, either way.
+function paymentAttemptKey(signature: string): { key: string; repeated: boolean } {
+  const storageKey = `payment_attempt:${signature}`;
+  const stored = localStorage.getItem(storageKey);
+  if (stored) return { key: stored.split('|')[0], repeated: true };
+  const key = crypto.randomUUID();
+  localStorage.setItem(storageKey, key);
+  return { key, repeated: false };
 }
 
 export function useCreatePayment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { invoice_id: string; amount: number; payment_method?: string; status?: string }) => {
+      const signature = `${input.invoice_id}:${input.amount}:${input.payment_method || 'manual'}`;
+      const { key, repeated } = paymentAttemptKey(signature);
       const { data, error } = await supabase.rpc('register_invoice_payment', {
         p_invoice_id: input.invoice_id,
         p_amount: input.amount,
         p_payment_method: input.payment_method || 'manual',
-        p_idempotency_key: crypto.randomUUID(),
+        p_idempotency_key: key,
       });
-      if (error) throw error;
+      if (error) {
+        // A refusal by the payment function itself proves nothing was booked.
+        // Network, sign-in, gateway and uniqueness errors keep the key for the next try.
+        if (['P0001', 'P0002', '22003', '22023', '55000'].includes(error.code ?? '')) localStorage.removeItem(`payment_attempt:${signature}`);
+        throw error;
+      }
+      // The earlier attempt may be the one that booked it: tell the user to check.
+      if (repeated) toast.info(tx('Et tidligere forsøg på samme beløb fik ikke svar. Tjek betalingslisten.', 'An earlier attempt for this amount got no answer. Check the payment list.'), { duration: 12000 });
       return data;
     },
-    onSuccess: (_data, { invoice_id }) => {
+    onSuccess: (_data, input) => {
+      const { invoice_id } = input;
+      localStorage.removeItem(`payment_attempt:${input.invoice_id}:${input.amount}:${input.payment_method || 'manual'}`);
       void closePaymentLink(invoice_id);
+      qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
       qc.invalidateQueries({ queryKey: ['payments'] });
       qc.invalidateQueries({ queryKey: ['invoices'] });
     },

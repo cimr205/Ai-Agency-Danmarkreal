@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
 const corsHeaders = {
@@ -131,7 +132,7 @@ serve(withSentry("csv-import-leads", async (req) => {
             name: l.name, email: l.email, company_name: l.company_name, value: l.value, notes: l.notes,
           }));
 
-          const aiRes = await fetch(ai.url, {
+          const aiRes = await budgetedFetch(adminClient, profile.company_id, "lead-import")(ai.url, {
             method: "POST",
             headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
             body: JSON.stringify({

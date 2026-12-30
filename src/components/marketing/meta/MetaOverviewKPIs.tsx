@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useI18n } from "@/lib/i18n";
 import { useCampaignAttribution } from "@/hooks/api/useMetaAdsData";
+import { allRows } from "@/lib/allRows";
 import { reportError } from "@/lib/sentry";
 
 type BalanceView = "funds" | "outstanding";
@@ -72,10 +73,10 @@ export function MetaOverviewKPIs() {
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
       const since = thirtyDaysAgo.toISOString().split("T")[0];
       const { data: account } = await supabase.from("meta_ad_accounts").select("id").eq("account_id", actId).single();
-      const { data: rows, error } = await supabase.from("meta_daily_insights")
-        .select("spend,impressions,clicks").eq("ad_account_id", account?.id ?? "").gte("insight_date", since);
-      if (error) throw error;
-      const totals = (rows ?? []).reduce((acc, row) => ({
+      const rows = await allRows((from, to) => supabase.from("meta_daily_insights")
+        .select("spend,impressions,clicks").eq("ad_account_id", account?.id ?? "").gte("insight_date", since)
+        .order("id").range(from, to));
+      const totals = rows.reduce((acc, row) => ({
         spend: acc.spend + Number(row.spend || 0),
         impressions: acc.impressions + Number(row.impressions || 0),
         clicks: acc.clicks + Number(row.clicks || 0),
@@ -114,9 +115,15 @@ export function MetaOverviewKPIs() {
     (async () => {
       const { data: account } = await supabase.from("meta_ad_accounts").select("id").eq("account_id", selectedAccountId).single();
       if (!account) return;
-      const { data: campaigns } = await supabase.from("meta_campaigns").select("id").eq("ad_account_id", account.id);
+      let campaigns: { id: string }[];
+      try {
+        campaigns = await allRows((from, to) => supabase.from("meta_campaigns").select("id").eq("ad_account_id", account.id).order("id").range(from, to));
+      } catch (e) {
+        reportError(e, { module: "meta_ads", action: "fetch_revenue" });
+        return;
+      }
       if (cancelled) return;
-      const revenue = (campaigns ?? []).reduce((sum, c) => sum + (attribution[c.id]?.revenue ?? 0), 0);
+      const revenue = campaigns.reduce((sum, c) => sum + (attribution[c.id]?.revenue ?? 0), 0);
       setAccountRevenue(revenue);
     })();
     return () => { cancelled = true; };

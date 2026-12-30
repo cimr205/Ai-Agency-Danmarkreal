@@ -22,6 +22,7 @@ import { strategyBrainFromEnv } from "../../src/mastra/agents/sales/strategist-a
 import { qualifierBrainFromEnv } from "../../src/mastra/agents/sales/qualifier-agent.ts";
 import { runResearchCycle } from "./research.ts";
 import { buildPorts } from "./ports.ts";
+import { withLease } from "./lease.ts";
 import { runCalendarSync } from "../../supabase/functions/_shared/googleCalendar.ts";
 
 const env = (k: string) => process.env[k] || undefined;
@@ -43,28 +44,35 @@ if (missing.length) {
   // Learning once an hour: propose, evaluate and watch playbook experiments.
   const strategist = strategyBrainFromEnv(process.env);
   console.log(`[conductor] strategist: ${strategist.brain ? strategist.reason : `deterministic plan only (${strategist.reason})`}`);
-  const strategize = () => runStrategyCycle(db, strategist.brain, new Date(), usage).catch((e) => { status.last_error = `strategy: ${(e as Error).message}`; });
-  void strategize();
-  const learn = () => { void strategize(); return runLearningCycle(db).catch((e) => { status.last_error = `learning: ${(e as Error).message}`; }); };
-  const timer = setInterval(learn, 3_600_000);
+  // With several replicas only the lease holder runs a periodic loop.
+  const learn = () => withLease(db, "learning", worker, 3300, async () => {
+    await runStrategyCycle(db, strategist.brain, new Date(), usage, ports.aiAllowed).catch((e) => { status.last_error = `strategy: ${(e as Error).message}`; });
+    await runLearningCycle(db);
+  }).catch((e) => { status.last_error = `learning: ${(e as Error).message}`; });
+  void learn();
+  const timer = setInterval(() => void learn(), 3_600_000);
   abort.signal.addEventListener("abort", () => clearInterval(timer));
   // Google Calendar: busy times in, booked/cancelled meetings out, every 5 minutes.
   if (env("GOOGLE_CLIENT_ID") && env("GROWTH_SIMULATED_PROVIDERS") !== "1") {
     const google = { clientId: env("GOOGLE_CLIENT_ID")!, clientSecret: env("GOOGLE_CLIENT_SECRET") ?? "" };
-    const cal = setInterval(() => void runCalendarSync(db, google).then((r) => { if (r.errors.length) status.last_error = `calendar: ${r.errors[0]}`; })
-      .catch((e) => { status.last_error = `calendar: ${(e as Error).message}`; }), 300_000);
+    const cal = setInterval(() => void withLease(db, "calendar-sync", worker, 270, async () => {
+      const r = await runCalendarSync(db, google);
+      if (r.errors.length) status.last_error = `calendar: ${r.errors[0]}`;
+    }).catch((e) => { status.last_error = `calendar: ${(e as Error).message}`; }), 300_000);
     abort.signal.addEventListener("abort", () => clearInterval(cal));
   }
   if (env("GROWTH_RESEARCH_IN_WORKER") === "1") {
     const qualifier = qualifierBrainFromEnv(process.env);
     console.log(`[conductor] research in worker; qualifier: ${qualifier.brain ? qualifier.reason : `rules only (${qualifier.reason})`}`);
     let researching = false;
+    const interval = Math.max(60_000, Number(env("RESEARCH_INTERVAL_MS") ?? 300_000));
     const research = setInterval(() => {
       if (researching) return;
       researching = true;
-      void runResearchCycle(db, qualifier.brain, async (e) => usage({ ...e, agent: "lead-qualifier", channel: "research" }), env)
+      void withLease(db, "research", worker, Math.floor(interval / 1000) - 10, () =>
+        runResearchCycle(db, qualifier.brain, async (e) => usage({ ...e, agent: "lead-qualifier", channel: "research" }), env))
         .catch((e) => { status.last_error = `research: ${(e as Error).message}`; }).finally(() => { researching = false; });
-    }, Math.max(60_000, Number(env("RESEARCH_INTERVAL_MS") ?? 300_000)));
+    }, interval);
     abort.signal.addEventListener("abort", () => clearInterval(research));
   }
 

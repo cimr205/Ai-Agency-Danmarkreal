@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { allRows } from '@/lib/allRows';
 import { getMyCompanyId, getSessionUserId } from '@/lib/sessionContext';
 import type { Enums, Tables } from '@/integrations/supabase/types';
 import { logFirstValueActionOnce } from '@/lib/productEvents';
@@ -260,13 +261,15 @@ export function usePayroll(params?: { period?: string }) {
   return useQuery({
     queryKey: ['payroll', params],
     queryFn: async () => {
-      let query = supabase
-        .from('payroll')
-        .select('*, employee_profiles(full_name)')
-        .order('created_at', { ascending: false });
-      if (params?.period) query = query.eq('period', params.period);
-      const { data, error } = await query;
-      if (error) throw error;
+      const data = await allRows((from, to) => {
+        let query = supabase
+          .from('payroll')
+          .select('*, employee_profiles(full_name)')
+          .order('created_at', { ascending: false })
+          .order('id');
+        if (params?.period) query = query.eq('period', params.period);
+        return query.range(from, to);
+      });
       return data as unknown as PayrollWithEmployee[];
     },
   });

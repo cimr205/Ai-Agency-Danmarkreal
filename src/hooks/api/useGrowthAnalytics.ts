@@ -25,7 +25,7 @@ export interface SeoRecommendation {
 }
 export interface BusinessImpact {
   leads_total: number; leads_without_source: number; leads_organic: number; leads_organic_converted: number;
-  paying_customers_total: number; paying_customers_organic: number; revenue_organic: number;
+  paying_customers_total: number; paying_customers_organic: number; revenue_organic: number; revenue_organic_other?: { currency: string; amount: number }[];
 }
 
 function check(error: { message: string; code?: string } | null) {

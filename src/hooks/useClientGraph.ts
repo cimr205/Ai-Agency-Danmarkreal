@@ -5,6 +5,7 @@ import { ilikeContains, quotedIlikeContains } from "@/lib/postgrestFilter";
 import type { Tables } from "@/integrations/supabase/types";
 import { t3 } from '@/lib/inlineI18n';
 import { lastContactAt } from '@/lib/clientIntelligence';
+import { allRows, allRowsIn } from '@/lib/allRows';
 import { invoicedInYear, isInvoicePastDue, isOpenInvoice } from '@/lib/invoiceStatus';
 
 type EmailSummary = Pick<Tables<"emails">, "id" | "subject" | "from_address" | "from_name" | "received_at" | "snippet">;
@@ -59,6 +60,8 @@ export interface TimelineEvent {
   title: string;
   meta?: string;         // small secondary line
   amount?: number;
+  /** Unset or DKK for everything that has no currency of its own. */
+  currency?: string | null;
 }
 
 export function useClientGraph(customerId: string | undefined) {
@@ -82,10 +85,10 @@ export function useClientGraph(customerId: string | undefined) {
       // Quoted, so a comma or parenthesis in the name cannot break the filter.
       const nameLike = quotedIlikeContains(customer.name);
 
-      const [dealsRes, invoicesRes, quotesRes, emailsRes, calRes, activitiesRes, tasksRes] = await Promise.all([
-        supabase.from("deals").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }),
-        supabase.from("invoices").select("*").eq("customer_id", customerId).order("issued_at", { ascending: false }),
-        supabase.from("quotes").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }),
+      const [deals, invoices, quotes, emailsRes, calRes, activitiesRes, tasksRes] = await Promise.all([
+        allRows<Tables<"deals">>((from, to) => supabase.from("deals").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }).order("id").range(from, to)),
+        allRows<Tables<"invoices">>((from, to) => supabase.from("invoices").select("*").eq("customer_id", customerId).order("issued_at", { ascending: false }).order("id").range(from, to)),
+        allRows<Tables<"quotes">>((from, to) => supabase.from("quotes").select("*").eq("customer_id", customerId).order("created_at", { ascending: false }).order("id").range(from, to)),
         customerEmailLower
           ? supabase.from("emails")
               .select("id,subject,from_address,from_name,received_at,snippet")
@@ -114,13 +117,6 @@ export function useClientGraph(customerId: string | undefined) {
           .limit(50),
       ]);
 
-      if (dealsRes.error) throw dealsRes.error;
-      if (invoicesRes.error) throw invoicesRes.error;
-      if (quotesRes.error) throw quotesRes.error;
-
-      const deals = dealsRes.data ?? [];
-      const invoices = invoicesRes.data ?? [];
-      const quotes = quotesRes.data ?? [];
       const emails = (emailsRes.data ?? []) as EmailSummary[];
       const meetings = (calRes.data ?? []) as CalendarEventSummary[];
       const activities = activitiesRes.data ?? [];
@@ -128,10 +124,9 @@ export function useClientGraph(customerId: string | undefined) {
 
       // Payments tied to this customer's invoices
       const invoiceIds = invoices.map(i => i.id);
-      const paymentsRes = invoiceIds.length
-        ? await supabase.from("payments").select("*").in("invoice_id", invoiceIds).order("paid_at", { ascending: false })
-        : { data: [] as Tables<"payments">[], error: null };
-      const payments = paymentsRes.data ?? [];
+      const payments = await allRowsIn<Tables<"payments">>(invoiceIds, (ids, from, to) =>
+        supabase.from("payments").select("*").in("invoice_id", ids).order("paid_at", { ascending: false }).order("id").range(from, to));
+      payments.sort((a, b) => (b.paid_at ?? "").localeCompare(a.paid_at ?? ""));
 
       // Build timeline
       const tl: TimelineEvent[] = [];
@@ -149,7 +144,7 @@ export function useClientGraph(customerId: string | undefined) {
           at: q.accepted_at || q.sent_at || q.created_at,
           title: `${t3("Tilbud", "Quote", "Angebot")}: ${q.title}`,
           meta: q.accepted_at ? activityTypeLabels().quote_accepted : q.sent_at ? activityTypeLabels().quote_sent : quoteStatusLabels()[q.status] || q.status,
-          amount: Number(q.total),
+          amount: Number(q.total), currency: q.currency,
         });
       }
       for (const inv of invoices) {
@@ -158,7 +153,7 @@ export function useClientGraph(customerId: string | undefined) {
           at: inv.issued_at || inv.created_at,
           title: `${t3("Faktura", "Invoice", "Rechnung")} #${inv.invoice_number}`,
           meta: invoiceStatusLabels()[inv.status] || inv.status,
-          amount: Number(inv.amount),
+          amount: Number(inv.amount), currency: inv.currency,
         });
       }
       for (const p of payments) {
@@ -167,7 +162,7 @@ export function useClientGraph(customerId: string | undefined) {
           id: `p:${p.id}`, kind: "payment",
           at: p.paid_at,
           title: t3("Betaling modtaget", "Payment received", "Zahlung erhalten"),
-          amount: Number(p.amount),
+          amount: Number(p.amount), currency: invoices.find(i => i.id === p.invoice_id)?.currency,
         });
       }
       for (const m of meetings) {
@@ -225,7 +220,8 @@ export function useClientGraph(customerId: string | undefined) {
           openDeals: deals.filter(d => !["won", "lost"].includes(d.stage)).length,
           overdueInvoices: overdue.length,
           pipelineValue,
-          invoicedThisYear,
+          invoicedThisYear: invoicedThisYear.dkk,
+          invoicedThisYearOther: invoicedThisYear.other,
           lastTouch,
         },
       };

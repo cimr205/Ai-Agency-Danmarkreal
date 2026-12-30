@@ -1,4 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
+import { tx } from '@/lib/inlineI18n';
+import { ErrorState } from '@/components/shared/ErrorState';
 import { useSearchParams } from 'react-router-dom';
 import { useDeals, useCreateDeal, useUpdateDeal, type DealWithCustomer } from '@/hooks/api/useDeals';
 import { usePipelineStages } from '@/hooks/api/usePipelineStages';
@@ -45,7 +47,7 @@ export default function DealsPage() {
     setSearchParams(params, { replace: true });
   };
 
-  const { data, isLoading, error } = useDeals();
+  const { data, isLoading, error, refetch } = useDeals();
   const { data: pipelineStages } = usePipelineStages();
   const { data: customers } = useCustomers();
   const createDeal = useCreateDeal();
@@ -56,8 +58,19 @@ export default function DealsPage() {
   const getStageLabel = (stage: string) => getStageLabelFor(stage, locale, pipelineStages);
 
   const deals = data ?? [];
+
+  // Open one deal when linked with ?dealId=... (command palette).
+  useEffect(() => {
+    const id = searchParams.get('dealId');
+    const target = id && data?.find(d => d.id === id);
+    if (!target) return;
+    setSelectedDeal(target);
+    const next = new URLSearchParams(searchParams);
+    next.delete('dealId');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, data]);
   const filteredDeals = deals.filter(deal => deal.title.toLowerCase().includes(search.toLowerCase()));
-  const isEmpty = !isLoading && deals.length === 0;
+  const isEmpty = !isLoading && !error && deals.length === 0;
 
   // Pipeline = open deals only. Won/lost deals are closed and must not
   // inflate "Pipeline Value" / "Avg. Deal Value" (a 50.000 kr lost deal was
@@ -169,6 +182,10 @@ export default function DealsPage() {
       if (selectedDeal?.id === dealId) setSelectedDeal({ ...selectedDeal, expected_close_date: value });
     } catch { toast.error(t('common.error')); }
   };
+
+  if (error && !data) {
+    return <ErrorState title={tx('Vi kunne ikke hente dine deals.', 'We could not load your deals.')} onRetry={() => { void refetch(); }} />;
+  }
 
   return (
     <div className="workspace-theme space-y-6">

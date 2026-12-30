@@ -6,6 +6,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { MAX_SEARCH_TERM_LENGTH, orIlike } from "../_shared/postgrestFilter.ts";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
 
 const corsHeaders = {
@@ -150,7 +151,7 @@ Deno.serve(withSentry("ai-actions", async (req) => {
     let reply = "";
 
     for (let step = 0; step < 6; step++) {
-      const aiRes = await fetch(ai.url, {
+      const aiRes = await budgetedFetch(supabase, companyId, "ai-actions")(ai.url, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${ai.apiKey}`,

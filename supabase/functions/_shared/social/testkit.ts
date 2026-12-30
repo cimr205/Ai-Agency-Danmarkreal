@@ -165,6 +165,10 @@ export class MemStore implements Store {
     if (!p || p.company_id !== companyId) return { ok: false, reason: null, status: null };
     if (p.status === "scheduled" || p.status === "published") return { ok: false, reason: null, status: p.status };
     if (p.status === "scheduling" && p.updated_at > this.clock() - 10 * 60_000) return { ok: false, reason: null, status: p.status };
+    if (p.status === "scheduling" && p.attempt_count >= 5) {
+      p.status = "failed"; p.next_attempt_at = null; p.last_error_code = "attempts_exhausted";
+      return { ok: false, reason: null, status: p.status };
+    }
     const retryDue = p.status === "failed" && p.next_attempt_at !== null && Date.parse(p.next_attempt_at) <= this.clock() && p.attempt_count < 5;
     if (!(p.status === "approved" || retryDue || p.status === "scheduling")) return { ok: false, reason: null, status: p.status };
     if (p.approval_required && !p.approved_at) return { ok: false, reason: REASONS.first_publish_needs_approval, status: p.status };

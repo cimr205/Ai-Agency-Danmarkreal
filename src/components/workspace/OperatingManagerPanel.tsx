@@ -309,7 +309,10 @@ function ActionCard({ action, mutation, history }: { action: OperatingAction; mu
   ));
   const [editError, setEditError] = useState<string | null>(null);
   const pending = ["proposed", "awaiting_approval"].includes(action.status);
-  const retryable = action.status === "failed";
+  // Sales journey actions are run by the journey engine: the owner can only
+  // approve or reject them (ai-operating-manager refuses edit and retry).
+  const salesJourney = action.entity_type === "sales_journey";
+  const retryable = action.status === "failed" && !salesJourney;
   const busy = mutation.isPending && mutation.variables?.actionId === action.id;
   const fields = Object.entries(original);
 
@@ -394,7 +397,7 @@ function ActionCard({ action, mutation, history }: { action: OperatingAction; mu
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : retryable ? <RefreshCw className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
             {retryable ? tx("Prøv igen", "Try again") : tx("Godkend og udfør", "Approve and run")}
           </button>
-          {pending && <button type="button" onClick={() => setEditing(true)} disabled={busy} className="h-10 rounded-lg border border-border/60 px-3 text-[11px] hover:bg-muted">Rediger</button>}
+          {pending && !salesJourney && <button type="button" onClick={() => setEditing(true)} disabled={busy} className="h-10 rounded-lg border border-border/60 px-3 text-[11px] hover:bg-muted">Rediger</button>}
           {pending && <button type="button" onClick={() => mutation.mutate({ operation: "reject", actionId: action.id })} disabled={busy} className="grid h-10 w-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-red-500" aria-label={tx("Afvis handling", "Reject action")}><X className="h-4 w-4" /></button>}
         </div>
       )}

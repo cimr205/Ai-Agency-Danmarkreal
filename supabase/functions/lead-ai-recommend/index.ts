@@ -3,6 +3,7 @@ import { ilikeContains } from "../_shared/postgrestFilter.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, describeOpenAIError } from "../_shared/aiConnection.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { requireActiveSubscription } from "../_shared/subscriptionGate.ts";
 
 const corsHeaders = {
@@ -136,7 +137,7 @@ Returner et JSON-objekt med præcis disse nøgler:
 
 VIGTIGT: Returner KUN gyldig JSON med nøglerne ovenfor. Ingen markdown, ingen kodeblokke, kun rå JSON.`;
 
-    const response = await fetch(ai.url, {
+    const response = await budgetedFetch(supabase, profile.company_id, "lead-recommender")(ai.url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${ai.apiKey}`,
