@@ -604,9 +604,15 @@ const quoteCreate: Handler = async (p, ctx) => {
   }
 };
 
+/** The quote this journey is selling. Another quote for the same customer is not its business. */
+async function journeyQuote(p: ConductorPorts, ctx: JourneyContext, statuses: string[]) {
+  if (!ctx.j.quote_id) return null;
+  return await one(p.db.from("quotes").select("id,status,title,total,currency").eq("id", ctx.j.quote_id).eq("company_id", ctx.j.company_id)
+    .in("status", statuses).maybeSingle());
+}
+
 const quoteSend: Handler = async (p, ctx) => {
-  const q = await one(p.db.from("quotes").select("id,status,title,total,currency").eq("company_id", ctx.j.company_id)
-    .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).in("status", ["draft", "sent"]).order("created_at", { ascending: false }).limit(1).maybeSingle());
+  const q = await journeyQuote(p, ctx, ["draft", "sent"]);
   if (!q) return { outcome: "waiting", nextAction: null };
   const neg = needValue<{ discountPct: number; requestedPct: number }>(ctx.j, "last_negotiation");
   const compose = (link: string) => quoteMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, title: q.title, total: Number(q.total),
@@ -640,9 +646,9 @@ const quoteFollowUp: Handler = async (p, ctx) => {
 };
 
 const invoiceCreate: Handler = async (p, ctx) => {
-  const q = await one(p.db.from("quotes").select("id,total,status,currency").eq("company_id", ctx.j.company_id)
-    .or(`customer_id.eq.${ctx.customer.id},lead_id.eq.${ctx.customer.id}`).eq("status", "accepted").order("accepted_at", { ascending: false }).limit(1).maybeSingle());
-  if (!q) return { outcome: "waiting", nextAction: null };
+  // Exactly the quote the customer accepted in this journey, never "the latest accepted".
+  const q = await journeyQuote(p, ctx, ["accepted"]);
+  if (!q) return { outcome: "waiting", nextAction: null, detail: { what: "invoice.create", no_accepted_journey_quote: ctx.j.quote_id } };
   const g = await gate(p, ctx.j, "invoice.create", { customer_id: ctx.customer.id, amount: Number(q.total), currency: q.currency ?? "DKK", quote_id: q.id },
     "Kunden har accepteret tilbuddet", { title: `Faktura til ${ctx.customer.name}`, why: "Accepteret tilbud", amount: q.total, currency: q.currency ?? "DKK", recipient: ctx.customer.email });
   if (!g.go) return gateOutcome(g, "invoice.create");
@@ -709,9 +715,16 @@ const paymentReconcile: Handler = async (p, ctx) => {
   if (!ref || !ctx.j.invoice_id) return { outcome: "waiting", nextAction: null };
   const inv = await one(p.db.from("invoices").select("id,amount,currency").eq("id", ctx.j.invoice_id).eq("company_id", ctx.j.company_id).maybeSingle());
   if (!inv) return { outcome: "waiting", nextAction: null };
-  // A link is only ever reconciled against the invoice it was made for.
+  // A link is only ever reconciled against the invoice it was made for. A reference
+  // without that record (written before links named their invoice) cannot be verified:
+  // it is recorded for the owner and nothing is registered or advanced.
   const linkedInvoice = needValue<string>(ctx.j, "payment_invoice_id");
-  if (linkedInvoice && linkedInvoice !== inv.id) return { outcome: "waiting", nextAction: null };
+  if (linkedInvoice !== inv.id) {
+    if (linkedInvoice) return { outcome: "waiting", nextAction: null, detail: { stale_payment_ref: ref, payment_invoice_id: linkedInvoice, invoice_id: inv.id } };
+    return escalate(p, ctx, { kind: "escalation", title: "Betalingslinket kan ikke knyttes til fakturaen",
+      why: "Et ældre betalingslink er ikke registreret til en bestemt faktura, så en betaling på det bliver ikke bogført automatisk. Tjek betalingen og registrér den manuelt.",
+      data_basis: { invoice_id: inv.id, payment_ref: ref, unverified: true }, dedupe_key: `payment-unverified:${inv.id}` });
+  }
   // The signed webhook may already have registered this session.
   const registered = await one(p.db.from("payments").select("id").eq("company_id", ctx.j.company_id).eq("idempotency_key", ref).maybeSingle());
   // The ref is "account:session"; its link is released once the money is booked.
