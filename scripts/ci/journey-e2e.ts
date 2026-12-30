@@ -114,7 +114,7 @@ async function makeTenant(label: string, opts: { grantEmail: boolean }): Promise
   const password = `E2e-${randomBytes(9).toString("base64url")}`;
   const user = await must(svc.auth.admin.createUser({ email: ownerEmail, password, email_confirm: true }), "create owner");
   const ownerId = user.user!.id;
-  const company = await must(svc.from("companies").insert({ name: `E2E ${label} ${run}` }).select("id").single(), "company");
+  const company = await must(svc.from("companies").insert({ name: `E2E ${label} ${run}` , trial_ends_at: new Date(Date.now() + 86_400_000).toISOString() }).select("id").single(), "company");
   await must(svc.from("profiles").update({ company_id: company.id }).eq("user_id", ownerId), "profile");
   await svc.from("user_roles").delete().eq("user_id", ownerId);
   await must(svc.from("user_roles").insert({ user_id: ownerId, role: "owner", company_id: company.id }), "role");
