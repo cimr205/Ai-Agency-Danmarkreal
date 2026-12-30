@@ -628,6 +628,19 @@ async function bindingMismatch(p: ConductorPorts, ctx: JourneyContext, reason: s
   return { ...out, blockedReason: `binding_mismatch:${reason}`, detail: { ...out.detail, reason, ref } };
 }
 
+/**
+ * The database re-checks the binding under lock when the side effect happens
+ * (the quote may have moved since it was read): passed with every send, link
+ * and invoice call, and its refusal is a binding mismatch, not a retry.
+ */
+const bindingArgs = (ctx: JourneyContext) => ({ _journey_id: ctx.j.id, _customer_id: ctx.customer.id });
+const isBindingChanged = (e: unknown) => String((e as Error)?.message ?? "").includes("Journey binding changed");
+
+const bindingChanged = (p: ConductorPorts, ctx: JourneyContext, ref: string, what: string) =>
+  bindingMismatch(p, ctx, "binding_changed", ref, { title: `${what} til ${ctx.customer.name} er stoppet`,
+    why: "Tilbuddet blev flyttet eller erstattet, mens salgsforløbet arbejdede. Intet er sendt eller faktureret. Tjek tilbuddet.",
+    data_basis: { quote_id: ref } });
+
 /** Why a bound quote cannot be sent or invoiced; null when it can. Statuses the journey's own events handle are not mismatches. */
 function quoteProblem(q: BoundQuote | null, ctx: JourneyContext, wanted: string[]): string | null {
   if (!q) return "no_quote";
@@ -653,7 +666,8 @@ const quoteSend: Handler = async (p, ctx) => {
   const compose = (link: string) => quoteMessage({ contactName: ctx.customer.name, companyName: ctx.companyName, title: q.title, total: Number(q.total),
     currency: q.currency ?? "DKK", link, revised: neg && ctx.j.stage === "negotiating" ? neg : undefined });
   const preview = compose("[accept-link]");
-  const r = await sendEmail(p, ctx, {
+  let changed = false;
+  const send = () => sendEmail(p, ctx, {
     ...preview, purpose: "service", gateKey: `quote.send.${q.id}`, title: `Send tilbud til ${ctx.customer.name}`, why: "Tilbuddet er klar",
     extraInput: { quote_id: q.id, total: q.total },
     // Only after the gate: mint a fresh acceptance link. The quote and the journey
@@ -663,10 +677,19 @@ const quoteSend: Handler = async (p, ctx) => {
       const hash = await p.sha256Hex(token);
       const current = await one(p.db.from("quotes").select("status").eq("id", q.id).maybeSingle());
       await call(p.db, current?.status === "draft" ? "ai_prepare_quote_delivery" : "ai_reissue_quote_link",
-        { _company_id: ctx.j.company_id, _quote_id: q.id, _token_hash: hash, _actor: ctx.actor });
+        { _company_id: ctx.j.company_id, _quote_id: q.id, _token_hash: hash, _actor: ctx.actor, ...bindingArgs(ctx) })
+        .catch((e) => { changed = isBindingChanged(e); throw e; });
       return compose(`${p.appUrl.replace(/\/$/, "")}/da/q/${token}`).body;
     },
   });
+  let r: SendResult;
+  try {
+    r = await send();
+  } catch (e) {
+    // No link was made, so nothing was mailed; the action is recorded as failed.
+    if (changed) return bindingChanged(p, ctx, q.id, "Tilbuddet");
+    throw e;
+  }
   return r.sent ? { outcome: "done" } : r.outcome;
 };
 
@@ -695,7 +718,14 @@ const invoiceCreate: Handler = async (p, ctx) => {
   const g = await gate(p, ctx.j, "invoice.create", { customer_id: ctx.customer.id, amount: Number(q.total), currency: q.currency ?? "DKK", quote_id: q.id },
     "Kunden har accepteret tilbuddet", { title: `Faktura til ${ctx.customer.name}`, why: "Accepteret tilbud", amount: q.total, currency: q.currency ?? "DKK", recipient: ctx.customer.email });
   if (!g.go) return gateOutcome(g, "invoice.create");
-  const res = await call(p.db, "ai_invoice_from_quote", { _company_id: ctx.j.company_id, _quote_id: q.id, _actor: ctx.actor });
+  let res;
+  try {
+    res = await call(p.db, "ai_invoice_from_quote", { _company_id: ctx.j.company_id, _quote_id: q.id, _actor: ctx.actor, ...bindingArgs(ctx) });
+  } catch (e) {
+    if (!isBindingChanged(e)) throw e;
+    await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: false, _result: null, _error: (e as Error).message });
+    return bindingChanged(p, ctx, q.id, "Fakturaen");
+  }
   await call(p.db, "journey_finish_action", { _action_id: g.action_id, _ok: true, _result: res });
   return { outcome: "done", detail: res };
 };

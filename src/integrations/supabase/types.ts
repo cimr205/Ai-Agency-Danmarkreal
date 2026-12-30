@@ -12666,7 +12666,9 @@ export type Database = {
         Args: {
           _actor: string
           _company_id: string
+          _customer_id?: string
           _due_days?: number
+          _journey_id?: string
           _quote_id: string
         }
         Returns: Json
@@ -12683,6 +12685,8 @@ export type Database = {
         Args: {
           _actor: string
           _company_id: string
+          _customer_id?: string
+          _journey_id?: string
           _quote_id: string
           _token_hash: string
           _valid_days?: number
@@ -12693,6 +12697,8 @@ export type Database = {
         Args: {
           _actor: string
           _company_id: string
+          _customer_id?: string
+          _journey_id?: string
           _quote_id: string
           _token_hash: string
           _valid_days?: number
@@ -12703,6 +12709,8 @@ export type Database = {
         Args: {
           _actor: string
           _company_id: string
+          _customer_id?: string
+          _journey_id?: string
           _quote_id: string
           _token_hash: string
           _valid_days?: number

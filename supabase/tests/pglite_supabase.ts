@@ -145,6 +145,11 @@ const ident = (s: string) => {
   if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error(`unsupported identifier ${s}`);
   return `"${s}"`;
 };
+// A filter column may be a JSON text path, as in PostgREST: "execution_payload->>key".
+const col = (s: string) => {
+  const m = /^([a-z_][a-z0-9_]*)->>([a-z_][a-z0-9_]*)$/.exec(s);
+  return m ? `${ident(m[1])}->>'${m[2]}'` : ident(s);
+};
 const pgError = (e: unknown) => ({ code: String((e as { code?: string }).code ?? ""), message: (e as Error).message });
 
 class Query implements PromiseLike<Result> {
@@ -158,10 +163,10 @@ class Query implements PromiseLike<Result> {
   constructor(private db: PGlite, private table: string) {}
   private p(v: unknown) { this.params.push(Array.isArray(v) || v === null || typeof v !== "object" ? v : JSON.stringify(v)); return `$${this.params.length}`; }
   select(cols = "*") { this.cols = cols.split(",").map((c) => c.trim() === "*" ? "*" : ident(c.trim())).join(", "); return this; }
-  eq(c: string, v: unknown) { this.where.push(`${ident(c)}::text = ${this.p(String(v))}`); return this; }
-  neq(c: string, v: unknown) { this.where.push(`${ident(c)}::text is distinct from ${this.p(String(v))}`); return this; }
-  in(c: string, vs: unknown[]) { this.where.push(`${ident(c)}::text = any(${this.p(vs.map(String))}::text[])`); return this; }
-  is(c: string, v: null | boolean) { this.where.push(`${ident(c)} is ${v === null ? "null" : v ? "true" : "false"}`); return this; }
+  eq(c: string, v: unknown) { this.where.push(`${col(c)}::text = ${this.p(String(v))}`); return this; }
+  neq(c: string, v: unknown) { this.where.push(`${col(c)}::text is distinct from ${this.p(String(v))}`); return this; }
+  in(c: string, vs: unknown[]) { this.where.push(`${col(c)}::text = any(${this.p(vs.map(String))}::text[])`); return this; }
+  is(c: string, v: null | boolean) { this.where.push(`${col(c)} is ${v === null ? "null" : v ? "true" : "false"}`); return this; }
   or(expr: string) {
     const parts = expr.split(",").map((t) => {
       const [c, op, ...rest] = t.split(".");

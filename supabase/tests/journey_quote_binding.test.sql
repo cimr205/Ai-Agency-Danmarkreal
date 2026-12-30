@@ -3,8 +3,11 @@
 -- journey's invoice comes from its own quote, a replay returns that invoice, and
 -- an invoice made from the other quote, paid in full, does not advance the journey.
 -- Customer D accepts a stale manual quote while the journey sells another one.
+-- Customer E: replacement only once the old quote is off the table (incl. past
+-- valid_until); a sent quote keeps its customer; a moved draft's link is void.
+-- Customers H, I, J: a replacement after a binding block replans the journey.
 begin;
-select plan(43);
+select plan(66);
 
 insert into public.companies(id, name) values ('9b000000-0000-0000-0000-0000000000a1', 'Binding tenant');
 do $$ begin
@@ -147,11 +150,39 @@ select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id || ':' ||
 update public.quotes set status = 'sent', sent_at = now() where id = '9b000000-0000-0000-0000-00000000e004';
 select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).next_action, 'closer.quote_follow_up', 'the replacement gets its own reminder');
 
--- A quote moved to another customer leaves the old journey.
-update public.quotes set customer_id = '9b000000-0000-0000-0000-0000000000f9' where id = '9b000000-0000-0000-0000-00000000e004';
-select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id, null::uuid, 'a quote moved to another customer is unbound');
+-- A sent quote keeps its customer: its link is out, and the link would sell to the new one.
+select throws_ok($$update public.quotes set customer_id = '9b000000-0000-0000-0000-0000000000f9' where id = '9b000000-0000-0000-0000-00000000e004'$$,
+  '55000', 'The customer of a sent quote cannot be changed', 'a sent quote cannot be moved to another customer');
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id, '9b000000-0000-0000-0000-00000000e004'::uuid, 'its journey keeps it');
+
+-- A sent quote past its valid_until is expired (as the acceptance page says): it can be replaced.
+update public.quotes set valid_until = current_date - 1 where id = '9b000000-0000-0000-0000-00000000e004';
+select pg_temp.quote('9b000000-0000-0000-0000-00000000e005', '9b000000-0000-0000-0000-0000000000e9', 600);
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id || ':' || (pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).next_action,
+  '9b000000-0000-0000-0000-00000000e005:quote.send', 'once the sent quote has expired, a new quote replaces it');
+
+-- The conductor's link preparation re-checks the binding under lock.
+select throws_ok($$select public.ai_prepare_quote_delivery('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-00000000e005',
+    pg_temp.h('tok-e5-x'), '9b000000-0000-0000-0000-0000000000a2', 30, (pg_temp.j('9b000000-0000-0000-0000-0000000000d1')).id, '9b000000-0000-0000-0000-0000000000e9')$$,
+  '55000', 'Journey binding changed: the quote is no longer this journey''s', 'a link is not prepared for another journey''s quote');
+select throws_ok($$select public.ai_prepare_quote_delivery('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-00000000e005',
+    pg_temp.h('tok-e5-x'), '9b000000-0000-0000-0000-0000000000a2', 30, null, '9b000000-0000-0000-0000-0000000000f9')$$,
+  '55000', 'Journey binding changed: the quote belongs to another customer', 'nor for a quote of another customer');
+select lives_ok($$select public.ai_prepare_quote_delivery('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-00000000e005',
+    pg_temp.h('tok-e5'), '9b000000-0000-0000-0000-0000000000a2', 30, (pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).id, '9b000000-0000-0000-0000-0000000000e9')$$,
+  'the journey''s own draft gets its link');
+
+-- A draft moved to another customer leaves the old journey, and the link made for the old customer is void.
+create temporary table e_journey as select (pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).id as id;
+update public.quotes set customer_id = '9b000000-0000-0000-0000-0000000000f9' where id = '9b000000-0000-0000-0000-00000000e005';
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000e9')).quote_id, null::uuid, 'a draft moved to another customer is unbound');
 select is((select payload ->> 'reason' from public.workspace_events where type = 'journey.binding_rejected'
-            and payload ->> 'ref' = '9b000000-0000-0000-0000-00000000e004'), 'quote_customer_changed', 'and the unbinding is logged');
+            and payload ->> 'ref' = '9b000000-0000-0000-0000-00000000e005'), 'quote_customer_changed', 'and the unbinding is logged');
+select is(public.get_quote_by_token(pg_temp.h('tok-e5')) ->> 'state', 'replaced', 'the old customer''s link no longer opens the quote');
+select is((select status from public.quotes where id = '9b000000-0000-0000-0000-00000000e005'), 'draft', 'and does not deliver it');
+select throws_ok($$select public.ai_reissue_quote_link('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-00000000e005',
+    pg_temp.h('tok-e5-y'), '9b000000-0000-0000-0000-0000000000a2', 30, (select id from e_journey), '9b000000-0000-0000-0000-0000000000e9')$$,
+  '55000', 'Journey binding changed: the quote is no longer this journey''s', 'a worker that read the old binding is refused');
 
 -- An accepted quote keeps its customer.
 select throws_ok($$update public.quotes set customer_id = '9b000000-0000-0000-0000-0000000000f9' where id = '9b000000-0000-0000-0000-0000000000f1'$$,
@@ -169,6 +200,65 @@ select public.journey_for_customer('9b000000-0000-0000-0000-0000000000a1', '9b00
 select pg_temp.quote('9b000000-0000-0000-0000-00000000a901', '9b000000-0000-0000-0000-0000000000a9', 300);
 select is((pg_temp.j('9b000000-0000-0000-0000-0000000000a9')).quote_id, null::uuid, 'a draft does not fill an accepted journey');
 
+-- ── Replacement after a binding block (the conductor parked the journey because its draft was cancelled).
+insert into public.customers(id, company_id, name, email, record_type, status, created_by) values
+  ('9b000000-0000-0000-0000-0000000000b9', '9b000000-0000-0000-0000-0000000000a1', 'Kunde H', 'h@binding.test', 'customer', 'customer', '9b000000-0000-0000-0000-0000000000a2'),
+  ('9b000000-0000-0000-0000-0000000000b8', '9b000000-0000-0000-0000-0000000000a1', 'Kunde I', 'i@binding.test', 'customer', 'customer', '9b000000-0000-0000-0000-0000000000a2'),
+  ('9b000000-0000-0000-0000-0000000000b7', '9b000000-0000-0000-0000-0000000000a1', 'Kunde J', 'j@binding.test', 'customer', 'customer', '9b000000-0000-0000-0000-0000000000a2');
+create or replace function pg_temp.parked(_customer uuid, _quote uuid, _blocked text, _unrelated boolean) returns uuid language plpgsql as $$
+declare v_j uuid;
+begin
+  v_j := public.journey_for_customer('9b000000-0000-0000-0000-0000000000a1', _customer, 'crm', 'opportunity');
+  perform pg_temp.quote(_quote, _customer, 100);
+  update public.quotes set status = 'cancelled' where id = _quote;
+  perform public.open_control_room_request('9b000000-0000-0000-0000-0000000000a1', jsonb_build_object('journey_id', v_j, 'kind', 'escalation',
+    'title', 'Tilbuddet kan ikke sendes', 'why', 'x', 'dedupe_key', 'binding:' || v_j || ':quote_cancelled:' || _quote));
+  if _unrelated then
+    perform public.open_control_room_request('9b000000-0000-0000-0000-0000000000a1', jsonb_build_object('journey_id', v_j, 'kind', 'permission',
+      'title', 'Godkend noget andet', 'why', 'x', 'dedupe_key', 'action:unrelated:' || v_j));
+  end if;
+  update public.sales_journeys set blocked_reason = _blocked where id = v_j;
+  return v_j;
+end $$;
+create or replace function pg_temp.req(_key text) returns text language sql as $$
+  select status from public.control_room_requests where dedupe_key = _key;
+$$;
+create temporary table parked as select
+  pg_temp.parked('9b000000-0000-0000-0000-0000000000b9', '9b000000-0000-0000-0000-00000000b901', 'binding_mismatch:quote_cancelled', true) as h,
+  pg_temp.parked('9b000000-0000-0000-0000-0000000000b8', '9b000000-0000-0000-0000-00000000b801', 'awaiting_owner', false) as i,
+  pg_temp.parked('9b000000-0000-0000-0000-0000000000b7', '9b000000-0000-0000-0000-00000000b701', 'awaiting_owner', true) as j;
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000b9')).stage, 'quote_draft', 'the parked journey is at quote_draft');
+select pg_temp.quote('9b000000-0000-0000-0000-00000000b902', '9b000000-0000-0000-0000-0000000000b9', 120);
+select is(row((pg_temp.j('9b000000-0000-0000-0000-0000000000b9')).quote_id, (pg_temp.j('9b000000-0000-0000-0000-0000000000b9')).next_action,
+              (pg_temp.j('9b000000-0000-0000-0000-0000000000b9')).blocked_reason)::text,
+  row('9b000000-0000-0000-0000-00000000b902'::uuid, 'quote.send', null::text)::text, 'the replacement binds, unblocks and is scheduled for delivery');
+select ok((pg_temp.j('9b000000-0000-0000-0000-0000000000b9')).next_action_at <= now(), 'due now');
+select is(pg_temp.req('binding:' || (select h from parked) || ':quote_cancelled:9b000000-0000-0000-0000-00000000b901'), 'expired',
+  'the superseded binding request is closed');
+select is(pg_temp.req('action:unrelated:' || (select h from parked)), 'open', 'an unrelated request on the same journey stays open');
+select is(pg_temp.req('binding:' || (select i from parked) || ':quote_cancelled:9b000000-0000-0000-0000-00000000b801'), 'open',
+  'another journey''s binding request is untouched');
+-- The conductor had opened the request but not yet recorded the block reason.
+select pg_temp.quote('9b000000-0000-0000-0000-00000000b802', '9b000000-0000-0000-0000-0000000000b8', 120);
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000b8')).blocked_reason, null, 'awaiting only the binding request: unblocked');
+select pg_temp.quote('9b000000-0000-0000-0000-00000000b702', '9b000000-0000-0000-0000-0000000000b7', 120);
+select is((pg_temp.j('9b000000-0000-0000-0000-0000000000b7')).blocked_reason, 'awaiting_owner', 'still awaiting another request: stays parked');
+select is(pg_temp.req('binding:' || (select j from parked) || ':quote_cancelled:9b000000-0000-0000-0000-00000000b701'), 'expired',
+  'while its binding request is closed');
+
+-- The invoice step re-checks the binding under lock; a replay still returns the journey's invoice.
+select throws_ok($$select public.ai_invoice_from_quote('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-0000000000e1',
+    '9b000000-0000-0000-0000-0000000000a2', 14, (pg_temp.j('9b000000-0000-0000-0000-0000000000d1')).id, '9b000000-0000-0000-0000-0000000000d1')$$,
+  '55000', 'Journey binding changed: the quote is no longer this journey''s', 'another journey cannot invoice the quote');
+select throws_ok($$select public.ai_invoice_from_quote('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-0000000000e1',
+    '9b000000-0000-0000-0000-0000000000a2', 14, (pg_temp.j('9b000000-0000-0000-0000-0000000000c1')).id, '9b000000-0000-0000-0000-0000000000d1')$$,
+  '55000', 'Journey binding changed: the quote is no longer this journey''s', 'nor the right journey for another customer');
+select is(public.ai_invoice_from_quote('9b000000-0000-0000-0000-0000000000a1', '9b000000-0000-0000-0000-0000000000e1',
+  '9b000000-0000-0000-0000-0000000000a2', 14, (pg_temp.j('9b000000-0000-0000-0000-0000000000c1')).id, '9b000000-0000-0000-0000-0000000000c1'),
+  jsonb_build_object('invoice_id', (select r ->> 'invoice_id' from inv1), 'replay', true), 'the journey''s own check passes and replays');
+select is((select count(*)::int from pg_proc where proname = 'ai_invoice_from_quote' and pronamespace = 'public'::regnamespace), 1,
+  'one ai_invoice_from_quote, so no call is ambiguous');
+
 -- Every binding decision locks the journey row first, so concurrent quotes and
 -- acceptances decide one after the other (PGlite has one connection, so the
 -- interleaving itself is exercised in CI's Postgres only by the sequential cases above).
@@ -179,6 +269,9 @@ select ok((select prosrc from pg_proc where oid = 'public.trg_journey_on_accepta
 select ok(position('for update' in (select prosrc from pg_proc where oid = 'public.trg_journey_on_quote()'::regprocedure))
         < position('journey_quote_replaceable' in (select prosrc from pg_proc where oid = 'public.trg_journey_on_quote()'::regprocedure)),
   'the lock is taken before the binding is evaluated');
+select ok((select prosrc from pg_proc where oid = 'public.trg_journey_on_quote()'::regprocedure)
+  ~ 'or \(company_id = new\.company_id and customer_id = v_customer\)\s+order by id for update',
+  'a customer move locks both journeys in id order');
 
 select * from finish();
 rollback;
