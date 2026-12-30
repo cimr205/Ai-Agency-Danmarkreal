@@ -11,6 +11,7 @@ declare
   v_first uuid;
   v_second uuid;
   v_journey uuid;
+  v_quote uuid;
   v_payment uuid;
   v_ref jsonb;
   rejected boolean;
@@ -25,14 +26,20 @@ begin
     returning id into v_customer;
   perform public.journey_for_customer(v_company, v_customer, 'crm', 'accepted');
   select id into v_journey from public.sales_journeys where company_id = v_company and customer_id = v_customer;
+  -- The journey's accepted quote: only invoices made from it belong to the journey.
+  insert into public.quotes (company_id, created_by, title, status, customer_id, lines, subtotal, vat_rate, vat_amount, total)
+    values (v_company, v_admin, 'Balance quote', 'accepted', v_customer, '[]', 800, 25, 200, 1000) returning id into v_quote;
+  if (select quote_id from public.sales_journeys where id = v_journey) is distinct from v_quote then
+    raise exception 'The journey did not take its first quote';
+  end if;
 
   perform set_config('request.jwt.claim.role', 'authenticated', true);
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
 
-  insert into public.invoices (id, company_id, customer_id, invoice_number, amount, status, created_by)
-    values (gen_random_uuid(), v_company, v_customer, 'BAL-1', 1000, 'sent', v_admin) returning id into v_first;
-  insert into public.invoices (id, company_id, customer_id, invoice_number, amount, status, created_by)
-    values (gen_random_uuid(), v_company, v_customer, 'BAL-2', 1000, 'sent', v_admin) returning id into v_second;
+  insert into public.invoices (id, company_id, customer_id, invoice_number, amount, status, created_by, quote_id)
+    values (gen_random_uuid(), v_company, v_customer, 'BAL-1', 1000, 'sent', v_admin, v_quote) returning id into v_first;
+  insert into public.invoices (id, company_id, customer_id, invoice_number, amount, status, created_by, quote_id)
+    values (gen_random_uuid(), v_company, v_customer, 'BAL-2', 1000, 'sent', v_admin, v_quote) returning id into v_second;
   if (select invoice_id from public.sales_journeys where id = v_journey) is distinct from v_first then
     raise exception 'A second invoice took over the journey''s open invoice';
   end if;
@@ -77,8 +84,8 @@ begin
     update public.payments set reversed_at = now(), reversal_reason = 'test' where id = v_reversed;
     select stage into v_stage from public.sales_journeys where id = v_journey;
     if v_stage <> 'refunded' then raise exception 'Expected refunded, got %', v_stage; end if;
-    insert into public.invoices (company_id, customer_id, invoice_number, amount, status, created_by)
-      values (v_company, v_customer, 'BAL-3', 500, 'sent', v_admin);
+    insert into public.invoices (company_id, customer_id, invoice_number, amount, status, created_by, quote_id)
+      values (v_company, v_customer, 'BAL-3', 500, 'sent', v_admin, v_quote);
     if (select invoice_id from public.sales_journeys where id = v_journey) <> v_first then
       raise exception 'A new invoice took over a refunded journey';
     end if;
