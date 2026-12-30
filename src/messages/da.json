@@ -1574,6 +1574,7 @@
       "noEmailConnected": "Ingen email tilknyttet",
       "noEmailConnectedDesc": "Du skal tilknytte din Gmail-konto for at kunne sende fakturaer via email. Gå til Email-sektionen for at synkronisere din konto.",
       "goToEmail": "Gå til Email",
+      "changedReopen": "Fakturaen er blevet ændret. Åbn mailen igen, før du sender.",
       "noCustomerEmail": "Kunden har ingen email-adresse",
       "sender": "Fra (Afsender)",
       "receiver": "Til (Modtager)",

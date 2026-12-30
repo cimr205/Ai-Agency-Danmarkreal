@@ -306,6 +306,16 @@ export default function InvoicesPage() {
         .select('*, customers(name, email, country, customer_type, vat_number), quotes!invoices_quote_id_fkey(id, title, deal_id)')
         .eq('id', emailDialogInvoice.id).single();
       if (freshError) throw freshError;
+      // Recipient and message were filled in from the invoice as the dialog opened.
+      const shown = emailDialogInvoice;
+      const changed = (['customer_id', 'amount', 'currency', 'due_date', 'invoice_number', 'status'] as const)
+        .some((k) => fresh[k] !== shown[k]) || fresh.customers?.email !== shown.customers?.email;
+      if (changed) {
+        toast.error(t('pages.invoices.changedReopen'));
+        setEmailDialogInvoice(null);
+        await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        return;
+      }
       if (missingBuyerVat(storedVat(fresh), fresh.customers?.vat_number)) { toast.error(t('vatTreatment.needsVatNumber')); return; }
 
       // Generate PDF and upload to storage for download link
