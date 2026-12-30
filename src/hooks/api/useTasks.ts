@@ -1,19 +1,20 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { allRows } from '@/lib/allRows';
 
 export function useTasks(opts: { archived?: boolean } = {}) {
   const archived = opts.archived ?? false;
   return useQuery({
     queryKey: ['tasks', { archived }],
     queryFn: async () => {
-      const { data, error } = await supabase
+      // Every page: a fixed limit silently hid tasks past the thousandth.
+      return allRows((from, to) => supabase
         .from('tasks')
         .select('*, assigned_profile:profiles!tasks_assigned_to_fkey(full_name, email), related:customers!tasks_lead_id_fkey(id, name, record_type)')
         .eq('archived', archived)
         .order('due_date', { ascending: true, nullsFirst: false })
-        .limit(1000);
-      if (error) throw error;
-      return data;
+        .order('id')
+        .range(from, to));
     },
   });
 }

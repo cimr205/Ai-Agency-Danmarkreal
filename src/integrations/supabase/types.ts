@@ -13183,6 +13183,10 @@ export type Database = {
         }
         Returns: Json
       }
+      create_manual_lead: {
+        Args: { p_input: Json }
+        Returns: Database["public"]["Tables"]["customers"]["Row"]
+      }
       create_phone_call_command: {
         Args: {
           p_device_id: string
