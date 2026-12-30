@@ -95,6 +95,48 @@ export type Database = {
           },
         ]
       }
+      accounting_invoice_pushes: {
+        Row: {
+          company_id: string
+          created_at: string
+          external_ref: string | null
+          invoice_id: string
+          provider: string
+          state: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          external_ref?: string | null
+          invoice_id: string
+          provider: string
+          state?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          external_ref?: string | null
+          invoice_id?: string
+          provider?: string
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounting_invoice_pushes_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounting_invoice_pushes_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       activity_logs: {
         Row: {
           action_type: string
@@ -1196,10 +1238,30 @@ export type Database = {
           },
         ]
       }
+      background_leases: {
+        Row: {
+          holder: string
+          lease_until: string
+          name: string
+        }
+        Insert: {
+          holder: string
+          lease_until: string
+          name: string
+        }
+        Update: {
+          holder?: string
+          lease_until?: string
+          name?: string
+        }
+        Relationships: []
+      }
       booking_settings: {
         Row: {
           buffer_minutes: number
           calendar_id: string | null
+          calendar_sync_attempted_at: string | null
+          calendar_synced_at: string | null
           company_id: string
           default_location: string | null
           max_days_ahead: number
@@ -1214,6 +1276,8 @@ export type Database = {
         Insert: {
           buffer_minutes?: number
           calendar_id?: string | null
+          calendar_sync_attempted_at?: string | null
+          calendar_synced_at?: string | null
           company_id: string
           default_location?: string | null
           max_days_ahead?: number
@@ -1228,6 +1292,8 @@ export type Database = {
         Update: {
           buffer_minutes?: number
           calendar_id?: string | null
+          calendar_sync_attempted_at?: string | null
+          calendar_synced_at?: string | null
           company_id?: string
           default_location?: string | null
           max_days_ahead?: number
@@ -6076,6 +6142,7 @@ export type Database = {
           claimed_until?: string | null
           company_id?: string
           created_at?: string
+          currency?: string
           expires_at?: string
           id?: string
           invoice_id?: string
@@ -9102,6 +9169,7 @@ export type Database = {
           created_by: string | null
           expires_at: string
           id: string
+          pending_delivery: boolean
           quote_id: string
           quote_version: number
           revoked_at: string | null
@@ -9115,6 +9183,7 @@ export type Database = {
           created_by?: string | null
           expires_at: string
           id?: string
+          pending_delivery?: boolean
           quote_id: string
           quote_version: number
           revoked_at?: string | null
@@ -9128,6 +9197,7 @@ export type Database = {
           created_by?: string | null
           expires_at?: string
           id?: string
+          pending_delivery?: boolean
           quote_id?: string
           quote_version?: number
           revoked_at?: string | null
@@ -9171,6 +9241,7 @@ export type Database = {
           accepted_name: string
           company_id: string
           content_hash: string
+          currency?: string | null
           id?: string
           ip_hash?: string | null
           link_id: string
@@ -9184,6 +9255,7 @@ export type Database = {
           accepted_name?: string
           company_id?: string
           content_hash?: string
+          currency?: string | null
           id?: string
           ip_hash?: string | null
           link_id?: string
@@ -9561,6 +9633,7 @@ export type Database = {
           stage_changed_at: string
           strategy_arm: string | null
           strategy_key: string | null
+          strategy_origin_version: number | null
           strategy_version: number | null
           updated_at: string
         }
@@ -9589,6 +9662,7 @@ export type Database = {
           stage_changed_at?: string
           strategy_arm?: string | null
           strategy_key?: string | null
+          strategy_origin_version?: number | null
           strategy_version?: number | null
           updated_at?: string
         }
@@ -9617,6 +9691,7 @@ export type Database = {
           stage_changed_at?: string
           strategy_arm?: string | null
           strategy_key?: string | null
+          strategy_origin_version?: number | null
           strategy_version?: number | null
           updated_at?: string
         }
@@ -12509,6 +12584,15 @@ export type Database = {
         }
         Returns: Json
       }
+      accept_quote_by_token_checked: {
+        Args: {
+          _ip_hash: string
+          _name: string
+          _token_hash: string
+          _user_agent: string
+        }
+        Returns: Json
+      }
       activate_company: { Args: { _company_id: string }; Returns: boolean }
       active_strategy: {
         Args: { _company_id: string; _key?: string }
@@ -12594,6 +12678,16 @@ export type Database = {
       ai_policy_resource_allowed: {
         Args: { _allowed: string[]; _value: string }
         Returns: boolean
+      }
+      ai_prepare_quote_delivery: {
+        Args: {
+          _actor: string
+          _company_id: string
+          _quote_id: string
+          _token_hash: string
+          _valid_days?: number
+        }
+        Returns: Json
       }
       ai_reissue_quote_link: {
         Args: {
@@ -12721,6 +12815,10 @@ export type Database = {
         Args: { _company_id: string; _quota_type: string }
         Returns: boolean
       }
+      claim_access_code_attempt: {
+        Args: { _company_id: string; _max_per_hour: number; _user_id: string }
+        Returns: number
+      }
       claim_ai_action_by_policy: {
         Args: { _action_id: string; _company_id: string }
         Returns: Json
@@ -12779,6 +12877,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      claim_background_lease: {
+        Args: { _holder: string; _name: string; _seconds: number }
+        Returns: boolean
       }
       claim_checkout_closures: {
         Args: { _invoice_id?: string; _limit?: number }
@@ -13375,6 +13477,10 @@ export type Database = {
         }[]
       }
       get_quote_by_token: { Args: { _token_hash: string }; Returns: Json }
+      get_quote_by_token_checked: {
+        Args: { _token_hash: string }
+        Returns: Json
+      }
       get_seat_usage: {
         Args: never
         Returns: {
@@ -13668,6 +13774,7 @@ export type Database = {
         Returns: undefined
       }
       invoice_outstanding: { Args: { _invoice_id: string }; Returns: number }
+      invoice_year: { Args: { _at: string }; Returns: string }
       is_company_admin: { Args: { _user_id: string }; Returns: boolean }
       is_readonly: { Args: { _user_id: string }; Returns: boolean }
       issue_mcp_token: {
@@ -13687,6 +13794,7 @@ export type Database = {
           created_by: string | null
           expires_at: string
           id: string
+          pending_delivery: boolean
           quote_id: string
           quote_version: number
           revoked_at: string | null
@@ -13714,6 +13822,7 @@ export type Database = {
           created_by: string | null
           expires_at: string
           id: string
+          pending_delivery: boolean
           quote_id: string
           quote_version: number
           revoked_at: string | null
@@ -13737,6 +13846,14 @@ export type Database = {
           _to: string
         }
         Returns: string
+      }
+      journey_apply_quote_sent: {
+        Args: { _journey_id: string; _quote_id: string }
+        Returns: undefined
+      }
+      journey_deliver_quote: {
+        Args: { _company_id: string; _quote_id: string }
+        Returns: undefined
       }
       journey_event: {
         Args: {
@@ -14071,6 +14188,11 @@ export type Database = {
         Args: { _customer_ids: string[]; _mission_id?: string }
         Returns: Json
       }
+      quarantine_orphan_email_deliveries: { Args: never; Returns: undefined }
+      quote_confirm_delivery_by_token: {
+        Args: { _token_hash: string }
+        Returns: undefined
+      }
       quote_content_hash: {
         Args: { _q: Database["public"]["Tables"]["quotes"]["Row"] }
         Returns: string
@@ -14082,6 +14204,15 @@ export type Database = {
           p_quote_id: string
         }
         Returns: Json
+      }
+      record_access_code_redemption: {
+        Args: {
+          _company_id: string
+          _fingerprint: string
+          _max_companies?: number
+          _user_id: string
+        }
+        Returns: boolean
       }
       record_ai_usage: { Args: { _event: Json }; Returns: string }
       record_contact_basis: {
@@ -14191,6 +14322,10 @@ export type Database = {
         }
         Returns: Json
       }
+      redact_operational_log_payloads: {
+        Args: { _batch?: number; _dry_run?: boolean; _older_than_days: number }
+        Returns: Json
+      }
       regenerate_activation_code: {
         Args: { _company_id: string }
         Returns: string
@@ -14261,6 +14396,10 @@ export type Database = {
       }
       reject_business_fact: { Args: { _id: string }; Returns: undefined }
       reject_deactivated_user: { Args: never; Returns: undefined }
+      renew_email_delivery_lease: {
+        Args: { p_delivery_id: string; p_lock_token: string }
+        Returns: boolean
+      }
       reschedule_meeting: {
         Args: {
           _by?: string
@@ -14298,6 +14437,10 @@ export type Database = {
       reserve_workflow_side_effect: {
         Args: { p_provider: string; p_step_id: string; p_worker: string }
         Returns: Json
+      }
+      resolve_email_customer: {
+        Args: { _company_id: string; _email: string }
+        Returns: string
       }
       resolve_external_identity: {
         Args: {
@@ -14393,6 +14536,8 @@ export type Database = {
         Returns: {
           buffer_minutes: number
           calendar_id: string | null
+          calendar_sync_attempted_at: string | null
+          calendar_synced_at: string | null
           company_id: string
           default_location: string | null
           max_days_ahead: number
@@ -14658,6 +14803,10 @@ export type Database = {
       strategy_params_valid: {
         Args: { _key: string; _params: Json }
         Returns: boolean
+      }
+      strategy_release_journeys: {
+        Args: { _company_id: string; _key: string; _version: number }
+        Returns: number
       }
       transition_deal_stage: {
         Args: {
