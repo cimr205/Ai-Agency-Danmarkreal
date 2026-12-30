@@ -210,6 +210,8 @@ export interface CreateInvoiceInput {
   customer_country: string;
   customer_type: string;
   vat_note?: string;
+  vat_treatment?: string;
+  prices_include_vat?: boolean;
   due_date?: string;
   notes?: string;
 }

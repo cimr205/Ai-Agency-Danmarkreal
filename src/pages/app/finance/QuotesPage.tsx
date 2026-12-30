@@ -26,6 +26,10 @@ import type { Json } from '@/integrations/supabase/types';
 import { dateLocaleTag, tx } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
 import { allRows } from '@/lib/allRows';
+import { missingBuyerVat, suggestVat, type VatChoice } from '@/lib/vatTreatment';
+// The same rounding as invoices, so a converted quote shows the same amounts.
+import { roundOre } from '@/lib/invoiceMath';
+import { VatTreatmentFields } from '@/components/finance/VatTreatmentFields';
 
 type QuoteLine = { description: string; quantity: number; unit_price: number };
 
@@ -41,7 +45,7 @@ function useQuotes() {
 function useCreateQuote() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { title: string; lead_id?: string; lines: QuoteLine[]; subtotal: number; vat_rate: number; vat_amount: number; total: number; valid_until?: string; notes?: string }) => {
+    mutationFn: async (input: { title: string; lead_id?: string; lines: QuoteLine[]; subtotal: number; vat_rate: number; vat_amount: number; total: number; valid_until?: string; notes?: string; vat_treatment: string; vat_note?: string }) => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Not authenticated');
       const { data: profile } = await supabase.from('profiles').select('company_id').eq('user_id', session.user.id).single();
@@ -69,7 +73,7 @@ export default function QuotesPage() {
   const [validUntil, setValidUntil] = useState('');
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<QuoteLine[]>([{ description: '', quantity: 1, unit_price: 0 }]);
-  const [vatRate, setVatRate] = useState(25);
+  const [vatOverride, setVatOverride] = useState<{ recipientId: string; choice: VatChoice } | null>(null);
 
   const { data: quotes, isLoading, isError: quotesFailed, refetch: refetchQuotes } = useQuotes();
   const { data: leadsResult } = useLeads({ page: 0 });
@@ -138,7 +142,11 @@ export default function QuotesPage() {
     q.title?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const roundOre = (n: number) => Math.round(n * 100) / 100;
+  const recipient = [...allCustomers, ...allLeads].find(c => c.id === leadId) as { country?: string | null; customer_type?: string | null; vat_number?: string | null } | undefined;
+  // The user's own choice wins; it belongs to one recipient and is dropped with it.
+  const vat = vatOverride && vatOverride.recipientId === leadId ? vatOverride.choice : suggestVat(recipient?.country, recipient?.customer_type);
+  const vatRate = vat.rate;
+
   const subtotal = roundOre(lines.reduce((sum, l) => sum + l.quantity * l.unit_price, 0));
   const vatAmount = roundOre(subtotal * (vatRate / 100));
   const total = roundOre(subtotal + vatAmount);
@@ -157,14 +165,16 @@ export default function QuotesPage() {
     if ((quotes ?? []).some(q => q.title?.trim().toLowerCase() === title.trim().toLowerCase())) { toast.error(t('quotes.duplicateNumber')); return; }
     if (lines.some(l => !l.description.trim() || !(l.quantity > 0) || !(l.unit_price >= 0)) || !(subtotal > 0)) { toast.error(t('pages.invoices.lineInvalid')); return; }
     if (!(vatRate >= 0 && vatRate <= 100)) { toast.error(t('quotes.vatInvalid')); return; }
+    if (missingBuyerVat(vat, recipient?.vat_number)) { toast.error(t('vatTreatment.needsVatNumber')); return; }
     try {
       await createQuote.mutateAsync({
+        vat_treatment: vat.treatment, vat_note: vat.note || undefined,
         title, lead_id: leadId || undefined, lines, subtotal, vat_rate: vatRate, vat_amount: vatAmount, total,
         valid_until: validUntil || undefined, notes: notes || undefined,
       });
       toast.success(t('quotes.created'));
       setIsCreateOpen(false);
-      setTitle(''); setLeadId(''); setLines([{ description: '', quantity: 1, unit_price: 0 }]); setNotes(''); setValidUntil('');
+      setTitle(''); setLeadId(''); setLines([{ description: '', quantity: 1, unit_price: 0 }]); setNotes(''); setValidUntil(''); setVatOverride(null);
     } catch { toast.error(t('common.error')); }
   };
 
@@ -237,10 +247,9 @@ export default function QuotesPage() {
                 <div className="flex justify-between font-bold text-lg"><span>{t('quotes.total')}</span><span>{formatCurrency(total)}</span></div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div><Label>{t('quotes.validUntil')}</Label><Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} /></div>
-                <div><Label htmlFor="quote-vat-rate">{t('quotes.vatRate')}</Label><DecimalInput id="quote-vat-rate" value={vatRate} onValueChange={v => setVatRate(Math.min(100, v))} /></div>
-              </div>
+              <div><Label>{t('quotes.validUntil')}</Label><Input type="date" value={validUntil} onChange={e => setValidUntil(e.target.value)} /></div>
+
+              <VatTreatmentFields value={vat} onChange={choice => setVatOverride({ recipientId: leadId, choice })} />
 
               <div><Label>{t('quotes.notes')}</Label><Textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder={t('quotes.notesPlaceholder')} rows={2} /></div>
 

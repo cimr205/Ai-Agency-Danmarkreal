@@ -1574,6 +1574,7 @@
       "noEmailConnected": "Keine E-Mail verknüpft",
       "noEmailConnectedDesc": "Du musst dein Gmail-Konto verknüpfen, um Rechnungen per E-Mail zu senden. Gehe zum E-Mail-Bereich, um dein Konto zu synchronisieren.",
       "goToEmail": "Zu E-Mail",
+      "changedReopen": "Die Rechnung wurde geändert. Öffnen Sie die E-Mail vor dem Senden erneut.",
       "noCustomerEmail": "Kunde hat keine E-Mail-Adresse",
       "sender": "Von (Absender)",
       "receiver": "An (Empfänger)",
@@ -5085,6 +5086,19 @@
     "actions": {
       "task_created_by_policy": "Aufgabe erstellt",
       "approval_requested": "Wartet auf Freigabe"
+    }
+  },
+  "vatTreatment": {
+    "label": "USt.-Behandlung",
+    "rate": "USt.-Satz (%)",
+    "note": "USt.-Hinweis auf dem Dokument",
+    "needsVatNumber": "Für das Reverse-Charge-Verfahren wird die USt-IdNr. des Kunden benötigt.",
+    "options": {
+      "dk": "Dänische MwSt. (25 %)",
+      "reverse_charge": "Reverse Charge (EU, 0 %)",
+      "export": "Verkauf außerhalb der EU (0 %)",
+      "exempt": "Steuerfrei (0 %)",
+      "custom": "Eigener Satz"
     }
   },
   "quoteAccept": {

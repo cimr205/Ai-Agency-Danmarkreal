@@ -1554,6 +1554,7 @@
       "noEmailConnected": "No email connected",
       "noEmailConnectedDesc": "You need to connect your Gmail account to send invoices via email. Go to the Email section to sync your account.",
       "goToEmail": "Go to Email",
+      "changedReopen": "The invoice has changed. Open the email again before sending.",
       "noCustomerEmail": "Customer has no email address",
       "sender": "From (Sender)",
       "receiver": "To (Receiver)",
@@ -5085,6 +5086,19 @@
     "actions": {
       "task_created_by_policy": "Task created",
       "approval_requested": "Waiting for approval"
+    }
+  },
+  "vatTreatment": {
+    "label": "VAT treatment",
+    "rate": "VAT rate (%)",
+    "note": "VAT text on the document",
+    "needsVatNumber": "Reverse charge needs the customer's VAT number.",
+    "options": {
+      "dk": "Danish VAT (25%)",
+      "reverse_charge": "Reverse charge (EU, 0%)",
+      "export": "Sale outside the EU (0%)",
+      "exempt": "VAT exempt (0%)",
+      "custom": "Custom rate"
     }
   },
   "quoteAccept": {

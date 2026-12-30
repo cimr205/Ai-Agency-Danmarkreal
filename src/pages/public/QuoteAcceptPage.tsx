@@ -17,6 +17,8 @@ interface QuoteView {
   lines?: Array<{ description?: string; quantity?: number; unit_price?: number; total?: number }>;
   subtotal?: number;
   vat_amount?: number;
+  vat_rate?: number | null;
+  vat_note?: string | null;
   total?: number;
   currency?: string;
   valid_until?: string | null;
@@ -73,11 +75,12 @@ export default function QuoteAcceptPage() {
                         <td className="py-2 text-right text-foreground">{money(l.total ?? Number(l.quantity ?? 0) * Number(l.unit_price ?? 0))}</td>
                       </tr>
                     ))}
-                    <tr><td className="pt-2 text-muted-foreground">{t("quoteAccept.vat")}</td><td /><td className="pt-2 text-right text-muted-foreground">{money(q.vat_amount)}</td></tr>
+                    <tr><td className="pt-2 text-muted-foreground">{t("quoteAccept.vat")}{q.vat_rate != null && ` (${Number(q.vat_rate)}%)`}</td><td /><td className="pt-2 text-right text-muted-foreground">{money(q.vat_amount)}</td></tr>
                     <tr><td className="font-semibold text-foreground">{t("quoteAccept.total")}</td><td /><td className="text-right font-semibold text-foreground">{money(q.total)}</td></tr>
                   </tbody>
                 </table>
               )}
+              {q?.vat_note && <p className="text-xs text-muted-foreground">{q.vat_note}</p>}
               {q?.valid_until && <p className="text-xs text-muted-foreground">{t("quoteAccept.validUntil")}: {q.valid_until}</p>}
               {state === "accepted" && (
                 <p className="flex items-center gap-2 text-sm text-foreground"><CheckCircle2 className="h-4 w-4 text-primary" />{t("quoteAccept.accepted")}</p>

@@ -23,10 +23,11 @@ export function invoiceTotals(lines: { total: number }[], vatRate: number, inclu
 }
 
 /**
- * Were a stored invoice's lines typed including VAT? The row has no flag, but
+ * Were a stored invoice's lines typed including VAT? Older rows have no flag, but
  * then the lines add up to the total rather than to the subtotal.
  */
-export function linesIncludeVat(invoice: { lines: { total: number }[]; subtotal: number | null; amount: number | null; vat_rate: number | null }): boolean {
+export function linesIncludeVat(invoice: { lines: { total: number }[]; subtotal: number | null; amount: number | null; vat_rate: number | null; prices_include_vat?: boolean | null }): boolean {
+  if (invoice.prices_include_vat != null) return invoice.prices_include_vat;
   if (!invoice.vat_rate) return false;
   const lineSum = invoice.lines.reduce((s, l) => s + l.total, 0);
   const ore = (n: number) => Math.abs(Math.round((lineSum - n) * 100));
