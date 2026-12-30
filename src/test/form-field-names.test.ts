@@ -22,7 +22,15 @@ describe('form fields are named by their labels', () => {
         expect(src, `${p} ${key}`).toContain(`aria-label={\`\${t('${key}')} \${`);
       }
     }
-    expect(read('src/pages/app/finance/QuotesPage.tsx')).toContain('id="quote-vat-rate"');
+    // Quotes and invoices share the VAT fields; each control has its own label.
+    for (const p of ['src/pages/app/finance/InvoicesPage.tsx', 'src/pages/app/finance/QuotesPage.tsx']) {
+      expect(read(p), p).toContain('<VatTreatmentFields');
+    }
+    const vat = read('src/components/finance/VatTreatmentFields.tsx');
+    for (const field of ['treatment', 'rate', 'note']) {
+      expect(vat).toContain(`htmlFor={\`\${id}-${field}\`}`);
+      expect(vat).toContain(`id={\`\${id}-${field}\`}`);
+    }
   });
 
   it('Tasks: assignee, related customer/lead and deal; customers can be linked', () => {

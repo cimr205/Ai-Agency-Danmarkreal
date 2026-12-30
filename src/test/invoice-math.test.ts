@@ -18,6 +18,8 @@ describe('invoice totals', () => {
     expect(invoiceTotals(stored.lines, 25, linesIncludeVat(stored)).total).toBe(125);
     expect(linesIncludeVat({ lines: [{ total: 100 }], subtotal: 100, amount: 125, vat_rate: 25 })).toBe(false);
     expect(linesIncludeVat({ lines: [{ total: 100 }], subtotal: 100, amount: 100, vat_rate: 0 })).toBe(false);
+    // At 0 % only the stored flag can tell, so 25 % -> 0 % -> 25 % keeps the total.
+    expect(linesIncludeVat({ lines: [{ total: 125 }], subtotal: 125, amount: 125, vat_rate: 0, prices_include_vat: true })).toBe(true);
   });
 });
 

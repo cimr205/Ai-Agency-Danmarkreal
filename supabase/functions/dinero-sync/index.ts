@@ -2,7 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { contactEmail } from "../_shared/emailRecipients.ts";
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { corsHeaders } from "../_shared/cors.ts";
-import { netLines, pushOnce } from "../_shared/accountingPush.ts";
+import { assertSupportedVat, netLines, pushOnce } from "../_shared/accountingPush.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
 import { isCompanyManager } from "../_shared/roles.ts";
 
@@ -119,6 +119,8 @@ Deno.serve(withSentry("dinero-sync", async (req) => {
       if (invoice.dinero_voucher_guid) {
         return new Response(JSON.stringify({ success: true, already_synced: true, external_ref: String(invoice.dinero_voucher_guid) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
+      // Before anything is created at the provider.
+      assertSupportedVat(invoice);
 
       let contactGuid = invoice.customers?.dinero_contact_guid;
       if (!contactGuid && invoice.customers) {

@@ -1574,6 +1574,7 @@
       "noEmailConnected": "Ingen email tilknyttet",
       "noEmailConnectedDesc": "Du skal tilknytte din Gmail-konto for at kunne sende fakturaer via email. Gå til Email-sektionen for at synkronisere din konto.",
       "goToEmail": "Gå til Email",
+      "changedReopen": "Fakturaen er blevet ændret. Åbn mailen igen, før du sender.",
       "noCustomerEmail": "Kunden har ingen email-adresse",
       "sender": "Fra (Afsender)",
       "receiver": "Til (Modtager)",
@@ -5085,6 +5086,19 @@
     "actions": {
       "task_created_by_policy": "Opgave oprettet",
       "approval_requested": "Venter på godkendelse"
+    }
+  },
+  "vatTreatment": {
+    "label": "Momsbehandling",
+    "rate": "Momssats (%)",
+    "note": "Momstekst på dokumentet",
+    "needsVatNumber": "Omvendt betalingspligt kræver kundens momsnummer.",
+    "options": {
+      "dk": "Dansk moms (25 %)",
+      "reverse_charge": "Omvendt betalingspligt (EU, 0 %)",
+      "export": "Salg uden for EU (0 %)",
+      "exempt": "Momsfritaget (0 %)",
+      "custom": "Egen momssats"
     }
   },
   "quoteAccept": {

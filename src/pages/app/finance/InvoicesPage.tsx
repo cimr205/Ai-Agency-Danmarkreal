@@ -47,25 +47,20 @@ import { getErrorMessage } from '@/lib/errors';
 import { reportError } from '@/lib/sentry';
 import { dateLocaleTag, t3, tl, tx } from '@/lib/inlineI18n';
 import { localDateString } from '@/lib/localDate';
+import { missingBuyerVat, storedVat, suggestVat, type VatChoice } from '@/lib/vatTreatment';
+import { VatTreatmentFields } from '@/components/finance/VatTreatmentFields';
 import { isInvoicePastDue } from '@/lib/invoiceStatus';
 import { roundOre, invoiceTotals, linesIncludeVat, sameAmounts, withLineTotals } from '@/lib/invoiceMath';
 import { useQueryClient } from '@tanstack/react-query';
 
 type Lead = LeadWithOwner;
 
-const EU_COUNTRIES = ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE'];
-
 interface EditingInvoice extends InvoiceWithCustomer {
   editLines: InvoiceLine[];
   editDueDate: string;
   editNotes: string;
-}
-
-function getVatInfo(country: string, customerType: string): { rate: number; note: string } {
-  if (country === 'DK') return { rate: 25, note: '' };
-  if (EU_COUNTRIES.includes(country) && customerType === 'business') return { rate: 0, note: 'Reverse charge – EU B2B' };
-  if (EU_COUNTRIES.includes(country) && customerType === 'private') return { rate: 25, note: 'EU private – Danish VAT' };
-  return { rate: 0, note: 'Non-EU – VAT exempt' };
+  /** Set only when the user changes the VAT treatment. */
+  editVat: VatChoice | null;
 }
 
 function useFormatCurrency() {
@@ -305,8 +300,26 @@ export default function InvoicesPage() {
     if (!emailTo || !emailSubject || !emailMessage || !emailDialogInvoice) return;
     setSendingWithPdf(true);
     try {
+      // The list can be stale, and the mail cannot be taken back: read the invoice
+      // again and apply the rule the database only checks after the mail is out.
+      const { data: fresh, error: freshError } = await supabase.from('invoices')
+        .select('*, customers(name, email, country, customer_type, vat_number), quotes!invoices_quote_id_fkey(id, title, deal_id)')
+        .eq('id', emailDialogInvoice.id).single();
+      if (freshError) throw freshError;
+      // Recipient and message were filled in from the invoice as the dialog opened.
+      const shown = emailDialogInvoice;
+      const changed = (['customer_id', 'amount', 'currency', 'due_date', 'invoice_number', 'status'] as const)
+        .some((k) => fresh[k] !== shown[k]) || fresh.customers?.email !== shown.customers?.email;
+      if (changed) {
+        toast.error(t('pages.invoices.changedReopen'));
+        setEmailDialogInvoice(null);
+        await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+        return;
+      }
+      if (missingBuyerVat(storedVat(fresh), fresh.customers?.vat_number)) { toast.error(t('vatTreatment.needsVatNumber')); return; }
+
       // Generate PDF and upload to storage for download link
-      const pdfData = buildPdfData(emailDialogInvoice, company, formatCurrency, locale, statusLabels);
+      const pdfData = buildPdfData(fresh as unknown as InvoiceWithCustomer, company, formatCurrency, locale, statusLabels);
       const blob = await generateInvoicePdf(pdfData, pdfTemplate);
 
       // No PDF link, no mail: this throws when the upload or the link fails.
@@ -380,10 +393,11 @@ export default function InvoicesPage() {
   };
 
   const selectedCustomer = useMemo(() => customers?.find(c => c.id === selectedCustomerId), [customers, selectedCustomerId]);
-  const vatInfo = useMemo(() => {
-    if (!selectedCustomer) return { rate: 25, note: '' };
-    return getVatInfo(selectedCustomer.country || 'DK', selectedCustomer.customer_type || 'business');
-  }, [selectedCustomer]);
+  // The user's own choice wins; it belongs to one customer and is dropped with it.
+  const [vatOverride, setVatOverride] = useState<{ customerId: string; choice: VatChoice } | null>(null);
+  const vatInfo = vatOverride && vatOverride.customerId === selectedCustomerId
+    ? vatOverride.choice
+    : suggestVat(selectedCustomer?.country, selectedCustomer?.customer_type);
 
   // All money is rounded to øre (2 decimals) so stored subtotal + vat_amount
   // always equals amount — previously vat_amount was saved unrounded
@@ -399,7 +413,7 @@ export default function InvoicesPage() {
 
   const addLine = () => setLines([...lines, { description: '', quantity: 1, unit_price: 0, total: 0 }]);
   const removeLine = (i: number) => setLines(lines.filter((_, idx) => idx !== i));
-  const resetForm = () => { setSelectedCustomerId(''); setLines([{ description: '', quantity: 1, unit_price: 0, total: 0 }]); setDueDate(defaultDueDate()); setNotes(''); setPriceMode('excl'); setCreateStep('details'); setShowNewCustomer(false); setLeadSearch(''); };
+  const resetForm = () => { setSelectedCustomerId(''); setLines([{ description: '', quantity: 1, unit_price: 0, total: 0 }]); setDueDate(defaultDueDate()); setNotes(''); setPriceMode('excl'); setVatOverride(null); setCreateStep('details'); setShowNewCustomer(false); setLeadSearch(''); };
 
   // Create invoice directly from a lead — auto-creates a customer if needed
   const handleSelectLead = async (lead: Lead) => {
@@ -435,7 +449,8 @@ export default function InvoicesPage() {
     // message, which showed even when a customer was already chosen.
     if (lines.some(l => !l.description.trim() || l.total <= 0)) { toast.error(t('pages.invoices.lineInvalid')); return; }
     try {
-      await createInvoice.mutateAsync({ customer_id: selectedCustomerId, lines, subtotal, vat_rate: vatInfo.rate, vat_amount: vatAmount, amount: totalAmount, customer_country: selectedCustomer?.country || 'DK', customer_type: selectedCustomer?.customer_type || 'business', vat_note: vatInfo.note || undefined, due_date: dueDate || defaultDueDate(), notes: notes || undefined });
+      if (missingBuyerVat(vatInfo, selectedCustomer?.vat_number)) { toast.error(t('vatTreatment.needsVatNumber')); return; }
+      await createInvoice.mutateAsync({ vat_treatment: vatInfo.treatment, prices_include_vat: priceMode === 'incl', customer_id: selectedCustomerId, lines, subtotal, vat_rate: vatInfo.rate, vat_amount: vatAmount, amount: totalAmount, customer_country: selectedCustomer?.country || 'DK', customer_type: selectedCustomer?.customer_type || 'business', vat_note: vatInfo.note || undefined, due_date: dueDate || defaultDueDate(), notes: notes || undefined });
       toast.success(t('pages.invoices.created_success'));
       resetForm(); setIsCreateOpen(false);
     } catch { toast.error(t('pages.invoices.created_error')); }
@@ -758,6 +773,10 @@ export default function InvoicesPage() {
                           <p className="text-muted-foreground">{t('pages.invoices.country')}: {selectedCustomer.country || 'DK'} · {t('pages.invoices.type')}: {selectedCustomer.customer_type === 'business' ? t('pages.invoices.business') : t('pages.invoices.private')}</p>
                           <p className="font-medium mt-1">{t('pages.invoices.vat')}: {vatInfo.rate}% {vatInfo.note && `– ${vatInfo.note}`}</p>
                         </div>
+                      )}
+
+                      {selectedCustomer && (
+                        <VatTreatmentFields value={vatInfo} onChange={choice => setVatOverride({ customerId: selectedCustomer.id, choice })} />
                       )}
                     </div>
                   </div>
@@ -1227,6 +1246,7 @@ export default function InvoicesPage() {
                         editLines: withLineTotals((selectedInvoice.lines as unknown as InvoiceLine[]) || []),
                         editDueDate: selectedInvoice.due_date || '',
                         editNotes: selectedInvoice.notes || '',
+                        editVat: null,
                       });
                     }}>
                       <FileText className="h-4 w-4 mr-2" />{t('common.edit') || 'Rediger'}
@@ -1286,6 +1306,10 @@ export default function InvoicesPage() {
                 </div>
 
                 <div className="space-y-2">
+                  <VatTreatmentFields value={editingInvoice.editVat ?? storedVat(editingInvoice)} onChange={editVat => setEditingInvoice({ ...editingInvoice, editVat })} />
+                </div>
+
+                <div className="space-y-2">
                   <Label>{t('pages.invoices.notes')}</Label>
                   <Textarea value={editingInvoice.editNotes} onChange={e => setEditingInvoice({ ...editingInvoice, editNotes: e.target.value })} rows={3} />
                 </div>
@@ -1297,7 +1321,10 @@ export default function InvoicesPage() {
                     try {
                       const editLines = editingInvoice.editLines;
                       if (editLines.length === 0 || editLines.some(l => !l.description?.trim() || !(l.total >= 0)) || !(editLines.reduce((s, l) => s + l.total, 0) > 0)) { toast.error(t('pages.invoices.lineInvalid')); return; }
-                      const editVatRate = editingInvoice.vat_rate ?? 25;
+                      const editVat = editingInvoice.editVat;
+                      if (editVat && missingBuyerVat(editVat, editingInvoice.customers?.vat_number)) { toast.error(t('vatTreatment.needsVatNumber')); return; }
+                      const editVatRate = editVat?.rate ?? editingInvoice.vat_rate ?? 25;
+                      const rateChanged = editVatRate !== (editingInvoice.vat_rate ?? 25);
                       const inclusive = linesIncludeVat({ ...editingInvoice, lines: withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []) });
                       const totals = invoiceTotals(editLines, editVatRate, inclusive);
 
@@ -1306,8 +1333,9 @@ export default function InvoicesPage() {
                         ...(JSON.stringify(editLines) === JSON.stringify(withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []))
                           ? {} : { lines: editLines as unknown as Tables<'invoices'>['lines'] }),
                         // A note or date edit must not move the agreed price by rounding.
-                        ...(sameAmounts(editLines, withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []))
-                          ? {} : { subtotal: totals.subtotal, vat_amount: totals.vatAmount, amount: totals.total }),
+                        ...(!rateChanged && sameAmounts(editLines, withLineTotals((editingInvoice.lines as unknown as InvoiceLine[]) || []))
+                          ? {} : { subtotal: totals.subtotal, vat_amount: totals.vatAmount, amount: totals.total, prices_include_vat: inclusive }),
+                        ...(editVat ? { vat_treatment: editVat.treatment, vat_rate: editVat.rate, vat_note: editVat.note || null } : {}),
                         due_date: editingInvoice.editDueDate || defaultDueDate(),
                         notes: editingInvoice.editNotes || null,
                       }).eq('id', editingInvoice.id).eq('status', 'draft').select('id').single();

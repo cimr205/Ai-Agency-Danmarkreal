@@ -1,6 +1,6 @@
 import { withSentry } from "../_shared/sentry.ts";
 import { corsHeaders } from "../_shared/cors.ts";
-import { netLines, pushOnce } from "../_shared/accountingPush.ts";
+import { assertSupportedVat, netLines, pushOnce } from "../_shared/accountingPush.ts";
 import { requireCompanyAuth } from "../_shared/auth.ts";
 import { isCompanyManager } from "../_shared/roles.ts";
 
@@ -102,6 +102,8 @@ Deno.serve(withSentry("economic-sync", async (req) => {
       if (invoice.economic_invoice_number) {
         return new Response(JSON.stringify({ success: true, already_synced: true, external_ref: String(invoice.economic_invoice_number) }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       }
+      // Before anything is created at the provider.
+      assertSupportedVat(invoice);
 
       let customerNumber = invoice.customers?.economic_customer_number;
       if (!customerNumber && invoice.customers) {
