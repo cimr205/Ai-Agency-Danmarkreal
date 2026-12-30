@@ -3517,7 +3517,10 @@
     }
   },
   "errors": {
-    "metaNotConfigured": {"why": "Meta Ads ist auf der Plattform noch nicht eingerichtet.", "what": "Wende dich an den Support, um es aktivieren zu lassen."},
+    "metaNotConfigured": {
+      "why": "Meta Ads ist auf der Plattform noch nicht eingerichtet.",
+      "what": "Wende dich an den Support, um es aktivieren zu lassen."
+    },
     "generic": {
       "title": "Etwas ist schiefgelaufen",
       "actionFallback": "Die Aktion"
@@ -5478,5 +5481,19 @@
       "medium": "Bald",
       "low": "Wenn Sie Zeit haben"
     }
+  },
+  "coreNav": {
+    "core": "Kern",
+    "today": "Heute",
+    "controlRoom": "Kontrollraum",
+    "inbox": "Posteingang",
+    "customers": "Kunden",
+    "pipeline": "Pipeline",
+    "quotes": "Angebote",
+    "invoices": "Rechnungen",
+    "payments": "Zahlungen",
+    "settings": "Einstellungen",
+    "moreModules": "Weitere Module",
+    "groupWork": "Arbeit"
   }
 }

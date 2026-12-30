@@ -3517,7 +3517,10 @@
     }
   },
   "errors": {
-    "metaNotConfigured": {"why": "Meta Ads er endnu ikke sat op på platformen.", "what": "Kontakt support for at få det aktiveret."},
+    "metaNotConfigured": {
+      "why": "Meta Ads er endnu ikke sat op på platformen.",
+      "what": "Kontakt support for at få det aktiveret."
+    },
     "generic": {
       "title": "Noget gik galt",
       "actionFallback": "Handlingen"
@@ -5478,5 +5481,19 @@
       "medium": "Snart",
       "low": "Når du har tid"
     }
+  },
+  "coreNav": {
+    "core": "Kerne",
+    "today": "I dag",
+    "controlRoom": "Kontrolrum",
+    "inbox": "Indbakke",
+    "customers": "Kunder",
+    "pipeline": "Pipeline",
+    "quotes": "Tilbud",
+    "invoices": "Fakturaer",
+    "payments": "Betalinger",
+    "settings": "Indstillinger",
+    "moreModules": "Flere moduler",
+    "groupWork": "Arbejde"
   }
 }
