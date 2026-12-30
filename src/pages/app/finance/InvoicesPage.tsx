@@ -1113,7 +1113,7 @@ export default function InvoicesPage() {
                         {selectedInvoice.status === 'draft' && <SelectItem value="draft">{statusLabels.draft}</SelectItem>}
                         <SelectItem value="sent">{statusLabels.sent}</SelectItem>
                         <SelectItem value="paid">{statusLabels.paid}</SelectItem>
-                        <SelectItem value="overdue">{statusLabels.overdue}</SelectItem>
+                        {effStatus(selectedInvoice) === 'overdue' && <SelectItem value="overdue">{statusLabels.overdue}</SelectItem>}
                         <SelectItem value="cancelled">{statusLabels.cancelled}</SelectItem>
                       </SelectContent>
                     </Select>

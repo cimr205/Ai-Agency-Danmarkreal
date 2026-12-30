@@ -40,11 +40,13 @@ export default function JoinCompanyPage() {
         if (error) throw error;
         localStorage.removeItem('pending_company_code');
         localStorage.removeItem('pending_company_id');
+        localStorage.removeItem('pending_company_email');
         toast({ title: t('auth.joined'), description: t('auth.joinedDesc') });
         navigate(`/${locale}/app/dashboard`, { replace: true });
       } catch {
         localStorage.removeItem('pending_company_code');
         localStorage.removeItem('pending_company_id');
+        localStorage.removeItem('pending_company_email');
       }
     };
     checkPendingJoin();
