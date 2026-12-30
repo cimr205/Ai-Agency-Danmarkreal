@@ -5449,5 +5449,34 @@
       "unlisted": "Skjult",
       "private": "Privat"
     }
+  },
+  "controlRoomQueue": {
+    "eyebrow": "Ejerens indbakke",
+    "title": "Venter på dig",
+    "intro": "Godkendelser, forfaldne fakturaer og arbejde der sidder fast, fra hele systemet, samlet i én liste.",
+    "total": "{count} åbne",
+    "showing": "Viser de første {shown} af {total}.",
+    "empty": "Der venter ikke noget på dig lige nu.",
+    "error": "Indbakken kunne ikke hentes.",
+    "retry": "Prøv igen",
+    "readOnly": "Kun visning",
+    "kind": {
+      "ai_action": "AI-handlinger",
+      "sales_request": "Salgsmotor",
+      "growth_approval": "Vækstgodkendelser",
+      "overdue_invoice": "Forfaldne fakturaer",
+      "blocked_journey": "Salg der sidder fast",
+      "workflow_failure": "Workflow-fejl"
+    },
+    "itemTitle": {
+      "overdue_invoice": "Faktura {title} er forfalden",
+      "blocked_journey": "Salget til {title} sidder fast",
+      "workflow_failure": "Workflow-trin fejlede: {title}"
+    },
+    "severity": {
+      "high": "Haster",
+      "medium": "Snart",
+      "low": "Når du har tid"
+    }
   }
 }

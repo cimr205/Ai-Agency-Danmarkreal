@@ -13334,6 +13334,21 @@ export type Database = {
           status: string
         }[]
       }
+      get_control_room_queue: {
+        Args: { _limit?: number; _offset?: number }
+        Returns: {
+          action_id: string | null
+          amount: number | null
+          created_at: string
+          currency: string | null
+          href: string
+          kind: string
+          severity: string
+          source_id: string
+          title: string
+          total_count: number
+        }[]
+      }
       get_dashboard_summary: { Args: never; Returns: Json }
       get_invitation_by_token: {
         Args: { _token: string }

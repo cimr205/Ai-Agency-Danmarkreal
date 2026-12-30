@@ -5449,5 +5449,34 @@
       "unlisted": "Unlisted",
       "private": "Private"
     }
+  },
+  "controlRoomQueue": {
+    "eyebrow": "Owner inbox",
+    "title": "Waiting for you",
+    "intro": "Approvals, overdue invoices and stuck work from every part of the system, in one list.",
+    "total": "{count} open",
+    "showing": "Showing the first {shown} of {total}.",
+    "empty": "Nothing is waiting for you right now.",
+    "error": "The inbox could not be loaded.",
+    "retry": "Try again",
+    "readOnly": "View only",
+    "kind": {
+      "ai_action": "AI actions",
+      "sales_request": "Sales engine",
+      "growth_approval": "Growth approvals",
+      "overdue_invoice": "Overdue invoices",
+      "blocked_journey": "Blocked sales",
+      "workflow_failure": "Workflow failures"
+    },
+    "itemTitle": {
+      "overdue_invoice": "Invoice {title} is overdue",
+      "blocked_journey": "Sale to {title} is stuck",
+      "workflow_failure": "Workflow step failed: {title}"
+    },
+    "severity": {
+      "high": "Urgent",
+      "medium": "Soon",
+      "low": "When you have time"
+    }
   }
 }

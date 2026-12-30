@@ -2,8 +2,10 @@ import type { Integration } from '@/hooks/api/useIntegrations';
 import type { AutopilotAction } from '@/hooks/api/useAutopilot';
 import type { PriorityItem, Tr } from './types';
 
+/** Waiting for the owner. 'awaiting_approval' is what the sales engine and the
+ *  policy gate write; 'proposed' and 'pending' are older rows. */
 export function isPendingAction(a: Pick<AutopilotAction, 'status'>): boolean {
-  return a.status === 'proposed' || a.status === 'pending';
+  return a.status === 'awaiting_approval' || a.status === 'proposed' || a.status === 'pending';
 }
 
 export function controlPriorities(integrations: Integration[], actions: AutopilotAction[], base: string, tr: Tr): PriorityItem[] {
