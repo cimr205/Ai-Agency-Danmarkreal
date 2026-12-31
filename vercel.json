@@ -17,6 +17,7 @@
     { "source": "/:locale(da|en|de)", "destination": "/" },
     { "source": "/:locale(da|en|de)/:path*", "destination": "/" },
     { "source": "/auth/meta/callback", "destination": "/" },
+    { "source": "/auth/tiktok/callback", "destination": "/" },
     { "source": "/__qa_preview/:path*", "destination": "/" }
   ],
   "headers": [
