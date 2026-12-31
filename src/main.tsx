@@ -5,6 +5,7 @@ import { reloadOnceForChunkError, clearChunkReloadGuard } from "./lib/chunkError
 import { reportClientError } from "./lib/errorReporting";
 import { initSentry } from "./lib/sentry";
 import { getLocaleFromPath, loadLocale } from "./lib/i18n";
+import { preloadRoute } from "./lib/prefetchAppRoutes";
 
 // Must run before the first render so unhandled errors and rejections during
 // startup are captured. No-op unless VITE_SENTRY_DSN is set.
@@ -26,6 +27,8 @@ window.addEventListener("error", (event) => {
 window.addEventListener("unhandledrejection", (event) => {
   reportClientError(event.reason);
 });
+
+preloadRoute(window.location.pathname);
 
 // Fetch the language before the first render, so prerendered content stays up until it can be replaced.
 loadLocale(getLocaleFromPath())
