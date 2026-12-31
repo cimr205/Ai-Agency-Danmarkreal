@@ -3,8 +3,7 @@ import { Button } from "@/components/ui/button";
 import { MetaOverviewKPIs } from "@/components/marketing/meta/MetaOverviewKPIs";
 import { MetaAccountConnection } from "@/components/marketing/meta/MetaAccountConnection";
 import { MetaCampaignsTable } from "@/components/marketing/meta/MetaCampaignsTable";
-import { MetaAdSetsTable } from "@/components/marketing/meta/MetaAdSetsTable";
-import { MetaAdsTable } from "@/components/marketing/meta/MetaAdsTable";
+import { MetaAdsManager } from "@/components/marketing/meta/MetaAdsManager";
 import { MetaAIRecommendations } from "@/components/marketing/meta/MetaAIRecommendations";
 import { MetaAIAdGenerator } from "@/components/marketing/meta/MetaAIAdGenerator";
 import { MetaReports } from "@/components/marketing/meta/MetaReports";
@@ -62,8 +61,8 @@ export default function MetaAdsManagePage() {
           </div>
         )}
 
-        {activeSection === "campaigns" && <MetaCampaignsTable />}
-        {activeSection === "adsets" && <MetaAdSetsTable />}
+        {activeSection === "campaigns" && <MetaAdsManager key="campaigns" />}
+        {activeSection === "adsets" && <MetaAdsManager key="adsets" initialLevel="adset" />}
 
         {activeSection === "insights" && (
           <div className="space-y-6">
@@ -75,7 +74,12 @@ export default function MetaAdsManagePage() {
           </div>
         )}
 
-        {activeSection === "reports" && <MetaReports />}
+        {activeSection === "reports" && (
+          <div className="space-y-6">
+            <MetaAdsManager key="report" report />
+            <MetaReports />
+          </div>
+        )}
         {activeSection === "media" && <AiMediaContent />}
       </div>
 
