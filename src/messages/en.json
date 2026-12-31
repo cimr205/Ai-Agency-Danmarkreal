@@ -4457,6 +4457,16 @@
     "followUp": "Follow up"
   },
   "campaignWizard": {
+    "adAccount": "Ad account",
+    "page": "Facebook Page",
+    "choose": "Choose",
+    "nothingConnected": "Connect an ad account and a Facebook Page first.",
+    "pausedNote": "The campaign is created paused. It spends nothing until you start it.",
+    "missingFields": "Every ad needs a text and an https:// link, and you must choose an ad account and a Page.",
+    "createPaused": "Create paused campaign",
+    "createdPausedTitle": "Campaign created, paused",
+    "createdPausedDesc": "It spends nothing until you start it in Meta Ads Manager.",
+    "imageUrl": "Image address (https://)",
     "dialogTitle": "Create new campaign",
     "dialogSubtitle": "Choose how you want to create your campaign",
     "modeSimple": "Simple",

@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { isCompanyManager } from "../_shared/roles.ts";
+import { chooseOne, publishCampaign, publishPlan, PublishInputError, type GraphSend } from "../_shared/metaPublish.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -59,34 +60,32 @@ serve(withSentry("meta-publish-campaign", async (req) => {
     }
     const accessToken = await decryptMetaToken(conn.access_token_ciphertext, conn.token_iv);
 
-    // Get ad account
+    // The ad accounts and Pages this workspace may advertise with.
     const { data: adAccounts } = await supabase
       .from("meta_ad_accounts")
-      .select("account_id")
+      .select("account_id, account_name")
       .eq("company_id", companyId)
-      .limit(1);
-    if (!adAccounts || adAccounts.length === 0)
-      throw new Error("Ingen annonce-konto fundet. Forbind din Meta Ads konto.");
-
-    const adAccountId = adAccounts[0].account_id;
+      .order("account_name");
+    const { data: pages } = await supabase
+      .from("meta_pages")
+      .select("page_id, page_name")
+      .eq("company_id", companyId)
+      .order("page_name");
     const body = await req.json();
 
-    const {
-      campaign_name,
-      objective,
-      daily_budget,
-      campaign_daily_budget,
-      budget_level,
-      status,
-      start_time,
-      end_time,
-      targeting,
-      ad_creative,
-      schedule,
-      idempotency_key,
-    } = body;
+    if (body.action === "options") {
+      return new Response(JSON.stringify({ accounts: adAccounts ?? [], pages: pages ?? [] }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
-    if (!idempotency_key) throw new Error("Missing idempotency_key.");
+    const { idempotency_key, schedule } = body;
+    if (!idempotency_key) throw new PublishInputError("Missing idempotency_key.");
+    const plan = publishPlan(body);
+    const adAccountId = chooseOne(adAccounts ?? [], (a) => a.account_id, body.ad_account_id,
+      "Ingen annonce-konto fundet. Forbind din Meta Ads konto.", "Vælg hvilken annonce-konto der skal bruges.").account_id;
+    const pageId = chooseOne(pages ?? [], (p) => p.page_id, body.page_id,
+      "Ingen Facebook-side fundet. Forbind din side under Meta Ads.", "Vælg hvilken Facebook-side annoncen skal vises fra.").page_id;
 
     // Has this exact publish attempt already run? Return the cached result
     // instead of creating a second live campaign. A concurrent attempt
@@ -110,12 +109,17 @@ serve(withSentry("meta-publish-campaign", async (req) => {
       });
     }
     if (existingJob?.status === "failed") {
-      // A prior attempt failed before creating anything on Meta's side (or
-      // partially — see the failure-path comment near the bottom) — allow
-      // a fresh attempt by reusing the same job row rather than blocking forever.
-      await supabase.from("meta_campaign_publish_jobs")
+      // The failed attempt cleaned up after itself. Only one retry may take the job.
+      const { data: claimed, error: claimError } = await supabase.from("meta_campaign_publish_jobs")
         .update({ status: "pending", error: null })
-        .eq("company_id", companyId).eq("idempotency_key", idempotency_key);
+        .eq("company_id", companyId).eq("idempotency_key", idempotency_key).eq("status", "failed")
+        .select("status");
+      if (claimError || !claimed?.length) {
+        return new Response(JSON.stringify({ error: "Denne udgivelse er allerede i gang." }), {
+          status: 409,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     } else {
       const { error: jobInsertError } = await supabase.from("meta_campaign_publish_jobs").insert({
         company_id: companyId,
@@ -133,165 +137,19 @@ serve(withSentry("meta-publish-campaign", async (req) => {
     }
 
     try {
-    const isCampaignBudget = budget_level === "campaign";
-
-    // 1. Create Campaign
-    const campaignParams = new URLSearchParams({
-      name: campaign_name,
-      objective: objective || "OUTCOME_TRAFFIC",
-      status: status || "ACTIVE",
-      special_ad_categories: "[]",
-      is_budget_schedule_enabled: "false",
-    });
-
-    // If campaign-level budget, set daily_budget on campaign
-    if (isCampaignBudget && campaign_daily_budget) {
-      campaignParams.set("daily_budget", String(campaign_daily_budget));
-    }
-
-    const campaignRes = await fetch(
-      `${META_API_BASE}/act_${adAccountId}/campaigns`,
-      {
-        method: "POST",
+    const send: GraphSend = async (path, params, method = "POST") => {
+      const res = await fetch(`${META_API_BASE}/${path}`, {
+        method,
         headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Bearer ${accessToken}` },
-        body: campaignParams.toString(),
+        body: params ? new URLSearchParams(params).toString() : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(`Meta afviste: ${data.error?.error_user_msg || data.error?.message || res.status}`);
       }
-    );
-
-    const campaignData = await campaignRes.json();
-    if (campaignData.error) {
-      throw new Error(
-        `Kampagne kunne ikke oprettes: ${campaignData.error.error_user_msg || campaignData.error.message}`
-      );
-    }
-    const campaignId = campaignData.id;
-
-    // 2. Create Ad Set
-    const adSetBody: Record<string, unknown> = {
-      name: `${campaign_name} – Ad Set`,
-      campaign_id: campaignId,
-      billing_event: "IMPRESSIONS",
-      optimization_goal: objective === "OUTCOME_TRAFFIC" ? "LINK_CLICKS" :
-                         objective === "OUTCOME_LEADS" ? "LEAD_GENERATION" :
-                         objective === "OUTCOME_SALES" ? "OFFSITE_CONVERSIONS" :
-                         objective === "OUTCOME_AWARENESS" ? "REACH" : "LINK_CLICKS",
-      status: status || "ACTIVE",
-      targeting: JSON.stringify(targeting || { geo_locations: { countries: ["DK"] }, age_min: 18, age_max: 65 }),
+      return data;
     };
-
-    // Only set daily_budget on ad set if not using campaign-level budget
-    if (!isCampaignBudget) {
-      adSetBody.daily_budget = daily_budget || 5000;
-    }
-
-    if (start_time) adSetBody.start_time = start_time;
-    if (end_time) adSetBody.end_time = end_time;
-
-    const adSetParams = new URLSearchParams();
-    Object.entries(adSetBody).forEach(([k, v]) => adSetParams.set(k, String(v)));
-
-    const adSetRes = await fetch(
-      `${META_API_BASE}/act_${adAccountId}/adsets`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Bearer ${accessToken}` },
-        body: adSetParams.toString(),
-      }
-    );
-
-    const adSetData = await adSetRes.json();
-    if (adSetData.error) {
-      throw new Error(`Annonce-sæt kunne ikke oprettes: ${adSetData.error.error_user_msg || adSetData.error.message}`);
-    }
-    const adSetId = adSetData.id;
-
-    // 3. Create Ad Creative
-    const creativeBody: Record<string, unknown> = {
-      name: `${campaign_name} – Creative`,
-    };
-
-    // Build object story spec
-    interface StorySpec {
-      link_data: {
-        message: string;
-        link: string;
-        name: string;
-        description: string;
-        call_to_action: { type: string; value: { link: string } };
-        picture?: string;
-      };
-      page_id?: string;
-    }
-    const storySpec: StorySpec = {
-      link_data: {
-        message: ad_creative?.primary_text || "",
-        link: ad_creative?.link_url || "https://example.com",
-        name: ad_creative?.headline || campaign_name,
-        description: ad_creative?.description || "",
-        call_to_action: {
-          type: ad_creative?.call_to_action || "LEARN_MORE",
-          value: { link: ad_creative?.link_url || "https://example.com" },
-        },
-      },
-    };
-
-    if (ad_creative?.image_url) {
-      storySpec.link_data.picture = ad_creative.image_url;
-    }
-
-    // Get page ID (needed for ad creative)
-    const pagesRes = await fetch(`${META_API_BASE}/me/accounts`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    const pagesData = await pagesRes.json();
-    const pageId = pagesData.data?.[0]?.id;
-
-    if (pageId) {
-      storySpec.page_id = pageId;
-    }
-
-    creativeBody.object_story_spec = JSON.stringify(storySpec);
-
-    const creativeParams = new URLSearchParams();
-    Object.entries(creativeBody).forEach(([k, v]) =>
-      creativeParams.set(k, String(v))
-    );
-
-    const creativeRes = await fetch(
-      `${META_API_BASE}/act_${adAccountId}/adcreatives`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Bearer ${accessToken}` },
-        body: creativeParams.toString(),
-      }
-    );
-
-    const creativeData = await creativeRes.json();
-    if (creativeData.error) {
-      throw new Error(
-        `Annonce-kreativ kunne ikke oprettes: ${creativeData.error.error_user_msg || creativeData.error.message}`
-      );
-    }
-    const creativeId = creativeData.id;
-
-    // 4. Create Ad
-    const adParams = new URLSearchParams({
-      name: `${campaign_name} – Ad`,
-      adset_id: adSetId,
-      creative: JSON.stringify({ creative_id: creativeId }),
-      status: status || "ACTIVE",
-    });
-
-    const adRes = await fetch(`${META_API_BASE}/act_${adAccountId}/ads`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Bearer ${accessToken}` },
-      body: adParams.toString(),
-    });
-
-    const adData = await adRes.json();
-    if (adData.error) {
-      throw new Error(`Annonce kunne ikke oprettes: ${adData.error.error_user_msg || adData.error.message}`);
-    }
+    const published = await publishCampaign(send, adAccountId, pageId, plan);
 
     // Log activity
     await supabase.rpc("log_activity", {
@@ -299,25 +157,12 @@ serve(withSentry("meta-publish-campaign", async (req) => {
       _company_id: companyId,
       _action_type: "campaign_published",
       _entity_type: "meta_campaign",
-      _entity_id: campaignId,
-      _description: `Kampagne offentliggjort: ${campaign_name}`,
-      _metadata: {
-        campaign_id: campaignId,
-        ad_set_id: adSetId,
-        ad_id: adData.id,
-        scheduled: !!schedule,
-      },
+      _entity_id: published.campaign_id,
+      _description: `Kampagne oprettet på pause: ${plan.name}`,
+      _metadata: { ...published, scheduled: !!schedule },
     });
 
-    const resultBody = {
-      success: true,
-      campaign_id: campaignId,
-      ad_set_id: adSetId,
-      creative_id: creativeId,
-      ad_id: adData.id,
-      status: status || "ACTIVE",
-      scheduled: !!schedule,
-    };
+    const resultBody = { success: true, ...published };
 
     await supabase.from("meta_campaign_publish_jobs")
       .update({ status: "completed", result: resultBody, completed_at: new Date().toISOString() })
@@ -329,10 +174,6 @@ serve(withSentry("meta-publish-campaign", async (req) => {
     } catch (publishErr) {
       // Mark the job failed so a retry with the same idempotency_key is
       // allowed to run again instead of being replayed or blocked forever.
-      // Note: Meta objects already created before the failing step (e.g. a
-      // campaign that exists but whose ad set creation failed) are not
-      // rolled back here — this closes the duplicate-on-retry gap, not
-      // partial-failure cleanup, which would need per-step compensation.
       const msg = publishErr instanceof Error ? publishErr.message : "Unknown error";
       await supabase.from("meta_campaign_publish_jobs")
         .update({ status: "failed", error: msg })
@@ -344,7 +185,7 @@ serve(withSentry("meta-publish-campaign", async (req) => {
     const msg = e instanceof Error ? e.message : "Unknown error";
     return new Response(
       JSON.stringify({ error: msg, detail: msg }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { status: e instanceof PublishInputError ? 400 : 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 }));

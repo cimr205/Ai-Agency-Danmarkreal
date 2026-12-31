@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -10,8 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Sparkles, Zap, Settings2, Wand2, ArrowLeft, ArrowRight, Check,
-  Target, Users, DollarSign, Image as ImageIcon, Calendar, Send,
-  Loader2, ChevronRight, Globe, Clock, Video, X, Plus, Copy, Trash2, FlaskConical
+  Target, Users, DollarSign, Calendar, Send,
+  Loader2, ChevronRight, Globe, X, Plus, Copy, Trash2, FlaskConical
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { invokeFunction } from "@/lib/functions";
@@ -23,6 +24,10 @@ import { useI18n } from '@/lib/i18n';
 
 type WizardMode = "simple" | "advanced" | "ai";
 type BudgetLevel = "campaign" | "adset";
+type PublishOptions = {
+  accounts: { account_id: string; account_name: string | null }[];
+  pages: { page_id: string; page_name: string | null }[];
+};
 
 type AspectRatio = "1:1" | "9:16" | "16:9" | "4:5";
 
@@ -33,12 +38,8 @@ type AdVariant = {
   headline: string;
   description: string;
   callToAction: string;
-  mediaType: "image" | "video";
   aspectRatio: AspectRatio;
   imageUrl: string;
-  imageFile: File | null;
-  videoFile: File | null;
-  videoPreviewUrl: string;
   linkUrl: string;
   aiGeneratedImage: string | null;
 };
@@ -64,12 +65,8 @@ const createVariant = (index: number): AdVariant => ({
   headline: "",
   description: "",
   callToAction: "LEARN_MORE",
-  mediaType: "image",
   aspectRatio: "1:1",
   imageUrl: "",
-  imageFile: null,
-  videoFile: null,
-  videoPreviewUrl: "",
   linkUrl: "",
   aiGeneratedImage: null,
 });
@@ -79,17 +76,12 @@ type CampaignData = {
   objective: string;
   budgetLevel: BudgetLevel;
   dailyBudget: string;
-  totalBudget: string;
   startDate: string;
   endDate: string;
-  scheduleEnabled: boolean;
-  scheduledPublishDate: string;
-  scheduledPublishTime: string;
   ageMin: string;
   ageMax: string;
   genders: string;
   locations: string;
-  interests: string;
   aiPrompt: string;
 };
 
@@ -98,17 +90,12 @@ const defaultData: CampaignData = {
   objective: "OUTCOME_TRAFFIC",
   budgetLevel: "adset",
   dailyBudget: "50",
-  totalBudget: "",
   startDate: "",
   endDate: "",
-  scheduleEnabled: false,
-  scheduledPublishDate: "",
-  scheduledPublishTime: "09:00",
   ageMin: "18",
   ageMax: "65",
   genders: "all",
   locations: "DK",
-  interests: "",
   aiPrompt: "",
 };
 
@@ -151,6 +138,21 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
   // campaign; reset() issues a fresh one for the next campaign.
   const publishIdempotencyKeyRef = useRef<string>(crypto.randomUUID());
 
+  const [accountId, setAccountId] = useState("");
+  const [pageId, setPageId] = useState("");
+  const options = useQuery({
+    queryKey: ['meta-publish-options'],
+    enabled: open,
+    queryFn: () => invokeFunction<PublishOptions>("meta-publish-campaign", { body: { action: "options" } }),
+  });
+  const accounts = options.data?.accounts ?? [];
+  const pages = options.data?.pages ?? [];
+  const chosenAccount = accountId || (accounts.length === 1 ? accounts[0].account_id : "");
+  const chosenPage = pageId || (pages.length === 1 ? pages[0].page_id : "");
+  const readyToPublish = !!chosenAccount && !!chosenPage && data.name.trim().length > 0
+    && parseFloat(data.dailyBudget) > 0
+    && variants.every(v => v.primaryText.trim() && v.linkUrl.trim().startsWith("https://"));
+
   const update = (partial: Partial<CampaignData>) => setData(prev => ({ ...prev, ...partial }));
 
   const updateVariant = (idx: number, partial: Partial<AdVariant>) => {
@@ -173,9 +175,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
       ...source,
       id: `variant-${Date.now()}-${variants.length}`,
       name: `Variant ${String.fromCharCode(65 + variants.length)}`,
-      imageFile: null,
-      videoFile: null,
-    };
+            };
     setVariants(prev => [...prev, newVariant]);
     setActiveVariantIdx(variants.length);
   };
@@ -293,13 +293,14 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
   const handlePublish = async () => {
     setPublishing(true);
     try {
-      const budgetCents = parseFloat(data.dailyBudget) * 100;
+      const budgetCents = Math.round(parseFloat(data.dailyBudget) * 100);
 
       // Publish each variant as a separate ad under the same campaign
       const payload: Record<string, unknown> = {
         campaign_name: data.name,
         objective: data.objective,
-        status: data.scheduleEnabled ? "PAUSED" : "ACTIVE",
+        ad_account_id: chosenAccount,
+        page_id: chosenPage,
         start_time: data.startDate || undefined,
         end_time: data.endDate || undefined,
         budget_level: data.budgetLevel,
@@ -309,7 +310,6 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
           age_max: parseInt(data.ageMax) || 65,
           genders: data.genders === "male" ? [1] : data.genders === "female" ? [2] : [1, 2],
           geo_locations: { countries: data.locations.split(",").map(s => s.trim().toUpperCase()).filter(Boolean) },
-          interests: data.interests ? data.interests.split(",").map(s => s.trim()) : undefined,
         },
         // Send all variants for A/B testing
         ad_variants: variants.map(v => ({
@@ -320,21 +320,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
           call_to_action: v.callToAction,
           image_url: v.imageUrl,
           link_url: v.linkUrl,
-          media_type: v.mediaType,
         })),
-        // First variant as fallback for non-A/B publish
-        ad_creative: {
-          primary_text: variants[0].primaryText,
-          headline: variants[0].headline,
-          description: variants[0].description,
-          call_to_action: variants[0].callToAction,
-          image_url: variants[0].imageUrl,
-          link_url: variants[0].linkUrl,
-        },
-        schedule: data.scheduleEnabled ? {
-          publish_date: data.scheduledPublishDate,
-          publish_time: data.scheduledPublishTime,
-        } : undefined,
         idempotency_key: publishIdempotencyKeyRef.current,
       };
 
@@ -365,13 +351,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
         throw new Error(msg);
       }
 
-      const variantCount = variants.length > 1 ? ` med ${variants.length} A/B varianter` : "";
-      toast({
-        title: data.scheduleEnabled ? "Kampagne planlagt!" : "Kampagne offentliggjort!",
-        description: data.scheduleEnabled
-          ? `Din kampagne vil blive aktiveret ${data.scheduledPublishDate} kl. ${data.scheduledPublishTime}${variantCount}`
-          : `"${data.name}" er nu live på Meta Ads${variantCount}`,
-      });
+      toast({ title: t('campaignWizard.createdPausedTitle'), description: t('campaignWizard.createdPausedDesc') });
       handleClose();
     } catch (err) {
       let msg = getErrorMessage(err) || "Ukendt fejl";
@@ -526,6 +506,38 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
             </div>
           )}
           {mode === "ai" && step === 2 && <StepReview data={data} variants={variants} />}
+
+          {step === maxStep && (
+            <Card>
+              <CardContent className="p-4 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>{t('campaignWizard.adAccount')}</Label>
+                    <Select value={chosenAccount} onValueChange={setAccountId}>
+                      <SelectTrigger><SelectValue placeholder={t('campaignWizard.choose')} /></SelectTrigger>
+                      <SelectContent>
+                        {accounts.map(a => <SelectItem key={a.account_id} value={a.account_id}>{a.account_name || a.account_id}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>{t('campaignWizard.page')}</Label>
+                    <Select value={chosenPage} onValueChange={setPageId}>
+                      <SelectTrigger><SelectValue placeholder={t('campaignWizard.choose')} /></SelectTrigger>
+                      <SelectContent>
+                        {pages.map(p => <SelectItem key={p.page_id} value={p.page_id}>{p.page_name || p.page_id}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                {options.isSuccess && (accounts.length === 0 || pages.length === 0) && (
+                  <p className="text-sm text-destructive">{t('campaignWizard.nothingConnected')}</p>
+                )}
+                <p className="text-xs text-muted-foreground">{t('campaignWizard.pausedNote')}</p>
+                {!readyToPublish && <p className="text-xs text-muted-foreground">{t('campaignWizard.missingFields')}</p>}
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* Footer */}
@@ -551,13 +563,11 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
               )}
             </Button>
           ) : (
-            <Button onClick={handlePublish} disabled={publishing} className="gap-2 bg-emerald-600 hover:bg-emerald-700">
+            <Button onClick={handlePublish} disabled={publishing || !readyToPublish} className="gap-2">
               {publishing ? (
                 <><Loader2 className="h-4 w-4 animate-spin" /> Offentliggør...</>
-              ) : data.scheduleEnabled ? (
-                <><Clock className="h-4 w-4" /> Planlæg publicering</>
               ) : (
-                <><Send className="h-4 w-4" /> Offentliggør {variants.length > 1 ? `(${variants.length} varianter)` : "kampagne"}</>
+                <><Send className="h-4 w-4" /> {t('campaignWizard.createPaused')}</>
               )}
             </Button>
           )}
@@ -634,14 +644,10 @@ function StepBudgetSchedule({ data, update }: { data: CampaignData; update: (d: 
           </div>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <div className="space-y-2">
           <Label>Dagligt budget (DKK) *</Label>
           <Input type="number" value={data.dailyBudget} onChange={e => update({ dailyBudget: e.target.value })} min="1" />
-        </div>
-        <div className="space-y-2">
-          <Label>Samlet budget (valgfrit)</Label>
-          <Input type="number" placeholder="Ubegrænset" value={data.totalBudget} onChange={e => update({ totalBudget: e.target.value })} />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
@@ -654,29 +660,6 @@ function StepBudgetSchedule({ data, update }: { data: CampaignData; update: (d: 
           <Input type="date" value={data.endDate} onChange={e => update({ endDate: e.target.value })} />
         </div>
       </div>
-      <Card className="border-dashed">
-        <CardContent className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-muted-foreground" />
-              <Label>Planlæg publicering</Label>
-            </div>
-            <Switch checked={data.scheduleEnabled} onCheckedChange={v => update({ scheduleEnabled: v })} />
-          </div>
-          {data.scheduleEnabled && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">Publiceringsdato</Label>
-                <Input type="date" value={data.scheduledPublishDate} onChange={e => update({ scheduledPublishDate: e.target.value })} />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Tidspunkt</Label>
-                <Input type="time" value={data.scheduledPublishTime} onChange={e => update({ scheduledPublishTime: e.target.value })} />
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
     </div>
   );
 }
@@ -713,10 +696,6 @@ function StepAudience({ data, update }: { data: CampaignData; update: (d: Partia
         <Label>Lande (kommasepareret)</Label>
         <Input placeholder="DK, SE, NO" value={data.locations} onChange={e => update({ locations: e.target.value })} />
       </div>
-      <div className="space-y-2">
-        <Label>Interesser (kommasepareret)</Label>
-        <Input placeholder="Fitness, E-commerce, Marketing" value={data.interests} onChange={e => update({ interests: e.target.value })} />
-      </div>
     </div>
   );
 }
@@ -735,6 +714,7 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
   aiImageGenerating: boolean;
   compact?: boolean;
 }) {
+  const { t } = useI18n();
   const v = variants[activeIdx] || variants[0];
   const idx = activeIdx;
 
@@ -846,80 +826,21 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <Label>Annonce-medie</Label>
-              <div className="flex items-center gap-1 bg-muted rounded-lg p-0.5">
-                <button type="button" className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all", v.mediaType === "image" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")} onClick={() => updateVariant(idx, { mediaType: "image" })}>
-                  <ImageIcon className="h-3.5 w-3.5" /> Billede
-                </button>
-                <button type="button" className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all", v.mediaType === "video" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground")} onClick={() => updateVariant(idx, { mediaType: "video" })}>
-                  <Video className="h-3.5 w-3.5" /> Video
-                </button>
-              </div>
+              <Button variant="outline" size="sm" onClick={onAiImage} disabled={aiImageGenerating} className="gap-1.5 text-xs">
+                {aiImageGenerating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                Generer med AI
+              </Button>
             </div>
-
-            {v.mediaType === "image" && (
-              <>
-                <div className="flex items-center justify-end">
-                  <Button variant="outline" size="sm" onClick={onAiImage} disabled={aiImageGenerating} className="gap-1.5 text-xs">
-                    {aiImageGenerating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                    Generer med AI
-                  </Button>
-                </div>
-                {v.imageUrl ? (
-                  <div className={cn("relative rounded-lg overflow-hidden border border-border mx-auto", v.aspectRatio === "9:16" ? "max-w-[200px]" : v.aspectRatio === "4:5" ? "max-w-[280px]" : "w-full")}>
-                    <img src={v.imageUrl} alt="Ad preview" className={cn("w-full object-cover", aspectRatioClass[v.aspectRatio])} />
-                    <Button variant="destructive" size="sm" className="absolute top-2 right-2 h-7 text-xs gap-1" onClick={() => updateVariant(idx, { imageUrl: "", aiGeneratedImage: null, imageFile: null })}>
-                      <X className="h-3 w-3" /> Fjern
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="border-2 border-dashed border-muted-foreground/30 rounded-lg p-6 text-center cursor-pointer hover:border-primary/50 transition-colors" onClick={() => {
-                      const input = document.createElement('input');
-                      input.type = 'file';
-                      input.accept = 'image/*';
-                      input.onchange = (e) => {
-                        const file = (e.target as HTMLInputElement).files?.[0];
-                        if (file) updateVariant(idx, { imageFile: file, imageUrl: URL.createObjectURL(file) });
-                      };
-                      input.click();
-                    }}>
-                      <ImageIcon className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
-                      <p className="text-sm font-medium">Upload billede</p>
-                      <p className="text-xs text-muted-foreground mt-1">JPG, PNG, WebP – maks 30 MB</p>
-                    </div>
-                    <Input placeholder="Eller indsæt billede-URL" value={v.imageUrl} onChange={e => updateVariant(idx, { imageUrl: e.target.value })} />
-                  </div>
-                )}
-              </>
+            {v.imageUrl && (
+              <div className={cn("relative rounded-lg overflow-hidden border border-border mx-auto", v.aspectRatio === "9:16" ? "max-w-[200px]" : v.aspectRatio === "4:5" ? "max-w-[280px]" : "w-full")}>
+                <img src={v.imageUrl} alt="Ad preview" className={cn("w-full object-cover", aspectRatioClass[v.aspectRatio])} />
+                <Button variant="destructive" size="sm" className="absolute top-2 right-2 h-7 text-xs gap-1" onClick={() => updateVariant(idx, { imageUrl: "", aiGeneratedImage: null })}>
+                  <X className="h-3 w-3" /> Fjern
+                </Button>
+              </div>
             )}
-
-            {v.mediaType === "video" && (
-              <>
-                {v.videoPreviewUrl ? (
-                  <div className={cn("relative rounded-lg overflow-hidden border border-border mx-auto", v.aspectRatio === "9:16" ? "max-w-[200px]" : v.aspectRatio === "4:5" ? "max-w-[280px]" : "w-full")}>
-                    <video src={v.videoPreviewUrl} controls className={cn("w-full rounded-lg", aspectRatioClass[v.aspectRatio])} />
-                    <Button variant="destructive" size="sm" className="absolute top-2 right-2 h-7 text-xs gap-1" onClick={() => updateVariant(idx, { videoFile: null, videoPreviewUrl: "" })}>
-                      <X className="h-3 w-3" /> Fjern
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="border-2 border-dashed border-muted-foreground/30 rounded-lg p-6 text-center cursor-pointer hover:border-primary/50 transition-colors" onClick={() => {
-                    const input = document.createElement('input');
-                    input.type = 'file';
-                    input.accept = 'video/mp4,video/mov,video/avi,video/webm,video/*';
-                    input.onchange = (e) => {
-                      const file = (e.target as HTMLInputElement).files?.[0];
-                      if (file) updateVariant(idx, { videoFile: file, videoPreviewUrl: URL.createObjectURL(file) });
-                    };
-                    input.click();
-                  }}>
-                    <Video className="h-8 w-8 mx-auto mb-2 text-muted-foreground/50" />
-                    <p className="text-sm font-medium">Upload video</p>
-                    <p className="text-xs text-muted-foreground mt-1">MP4, MOV, WebM – maks 1 GB</p>
-                  </div>
-                )}
-              </>
-            )}
+            <Input placeholder="https://" aria-label={t('campaignWizard.imageUrl')} value={v.imageUrl} onChange={e => updateVariant(idx, { imageUrl: e.target.value })} />
+            <p className="text-xs text-muted-foreground">{t('campaignWizard.imageUrl')}</p>
           </div>
         </CardContent>
       </Card>
@@ -977,11 +898,8 @@ function StepReview({ data, variants }: { data: CampaignData; variants: AdVarian
             </div>
             <div className="border border-border rounded-lg p-4 space-y-3 bg-muted/30">
               <p className="text-sm">{v.primaryText || "Ingen primær tekst"}</p>
-              {v.imageUrl && v.mediaType === "image" && (
+              {v.imageUrl && (
                 <img src={v.imageUrl} alt="Preview" className="w-full rounded-lg max-h-48 object-cover" />
-              )}
-              {v.videoPreviewUrl && v.mediaType === "video" && (
-                <video src={v.videoPreviewUrl} controls className="w-full rounded-lg max-h-48" />
               )}
               <div className="border-t border-border pt-3">
                 <p className="text-xs text-muted-foreground">{v.linkUrl || "din-side.dk"}</p>
