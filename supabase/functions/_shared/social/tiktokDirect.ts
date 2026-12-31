@@ -109,5 +109,6 @@ export async function uploadVideo(uploadUrl: string, video: Uint8Array, contentT
     headers: { "content-type": contentType, "content-range": `bytes 0-${video.length - 1}/${video.length}` },
     body: video as unknown as BodyInit,
   });
-  if (!res.ok) throw new TikTokError(`upload_http_${res.status}`);
+  // 201 means TikTok has the whole file; 206 would mean only a part of it.
+  if (res.status !== 201) throw new TikTokError(`upload_http_${res.status}`);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,6 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { invokeFunction } from '@/lib/functions';
 import { showError } from '@/lib/showError';
@@ -18,7 +17,7 @@ const MAX_BYTES = 50 * 1024 * 1024;
 const MUSIC = 'https://www.tiktok.com/legal/page/global/music-usage-confirmation/en';
 const BRANDED = 'https://www.tiktok.com/legal/page/global/bc-policy/en';
 
-type Status = { configured: boolean; connected: boolean; audited?: boolean };
+type Status = { configured: boolean; connected: boolean; account?: string; audited?: boolean };
 type Creator = {
   creator_nickname: string; creator_username: string; creator_avatar_url?: string; privacy_level_options: string[];
   comment_disabled: boolean; duet_disabled: boolean; stitch_disabled: boolean; max_video_post_duration_sec: number;
@@ -27,6 +26,7 @@ type Result = { status: string; failReason?: string | null };
 
 const tiktok = <T,>(body: Record<string, unknown>) => invokeFunction<T>('tiktok', { body });
 const DONE = ['PUBLISH_COMPLETE', 'FAILED', 'SEND_TO_USER_INBOX'];
+const header = (value: unknown) => btoa(Array.from(new TextEncoder().encode(JSON.stringify(value)), (b) => String.fromCharCode(b)).join(''));
 
 export function TikTokPublisher() {
   const { t } = useI18n();
@@ -41,11 +41,10 @@ export function TikTokPublisher() {
   const [commercial, setCommercial] = useState({ on: false, yourBrand: false, brandedContent: false });
   const [isAigc, setIsAigc] = useState(false);
   const [postId, setPostId] = useState<string | null>(null);
-  const attempt = useRef<{ key: string; id: string; path: string } | null>(null);
 
   const status = useQuery({ queryKey: ['tiktok-status', profile?.company_id], queryFn: () => tiktok<Status>({ action: 'status' }), retry: false });
   const connected = !!status.data?.connected;
-  const creator = useQuery({ queryKey: ['tiktok-creator', profile?.company_id], enabled: connected, staleTime: 0, queryFn: () => tiktok<{ creator: Creator }>({ action: 'creator' }) });
+  const creator = useQuery({ queryKey: ['tiktok-creator', profile?.company_id, status.data?.account], enabled: connected, staleTime: 0, queryFn: () => tiktok<{ creator: Creator }>({ action: 'creator' }) });
   const info = creator.data?.creator;
   const audited = !!status.data?.audited;
 
@@ -68,20 +67,19 @@ export function TikTokPublisher() {
     commercial, isAigc, durationSec: duration, consentShown: true,
   };
 
+  // Kept in the browser until TikTok has answered, so that trying again after a
+  // lost connection or a reload cannot post the same file twice.
+  const attemptKey = file ? `tiktok-attempt:${profile?.company_id}:${status.data?.account}:${file.name}:${file.size}:${file.lastModified}` : '';
+
   const post = useMutation({
-    mutationFn: async () => {
-      // The same choices keep the same id, so a repeated click cannot post twice.
-      const key = JSON.stringify([file!.name, file!.size, file!.lastModified, choice]);
-      if (attempt.current?.key !== key) {
-        const id = crypto.randomUUID();
-        attempt.current = { key, id, path: `${profile!.company_id}/tiktok/${id}.${file!.type === 'video/quicktime' ? 'mov' : 'mp4'}` };
-      }
-      const { id, path } = attempt.current;
-      const { error } = await supabase.storage.from('content-media').upload(path, file!, { contentType: file!.type });
-      // The file is already there when an earlier try got this far.
-      if (error && !/exists|duplicate/i.test(error.message)) throw error;
+    mutationFn: () => {
+      const id = localStorage.getItem(attemptKey) ?? crypto.randomUUID();
+      localStorage.setItem(attemptKey, id);
       setPostId(id);
-      return tiktok<Result>({ action: 'post', postId: id, path, choice });
+      return invokeFunction<Result>('tiktok', {
+        body: file!,
+        headers: { 'Content-Type': file!.type, 'x-tiktok-post': header({ postId: id, account: status.data?.account, choice }) },
+      });
     },
     onError: (e) => showError(e, { module: 'tiktok' }),
   });
@@ -93,17 +91,17 @@ export function TikTokPublisher() {
     refetchInterval: (q) => (q.state.data && DONE.includes(q.state.data.status) ? false : 5000),
   });
 
+  const result = progress.data ?? post.data;
+  const finished = !!result && DONE.includes(result.status);
+  useEffect(() => { if (finished && attemptKey) localStorage.removeItem(attemptKey); }, [finished, attemptKey]);
+
   if (status.isLoading) return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />;
   // Only owners and admins may use it; others see nothing.
   if (status.isError) return null;
 
   const tooLong = !!info && duration > info.max_video_post_duration_sec;
   const commercialIncomplete = commercial.on && !commercial.yourBrand && !commercial.brandedContent;
-  const brandedPrivate = commercial.on && commercial.brandedContent && privacy === 'SELF_ONLY';
-  const ready = !!file && duration > 0 && !!privacy && !tooLong && !commercialIncomplete && !brandedPrivate && !post.isPending;
-  const result = progress.data ?? post.data;
-  // A failed post may be tried again; an unanswered one keeps its id.
-  if (result?.status === 'FAILED') attempt.current = null;
+  const ready = !!file && duration > 0 && !!privacy && !tooLong && !commercialIncomplete && !post.isPending;
 
   const toggle = (id: 'comment' | 'duet' | 'stitch', disabled: boolean) => (
     <div className="flex items-center gap-2" key={id}>
@@ -141,6 +139,9 @@ export function TikTokPublisher() {
                       onChange={(e) => {
                         const next = e.target.files?.[0] ?? null;
                         setDuration(0); setPostId(null); post.reset();
+                        setTitle(''); setPrivacy(''); setIsAigc(false);
+                        setAllow({ comment: false, duet: false, stitch: false });
+                        setCommercial({ on: false, yourBrand: false, brandedContent: false });
                         setFile(next && next.size <= MAX_BYTES ? next : null);
                         if (next && next.size > MAX_BYTES) showError(new Error(t('tiktok.tooBig')), { module: 'tiktok' });
                       }}
@@ -156,7 +157,7 @@ export function TikTokPublisher() {
                       <SelectTrigger aria-label={t('tiktok.privacy')}><SelectValue placeholder={t('tiktok.choose')} /></SelectTrigger>
                       <SelectContent>
                         {info.privacy_level_options.map((p) => (
-                          <SelectItem key={p} value={p} disabled={!audited && p !== 'SELF_ONLY'}>{t(`tiktok.levels.${p}`)}</SelectItem>
+                          <SelectItem key={p} value={p} disabled={(!audited && p !== 'SELF_ONLY') || (commercial.brandedContent && p === 'SELF_ONLY')}>{t(`tiktok.levels.${p}`)}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -179,13 +180,15 @@ export function TikTokPublisher() {
                           <Label htmlFor="tt-own">{t('tiktok.yourBrand')}</Label>
                         </div>
                         <div className="flex items-center gap-2">
-                          <Switch id="tt-branded" checked={commercial.brandedContent} onCheckedChange={(v) => setCommercial({ ...commercial, brandedContent: v })} />
+                          <Switch id="tt-branded" checked={commercial.brandedContent} disabled={privacy === 'SELF_ONLY'} onCheckedChange={(v) => setCommercial({ ...commercial, brandedContent: v })} />
                           <Label htmlFor="tt-branded">{t('tiktok.brandedContent')}</Label>
                         </div>
                       </div>
                     )}
                     {commercialIncomplete && <p className="text-xs text-destructive">{t('tiktok.chooseCommercial')}</p>}
-                    {brandedPrivate && <p className="text-xs text-destructive">{t('tiktok.brandedPrivate')}</p>}
+                    {commercial.on && (privacy === 'SELF_ONLY' || commercial.brandedContent) && <p className="text-xs text-muted-foreground">{t('tiktok.brandedPrivate')}</p>}
+                    {commercial.brandedContent ? <p className="text-xs">{t('tiktok.labelPartnership')}</p>
+                      : commercial.yourBrand && <p className="text-xs">{t('tiktok.labelPromotional')}</p>}
                   </div>
                   <div className="flex items-center gap-2">
                     <Switch id="tt-ai" checked={isAigc} onCheckedChange={setIsAigc} />
@@ -207,6 +210,7 @@ export function TikTokPublisher() {
               {post.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t('tiktok.post')}
             </Button>
+            {(post.error as { code?: string } | null)?.code === 'unaudited_client_can_only_post_to_private_accounts' && <p className="text-sm text-destructive">{t('tiktok.privateAccount')}</p>}
             {result && (
               <p className="text-sm" role="status">
                 {result.status === 'FAILED' ? `${t('tiktok.failed')} ${result.failReason ?? ''}`

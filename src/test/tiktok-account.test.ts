@@ -49,6 +49,8 @@ describe('sending a file', () => {
     });
     expect(headers['content-range']).toBe('bytes 0-4/5');
     await expect(uploadVideo('https://up.example/x', new Uint8Array(5), 'video/mp4', answer({}, 403))).rejects.toThrow('upload_http_403');
+    // 206 means TikTok only has part of the file.
+    await expect(uploadVideo('https://up.example/x', new Uint8Array(5), 'video/mp4', async () => new Response(null, { status: 206 }))).rejects.toThrow('upload_http_206');
     await expect(uploadVideo('http://up.example/x', new Uint8Array(5), 'video/mp4')).rejects.toThrow('bad_upload_url');
   });
 });
