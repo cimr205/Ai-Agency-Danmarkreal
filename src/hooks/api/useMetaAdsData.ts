@@ -50,15 +50,15 @@ export function useMetaCampaigns() {
 
       const insights = await allRows((from, to) => supabase
         .from('meta_daily_insights')
-        .select('external_object_id, insight_date, spend, impressions, clicks, conversions')
+        .select('campaign_id, insight_date, spend, impressions, clicks, conversions')
         .eq('company_id', companyId)
-        .eq('level', 'campaign')
+        .eq('level', 'ad')
         .gte('insight_date', since)
         .order('id')
         .range(from, to));
 
       return campaigns.map((c) => {
-        const rows = insights.filter((i) => i.external_object_id === c.meta_campaign_id);
+        const rows = insights.filter((i) => i.campaign_id === c.meta_campaign_id);
         const recent = rows.filter((r) => r.insight_date >= midpoint);
         const earlier = rows.filter((r) => r.insight_date < midpoint);
         const sum = (list: typeof rows, key: 'spend' | 'impressions' | 'clicks' | 'conversions') =>

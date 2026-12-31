@@ -5521,5 +5521,70 @@
     "settings": "Settings",
     "moreModules": "More modules",
     "groupWork": "Work"
+  },
+  "metaManager": {
+    "name": "Name",
+    "on": "On",
+    "segment": "Segment",
+    "dailyBudget": "Daily budget",
+    "spend": "Spent",
+    "impressions": "Impressions",
+    "reach": "Reach",
+    "clicks": "Clicks",
+    "leads": "Leads",
+    "purchases": "Purchases",
+    "won": "Won deals (CRM)",
+    "revenue": "Revenue (CRM)",
+    "search": "Search",
+    "empty": "Nothing here yet.",
+    "account": "Ad account",
+    "period": "Period",
+    "breakdown": "Breakdown",
+    "preview": "Preview",
+    "edit": "Edit",
+    "copy": "Duplicate",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "save": "Save",
+    "budgetNote": "Saving a new budget changes what Meta may spend per day.",
+    "noPreview": "Meta has no preview for this format.",
+    "notConnected": "Connect a Meta ad account to see it here.",
+    "loadFailed": "Meta Ads could not be loaded.",
+    "level": {
+      "campaign": "Campaigns",
+      "adset": "Ad sets",
+      "ad": "Ads"
+    },
+    "presets": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "last_7d": "Last 7 days",
+      "last_14d": "Last 14 days",
+      "last_30d": "Last 30 days",
+      "last_90d": "Last 90 days",
+      "this_month": "This month",
+      "last_month": "Last month",
+      "maximum": "All time"
+    },
+    "breakdowns": {
+      "age": "Age",
+      "gender": "Gender",
+      "country": "Country",
+      "publisher_platform": "Platform",
+      "platform_position": "Placement",
+      "impression_device": "Device"
+    },
+    "formats": {
+      "DESKTOP_FEED_STANDARD": "Facebook feed, desktop",
+      "MOBILE_FEED_STANDARD": "Facebook feed, mobile",
+      "INSTAGRAM_STANDARD": "Instagram feed",
+      "INSTAGRAM_STORY": "Instagram story"
+    },
+    "confirm": {
+      "activate": "Turn on",
+      "activateText": "Meta can start spending money on it.",
+      "delete": "Delete",
+      "deleteText": "It is deleted at Meta and cannot be restored."
+    }
   }
 }

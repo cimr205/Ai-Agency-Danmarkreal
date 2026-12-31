@@ -5521,5 +5521,70 @@
     "settings": "Einstellungen",
     "moreModules": "Weitere Module",
     "groupWork": "Arbeit"
+  },
+  "metaManager": {
+    "name": "Name",
+    "on": "Aktiv",
+    "segment": "Gruppe",
+    "dailyBudget": "Tagesbudget",
+    "spend": "Ausgegeben",
+    "impressions": "Impressionen",
+    "reach": "Reichweite",
+    "clicks": "Klicks",
+    "leads": "Leads",
+    "purchases": "Käufe",
+    "won": "Gewonnene Deals (CRM)",
+    "revenue": "Umsatz (CRM)",
+    "search": "Suchen",
+    "empty": "Noch nichts vorhanden.",
+    "account": "Werbekonto",
+    "period": "Zeitraum",
+    "breakdown": "Aufschlüsselung",
+    "preview": "Vorschau",
+    "edit": "Bearbeiten",
+    "copy": "Duplizieren",
+    "delete": "Löschen",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "budgetNote": "Ein neues Budget ändert, was Meta pro Tag ausgeben darf.",
+    "noPreview": "Meta hat für dieses Format keine Vorschau.",
+    "notConnected": "Verbinden Sie ein Meta-Werbekonto, um es hier zu sehen.",
+    "loadFailed": "Meta Ads konnte nicht geladen werden.",
+    "level": {
+      "campaign": "Kampagnen",
+      "adset": "Anzeigengruppen",
+      "ad": "Anzeigen"
+    },
+    "presets": {
+      "today": "Heute",
+      "yesterday": "Gestern",
+      "last_7d": "Letzte 7 Tage",
+      "last_14d": "Letzte 14 Tage",
+      "last_30d": "Letzte 30 Tage",
+      "last_90d": "Letzte 90 Tage",
+      "this_month": "Dieser Monat",
+      "last_month": "Letzter Monat",
+      "maximum": "Gesamt"
+    },
+    "breakdowns": {
+      "age": "Alter",
+      "gender": "Geschlecht",
+      "country": "Land",
+      "publisher_platform": "Plattform",
+      "platform_position": "Platzierung",
+      "impression_device": "Gerät"
+    },
+    "formats": {
+      "DESKTOP_FEED_STANDARD": "Facebook-Feed, Desktop",
+      "MOBILE_FEED_STANDARD": "Facebook-Feed, mobil",
+      "INSTAGRAM_STANDARD": "Instagram-Feed",
+      "INSTAGRAM_STORY": "Instagram-Story"
+    },
+    "confirm": {
+      "activate": "Einschalten",
+      "activateText": "Meta kann anfangen, Geld dafür auszugeben.",
+      "delete": "Löschen",
+      "deleteText": "Sie wird bei Meta gelöscht und kann nicht wiederhergestellt werden."
+    }
   }
 }
