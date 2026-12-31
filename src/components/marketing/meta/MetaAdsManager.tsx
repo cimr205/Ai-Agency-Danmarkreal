@@ -9,11 +9,12 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Copy, Download, Eye, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Copy, Download, Eye, Loader2, Pencil, Target, Trash2 } from "lucide-react";
 import { invokeFunction } from "@/lib/functions";
 import { showError } from "@/lib/showError";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/hooks/useAuth";
+import { AdSetTargetingDialog } from "./AdSetTargetingDialog";
 import { useCampaignAttribution, useMetaCampaigns } from "@/hooks/api/useMetaAdsData";
 
 type Level = "campaign" | "adset" | "ad";
@@ -59,6 +60,8 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [editing, setEditing] = useState<{ row: Row; name: string; budget: string } | null>(null);
   const [preview, setPreview] = useState<{ row: Row; format: string } | null>(null);
+
+  const [targeting, setTargeting] = useState<Row | null>(null);
 
   const accounts = useQuery({
     queryKey: ["meta-manage-accounts", profile?.company_id],
@@ -252,6 +255,9 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
                       {level === "ad" && (
                         <Button size="icon" variant="ghost" aria-label={t("metaManager.preview")} onClick={() => setPreview({ row: r, format: FORMATS[0] })}><Eye className="h-4 w-4" /></Button>
                       )}
+                      {level === "adset" && (
+                        <Button size="icon" variant="ghost" aria-label={t("metaManager.targeting.title")} onClick={() => setTargeting(r)}><Target className="h-4 w-4" /></Button>
+                      )}
                       <Button size="icon" variant="ghost" aria-label={t("metaManager.edit")} onClick={() => setEditing({ row: r, name: r.name, budget: String(r.dailyBudget ?? "") })}><Pencil className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" aria-label={t("metaManager.copy")} disabled={write.isPending} onClick={() => write.mutate({ action: "copy", level, objectId: r.id })}><Copy className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" aria-label={t("metaManager.delete")} onClick={() => setConfirm({ row: r, kind: "delete" })}><Trash2 className="h-4 w-4 text-destructive" /></Button>
@@ -322,6 +328,7 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
             : <p className="text-sm text-muted-foreground">{t("metaManager.noPreview")}</p>}
         </DialogContent>
       </Dialog>
+      {targeting && <AdSetTargetingDialog accountId={account!.account_id} adSet={targeting} onClose={() => setTargeting(null)} />}
     </Card>
   );
 }

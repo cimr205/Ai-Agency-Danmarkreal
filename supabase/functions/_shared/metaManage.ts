@@ -98,7 +98,7 @@ export async function breakdownReport(graph: Graph, accountId: string, breakdown
   }));
 }
 
-async function owned(graph: Graph, accountId: string, objectId: unknown): Promise<string> {
+export async function owned(graph: Graph, accountId: string, objectId: unknown): Promise<string> {
   if (typeof objectId !== "string" || !/^\d{1,30}$/.test(objectId)) throw new ManageInputError("Unknown object");
   const found = await graph(`${objectId}?fields=account_id`);
   if (String(found.account_id ?? "") !== accountId.replace(/^act_/, "")) throw new ManageInputError("Unknown object");

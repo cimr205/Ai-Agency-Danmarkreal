@@ -5523,6 +5523,30 @@
     "groupWork": "Arbejde"
   },
   "metaManager": {
+    "targeting": {
+      "title": "Målgruppe og placeringer",
+      "ageMin": "Laveste alder",
+      "ageMax": "Højeste alder",
+      "gender1": "Mænd",
+      "gender2": "Kvinder",
+      "countries": "Lande (to bogstaver)",
+      "otherLocations": "Regioner og byer sat i Meta bevares.",
+      "interests": "Interesser",
+      "searchInterests": "Søg efter interesser",
+      "complex": "Der er flere interessegrupper. Ret dem i Meta Ads Manager.",
+      "audiences": "Medtag målgrupper",
+      "excludedAudiences": "Udeluk målgrupper",
+      "placements": "Placeringer",
+      "automatic": "Intet markeret betyder, at Meta vælger placeringerne.",
+      "confirm": "Det ændrer, hvem budgettet bruges på.",
+      "apply": "Ændr målgruppen",
+      "platform": {
+        "facebook": "Facebook",
+        "instagram": "Instagram",
+        "audience_network": "Audience Network",
+        "messenger": "Messenger"
+      }
+    },
     "name": "Navn",
     "on": "Tændt",
     "segment": "Gruppe",

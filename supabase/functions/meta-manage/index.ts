@@ -5,6 +5,7 @@ import { isCompanyManager } from "../_shared/roles.ts";
 import {
   breakdownReport, copyObject, deleteObject, type Graph, listObjects, ManageInputError, previewAd, updateObject,
 } from "../_shared/metaManage.ts";
+import { getTargeting, listAudiences, searchInterests, updateTargeting } from "../_shared/metaTargeting.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -15,7 +16,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const VERSION = Deno.env.get("META_GRAPH_VERSION") || "v26.0";
-const WRITES = new Set(["update", "copy", "delete"]);
+const WRITES = new Set(["update", "copy", "delete", "setTargeting"]);
 
 Deno.serve(withSentry("meta-manage", async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -68,6 +69,9 @@ Deno.serve(withSentry("meta-manage", async (req) => {
     else if (action === "update") result = await updateObject(graph, id, currency, input.objectId, (input.change ?? {}) as Record<string, unknown>);
     else if (action === "copy") result = await copyObject(graph, id, input.level, input.objectId);
     else if (action === "delete") result = await deleteObject(graph, id, input.objectId, input.confirmed);
+    else if (action === "targeting") result = { targeting: await getTargeting(graph, id, input.objectId), audiences: await listAudiences(graph, id) };
+    else if (action === "interests") result = { rows: await searchInterests(graph, input.q) };
+    else if (action === "setTargeting") result = await updateTargeting(graph, id, input.objectId, (input.change ?? {}) as Record<string, unknown>, input.confirmed);
     else return json({ error: "Unknown action" }, 400);
 
     if (WRITES.has(action)) {
