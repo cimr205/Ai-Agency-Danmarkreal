@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { startTransition, useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { parseDelimited, mapCsvHeaders } from '@/lib/csv';
 import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
@@ -335,13 +335,16 @@ export default function LeadsPage() {
   const openedRef = useRef(0);
   const openLeadDetail = (lead: Lead) => {
     openedRef.current += 1;
-    setSelectedLead(lead);
-    setEditNotes(lead.notes || '');
-    setEditPhone(lead.phone || '');
-    setEditCompany(lead.company_name || '');
-    setEditVat(lead.vat_number || '');
-    setEditTags(lead.tags || []);
-    setEditIndustry(lead.industry || '');
+    // A transition lets the browser answer the click while the detail sheet is being built.
+    startTransition(() => {
+      setSelectedLead(lead);
+      setEditNotes(lead.notes || '');
+      setEditPhone(lead.phone || '');
+      setEditCompany(lead.company_name || '');
+      setEditVat(lead.vat_number || '');
+      setEditTags(lead.tags || []);
+      setEditIndustry(lead.industry || '');
+    });
   };
 
   // Older values may be in another format, so only a changed number is checked.
