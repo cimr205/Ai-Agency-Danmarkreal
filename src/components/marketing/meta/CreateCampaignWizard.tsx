@@ -25,7 +25,7 @@ import { useI18n } from '@/lib/i18n';
 type WizardMode = "simple" | "advanced" | "ai";
 type BudgetLevel = "campaign" | "adset";
 type PublishOptions = {
-  accounts: { account_id: string; account_name: string | null }[];
+  accounts: { account_id: string; account_name: string | null; currency: string | null }[];
   pages: { page_id: string; page_name: string | null }[];
 };
 
@@ -101,10 +101,7 @@ const defaultData: CampaignData = {
 
 const objectives = [
   { value: "OUTCOME_TRAFFIC", label: "Trafik", desc: "Send folk til din hjemmeside" },
-  { value: "OUTCOME_LEADS", label: "Lead Generation", desc: "Saml kontaktoplysninger" },
-  { value: "OUTCOME_SALES", label: "Konverteringer", desc: "Driv salg og konverteringer" },
   { value: "OUTCOME_AWARENESS", label: "Brand Awareness", desc: "Øg kendskabet til dit brand" },
-  { value: "OUTCOME_ENGAGEMENT", label: "Engagement", desc: "Få likes, kommentarer og delinger" },
 ];
 
 const ctaOptions = [
@@ -137,6 +134,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
   // response reuses the same key instead of publishing a second live
   // campaign; reset() issues a fresh one for the next campaign.
   const publishIdempotencyKeyRef = useRef<string>(crypto.randomUUID());
+  const publishedPayloadRef = useRef("");
 
   const [accountId, setAccountId] = useState("");
   const [pageId, setPageId] = useState("");
@@ -149,8 +147,9 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
   const pages = options.data?.pages ?? [];
   const chosenAccount = accountId || (accounts.length === 1 ? accounts[0].account_id : "");
   const chosenPage = pageId || (pages.length === 1 ? pages[0].page_id : "");
+  const currency = accounts.find(a => a.account_id === chosenAccount)?.currency ?? "";
   const readyToPublish = !!chosenAccount && !!chosenPage && data.name.trim().length > 0
-    && parseFloat(data.dailyBudget) > 0
+    && parseFloat(data.dailyBudget.replace(",", ".")) > 0
     && variants.every(v => v.primaryText.trim() && v.linkUrl.trim().startsWith("https://"));
 
   const update = (partial: Partial<CampaignData>) => setData(prev => ({ ...prev, ...partial }));
@@ -161,7 +160,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
 
   const addVariant = () => {
     if (variants.length >= 5) {
-      toast({ title: "Maks 5 varianter", description: "Du kan have op til 5 A/B test varianter.", variant: "destructive" });
+      toast({ title: "Maks 5 varianter", description: "Du kan have op til 5 annoncevarianter.", variant: "destructive" });
       return;
     }
     setVariants(prev => [...prev, createVariant(prev.length)]);
@@ -193,6 +192,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
     setVariants([createVariant(0)]);
     setActiveVariantIdx(0);
     publishIdempotencyKeyRef.current = crypto.randomUUID();
+    publishedPayloadRef.current = "";
   };
 
   const handleClose = () => {
@@ -201,7 +201,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
   };
 
   const simpleSteps = ["Kampagneinfo", "Annoncer", "Offentliggør"];
-  const advancedSteps = ["Kampagneinfo", "Budget & Tidsplan", "Målgruppe", "Annoncer (A/B)", "Review & Offentliggør"];
+  const advancedSteps = ["Kampagneinfo", "Budget & Tidsplan", "Målgruppe", "Annoncer", "Review & Offentliggør"];
   const aiSteps = ["Beskriv dit mål", "AI Forslag", "Review & Offentliggør"];
 
   const steps = mode === "simple" ? simpleSteps : mode === "advanced" ? advancedSteps : aiSteps;
@@ -216,7 +216,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
     }
     if (mode === "advanced") {
       if (step === 0) return data.name.trim().length > 0;
-      if (step === 1) return parseFloat(data.dailyBudget) > 0;
+      if (step === 1) return parseFloat(data.dailyBudget.replace(",", ".")) > 0;
       if (step === 2) return true;
       if (step === 3) return activeVariant.primaryText.trim().length > 0 && activeVariant.headline.trim().length > 0;
     }
@@ -293,8 +293,6 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
   const handlePublish = async () => {
     setPublishing(true);
     try {
-      const budgetCents = Math.round(parseFloat(data.dailyBudget) * 100);
-
       // Publish each variant as a separate ad under the same campaign
       const payload: Record<string, unknown> = {
         campaign_name: data.name,
@@ -304,7 +302,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
         start_time: data.startDate || undefined,
         end_time: data.endDate || undefined,
         budget_level: data.budgetLevel,
-        ...(data.budgetLevel === "campaign" ? { campaign_daily_budget: budgetCents } : { daily_budget: budgetCents }),
+        budget_amount: parseFloat(data.dailyBudget.replace(",", ".")),
         targeting: {
           age_min: parseInt(data.ageMin) || 18,
           age_max: parseInt(data.ageMax) || 65,
@@ -321,8 +319,12 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
           image_url: v.imageUrl,
           link_url: v.linkUrl,
         })),
-        idempotency_key: publishIdempotencyKeyRef.current,
       };
+      // A changed campaign is a new attempt; an unchanged one can never be created twice.
+      const attempt = JSON.stringify(payload);
+      if (publishedPayloadRef.current && publishedPayloadRef.current !== attempt) publishIdempotencyKeyRef.current = crypto.randomUUID();
+      publishedPayloadRef.current = attempt;
+      payload.idempotency_key = publishIdempotencyKeyRef.current;
 
       const result = await invokeFunction<{ error?: string; detail?: string }>("meta-publish-campaign", {
         body: payload,
@@ -463,7 +465,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
                 <h3 className="font-semibold">Beskriv dit mål</h3>
               </div>
               <p className="text-sm text-muted-foreground">
-                Fortæl AI hvad du vil opnå. Den genererer automatisk 2 A/B test varianter med tekst og overskrifter.
+                Fortæl AI hvad du vil opnå. Den genererer automatisk 2 annoncevarianter med tekst og overskrifter.
               </p>
               <Textarea
                 placeholder="F.eks. 'Jeg vil sælge flere løbesko til kvinder 25-40 i Danmark med et Black Friday tilbud på 30% rabat'"
@@ -485,7 +487,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-2">
                 <Sparkles className="h-5 w-5 text-purple-600" />
-                <h3 className="font-semibold">AI-genererede A/B varianter</h3>
+                <h3 className="font-semibold">AI-genererede varianter</h3>
               </div>
               <p className="text-sm text-muted-foreground">
                 AI har oprettet {variants.length} varianter. Du kan redigere dem eller tilføje flere.
@@ -533,6 +535,10 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
                 {options.isSuccess && (accounts.length === 0 || pages.length === 0) && (
                   <p className="text-sm text-destructive">{t('campaignWizard.nothingConnected')}</p>
                 )}
+                <div className="space-y-2">
+                  <Label>{t('campaignWizard.dailyBudgetIn')}{currency && ` (${currency})`}</Label>
+                  <Input inputMode="decimal" value={data.dailyBudget} onChange={e => update({ dailyBudget: e.target.value })} />
+                </div>
                 <p className="text-xs text-muted-foreground">{t('campaignWizard.pausedNote')}</p>
                 {!readyToPublish && <p className="text-xs text-muted-foreground">{t('campaignWizard.missingFields')}</p>}
               </CardContent>
@@ -646,7 +652,7 @@ function StepBudgetSchedule({ data, update }: { data: CampaignData; update: (d: 
       </div>
       <div className="grid grid-cols-1 gap-4">
         <div className="space-y-2">
-          <Label>Dagligt budget (DKK) *</Label>
+          <Label>Dagligt budget *</Label>
           <Input type="number" value={data.dailyBudget} onChange={e => update({ dailyBudget: e.target.value })} min="1" />
         </div>
       </div>
@@ -723,7 +729,7 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
       {!compact && (
         <div className="flex items-center gap-2 mb-2">
           <FlaskConical className="h-5 w-5 text-primary" />
-          <h3 className="font-semibold">Annonce-varianter (A/B Test)</h3>
+          <h3 className="font-semibold">Annonce-varianter</h3>
         </div>
       )}
 
@@ -760,7 +766,7 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
             <Trash2 className="h-3 w-3" /> Fjern
           </Button>
           <span className="text-[10px] text-muted-foreground ml-auto">
-            {variants.length} varianter – Meta vil fordele trafik for at finde bedste performer
+            {variants.length} varianter – Meta vælger selv, hvilken der vises mest
           </span>
         </div>
       )}
@@ -868,11 +874,11 @@ function StepReview({ data, variants }: { data: CampaignData; variants: AdVarian
           </div>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground uppercase">Budget</span>
-            <span className="text-sm">{data.dailyBudget} DKK/dag ({data.budgetLevel === 'campaign' ? 'Kampagne-niveau' : 'Annonce-sæt niveau'})</span>
+            <span className="text-sm">{data.dailyBudget}/dag ({data.budgetLevel === 'campaign' ? 'Kampagne-niveau' : 'Annonce-sæt niveau'})</span>
           </div>
           {variants.length > 1 && (
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground uppercase">A/B Test</span>
+              <span className="text-xs font-medium text-muted-foreground uppercase">Varianter</span>
               <Badge className="bg-primary/10 text-primary border-primary/20">
                 <FlaskConical className="h-3 w-3 mr-1" />
                 {variants.length} varianter
@@ -890,11 +896,6 @@ function StepReview({ data, variants }: { data: CampaignData; variants: AdVarian
               <span className="text-xs font-medium text-muted-foreground uppercase">
                 {variants.length > 1 ? v.name : "Annonce-forhåndsvisning"}
               </span>
-              {variants.length > 1 && (
-                <Badge variant="outline" className="text-[10px]">
-                  {Math.round(100 / variants.length)}% trafik
-                </Badge>
-              )}
             </div>
             <div className="border border-border rounded-lg p-4 space-y-3 bg-muted/30">
               <p className="text-sm">{v.primaryText || "Ingen primær tekst"}</p>

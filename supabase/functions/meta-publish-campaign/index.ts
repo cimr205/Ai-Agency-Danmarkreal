@@ -3,7 +3,9 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { isCompanyManager } from "../_shared/roles.ts";
-import { chooseOne, publishCampaign, publishPlan, PublishInputError, type GraphSend } from "../_shared/metaPublish.ts";
+import {
+  chooseOne, type GraphSend, MetaRejected, publishCampaign, publishPlan, PublishInputError, stableText, UncertainPublish,
+} from "../_shared/metaPublish.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -63,7 +65,7 @@ serve(withSentry("meta-publish-campaign", async (req) => {
     // The ad accounts and Pages this workspace may advertise with.
     const { data: adAccounts } = await supabase
       .from("meta_ad_accounts")
-      .select("account_id, account_name")
+      .select("account_id, account_name, currency")
       .eq("company_id", companyId)
       .order("account_name");
     const { data: pages } = await supabase
@@ -81,9 +83,10 @@ serve(withSentry("meta-publish-campaign", async (req) => {
 
     const { idempotency_key, schedule } = body;
     if (!idempotency_key) throw new PublishInputError("Missing idempotency_key.");
-    const plan = publishPlan(body);
-    const adAccountId = chooseOne(adAccounts ?? [], (a) => a.account_id, body.ad_account_id,
-      "Ingen annonce-konto fundet. Forbind din Meta Ads konto.", "Vælg hvilken annonce-konto der skal bruges.").account_id;
+    const chosenAccount = chooseOne(adAccounts ?? [], (a) => a.account_id, body.ad_account_id,
+      "Ingen annonce-konto fundet. Forbind din Meta Ads konto.", "Vælg hvilken annonce-konto der skal bruges.");
+    const adAccountId = chosenAccount.account_id;
+    const plan = publishPlan(body, chosenAccount.currency);
     const pageId = chooseOne(pages ?? [], (p) => p.page_id, body.page_id,
       "Ingen Facebook-side fundet. Forbind din side under Meta Ads.", "Vælg hvilken Facebook-side annoncen skal vises fra.").page_id;
 
@@ -92,10 +95,21 @@ serve(withSentry("meta-publish-campaign", async (req) => {
     // still in flight is rejected outright (409) rather than raced.
     const { data: existingJob } = await supabase
       .from("meta_campaign_publish_jobs")
-      .select("status, result, error")
+      .select("status, result, error, request_payload")
       .eq("company_id", companyId)
       .eq("idempotency_key", idempotency_key)
       .maybeSingle();
+
+    const refuse = (error: string) => new Response(JSON.stringify({ error, detail: error }), {
+      status: 409,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    if (existingJob && stableText(existingJob.request_payload) !== stableText(body)) {
+      return refuse("Kampagnen er ændret siden sidste forsøg. Luk vinduet og start forfra.");
+    }
+    if (existingJob?.status === "failed" && existingJob.error?.startsWith("uncertain:")) {
+      return refuse(existingJob.error.slice("uncertain:".length));
+    }
 
     if (existingJob?.status === "completed") {
       return new Response(JSON.stringify({ ...(existingJob.result as Record<string, unknown>), idempotent_replay: true }), {
@@ -144,8 +158,10 @@ serve(withSentry("meta-publish-campaign", async (req) => {
         body: params ? new URLSearchParams(params).toString() : undefined,
       });
       const data = await res.json();
+      // Temporary errors leave it open whether Meta did the work.
+      if (res.status >= 500 || data.error?.is_transient) throw new Error(`Meta svarede ikke: ${data.error?.message || res.status}`);
       if (!res.ok || data.error) {
-        throw new Error(`Meta afviste: ${data.error?.error_user_msg || data.error?.message || res.status}`);
+        throw new MetaRejected(`Meta afviste: ${data.error?.error_user_msg || data.error?.message || res.status}`);
       }
       return data;
     };
@@ -164,9 +180,11 @@ serve(withSentry("meta-publish-campaign", async (req) => {
 
     const resultBody = { success: true, ...published };
 
-    await supabase.from("meta_campaign_publish_jobs")
+    const { error: completeError } = await supabase.from("meta_campaign_publish_jobs")
       .update({ status: "completed", result: resultBody, completed_at: new Date().toISOString() })
       .eq("company_id", companyId).eq("idempotency_key", idempotency_key);
+    // The job then stays pending, which still blocks a second campaign.
+    if (completeError) console.error("meta-publish-campaign job not completed:", completeError.message);
 
     return new Response(JSON.stringify(resultBody), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -176,7 +194,7 @@ serve(withSentry("meta-publish-campaign", async (req) => {
       // allowed to run again instead of being replayed or blocked forever.
       const msg = publishErr instanceof Error ? publishErr.message : "Unknown error";
       await supabase.from("meta_campaign_publish_jobs")
-        .update({ status: "failed", error: msg })
+        .update({ status: "failed", error: publishErr instanceof UncertainPublish ? `uncertain:${msg}` : msg })
         .eq("company_id", companyId).eq("idempotency_key", idempotency_key);
       throw publishErr;
     }

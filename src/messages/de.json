@@ -4457,6 +4457,7 @@
     "followUp": "Nachfassen"
   },
   "campaignWizard": {
+    "dailyBudgetIn": "Tagesbudget",
     "adAccount": "Werbekonto",
     "page": "Facebook-Seite",
     "choose": "Auswählen",

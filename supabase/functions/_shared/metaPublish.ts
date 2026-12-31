@@ -24,13 +24,20 @@ export interface PublishPlan {
 }
 
 export class PublishInputError extends Error {}
+/** Meta answered and said no, so nothing was created by that call. */
+export class MetaRejected extends Error {}
+/** Something may exist on Meta that could not be confirmed or removed; never retried by itself. */
+export class UncertainPublish extends Error {}
 
+// Currencies Meta counts in whole units; all others in hundredths.
+const WHOLE_UNIT = new Set(["CLP", "COP", "CRC", "HUF", "ISK", "IDR", "JPY", "KRW", "PYG", "TWD", "VND"]);
+export const minorFactor = (currency: string) => WHOLE_UNIT.has(currency.toUpperCase()) ? 1 : 100;
+
+// Leads need an instant form, sales need a pixel and engagement needs an existing
+// post. Until those are set up here, only these two can be created correctly.
 const GOALS: Record<string, string> = {
   OUTCOME_TRAFFIC: "LINK_CLICKS",
-  OUTCOME_LEADS: "LEAD_GENERATION",
-  OUTCOME_SALES: "OFFSITE_CONVERSIONS",
   OUTCOME_AWARENESS: "REACH",
-  OUTCOME_ENGAGEMENT: "LINK_CLICKS",
 };
 
 export const MAX_ADS = 5;
@@ -38,14 +45,17 @@ const isHttps = (value: unknown): value is string => typeof value === "string" &
 const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
 
 /** Turns the request into a plan, or says what is wrong before anything is sent to Meta. */
-export function publishPlan(body: Record<string, unknown>): PublishPlan {
+export function publishPlan(body: Record<string, unknown>, currency: string | null): PublishPlan {
   const name = text(body.campaign_name);
   if (!name) throw new PublishInputError("Giv kampagnen et navn.");
   const objective = text(body.objective) || "OUTCOME_TRAFFIC";
-  if (!GOALS[objective]) throw new PublishInputError("Ukendt kampagnemål.");
+  if (!GOALS[objective]) throw new PublishInputError("Dette kampagnemål kan endnu ikke oprettes her.");
+  if (!currency) throw new PublishInputError("Annoncekontoens valuta er ukendt. Synkronisér Meta Ads først.");
   const budgetLevel = body.budget_level === "campaign" ? "campaign" : "adset";
-  const dailyBudget = budgetLevel === "campaign" ? body.campaign_daily_budget : body.daily_budget;
-  if (typeof dailyBudget !== "number" || !Number.isInteger(dailyBudget) || dailyBudget <= 0) {
+  // In the account's own currency, as the user typed it.
+  const amount = body.budget_amount;
+  const dailyBudget = typeof amount === "number" && Number.isFinite(amount) ? Math.round(amount * minorFactor(currency)) : 0;
+  if (dailyBudget <= 0) {
     throw new PublishInputError("Angiv et dagsbudget større end 0.");
   }
 
@@ -89,7 +99,10 @@ const id = (body: Record<string, unknown>) => {
 
 export async function publishCampaign(send: GraphSend, accountId: string, pageId: string, plan: PublishPlan): Promise<Published> {
   const account = `act_${accountId.replace(/^act_/, "")}`;
-  const campaignId = id(await send(`${account}/campaigns`, {
+  const check = "Tjek Meta Ads Manager, før du prøver igen.";
+  let campaignId: string;
+  try {
+    campaignId = id(await send(`${account}/campaigns`, {
     name: plan.name,
     objective: plan.objective,
     status: "PAUSED",
@@ -97,8 +110,14 @@ export async function publishCampaign(send: GraphSend, accountId: string, pageId
     ...(plan.budgetLevel === "campaign"
       ? { daily_budget: String(plan.dailyBudget) }
       : { is_adset_budget_sharing_enabled: "false" }),
-  }));
+    }));
+  } catch (cause) {
+    if (cause instanceof MetaRejected) throw cause;
+    // No answer: the campaign may or may not exist.
+    throw new UncertainPublish(`Meta svarede ikke. Kampagnen kan være oprettet på pause. ${check}`);
+  }
 
+  const creativeIds: string[] = [];
   try {
     const adSetId = id(await send(`${account}/adsets`, {
       name: `${plan.name} – Ad Set`,
@@ -113,7 +132,6 @@ export async function publishCampaign(send: GraphSend, accountId: string, pageId
       ...(plan.endTime ? { end_time: plan.endTime } : {}),
     }));
 
-    const creativeIds: string[] = [];
     const adIds: string[] = [];
     for (const ad of plan.ads) {
       const label = plan.ads.length > 1 ? `${plan.name} – ${ad.name}` : plan.name;
@@ -142,14 +160,32 @@ export async function publishCampaign(send: GraphSend, accountId: string, pageId
     return { campaign_id: campaignId, ad_set_id: adSetId, creative_ids: creativeIds, ad_ids: adIds, status: "PAUSED" };
   } catch (cause) {
     // Deleting the campaign also removes its ad sets and ads, so a retry starts clean.
-    try {
-      await send(campaignId, undefined, "DELETE");
-    } catch {
+    const gone = async (objectId: string) => {
+      try {
+        return (await send(objectId, undefined, "DELETE")).success === true;
+      } catch {
+        return false;
+      }
+    };
+    const removed = await gone(campaignId);
+    // Creatives are not part of the campaign; a left-over one costs nothing.
+    for (const creativeId of creativeIds) await gone(creativeId);
+    if (!removed) {
       const reason = cause instanceof Error ? cause.message : String(cause);
-      throw new Error(`${reason} Kampagnen ${campaignId} blev oprettet på pause og kunne ikke slettes igen; slet den i Meta Ads Manager.`);
+      throw new UncertainPublish(`${reason} Kampagnen ${campaignId} blev oprettet på pause og kunne ikke slettes igen. ${check}`);
     }
     throw cause;
   }
+}
+
+/** The same request always gives the same text, whatever order its keys are in. */
+export function stableText(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableText).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => a < b ? -1 : 1)
+      .map(([k, v]) => `${JSON.stringify(k)}:${stableText(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
 }
 
 /** The one the user chose, or the only one there is. Never a guess between several. */
