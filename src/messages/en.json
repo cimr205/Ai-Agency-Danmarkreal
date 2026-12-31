@@ -5523,6 +5523,30 @@
     "groupWork": "Work"
   },
   "metaManager": {
+    "targeting": {
+      "title": "Audience and placements",
+      "ageMin": "Lowest age",
+      "ageMax": "Highest age",
+      "gender1": "Men",
+      "gender2": "Women",
+      "countries": "Countries (two letter codes)",
+      "otherLocations": "Regions or cities set in Meta are kept.",
+      "interests": "Interests",
+      "searchInterests": "Search interests",
+      "complex": "Several interest groups are set. Change them in Meta Ads Manager.",
+      "audiences": "Include audiences",
+      "excludedAudiences": "Exclude audiences",
+      "placements": "Placements",
+      "automatic": "Nothing checked means Meta chooses the placements.",
+      "confirm": "This changes who the budget is spent on.",
+      "apply": "Change audience",
+      "platform": {
+        "facebook": "Facebook",
+        "instagram": "Instagram",
+        "audience_network": "Audience Network",
+        "messenger": "Messenger"
+      }
+    },
     "name": "Name",
     "on": "On",
     "segment": "Segment",
