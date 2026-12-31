@@ -52,6 +52,7 @@ export const FUNCTION_AREA_NAMES: Record<string, string> = {
   'meta-oauth-start': 'Meta Ads-forbindelse',
   'meta-publish-campaign': 'Meta Ads',
   'meta-sync': 'Meta Ads-synkronisering',
+  'tiktok': 'TikTok',
   'phone-device-relay': 'Power Dialer',
   'phone-provision': 'Power Dialer',
   'phone-release': 'Power Dialer',

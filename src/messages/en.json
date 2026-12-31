@@ -5510,5 +5510,43 @@
     "settings": "Settings",
     "moreModules": "More modules",
     "groupWork": "Work"
+  },
+  "tiktok": {
+    "description": "Upload a video and post it to your own TikTok account.",
+    "notConfigured": "TikTok is not set up on this platform yet.",
+    "connect": "Connect TikTok",
+    "disconnect": "Disconnect",
+    "postingAs": "Posting as",
+    "video": "Video (MP4 or MOV, at most 50 MB)",
+    "caption": "Caption",
+    "privacy": "Who can see it",
+    "choose": "Choose",
+    "unaudited": "TikTok has not approved this app yet, so posts can only be visible to you.",
+    "commercial": "This video promotes a brand, product or service",
+    "yourBrand": "My own brand",
+    "brandedContent": "Branded content (paid partnership)",
+    "chooseCommercial": "Choose what the video promotes.",
+    "brandedPrivate": "Branded content cannot be private.",
+    "aiLabel": "Label as AI-generated",
+    "tooBig": "The video is larger than 50 MB.",
+    "tooLong": "The video is too long for this account",
+    "consent": "By posting, you agree to TikTok’s",
+    "post": "Post to TikTok",
+    "processing": "TikTok is processing the video. It can take a few minutes before it shows on the profile.",
+    "published": "The video is published.",
+    "failed": "TikTok could not publish the video.",
+    "missingCode": "TikTok did not send an authorization code.",
+    "back": "Back",
+    "allow": {
+      "comment": "Comments",
+      "duet": "Duet",
+      "stitch": "Stitch"
+    },
+    "levels": {
+      "PUBLIC_TO_EVERYONE": "Everyone",
+      "MUTUAL_FOLLOW_FRIENDS": "Friends",
+      "FOLLOWER_OF_CREATOR": "Followers",
+      "SELF_ONLY": "Only me"
+    }
   }
 }

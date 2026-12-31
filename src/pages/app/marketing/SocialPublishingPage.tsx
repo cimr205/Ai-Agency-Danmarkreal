@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useI18n } from '@/lib/i18n';
+import { TikTokPublisher } from '@/components/social/TikTokPublisher';
 import {
   blockedFrom, type BlockedReason, type SocialAccount, type SocialPlatform, type SocialPolicy, type SocialPost,
   useSocialCompose, useSocialConnect, useSocialPosts, useSocialPublish, useSocialStatus,
@@ -208,7 +209,7 @@ export default function SocialPublishingPage() {
 
   if (status.isLoading) return <div className="flex items-center gap-3 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{t('social.loading')}</div>;
   if (status.error) {
-    return <div className="space-y-6"><h1 className="text-2xl font-semibold text-foreground">{t('social.title')}</h1><Blocked reasons={blockedFrom(status.error)} /><p className="text-sm text-destructive">{(status.error as Error).message}</p></div>;
+    return <div className="space-y-6"><h1 className="text-2xl font-semibold text-foreground">{t('social.title')}</h1><Blocked reasons={blockedFrom(status.error)} /><p className="text-sm text-destructive">{(status.error as Error).message}</p><TikTokPublisher /></div>;
   }
 
   return (
@@ -228,6 +229,8 @@ export default function SocialPublishingPage() {
       </div>
 
       <Blocked reasons={s?.readiness.blocked ?? []} />
+
+      <TikTokPublisher />
 
       {isAdmin && (
         <Card>

@@ -9,7 +9,8 @@
 //   - branded content cannot be private; commercial toggles are explicit;
 //   - comment/duet/stitch stay off unless the user turns them on and the creator allows them;
 //   - video length within max_video_post_duration_sec; title at most 2,200 characters;
-//   - PULL_FROM_URL only from a URL prefix verified for the app.
+//   - PULL_FROM_URL only from a URL prefix verified for the app; FILE_UPLOAD sends
+//     the file itself and needs no verified domain.
 // TikTok documents no API to read or answer comments or direct messages, so
 // TikTok is a publishing channel here; conversations stay on other channels.
 // No URL imports: Deno and Node.
@@ -22,13 +23,17 @@ export interface CreatorInfo {
   creator_nickname: string; creator_username: string; privacy_level_options: TikTokPrivacy[];
   comment_disabled: boolean; duet_disabled: boolean; stitch_disabled: boolean; max_video_post_duration_sec: number;
 }
+/** TikTok takes a file in one piece up to 64 MB. */
+export const MAX_SINGLE_CHUNK = 64 * 1024 * 1024;
+
 export interface PostChoice {
   /** What the user picked in the UI; null means they have not chosen (no default allowed). */
   privacy: TikTokPrivacy | null;
   title: string;
   allowComment: boolean; allowDuet: boolean; allowStitch: boolean;
   commercial: { on: boolean; yourBrand: boolean; brandedContent: boolean };
-  videoUrl: string; durationSec: number; isAigc?: boolean;
+  /** Either a verified address TikTok fetches, or the size of a file sent to TikTok. */
+  videoUrl?: string; videoSize?: number; durationSec: number; isAigc?: boolean;
   /** The user saw the creator nickname, a preview and the consent text before choosing to post. */
   consentShown: boolean;
 }
@@ -66,7 +71,11 @@ export function buildDirectPost(choice: PostChoice, info: CreatorInfo, app: { au
   if (choice.allowStitch && info.stitch_disabled) r.push("stitch_disabled_by_creator");
   if (choice.durationSec > info.max_video_post_duration_sec) r.push("video_too_long");
   if ([...choice.title].length > 2200) r.push("title_too_long");
-  if (!/^https:\/\//.test(choice.videoUrl) || !app.verifiedUrlPrefixes.some((p) => choice.videoUrl.startsWith(p))) r.push("video_url_not_verified_for_app");
+  const url = choice.videoUrl ?? "";
+  const size = choice.videoSize;
+  if (size !== undefined) {
+    if (!(size > 0 && size <= MAX_SINGLE_CHUNK)) r.push("video_file_size_not_allowed");
+  } else if (!/^https:\/\//.test(url) || !app.verifiedUrlPrefixes.some((p) => url.startsWith(p))) r.push("video_url_not_verified_for_app");
   if (r.length) return { ok: false, reasons: r };
   return { ok: true, body: {
     post_info: {
@@ -74,7 +83,9 @@ export function buildDirectPost(choice: PostChoice, info: CreatorInfo, app: { au
       brand_content_toggle: choice.commercial.on && choice.commercial.brandedContent, brand_organic_toggle: choice.commercial.on && choice.commercial.yourBrand,
       ...(choice.isAigc ? { is_aigc: true } : {}),
     },
-    source_info: { source: "PULL_FROM_URL", video_url: choice.videoUrl },
+    source_info: size !== undefined
+      ? { source: "FILE_UPLOAD", video_size: size, chunk_size: size, total_chunk_count: 1 }
+      : { source: "PULL_FROM_URL", video_url: url },
   } };
 }
 
@@ -83,9 +94,20 @@ export async function directPost(token: string, choice: PostChoice, app: { audit
   const info = await creatorInfo(token, f);
   const b = buildDirectPost(choice, info, app);
   if (b.ok === false) throw new TikTokError("refused_before_sending", b.reasons.join(","));
-  return await call<{ publish_id: string }>(token, "video/init/", b.body, f);
+  return await call<{ publish_id: string; upload_url?: string }>(token, "video/init/", b.body, f);
 }
 
 export type PublishStatus = "PROCESSING_DOWNLOAD" | "PROCESSING_UPLOAD" | "SEND_TO_USER_INBOX" | "PUBLISH_COMPLETE" | "FAILED" | string;
 export const publishStatus = (token: string, publishId: string, f: Fetch = fetch) =>
   call<{ status: PublishStatus; fail_reason?: string }>(token, "status/fetch/", { publish_id: publishId }, f);
+
+/** Sends the whole file to the address TikTok gave for this post. */
+export async function uploadVideo(uploadUrl: string, video: Uint8Array, contentType: string, f: Fetch = fetch) {
+  if (!uploadUrl.startsWith("https://")) throw new TikTokError("bad_upload_url");
+  const res = await f(uploadUrl, {
+    method: "PUT",
+    headers: { "content-type": contentType, "content-range": `bytes 0-${video.length - 1}/${video.length}` },
+    body: video as unknown as BodyInit,
+  });
+  if (!res.ok) throw new TikTokError(`upload_http_${res.status}`);
+}
