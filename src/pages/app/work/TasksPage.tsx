@@ -231,14 +231,14 @@ export default function TasksPage() {
     } catch { toast.error(t('pages.tasks.updateError')); }
   };
 
-  const TaskCard = ({ task }: { task: Task }) => {
+  const renderTask = (task: Task) => {
     // Due today is not overdue — only a date before today is. Comparing the
     // timestamp made every task due today (stored as midnight) red.
     const isOverdue = !!task.due_date && task.status !== 'completed'
       && new Date(task.due_date) < new Date() && !isSameDay(new Date(task.due_date), new Date());
     const assigneeName = task.assigned_profile?.full_name;
     return (
-      <Card className={`transition-all ${task.status === 'completed' ? 'opacity-60' : ''}`}>
+      <Card key={task.id} className={`transition-all ${task.status === 'completed' ? 'opacity-60' : ''}`}>
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
             <Checkbox checked={selectedIds.has(task.id)} onCheckedChange={() => toggleSelect(task.id)} className="mt-1" aria-label={`${tx('Vælg', 'Select')}: ${task.title}`} />
@@ -309,6 +309,10 @@ export default function TasksPage() {
       </Card>
     );
   };
+
+  // Cards re-render only when the rows, the selection or the language change, not on every click elsewhere.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers only use their arguments and stable setters
+  const taskCards = useMemo(() => pageTasks.map(renderTask), [pageTasks, selectedIds, t]);
 
   return (
     <div className="workspace-theme space-y-6">
@@ -470,7 +474,7 @@ export default function TasksPage() {
       ) : total === 0 ? (
         <EmptyState icon={CheckCircle} title={counts.all > 0 && view !== 'all' ? t('pages.tasks.emptyView') : t('pages.tasks.empty')} action={{ label: t('pages.tasks.newTask'), onClick: () => setIsCreateOpen(true), icon: Plus }} />
       ) : (
-        <div className="space-y-3">{pageTasks.map((task) => (<TaskCard key={task.id} task={task} />))}</div>
+        <div className="space-y-3">{taskCards}</div>
       )}
       {!isLoading && !error && lastPage > 0 && (
         <div className="flex items-center justify-between gap-3">
