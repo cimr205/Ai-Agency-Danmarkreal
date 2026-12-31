@@ -4457,6 +4457,17 @@
     "followUp": "Nachfassen"
   },
   "campaignWizard": {
+    "dailyBudgetIn": "Tagesbudget",
+    "adAccount": "Werbekonto",
+    "page": "Facebook-Seite",
+    "choose": "Auswählen",
+    "nothingConnected": "Verbinden Sie zuerst ein Werbekonto und eine Facebook-Seite.",
+    "pausedNote": "Die Kampagne wird pausiert erstellt. Sie gibt nichts aus, bis Sie sie starten.",
+    "missingFields": "Jede Anzeige braucht einen Text und einen https://-Link, und Sie müssen Werbekonto und Seite wählen.",
+    "createPaused": "Pausierte Kampagne erstellen",
+    "createdPausedTitle": "Kampagne pausiert erstellt",
+    "createdPausedDesc": "Sie gibt nichts aus, bis Sie sie im Meta Ads Manager starten.",
+    "imageUrl": "Bildadresse (https://)",
     "dialogTitle": "Neue Kampagne erstellen",
     "dialogSubtitle": "Wählen Sie, wie Sie Ihre Kampagne erstellen möchten",
     "modeSimple": "Einfach",

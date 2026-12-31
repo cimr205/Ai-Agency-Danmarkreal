@@ -4457,6 +4457,17 @@
     "followUp": "Følg op"
   },
   "campaignWizard": {
+    "dailyBudgetIn": "Dagsbudget",
+    "adAccount": "Annoncekonto",
+    "page": "Facebook-side",
+    "choose": "Vælg",
+    "nothingConnected": "Forbind først en annoncekonto og en Facebook-side.",
+    "pausedNote": "Kampagnen oprettes på pause. Den bruger ingen penge, før du starter den.",
+    "missingFields": "Hver annonce skal have en tekst og et link med https://, og du skal vælge annoncekonto og side.",
+    "createPaused": "Opret kampagne på pause",
+    "createdPausedTitle": "Kampagnen er oprettet på pause",
+    "createdPausedDesc": "Den bruger ingen penge, før du starter den i Meta Ads Manager.",
+    "imageUrl": "Billedadresse (https://)",
     "dialogTitle": "Opret ny kampagne",
     "dialogSubtitle": "Vælg hvordan du vil oprette din kampagne",
     "modeSimple": "Simpel",
