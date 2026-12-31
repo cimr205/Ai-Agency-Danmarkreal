@@ -4457,6 +4457,17 @@
     "followUp": "Følg op"
   },
   "campaignWizard": {
+    "dailyBudgetIn": "Dagsbudget",
+    "adAccount": "Annoncekonto",
+    "page": "Facebook-side",
+    "choose": "Vælg",
+    "nothingConnected": "Forbind først en annoncekonto og en Facebook-side.",
+    "pausedNote": "Kampagnen oprettes på pause. Den bruger ingen penge, før du starter den.",
+    "missingFields": "Hver annonce skal have en tekst og et link med https://, og du skal vælge annoncekonto og side.",
+    "createPaused": "Opret kampagne på pause",
+    "createdPausedTitle": "Kampagnen er oprettet på pause",
+    "createdPausedDesc": "Den bruger ingen penge, før du starter den i Meta Ads Manager.",
+    "imageUrl": "Billedadresse (https://)",
     "dialogTitle": "Opret ny kampagne",
     "dialogSubtitle": "Vælg hvordan du vil oprette din kampagne",
     "modeSimple": "Simpel",
@@ -5510,6 +5521,95 @@
     "settings": "Indstillinger",
     "moreModules": "Flere moduler",
     "groupWork": "Arbejde"
+  },
+  "metaManager": {
+    "targeting": {
+      "title": "Målgruppe og placeringer",
+      "ageMin": "Laveste alder",
+      "ageMax": "Højeste alder",
+      "gender1": "Mænd",
+      "gender2": "Kvinder",
+      "countries": "Lande (to bogstaver)",
+      "otherLocations": "Regioner og byer sat i Meta bevares.",
+      "interests": "Interesser",
+      "searchInterests": "Søg efter interesser",
+      "complex": "Der er flere interessegrupper. Ret dem i Meta Ads Manager.",
+      "audiences": "Medtag målgrupper",
+      "excludedAudiences": "Udeluk målgrupper",
+      "placements": "Placeringer",
+      "automatic": "Intet markeret betyder, at Meta vælger placeringerne.",
+      "confirm": "Det ændrer, hvem budgettet bruges på.",
+      "apply": "Ændr målgruppen",
+      "platform": {
+        "facebook": "Facebook",
+        "instagram": "Instagram",
+        "audience_network": "Audience Network",
+        "messenger": "Messenger"
+      }
+    },
+    "name": "Navn",
+    "on": "Tændt",
+    "segment": "Gruppe",
+    "dailyBudget": "Dagsbudget",
+    "spend": "Brugt",
+    "impressions": "Visninger",
+    "reach": "Rækkevidde",
+    "clicks": "Klik",
+    "leads": "Leads",
+    "purchases": "Køb",
+    "won": "Vundne aftaler (CRM)",
+    "revenue": "Omsætning (CRM)",
+    "search": "Søg",
+    "empty": "Der er intet her endnu.",
+    "account": "Annoncekonto",
+    "period": "Periode",
+    "breakdown": "Opdel efter",
+    "preview": "Forhåndsvisning",
+    "edit": "Redigér",
+    "copy": "Kopiér",
+    "delete": "Slet",
+    "cancel": "Annullér",
+    "save": "Gem",
+    "budgetNote": "Et nyt budget ændrer, hvad Meta må bruge om dagen.",
+    "noPreview": "Meta har ingen forhåndsvisning i dette format.",
+    "notConnected": "Forbind en Meta-annoncekonto for at se den her.",
+    "loadFailed": "Meta Ads kunne ikke hentes.",
+    "level": {
+      "campaign": "Kampagner",
+      "adset": "Annoncesæt",
+      "ad": "Annoncer"
+    },
+    "presets": {
+      "today": "I dag",
+      "yesterday": "I går",
+      "last_7d": "Sidste 7 dage",
+      "last_14d": "Sidste 14 dage",
+      "last_30d": "Sidste 30 dage",
+      "last_90d": "Sidste 90 dage",
+      "this_month": "Denne måned",
+      "last_month": "Sidste måned",
+      "maximum": "Hele perioden"
+    },
+    "breakdowns": {
+      "age": "Alder",
+      "gender": "Køn",
+      "country": "Land",
+      "publisher_platform": "Platform",
+      "platform_position": "Placering",
+      "impression_device": "Enhed"
+    },
+    "formats": {
+      "DESKTOP_FEED_STANDARD": "Facebook-feed, computer",
+      "MOBILE_FEED_STANDARD": "Facebook-feed, mobil",
+      "INSTAGRAM_STANDARD": "Instagram-feed",
+      "INSTAGRAM_STORY": "Instagram-story"
+    },
+    "confirm": {
+      "activate": "Tænd",
+      "activateText": "Meta kan begynde at bruge penge på den.",
+      "delete": "Slet",
+      "deleteText": "Den slettes hos Meta og kan ikke gendannes."
+    }
   },
   "tiktok": {
     "description": "Upload en video og læg den op på jeres egen TikTok-konto.",
