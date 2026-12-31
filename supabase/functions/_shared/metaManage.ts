@@ -4,6 +4,8 @@
 // is checked against the workspace's ad account before it is touched.
 // No URL imports: the tests load this file directly.
 
+import { minorFactor } from "./metaPublish.ts";
+
 export type Graph = (path: string, method?: "GET" | "POST" | "DELETE", params?: Record<string, string>) => Promise<Record<string, unknown>>;
 
 export class ManageInputError extends Error {}
@@ -21,10 +23,6 @@ const FIELDS: Record<Level, string> = {
   ad: "id,name,status,effective_status,campaign_id,adset_id,creative{thumbnail_url}",
 };
 const METRICS = "spend,impressions,reach,clicks,ctr,cpc,cpm,frequency,actions";
-
-// Currencies Meta counts in whole units; all others in hundredths.
-const WHOLE_UNIT = new Set(["CLP", "COP", "CRC", "HUF", "ISK", "IDR", "JPY", "KRW", "PYG", "TWD", "VND"]);
-export const minorFactor = (currency: string | null | undefined) => WHOLE_UNIT.has((currency ?? "").toUpperCase()) ? 1 : 100;
 
 const oneOf = <T extends string>(list: readonly T[], value: unknown, what: string): T => {
   if (!list.includes(value as T)) throw new ManageInputError(`Unknown ${what}`);
@@ -65,7 +63,7 @@ const metrics = (row: Record<string, unknown> | undefined) => ({
 export async function listObjects(graph: Graph, accountId: string, currency: string | null, levelInput: unknown, presetInput: unknown) {
   const level = oneOf(LEVELS, levelInput, "level");
   const preset = oneOf(DATE_PRESETS, presetInput, "date range");
-  const factor = minorFactor(currency);
+  const factor = minorFactor(currency ?? "");
   const [objects, insights] = await Promise.all([
     all(graph, `${account(accountId)}/${level === "adset" ? "adsets" : `${level}s`}?${query({ fields: FIELDS[level] })}`),
     all(graph, `${account(accountId)}/insights?${query({ level, date_preset: preset, fields: `${level}_id,${METRICS}` })}`),
@@ -120,7 +118,7 @@ export async function updateObject(graph: Graph, accountId: string, currency: st
   if (change.dailyBudget !== undefined) {
     const budget = change.dailyBudget;
     if (typeof budget !== "number" || !Number.isFinite(budget) || budget <= 0) throw new ManageInputError("The daily budget must be above 0");
-    params.daily_budget = String(Math.round(budget * minorFactor(currency)));
+    params.daily_budget = String(Math.round(budget * minorFactor(currency ?? "")));
   }
   if (change.endTime !== undefined) {
     const end = typeof change.endTime === "string" ? Date.parse(change.endTime) : NaN;
