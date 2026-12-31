@@ -1649,6 +1649,8 @@
         "archived": "Archiviert"
       },
       "selectAll": "Alle auswählen",
+      "previousPage": "Zurück",
+      "nextPage": "Weiter",
       "selectAllVisible": "Alle sichtbaren auswählen",
       "selected": "ausgewählt",
       "emptyView": "In dieser Ansicht ist nichts — sieh in den anderen Tabs nach.",

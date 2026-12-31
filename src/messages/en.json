@@ -1634,6 +1634,8 @@
         "archived": "Archived"
       },
       "selectAll": "Select all",
+      "previousPage": "Previous",
+      "nextPage": "Next",
       "selectAllVisible": "Select all visible",
       "selected": "selected",
       "emptyView": "Nothing in this view — check the other tabs."

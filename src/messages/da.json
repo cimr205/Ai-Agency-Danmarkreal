@@ -1654,6 +1654,8 @@
         "archived": "Arkiverede"
       },
       "selectAll": "Vælg alle",
+      "previousPage": "Forrige",
+      "nextPage": "Næste",
       "selectAllVisible": "Vælg alle synlige",
       "selected": "valgt",
       "emptyView": "Intet i denne visning — se de andre faner."

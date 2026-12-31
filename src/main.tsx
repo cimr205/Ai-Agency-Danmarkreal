@@ -4,6 +4,7 @@ import "./index.css";
 import { reloadOnceForChunkError, clearChunkReloadGuard } from "./lib/chunkErrorRecovery";
 import { reportClientError } from "./lib/errorReporting";
 import { initSentry } from "./lib/sentry";
+import { getLocaleFromPath, loadLocale } from "./lib/i18n";
 
 // Must run before the first render so unhandled errors and rejections during
 // startup are captured. No-op unless VITE_SENTRY_DSN is set.
@@ -26,7 +27,16 @@ window.addEventListener("unhandledrejection", (event) => {
   reportClientError(event.reason);
 });
 
-createRoot(document.getElementById("root")!).render(<App />);
+// Fetch the language before the first render, so prerendered content stays up until it can be replaced.
+loadLocale(getLocaleFromPath())
+  .catch(() => {})
+  .finally(() => createRoot(document.getElementById("root")!).render(<App />));
+
+// Added from a script so the stylesheet does not block the first paint.
+const fonts = document.createElement("link");
+fonts.rel = "stylesheet";
+fonts.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Caveat:wght@500;600&display=swap";
+document.head.appendChild(fonts);
 
 // If we're still running a few seconds after the reload that recovered from
 // a chunk-load error, the app is healthy again — clear the guard so a later,

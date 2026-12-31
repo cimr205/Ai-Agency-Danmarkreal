@@ -49,6 +49,8 @@ export function prefetchAppRoutes() {
   started = true;
   document.addEventListener('pointerover', onPointerOver, { passive: true });
   document.addEventListener('focusin', onPointerOver);
+  // Phones and slower links only fetch a page when the user reaches for it.
+  if (conn?.effectiveType === '3g' || window.innerWidth < 768) return;
   let i = 0;
   const next = () => {
     if (i >= loaders.length) return;

@@ -83,7 +83,7 @@ export function OnboardingGoalPicker({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div data-goal-picker className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
       <Card className="w-full max-w-2xl relative">
         <Button variant="ghost" size="icon" className="absolute right-3 top-3 h-7 w-7" onClick={skip} aria-label={t('goalPicker.skip')}>
           <X className="h-4 w-4" />

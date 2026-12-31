@@ -1,4 +1,8 @@
 import "@testing-library/jest-dom";
+import { loadLocale, SUPPORTED_LOCALES } from "@/lib/i18n";
+
+// Tests render synchronously; the app loads one language on demand.
+await Promise.all(SUPPORTED_LOCALES.map(loadLocale));
 
 function createMemoryStorage(): Storage {
   const values = new Map<string, string>();

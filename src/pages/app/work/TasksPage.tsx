@@ -52,6 +52,9 @@ function describeTask(description: string): string {
   return ev ? t3(`Oprettet automatisk ved ${ev[0]}`, `Created automatically by ${ev[1]}`, `Automatisch erstellt durch ${ev[2]}`) : description;
 }
 
+// Rendering every task froze the page for large companies; counts and filters still use the full list.
+const PAGE_SIZE = 50;
+
 function isSameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
@@ -147,14 +150,20 @@ export default function TasksPage() {
     });
   }, [allTasks, search, assigneeFilter, priorityFilter, view, profile?.user_id]);
 
+  const [page, setPage] = useState(0);
+  useEffect(() => { setPage(0); }, [search, assigneeFilter, priorityFilter, view]);
+  const lastPage = Math.max(0, Math.ceil(viewFiltered.length / PAGE_SIZE) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const pageTasks = useMemo(() => viewFiltered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE), [viewFiltered, currentPage]);
+
   // Bulk actions only ever touch tasks that are on screen.
   useEffect(() => {
     setSelectedIds(prev => {
-      const shown = new Set(viewFiltered.map(t => t.id));
+      const shown = new Set(pageTasks.map(t => t.id));
       const next = [...prev].filter(id => shown.has(id));
       return next.length === prev.size ? prev : new Set(next);
     });
-  }, [viewFiltered]);
+  }, [pageTasks]);
 
 
   const counts = useMemo(() => {
@@ -210,7 +219,7 @@ export default function TasksPage() {
   };
 
   const selectAllVisible = () => {
-    setSelectedIds(prev => prev.size === viewFiltered.length ? new Set() : new Set(viewFiltered.map(t => t.id)));
+    setSelectedIds(prev => prev.size === pageTasks.length ? new Set() : new Set(pageTasks.map(t => t.id)));
   };
 
   const clearSelection = () => setSelectedIds(new Set());
@@ -467,8 +476,8 @@ export default function TasksPage() {
 
       {viewFiltered.length > 0 && (
         <div className="flex items-center gap-3">
-          <Checkbox checked={selectedIds.size > 0 && selectedIds.size === viewFiltered.length} onCheckedChange={selectAllVisible} aria-label={t('pages.tasks.selectAll')} />
-          <span className="text-xs text-muted-foreground">{t('pages.tasks.selectAllVisible')} ({viewFiltered.length})</span>
+          <Checkbox checked={selectedIds.size > 0 && selectedIds.size === pageTasks.length} onCheckedChange={selectAllVisible} aria-label={t('pages.tasks.selectAll')} />
+          <span className="text-xs text-muted-foreground">{t('pages.tasks.selectAllVisible')} ({pageTasks.length})</span>
           {selectedIds.size > 0 && (
             <div className="flex items-center gap-2 ml-auto">
               <span className="text-xs text-muted-foreground">{selectedIds.size} {t('pages.tasks.selected')}</span>
@@ -495,7 +504,14 @@ export default function TasksPage() {
       ) : viewFiltered.length === 0 ? (
         <EmptyState icon={CheckCircle} title={counts.all > 0 && view !== 'all' ? t('pages.tasks.emptyView') : t('pages.tasks.empty')} action={{ label: t('pages.tasks.newTask'), onClick: () => setIsCreateOpen(true), icon: Plus }} />
       ) : (
-        <div className="space-y-3">{viewFiltered.map((task) => (<TaskCard key={task.id} task={task} />))}</div>
+        <div className="space-y-3">{pageTasks.map((task) => (<TaskCard key={task.id} task={task} />))}</div>
+      )}
+      {!isLoading && !error && lastPage > 0 && (
+        <div className="flex items-center justify-between gap-3">
+          <Button size="sm" variant="outline" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>{t('pages.tasks.previousPage')}</Button>
+          <span className="text-xs text-muted-foreground">{currentPage * PAGE_SIZE + 1}–{currentPage * PAGE_SIZE + pageTasks.length} / {viewFiltered.length}</span>
+          <Button size="sm" variant="outline" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}>{t('pages.tasks.nextPage')}</Button>
+        </div>
       )}
     </div>
   );
