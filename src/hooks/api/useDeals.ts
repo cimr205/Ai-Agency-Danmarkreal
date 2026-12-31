@@ -7,8 +7,9 @@ type DealStage = string;
 
 export type DealWithCustomer = Tables<'deals'> & { customers: Pick<Tables<'customers'>, 'name'> | null };
 
-export function useDeals() {
+export function useDeals({ enabled = true } = {}) {
   return useQuery({
+    enabled,
     queryKey: ['deals'],
     queryFn: async () => {
       const data = await allRows((from, to) => supabase

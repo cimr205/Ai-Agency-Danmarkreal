@@ -355,15 +355,15 @@ const App = () => (
                   <Route path="finance/invoices" element={<ErrorBoundary><InvoicesPage /></ErrorBoundary>} />
                   <Route path="finance/quotes" element={<ErrorBoundary><QuotesPage /></ErrorBoundary>} />
                   <Route path="finance/payments" element={<ErrorBoundary><PaymentsPage /></ErrorBoundary>} />
-                  <Route path="hr/employees" element={<RoleGate role="company_admin" allowedRoles={['company_admin', 'system_admin', 'manager']}><ErrorBoundary><EmployeesPage /></ErrorBoundary></RoleGate>} />
+                  <Route path="hr/employees" element={<RoleGate role="company_admin" allowedRoles={['owner', 'company_admin', 'system_admin', 'manager']}><ErrorBoundary><EmployeesPage /></ErrorBoundary></RoleGate>} />
                   <Route path="hr/attendance" element={<ErrorBoundary><AttendancePage /></ErrorBoundary>} />
                   <Route path="hr/time-tracking" element={<ErrorBoundary><TimeTrackingPage /></ErrorBoundary>} />
                   <Route path="hr/work-schedule" element={<ErrorBoundary><WorkSchedulePage /></ErrorBoundary>} />
-                  <Route path="hr/workforce" element={<RoleGate role="company_admin" allowedRoles={['company_admin', 'system_admin', 'manager']}><ErrorBoundary><WorkforceDashboardPage /></ErrorBoundary></RoleGate>} />
-                  <Route path="hr/reports" element={<RoleGate role="company_admin" allowedRoles={['company_admin', 'system_admin', 'manager']}><ErrorBoundary><WorkforceReportsPage /></ErrorBoundary></RoleGate>} />
-                  <Route path="hr/payroll" element={<RoleGate role="company_admin" allowedRoles={['company_admin', 'system_admin']}><ErrorBoundary><PayrollPage /></ErrorBoundary></RoleGate>} />
+                  <Route path="hr/workforce" element={<RoleGate role="company_admin" allowedRoles={['owner', 'company_admin', 'system_admin', 'manager']}><ErrorBoundary><WorkforceDashboardPage /></ErrorBoundary></RoleGate>} />
+                  <Route path="hr/reports" element={<RoleGate role="company_admin" allowedRoles={['owner', 'company_admin', 'system_admin', 'manager']}><ErrorBoundary><WorkforceReportsPage /></ErrorBoundary></RoleGate>} />
+                  <Route path="hr/payroll" element={<RoleGate role="company_admin" allowedRoles={['owner', 'company_admin', 'system_admin']}><ErrorBoundary><PayrollPage /></ErrorBoundary></RoleGate>} />
                   <Route path="hr/leave" element={<ErrorBoundary><LeavePage /></ErrorBoundary>} />
-                  <Route path="hr/recruitment" element={<RoleGate role="company_admin" allowedRoles={['company_admin', 'system_admin', 'manager']}><ErrorBoundary><RecruitmentPage /></ErrorBoundary></RoleGate>} />
+                  <Route path="hr/recruitment" element={<RoleGate role="company_admin" allowedRoles={['owner', 'company_admin', 'system_admin', 'manager']}><ErrorBoundary><RecruitmentPage /></ErrorBoundary></RoleGate>} />
                   <Route path="work/tasks" element={<ErrorBoundary><TasksPage /></ErrorBoundary>} />
                   <Route path="work/calendar" element={<ErrorBoundary><CalendarPage /></ErrorBoundary>} />
                   <Route path="work/inbox" element={<ErrorBoundary><InboxPage /></ErrorBoundary>} />

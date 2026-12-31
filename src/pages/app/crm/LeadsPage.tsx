@@ -20,6 +20,7 @@ import { useModuleAvailability, useSyncCrmContacts } from '@/hooks/api/useIntegr
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DebouncedInput } from '@/components/shared/DebouncedInput';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
@@ -197,7 +198,6 @@ export default function LeadsPage() {
   const [activeListId, setActiveListId] = useState<string | null>(null);
   const [saveListOpen, setSaveListOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
-  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout>();
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
@@ -238,15 +238,11 @@ export default function LeadsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deepLinkId]);
 
-  const handleSearchChange = useCallback((value: string) => {
+  const commitSearch = useCallback((value: string) => {
     setSearch(value);
-    if (searchTimeout) clearTimeout(searchTimeout);
-    const timeout = setTimeout(() => {
-      setDebouncedSearch(value);
-      setPage(0);
-    }, 300);
-    setSearchTimeout(timeout);
-  }, [searchTimeout]);
+    setDebouncedSearch(value);
+    setPage(0);
+  }, []);
 
   const { data: result, isLoading, error } = useLeads({
     status: statusFilter !== 'all' ? statusFilter : undefined,
@@ -754,7 +750,7 @@ export default function LeadsPage() {
       <div className="flex flex-col gap-2 rounded-[1.75rem] border border-white/70 bg-white/62 p-3 shadow-[0_20px_60px_rgba(45,77,150,0.11)] backdrop-blur-2xl sm:flex-row">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder={t('pages.leads.search')} className="h-11 rounded-full border-white/80 bg-white/70 pl-10 shadow-none" value={search} onChange={e => handleSearchChange(e.target.value)} />
+          <DebouncedInput placeholder={t('pages.leads.search')} className="h-11 rounded-full border-white/80 bg-white/70 pl-10 shadow-none" value={search} onCommit={commitSearch} />
         </div>
         <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setPage(0); }}>
           <SelectTrigger className="w-full sm:w-[150px]"><SelectValue placeholder={t('pages.leads.statusLabel')} /></SelectTrigger>

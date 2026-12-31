@@ -8,9 +8,10 @@ export const LEADS_PAGE_SIZE = 100;
 
 export type LeadWithOwner = Tables<'customers'> & { owner: { full_name: string | null; email: string } | null };
 
-export function useLeads(params?: { status?: string; page?: number; search?: string; tags?: string[]; tagLogic?: 'and' | 'or'; industry?: string; folderId?: string | null }) {
+export function useLeads(params?: { status?: string; page?: number; search?: string; tags?: string[]; tagLogic?: 'and' | 'or'; industry?: string; folderId?: string | null }, { enabled = true } = {}) {
   const page = params?.page ?? 0;
   return useQuery({
+    enabled,
     queryKey: ['leads', params],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('list_leads', {
