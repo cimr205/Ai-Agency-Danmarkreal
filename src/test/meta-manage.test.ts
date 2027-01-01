@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  breakdownReport, copyObject, deleteObject, listObjects, previewAd, updateObject, type Graph,
+  breakdownReport, copyObject, dailyInsights, deleteObject, listObjects, previewAd, updateObject, type Graph,
 } from '../../supabase/functions/_shared/metaManage';
 
 function fake(responses: (path: string) => Record<string, unknown> = () => ({ success: true })) {
@@ -93,5 +93,17 @@ describe('copy, delete, preview, report', () => {
     const { graph, calls } = fake(() => ({ data: [{ publisher_platform: 'instagram', platform_position: 'feed', spend: '3' }] }));
     await expect(breakdownReport(graph, '1', 'platform_position', 'last_7d')).resolves.toMatchObject([{ segment: 'instagram · feed', spend: 3 }]);
     expect(decodeURIComponent(calls[0].path)).toContain('breakdowns=publisher_platform,platform_position');
+  });
+});
+
+describe('dailyInsights', () => {
+  it('returns one row per day and the period total from Meta', async () => {
+    const { graph } = fake((path) => path.includes('time_increment=1')
+      ? { data: [{ date_start: '2027-01-01', spend: '5', actions: [{ action_type: 'lead', value: '1' }] }] }
+      : { data: [{ spend: '5', reach: '40' }] });
+    const result = await dailyInsights(graph, '1', 'last_7d');
+    expect(result.days[0]).toMatchObject({ date: '2027-01-01', spend: 5, leads: 1 });
+    expect(result.total).toMatchObject({ reach: 40 });
+    await expect(dailyInsights(graph, '1', 'forever')).rejects.toThrow('Unknown date range');
   });
 });

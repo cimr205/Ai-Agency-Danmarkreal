@@ -2,6 +2,8 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { findEmails } from "../_shared/leadDiscovery.ts";
+import { budgetedFetch } from "../_shared/aiBudget.ts";
+import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE, type CompanyAI } from "../_shared/aiConnection.ts";
 
 interface Lead {
   name: string;
@@ -843,17 +845,26 @@ function scoreAndRank(leads: Lead[], intent: {
 }
 
 // ─── AI-Powered Lead Qualification ─────────────────────────
+/** The shared model plus who to charge: every call counts against the company's AI budget. */
+// deno-lint-ignore no-explicit-any
+type MeteredAI = CompanyAI & { db: any; companyId: string };
+
+function meteredFetch(ai: MeteredAI, timeoutMs?: number): typeof fetch {
+  const timed = ((url: string, init?: RequestInit) => fetchWithTimeout(url, init, timeoutMs)) as typeof fetch;
+  return budgetedFetch(ai.db, ai.companyId, "lead-generation", timed);
+}
+
 async function aiQualifyLeads(
   leads: Lead[],
   category: string,
   location: string,
   onProgress?: (msg: string) => void,
+  ai?: MeteredAI,
 ): Promise<Lead[]> {
   if (leads.length === 0) return leads;
 
-  const LOVABLE_API_KEY = (Deno.env.get("AI_GATEWAY_API_KEY") ?? Deno.env.get("LOVABLE_API_KEY"));
-  if (!LOVABLE_API_KEY) {
-    console.error("LOVABLE_API_KEY not available for AI qualification");
+  if (!ai) {
+    console.error("No AI model available for lead qualification");
     return leads;
   }
 
@@ -882,16 +893,16 @@ async function aiQualifyLeads(
     }));
 
     try {
-      const aiRes = await fetchWithTimeout(
-        (Deno.env.get("AI_GATEWAY_URL") ?? "https://ai.gateway.lovable.dev/v1/chat/completions"),
+      const aiRes = await meteredFetch(ai, 15000)(
+        ai.url,
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${LOVABLE_API_KEY}`,
+            Authorization: `Bearer ${ai.apiKey}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            model: "llama3.2:3b",
+            model: ai.model, models: ai.models,
             messages: [
               {
                 role: "system",
@@ -920,7 +931,6 @@ Vær kort i reason (maks 15 ord).`,
             temperature: 0,
           }),
         },
-        15000,
       );
 
       if (aiRes.ok) {
@@ -1029,8 +1039,13 @@ serve(withSentry("lead-generation-chat", async (req) => {
       });
     }
 
-    const LOVABLE_API_KEY = (Deno.env.get("AI_GATEWAY_API_KEY") ?? Deno.env.get("LOVABLE_API_KEY"));
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
+    const model = await getCompanyAI(supabaseAuthClient, callerProfile.company_id);
+    const ai = model && { ...model, db: supabaseAuthClient, companyId: callerProfile.company_id };
+    if (!ai) {
+      return new Response(JSON.stringify({ error: AI_NOT_CONNECTED_MESSAGE }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const body = await req.json();
 
@@ -1153,7 +1168,7 @@ serve(withSentry("lead-generation-chat", async (req) => {
 
           // AI-powered lead qualification
           send("status", { step: "ai_qualify", message: `🤖 AI kvalificerer leads...` });
-          scored = await aiQualifyLeads(scored, category, location || "", msg => send("progress", { message: msg }));
+          scored = await aiQualifyLeads(scored, category, location || "", msg => send("progress", { message: msg }), ai);
 
           // Apply requested count
           scored = scored.slice(0, targetMax);
@@ -1209,11 +1224,11 @@ serve(withSentry("lead-generation-chat", async (req) => {
       ? `\n\nKONTEKST: Brugeren har allerede søgeresultater med ${previousResults.count} leads for "${previousResults.category}" i "${previousResults.location}". Hvis brugeren stiller opfølgende spørgsmål om disse resultater, sæt needs_search=false og giv et chat_response. Hvis de beder om en NY søgning, sæt needs_search=true.`
       : "";
 
-    const parseResponse = await fetch((Deno.env.get("AI_GATEWAY_URL") ?? "https://ai.gateway.lovable.dev/v1/chat/completions"), {
+    const parseResponse = await meteredFetch(ai, 60000)(ai.url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${ai.apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "llama3.2:3b",
+        model: ai.model, models: ai.models,
         messages: [
           {
             role: "system",
@@ -1347,7 +1362,7 @@ Regler:
 
           // AI qualification
           send("status", { step: "ai_qualify", message: `🤖 AI kvalificerer leads...` });
-          scored = await aiQualifyLeads(scored, isCompanyName ? rawQuery : category, location, msg => send("progress", { message: msg }));
+          scored = await aiQualifyLeads(scored, isCompanyName ? rawQuery : category, location, msg => send("progress", { message: msg }), ai);
 
           scored = maxResults > 0 ? scored.slice(0, maxResults) : scored.slice(0, 200);
 
@@ -1400,7 +1415,7 @@ Regler:
 
     scored = await enrichLeadContacts(scored);
     scored = await enrichWithCVR(scored);
-    scored = await aiQualifyLeads(scored, category, location);
+    scored = await aiQualifyLeads(scored, category, location, undefined, ai);
     scored = maxResults > 0 ? scored.slice(0, maxResults) : scored.slice(0, 200);
 
     const analysis = instantAnalysis(scored);

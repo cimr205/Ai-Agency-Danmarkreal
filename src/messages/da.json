@@ -3070,7 +3070,7 @@
     "adAccounts": "Annonce-konti",
     "inactive": "Inaktiv",
     "noAdAccountsFound": "Ingen annonce-konti fundet. Tjek at din Meta-bruger har adgang til annonce-konti.",
-    "aiRecommendations": "Anbefalinger",
+    "aiRecommendations": "AI-anbefalinger",
     "poweredByAi": "Drevet af AI",
     "noRecommendationsYet": "Ingen anbefalinger endnu",
     "connectAccountForRecommendations": "Forbind din Meta Ads konto – så analyserer AI dine kampagner og giver anbefalinger",
@@ -3081,8 +3081,6 @@
     "lastSyncProblem": "Sidste opdatering gav et problem",
     "lastSynced": "Sidst opdateret",
     "neverSynced": "Ikke opdateret endnu. Tryk på Opdater.",
-    "campaignsLoadFailed": "Kampagnerne kunne ikke hentes.",
-    "figuresLoadFailed": "Tallene kunne ikke hentes.",
     "campaignStatus": {
       "ACTIVE": "Aktiv",
       "PAUSED": "Sat på pause",
@@ -3094,22 +3092,6 @@
       "CAMPAIGN_PAUSED": "Kampagne på pause",
       "PENDING_REVIEW": "Til gennemgang",
       "DISAPPROVED": "Afvist"
-    },
-    "objectives": {
-      "OUTCOME_TRAFFIC": "Trafik",
-      "OUTCOME_AWARENESS": "Kendskab",
-      "OUTCOME_LEADS": "Leads",
-      "OUTCOME_SALES": "Salg",
-      "OUTCOME_ENGAGEMENT": "Engagement",
-      "OUTCOME_APP_PROMOTION": "Appfremme"
-    },
-    "spendTrend": "Forbrugstendens",
-    "basedOnFigures": "Ud fra dine tal",
-    "nothingToImprove": "Ingen af dine aktive kampagner kræver opmærksomhed lige nu.",
-    "advice": {
-      "noDelivery": "Aktiv, men ikke vist de seneste 30 dage. Tjek budget, tidsplan og målgruppe.",
-      "lowCtr": "Under 0,8 % klikker. Prøv et andet billede, en anden overskrift eller målgruppe.",
-      "noConversions": "Klik, men ingen leads eller køb. Tjek landingssiden og konverteringssporingen."
     }
   },
   "command": {
@@ -5755,6 +5737,18 @@
       "delete": "Slet",
       "deleteText": "Den slettes hos Meta og kan ikke gendannes."
     },
+    "connections": "Forbindelser",
+    "writeCopy": "Skriv annoncetekst",
+    "report": "Rapport",
+    "noFigures": "Ingen tal for perioden",
+    "noAd": "Der er ingen annonce at vise endnu",
+    "tiles": {
+      "spend": "Brugt",
+      "reach": "Rækkevidde",
+      "ctr": "Klikrate",
+      "leads": "Leads",
+      "cpl": "Pr. lead"
+    },
     "noAccounts": "Din Meta-forbindelse har ingen annoncekonti.",
     "previewFailed": "Forhåndsvisningen kunne ikke hentes."
   },
@@ -5800,17 +5794,6 @@
     },
     "retry": "Prøv igen",
     "cancelled": "Forbindelsen til TikTok blev annulleret."
-  },
-  "metaAnalyst": {
-    "promptWaste": "Hvilken annonce spilder mest budget?",
-    "promptImprove": "Hvad bør jeg forbedre først?",
-    "promptPause": "Hvilken kampagne bør jeg pause?",
-    "promptTest": "Hvad skal jeg teste næste uge?",
-    "noData": "Der er endnu ingen synkroniserede kampagner at analysere. Forbind Meta og synkronisér først.",
-    "title": "Hurtig AI-analytiker",
-    "intro": "Spørg om hvad som helst vedrørende dine Meta Ads:",
-    "analyzing": "Analyserer dine data...",
-    "placeholder": "Spørg om dine annoncer..."
   },
   "metaGenerator": {
     "copyFailed": "Kunne ikke kopiere. Markér teksten og kopiér den selv.",

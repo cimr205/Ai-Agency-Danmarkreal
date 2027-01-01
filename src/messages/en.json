@@ -3104,7 +3104,7 @@
     "adAccounts": "Ad accounts",
     "inactive": "Inactive",
     "noAdAccountsFound": "No ad accounts found. Check that your Meta user has access to ad accounts.",
-    "aiRecommendations": "Recommendations",
+    "aiRecommendations": "AI recommendations",
     "poweredByAi": "Powered by AI",
     "noRecommendationsYet": "No recommendations yet",
     "connectAccountForRecommendations": "Connect your Meta Ads account – then AI will analyze your campaigns and give recommendations",
@@ -3115,8 +3115,6 @@
     "lastSyncProblem": "Last update had a problem",
     "lastSynced": "Last updated",
     "neverSynced": "Not updated yet. Press Refresh.",
-    "campaignsLoadFailed": "Campaigns could not be loaded.",
-    "figuresLoadFailed": "The figures could not be loaded.",
     "campaignStatus": {
       "ACTIVE": "Active",
       "PAUSED": "Paused",
@@ -3128,22 +3126,6 @@
       "CAMPAIGN_PAUSED": "Campaign paused",
       "PENDING_REVIEW": "In review",
       "DISAPPROVED": "Rejected"
-    },
-    "objectives": {
-      "OUTCOME_TRAFFIC": "Traffic",
-      "OUTCOME_AWARENESS": "Awareness",
-      "OUTCOME_LEADS": "Leads",
-      "OUTCOME_SALES": "Sales",
-      "OUTCOME_ENGAGEMENT": "Engagement",
-      "OUTCOME_APP_PROMOTION": "App promotion"
-    },
-    "spendTrend": "Spend trend",
-    "basedOnFigures": "From your figures",
-    "nothingToImprove": "None of your running campaigns need attention right now.",
-    "advice": {
-      "noDelivery": "Active, but not shown in the last 30 days. Check budget, schedule and audience.",
-      "lowCtr": "Fewer than 0.8% click. Try another image, headline or audience.",
-      "noConversions": "Clicks but no leads or purchases. Check the landing page and conversion tracking."
     }
   },
   "command": {
@@ -5755,6 +5737,18 @@
       "delete": "Delete",
       "deleteText": "It is deleted at Meta and cannot be restored."
     },
+    "connections": "Connections",
+    "writeCopy": "Write ad copy",
+    "report": "Report",
+    "noFigures": "No figures for this period",
+    "noAd": "There is no ad to show yet",
+    "tiles": {
+      "spend": "Spent",
+      "reach": "Reach",
+      "ctr": "Click rate",
+      "leads": "Leads",
+      "cpl": "Per lead"
+    },
     "noAccounts": "Your Meta connection has no ad accounts.",
     "previewFailed": "The preview could not be loaded."
   },
@@ -5800,17 +5794,6 @@
     },
     "retry": "Try again",
     "cancelled": "The TikTok connection was cancelled."
-  },
-  "metaAnalyst": {
-    "promptWaste": "Which ad is wasting the most budget?",
-    "promptImprove": "What should I improve first?",
-    "promptPause": "Which campaign should I pause?",
-    "promptTest": "What should I test next week?",
-    "noData": "There are no synced campaigns to analyse yet. Connect Meta and sync first.",
-    "title": "Quick AI Analyst",
-    "intro": "Ask anything about your Meta Ads performance:",
-    "analyzing": "Analyzing your data...",
-    "placeholder": "Ask about your ads..."
   },
   "metaGenerator": {
     "copyFailed": "Could not copy. Select the text and copy it yourself.",

@@ -3070,7 +3070,7 @@
     "adAccounts": "Werbekonten",
     "inactive": "Inaktiv",
     "noAdAccountsFound": "Keine Werbekonten gefunden. Überprüfen Sie, ob Ihr Meta-Benutzer Zugriff auf Werbekonten hat.",
-    "aiRecommendations": "Empfehlungen",
+    "aiRecommendations": "KI-Empfehlungen",
     "poweredByAi": "Unterstützt von KI",
     "noRecommendationsYet": "Noch keine Empfehlungen",
     "connectAccountForRecommendations": "Verbinden Sie Ihr Meta Ads-Konto – die KI analysiert dann Ihre Kampagnen und gibt Empfehlungen",
@@ -3081,8 +3081,6 @@
     "lastSyncProblem": "Bei der letzten Aktualisierung gab es ein Problem",
     "lastSynced": "Zuletzt aktualisiert",
     "neverSynced": "Noch nicht aktualisiert. Klicke auf Aktualisieren.",
-    "campaignsLoadFailed": "Die Kampagnen konnten nicht geladen werden.",
-    "figuresLoadFailed": "Die Zahlen konnten nicht geladen werden.",
     "campaignStatus": {
       "ACTIVE": "Aktiv",
       "PAUSED": "Pausiert",
@@ -3094,22 +3092,6 @@
       "CAMPAIGN_PAUSED": "Kampagne pausiert",
       "PENDING_REVIEW": "In Prüfung",
       "DISAPPROVED": "Abgelehnt"
-    },
-    "objectives": {
-      "OUTCOME_TRAFFIC": "Traffic",
-      "OUTCOME_AWARENESS": "Bekanntheit",
-      "OUTCOME_LEADS": "Leads",
-      "OUTCOME_SALES": "Umsatz",
-      "OUTCOME_ENGAGEMENT": "Interaktion",
-      "OUTCOME_APP_PROMOTION": "App-Werbung"
-    },
-    "spendTrend": "Ausgabentrend",
-    "basedOnFigures": "Aus deinen Zahlen",
-    "nothingToImprove": "Keine deiner aktiven Kampagnen braucht gerade Aufmerksamkeit.",
-    "advice": {
-      "noDelivery": "Aktiv, aber in den letzten 30 Tagen nicht ausgeliefert. Prüfe Budget, Zeitplan und Zielgruppe.",
-      "lowCtr": "Weniger als 0,8 % klicken. Teste ein anderes Bild, eine andere Überschrift oder Zielgruppe.",
-      "noConversions": "Klicks, aber keine Leads oder Käufe. Prüfe Zielseite und Conversion-Tracking."
     }
   },
   "command": {
@@ -5755,6 +5737,18 @@
       "delete": "Löschen",
       "deleteText": "Sie wird bei Meta gelöscht und kann nicht wiederhergestellt werden."
     },
+    "connections": "Verbindungen",
+    "writeCopy": "Anzeigentext schreiben",
+    "report": "Bericht",
+    "noFigures": "Keine Zahlen für diesen Zeitraum",
+    "noAd": "Es gibt noch keine Anzeige",
+    "tiles": {
+      "spend": "Ausgegeben",
+      "reach": "Reichweite",
+      "ctr": "Klickrate",
+      "leads": "Leads",
+      "cpl": "Pro Lead"
+    },
     "noAccounts": "Deine Meta-Verbindung hat keine Werbekonten.",
     "previewFailed": "Die Vorschau konnte nicht geladen werden."
   },
@@ -5800,17 +5794,6 @@
     },
     "retry": "Erneut versuchen",
     "cancelled": "Die TikTok-Verbindung wurde abgebrochen."
-  },
-  "metaAnalyst": {
-    "promptWaste": "Welche Anzeige verschwendet am meisten Budget?",
-    "promptImprove": "Was sollte ich zuerst verbessern?",
-    "promptPause": "Welche Kampagne sollte ich pausieren?",
-    "promptTest": "Was sollte ich nächste Woche testen?",
-    "noData": "Es gibt noch keine synchronisierten Kampagnen. Verbinde Meta und synchronisiere zuerst.",
-    "title": "Schneller KI-Analyst",
-    "intro": "Frag alles rund um deine Meta Ads:",
-    "analyzing": "Deine Daten werden analysiert...",
-    "placeholder": "Frag nach deinen Anzeigen..."
   },
   "metaGenerator": {
     "copyFailed": "Kopieren fehlgeschlagen. Markiere den Text und kopiere ihn selbst.",

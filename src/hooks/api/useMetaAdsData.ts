@@ -24,15 +24,13 @@ export interface MetaCampaignSummary {
   cpc: number;
   conversions: number;
   trend: 'up' | 'down' | 'flat';
-  /** The ad account's currency; Meta reports its money in it. */
-  currency?: string | null;
 }
 
 const WINDOW_DAYS = 30;
 
 /** Everything on the Meta screen that a sync, connect, disconnect or publish can change. */
 export function refreshMetaData(queryClient: QueryClient) {
-  for (const key of ['meta-campaigns', 'campaign-attribution', 'meta-overview', 'meta-performance', 'meta-manage', 'meta-manage-accounts', 'meta-report', 'meta-publish-options']) {
+  for (const key of ['meta-campaigns', 'campaign-attribution', 'meta-manage', 'meta-manage-accounts', 'meta-publish-options']) {
     void queryClient.invalidateQueries({ queryKey: [key] });
   }
 }
@@ -47,7 +45,7 @@ export function useMetaCampaigns() {
 
       const campaigns = await allRows((from, to) => supabase
         .from('meta_campaigns')
-        .select('id, meta_campaign_id, name, status, effective_status, objective, meta_ad_accounts(currency)')
+        .select('id, meta_campaign_id, name, status, effective_status, objective')
         .eq('company_id', companyId)
         .order('name', { ascending: true })
         .order('id')
@@ -87,7 +85,6 @@ export function useMetaCampaigns() {
           status: c.status,
           effectiveStatus: c.effective_status,
           objective: c.objective,
-          currency: (c.meta_ad_accounts as { currency: string | null } | null)?.currency ?? null,
           spend,
           impressions,
           clicks,
@@ -169,70 +166,6 @@ export function useCampaignAttribution() {
       });
 
       return result;
-    },
-    staleTime: 60_000,
-  });
-}
-
-export interface MetaPerformance {
-  hasData: boolean;
-  clicks: number;
-  conversions: number;
-  /** Currency of the spend series. Accounts in other currencies are left out of it. */
-  currency: string | null;
-  days: { date: string; clicks: number; conversions: number; spend: number }[];
-}
-
-/** One point per calendar day, so days without delivery show as zero. */
-export function dailySeries(
-  rows: { insight_date: string; clicks: number; conversions: number; spend: number; currency: string | null }[],
-  days: number,
-  now = new Date(),
-): MetaPerformance {
-  const byCurrency = new Map<string, number>();
-  rows.forEach((r) => { if (r.currency) byCurrency.set(r.currency, (byCurrency.get(r.currency) ?? 0) + Number(r.spend)); });
-  const currency = [...byCurrency.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-
-  const series = Array.from({ length: days }, (_, i) => ({
-    date: new Date(now.getTime() - (days - 1 - i) * 24 * 3600 * 1000).toISOString().slice(0, 10),
-    clicks: 0, conversions: 0, spend: 0,
-  }));
-  const byDate = new Map(series.map((d) => [d.date, d]));
-  let hasData = false;
-  rows.forEach((r) => {
-    const point = byDate.get(r.insight_date);
-    if (!point) return;
-    hasData = true;
-    point.clicks += Number(r.clicks);
-    point.conversions += Number(r.conversions);
-    if (r.currency === currency) point.spend += Number(r.spend);
-  });
-
-  return {
-    hasData,
-    currency,
-    clicks: series.reduce((s, d) => s + d.clicks, 0),
-    conversions: series.reduce((s, d) => s + d.conversions, 0),
-    days: series,
-  };
-}
-
-export function useMetaPerformance(days: number) {
-  const { profile } = useAuth();
-  return useQuery({
-    queryKey: ['meta-performance', profile?.company_id, days],
-    enabled: !!profile?.company_id,
-    queryFn: async (): Promise<MetaPerformance> => {
-      const since = new Date(Date.now() - (days - 1) * 24 * 3600 * 1000).toISOString().slice(0, 10);
-      const rows = await allRows((from, to) => supabase
-        .from('meta_daily_insights')
-        .select('insight_date, clicks, conversions, spend, meta_ad_accounts(currency)')
-        .eq('company_id', profile!.company_id!)
-        .eq('level', 'ad')
-        .gte('insight_date', since)
-        .order('id')
-        .range(from, to));
-      return dailySeries(rows.map((r) => ({ ...r, currency: (r.meta_ad_accounts as { currency: string | null } | null)?.currency ?? null })), days);
     },
     staleTime: 60_000,
   });

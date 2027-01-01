@@ -1,87 +1,38 @@
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { MetaOverviewKPIs } from "@/components/marketing/meta/MetaOverviewKPIs";
+import { useQueryClient } from "@tanstack/react-query";
+import { refreshMetaData } from "@/hooks/api/useMetaAdsData";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MetaAccountConnection } from "@/components/marketing/meta/MetaAccountConnection";
-import { MetaCampaignsTable } from "@/components/marketing/meta/MetaCampaignsTable";
-import { MetaAdsManager } from "@/components/marketing/meta/MetaAdsManager";
-import { MetaAIRecommendations } from "@/components/marketing/meta/MetaAIRecommendations";
+import { MetaAdsManager, type MetaTool } from "@/components/marketing/meta/MetaAdsManager";
 import { MetaAIAdGenerator } from "@/components/marketing/meta/MetaAIAdGenerator";
-import { MetaQuickAnalyst } from "@/components/marketing/meta/MetaQuickAnalyst";
-import { MetaPerformanceCharts } from "@/components/marketing/meta/MetaPerformanceCharts";
 import { CreateCampaignWizard } from "@/components/marketing/meta/CreateCampaignWizard";
 import AiMediaContent from "@/components/marketing/AiMediaContent";
-import { Plus } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { SegmentedControl } from "@/components/workspace/SegmentedControl";
-import { useCanManageAds } from "@/hooks/useCanManageAds";
-
-type MetaSection = "overview" | "campaigns" | "adsets" | "insights" | "reports" | "media";
 
 export default function MetaAdsManagePage() {
   const { t } = useI18n();
-  const canManage = useCanManageAds();
-  const [activeSection, setActiveSection] = useState<MetaSection>("overview");
+  const queryClient = useQueryClient();
+  const [tool, setTool] = useState<MetaTool | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
-
-  const sections: { value: MetaSection; label: string }[] = [
-    { value: "overview", label: t('pages.meta.overview') },
-    { value: "campaigns", label: t('pages.meta.campaigns') },
-    { value: "adsets", label: t('pages.meta.adSets') },
-    { value: "insights", label: t('pages.meta.insights') },
-    { value: "reports", label: t('pages.meta.reports') },
-    { value: "media", label: t('pages.meta.aiMedia') },
-  ];
+  // A connection or a new campaign changes what Meta answers.
+  const refresh = () => refreshMetaData(queryClient);
 
   return (
-    <div className="workspace-theme space-y-6">
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">{t('pages.meta.title')}</h1>
-          <p className="text-[13px] text-muted-foreground mt-0.5">{t('pages.meta.subtitle')}</p>
-        </div>
-        {canManage && (
-          <Button className="gap-2" onClick={() => setWizardOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {t('pages.meta.createCampaign')}
-          </Button>
-        )}
-      </div>
-
-      <SegmentedControl<MetaSection> layoutId="metaSectionPill" value={activeSection} onChange={setActiveSection} options={sections} />
-
-      <div className="space-y-6">
-        {activeSection !== "media" && <MetaOverviewKPIs />}
-
-        {activeSection === "overview" && (
-          <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
-            <div className="space-y-6 min-w-0">
-              <MetaAccountConnection />
-              <MetaCampaignsTable compact />
-            </div>
-            <div className="min-w-0">
-              <MetaPerformanceCharts />
-            </div>
-          </div>
-        )}
-
-        {activeSection === "campaigns" && <MetaAdsManager key="campaigns" />}
-        {activeSection === "adsets" && <MetaAdsManager key="adsets" initialLevel="adset" />}
-
-        {activeSection === "insights" && (
-          <div className="space-y-6">
-            <div className="grid gap-6 lg:grid-cols-2">
-              <MetaAIRecommendations />
-              <MetaQuickAnalyst />
-            </div>
-            <MetaAIAdGenerator />
-          </div>
-        )}
-
-        {activeSection === "reports" && <MetaAdsManager key="report" report />}
-        {activeSection === "media" && <AiMediaContent />}
-      </div>
-
-      <CreateCampaignWizard open={wizardOpen} onOpenChange={setWizardOpen} />
-    </div>
+    <>
+      <MetaAdsManager onCreate={() => setWizardOpen(true)} onTool={setTool} />
+      <Dialog open={tool !== null} onOpenChange={(open) => { if (!open) { setTool(null); refresh(); } }}>
+        <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {tool === "connections" ? t("metaManager.connections") : tool === "copy" ? t("metaManager.writeCopy") : t("pages.meta.aiMedia")}
+            </DialogTitle>
+          </DialogHeader>
+          {tool === "connections" && <MetaAccountConnection />}
+          {tool === "copy" && <MetaAIAdGenerator />}
+          {tool === "media" && <AiMediaContent />}
+        </DialogContent>
+      </Dialog>
+      <CreateCampaignWizard open={wizardOpen} onOpenChange={(open) => { setWizardOpen(open); if (!open) refresh(); }} />
+    </>
   );
 }
