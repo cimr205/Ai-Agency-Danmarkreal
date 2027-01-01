@@ -125,7 +125,7 @@ jobs:
           cat response.json; echo
           case "$status" in
             2??) ;;
-            409) grep -q '"openpost_not_configured"' response.json || exit 1
+            409) jq -e '.status == "BLOCKED" and ([.blocked[].code] == ["openpost_not_configured"])' response.json >/dev/null || exit 1
                  echo "::warning::OpenPost is not configured; no social posts to sync." ;;
             *) exit 1 ;;
           esac
