@@ -1,7 +1,7 @@
 -- Conversions API queue (20270101010000): off by default, own Meta leads only,
 -- once per stage, and never in the way of the CRM write.
 begin;
-select plan(16);
+select plan(20);
 
 insert into public.companies(id, name) values
   ('ca910000-0000-0000-0000-0000000000a1', 'CAPI tenant A'),
@@ -36,10 +36,10 @@ update public.customers set status = 'contacted' where id = 'ca910000-0000-0000-
 update public.customers set status = 'qualified' where id = 'ca910000-0000-0000-0000-000000000001';
 select is((select count(*)::int from public.meta_capi_outbox), 1, 'a stage is reported once');
 
-update public.customers set converted_deal_id = 'ca910000-0000-0000-0000-0000000000d1', converted_customer_id = 'ca910000-0000-0000-0000-000000000003', converted_at = now()
-  where id = 'ca910000-0000-0000-0000-000000000001';
 insert into public.deals(id, company_id, customer_id, title, value, stage, created_by) values
   ('ca910000-0000-0000-0000-0000000000d1', 'ca910000-0000-0000-0000-0000000000a1', 'ca910000-0000-0000-0000-000000000003', 'Deal', 1000, 'discovery', 'ca910000-0000-0000-0000-0000000000a2');
+update public.customers set converted_deal_id = 'ca910000-0000-0000-0000-0000000000d1', converted_customer_id = 'ca910000-0000-0000-0000-000000000003', converted_at = now()
+  where id = 'ca910000-0000-0000-0000-000000000001';
 select is((select count(*)::int from public.meta_capi_outbox where event_name = 'Won'), 0, 'a conversion is not a win');
 update public.deals set stage = 'won' where id = 'ca910000-0000-0000-0000-0000000000d1';
 select is((select meta_lead_id from public.meta_capi_outbox where event_name = 'Won'), '900000000000000001', 'a won deal reports the original lead');
@@ -56,8 +56,20 @@ select is((select count(*)::int from public.meta_capi_claim('w2', 25)), 0, 'and 
 select public.meta_capi_finish((select id from claimed where event_name = 'Won'), 'w2', 'sent');
 select is((select status from public.meta_capi_outbox where event_name = 'Won'), 'sending', 'only the lease holder can finish a job');
 select public.meta_capi_finish((select id from claimed where event_name = 'Won'), 'w1', 'sent');
+select public.meta_capi_finish((select id from claimed where event_name = 'Paid'), 'w1', 'pause', 'expired', null, 'an-older-iv');
+select is((select paused_reason from public.meta_capi_settings where company_id = 'ca910000-0000-0000-0000-0000000000a1'), null, 'a replaced token cannot pause the new one');
+select is((select count(*)::int from public.meta_capi_checkout((select id from claimed where event_name = 'QualifiedLead'), 'w1')), 1, 'a held job gets the current credentials');
 select public.meta_capi_configure('ca910000-0000-0000-0000-0000000000a1', 'ca910000-0000-0000-0000-0000000000a2', '123456789', null, null, false, 'v1');
 select is((select string_agg(status, ',' order by status) from public.meta_capi_outbox), 'cancelled,cancelled,sent', 'turning it off drops what was not sent');
+select is((select count(*)::int from public.meta_capi_checkout((select id from claimed where event_name = 'QualifiedLead'), 'w1')), 0, 'and a job already claimed is not sent');
+
+-- A deal can be created as won before the conversion link exists.
+select public.meta_capi_configure('ca910000-0000-0000-0000-0000000000a1', 'ca910000-0000-0000-0000-0000000000a2', '123456789', null, null, true, 'v1');
+delete from public.meta_capi_outbox;
+insert into public.deals(id, company_id, title, value, stage, created_by) values
+  ('ca910000-0000-0000-0000-0000000000d2', 'ca910000-0000-0000-0000-0000000000a1', 'Won at once', 500, 'won', 'ca910000-0000-0000-0000-0000000000a2');
+update public.customers set converted_deal_id = 'ca910000-0000-0000-0000-0000000000d2' where id = 'ca910000-0000-0000-0000-000000000001';
+select is((select event_name from public.meta_capi_outbox), 'Won', 'the win is reported when the link is made');
 
 -- A broken queue must not stop the CRM.
 select public.meta_capi_configure('ca910000-0000-0000-0000-0000000000b1', 'ca910000-0000-0000-0000-0000000000a2', '987654321', 'cipher', 'iv', true, 'v1');

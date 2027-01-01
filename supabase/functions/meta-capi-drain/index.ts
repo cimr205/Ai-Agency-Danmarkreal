@@ -9,7 +9,7 @@ const json = (body: unknown, status = 200) =>
 
 const VERSION = Deno.env.get("META_GRAPH_VERSION") || "v26.0";
 
-type Claimed = CapiJob & { company_id: string; dataset_id: string; token_ciphertext: string; token_iv: string };
+type Credentials = { dataset_id: string; token_ciphertext: string; token_iv: string };
 
 Deno.serve(withSentry("meta-capi-drain", async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -28,27 +28,25 @@ Deno.serve(withSentry("meta-capi-drain", async (req) => {
   }
 
   const counts: Record<CapiResult["outcome"], number> = { sent: 0, retry: 0, dead: 0, pause: 0 };
-  const paused = new Set<string>();
   const started = Date.now();
-  for (const job of (data ?? []) as Claimed[]) {
+  for (const job of (data ?? []) as CapiJob[]) {
     // A job left behind is picked up again when its lease runs out.
     if (Date.now() - started > 60_000) break;
+    const { data: current, error: checkoutError } = await db.rpc("meta_capi_checkout", { p_id: job.id, p_worker: worker });
+    if (checkoutError) console.error("meta_capi_checkout failed", checkoutError.message);
+    const credentials = (current as Credentials[] | null)?.[0];
+    if (!credentials) continue;
     let result: CapiResult;
-    if (paused.has(job.company_id)) {
-      result = { outcome: "retry", error: "Waiting for a new token" };
-    } else {
-      try {
-        const token = await decryptMetaToken(job.token_ciphertext, job.token_iv);
-        result = await sendCapiEvent(job.dataset_id, token, await buildCapiEvent(job), { version: VERSION });
-      } catch {
-        result = { outcome: "pause", error: "The saved token could not be read" };
-      }
+    try {
+      const token = await decryptMetaToken(credentials.token_ciphertext, credentials.token_iv);
+      result = await sendCapiEvent(credentials.dataset_id, token, await buildCapiEvent(job), { version: VERSION });
+    } catch {
+      result = { outcome: "pause", error: "The saved token could not be read" };
     }
-    if (result.outcome === "pause") paused.add(job.company_id);
     counts[result.outcome]++;
     const { error: finishError } = await db.rpc("meta_capi_finish", {
       p_id: job.id, p_worker: worker, p_outcome: result.outcome,
-      p_error: result.error ?? null, p_trace: result.trace ?? null,
+      p_error: result.error ?? null, p_trace: result.trace ?? null, p_token_iv: credentials.token_iv,
     });
     if (finishError) console.error("meta_capi_finish failed", finishError.message);
   }

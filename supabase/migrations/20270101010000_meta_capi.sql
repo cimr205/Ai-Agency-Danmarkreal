@@ -47,7 +47,9 @@ grant all on public.meta_capi_settings, public.meta_capi_outbox to service_role;
 create function public.meta_capi_enqueue(p_company_id uuid, p_contact_id uuid, p_event text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if not exists (select 1 from public.meta_capi_settings where company_id = p_company_id and enabled) then return; end if;
+  -- Held until commit: a dataset change or switch-off waits, then cancels this row too.
+  perform 1 from public.meta_capi_settings where company_id = p_company_id and enabled for share;
+  if not found then return; end if;
   insert into public.meta_capi_outbox (company_id, lead_id, meta_lead_id, event_name)
   select p_company_id, i.entity_id, i.external_entity_id, p_event
     from public.external_identities i
@@ -82,6 +84,11 @@ begin
       if new.status::text = 'qualified' and old.status::text is distinct from 'qualified' then
         perform public.meta_capi_enqueue(new.company_id, new.id, 'QualifiedLead');
       end if;
+      -- Conversion writes the link after the deal, which may have been created as won.
+      if new.converted_deal_id is distinct from old.converted_deal_id and exists (select 1 from public.deals
+          where id = new.converted_deal_id and company_id = new.company_id and stage = 'won') then
+        perform public.meta_capi_enqueue(new.company_id, new.id, 'Won');
+      end if;
     elsif tg_table_name = 'deals' then
       if new.stage = 'won' and (tg_op = 'INSERT' or old.stage is distinct from 'won') then
         v_lead := public.meta_capi_lead_for(new.company_id, new.id, new.customer_id);
@@ -100,7 +107,7 @@ begin
   return null;
 end; $$;
 
-create trigger meta_capi_qualified after update of status on public.customers
+create trigger meta_capi_qualified after update of status, converted_deal_id on public.customers
   for each row execute function public.meta_capi_on_change();
 create trigger meta_capi_won after insert or update of stage on public.deals
   for each row execute function public.meta_capi_on_change();
@@ -137,8 +144,7 @@ end; $$;
 
 create function public.meta_capi_claim(p_worker text, p_limit integer default 25)
 returns table (
-  id uuid, company_id uuid, meta_lead_id text, event_name text, occurred_at timestamptz, attempts integer,
-  email text, phone text, dataset_id text, token_ciphertext text, token_iv text
+  id uuid, meta_lead_id text, event_name text, occurred_at timestamptz, email text, phone text
 ) language plpgsql security definer set search_path = public as $$
 #variable_conflict use_column
 begin
@@ -160,16 +166,26 @@ begin
       from due where o.id = due.id
     returning o.*
   )
-  select c.id, c.company_id, c.meta_lead_id, c.event_name, c.occurred_at, c.attempts,
-         l.normalized_email, l.normalized_phone, s.dataset_id, s.token_ciphertext, s.token_iv
+  select c.id, c.meta_lead_id, c.event_name, c.occurred_at, l.normalized_email, l.normalized_phone
     from claimed c
-    join public.customers l on l.id = c.lead_id and l.company_id = c.company_id
-    join public.meta_capi_settings s on s.company_id = c.company_id;
+    join public.customers l on l.id = c.lead_id and l.company_id = c.company_id;
 end; $$;
 
+-- Asked right before each send: no row means it was switched off, paused or
+-- moved to another dataset after the job was claimed.
+create function public.meta_capi_checkout(p_id uuid, p_worker text)
+returns table (dataset_id text, token_ciphertext text, token_iv text)
+language sql security definer set search_path = public as $$
+  select s.dataset_id, s.token_ciphertext, s.token_iv
+    from public.meta_capi_outbox o
+    join public.meta_capi_settings s on s.company_id = o.company_id and s.enabled and s.paused_reason is null
+   where o.id = p_id and o.lease_owner = p_worker and o.status = 'sending';
+$$;
+
 -- p_outcome: sent | retry | dead | pause (bad credentials stop the company's queue).
-create function public.meta_capi_finish(p_id uuid, p_worker text, p_outcome text, p_error text default null, p_trace text default null)
-returns void language plpgsql security definer set search_path = public as $$
+create function public.meta_capi_finish(
+  p_id uuid, p_worker text, p_outcome text, p_error text default null, p_trace text default null, p_token_iv text default null
+) returns void language plpgsql security definer set search_path = public as $$
 declare v_job public.meta_capi_outbox%rowtype;
 begin
   update public.meta_capi_outbox set
@@ -183,13 +199,17 @@ begin
   if p_outcome = 'sent' then
     update public.meta_capi_settings set last_sent_at = now() where company_id = v_job.company_id;
   elsif p_outcome = 'pause' then
-    update public.meta_capi_settings set paused_reason = left(p_error, 300) where company_id = v_job.company_id;
+    -- A token replaced while this one was in flight is not to blame.
+    update public.meta_capi_settings set paused_reason = left(p_error, 300)
+     where company_id = v_job.company_id and token_iv = p_token_iv;
   end if;
 end; $$;
 
 revoke all on function public.meta_capi_enqueue(uuid,uuid,text), public.meta_capi_lead_for(uuid,uuid,uuid),
   public.meta_capi_on_change(), public.meta_capi_configure(uuid,uuid,text,text,text,boolean,text),
-  public.meta_capi_claim(text,integer), public.meta_capi_finish(uuid,text,text,text,text)
+  public.meta_capi_claim(text,integer), public.meta_capi_checkout(uuid,text),
+  public.meta_capi_finish(uuid,text,text,text,text,text)
   from public, anon, authenticated;
 grant execute on function public.meta_capi_configure(uuid,uuid,text,text,text,boolean,text),
-  public.meta_capi_claim(text,integer), public.meta_capi_finish(uuid,text,text,text,text) to service_role;
+  public.meta_capi_claim(text,integer), public.meta_capi_checkout(uuid,text),
+  public.meta_capi_finish(uuid,text,text,text,text,text) to service_role;
