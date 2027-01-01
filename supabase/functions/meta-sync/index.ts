@@ -4,6 +4,7 @@ import { decryptMetaToken } from '../_shared/metaToken.ts'
 import { companyPages } from '../_shared/metaPage.ts'
 import { conversionCount } from '../_shared/metaInsights.ts'
 import { constantTimeEqual } from '../_shared/providerSignatures.ts'
+import { isCompanyManager } from '../_shared/roles.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -48,6 +49,8 @@ const numeric = (value: unknown) => value == null || value === '' ? 0 : Number(v
 
 type SyncRequest = { account_id?: string; since?: string; until?: string }
 
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
+
 Deno.serve(withSentry("meta-sync", async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -68,15 +71,18 @@ Deno.serve(withSentry("meta-sync", async (req) => {
     const { data: due, error } = await supabase.from('meta_connections').select('company_id').eq('status', 'connected')
       .lt('updated_at', new Date(Date.now() - 60 * 60_000).toISOString()).order('updated_at').limit(20)
     if (error) return json({ error: 'Unable to list connections', detail: error.message }, 500)
-    const started = Date.now()
-    const results: Array<{ company_id: string; status: number }> = []
-    for (const row of due ?? []) {
-      if (Date.now() - started > 90_000) break
-      const response = await syncCompany(supabase, row.company_id, null, {})
-      results.push({ company_id: row.company_id, status: response.status })
-    }
-    // A customer's expired token is recorded on their connection; it is not a scheduler failure.
-    return json({ processed: results.length, failed: results.filter((r) => r.status >= 400).length })
+    // Answer at once: a slow Meta account must not run into the scheduler's
+    // request timeout. Each result is recorded on the connection itself.
+    EdgeRuntime.waitUntil((async () => {
+      const started = Date.now()
+      for (const row of due ?? []) {
+        if (Date.now() - started > 90_000) break
+        // Moved to the back of the queue first, so one that cannot even start a job does not block the rest.
+        await supabase.from('meta_connections').update({ updated_at: new Date().toISOString() }).eq('company_id', row.company_id)
+        await syncCompany(supabase, row.company_id, null, {})
+      }
+    })())
+    return json({ due: due?.length ?? 0 }, 202)
   }
 
   // Never trust an unverified JWT payload to identify service callers. A
@@ -89,6 +95,7 @@ Deno.serve(withSentry("meta-sync", async (req) => {
   if (error || !user) return json({ error: 'Unauthorized' }, 401)
   const { data: profile } = await supabase.from('profiles').select('company_id').eq('user_id', user.id).single()
   if (!profile?.company_id) return json({ error: 'No company' }, 403)
+  if (!(await isCompanyManager(supabase, user.id))) return json({ error: 'Only an owner or admin can sync ads' }, 403)
   return await syncCompany(supabase, profile.company_id, user.id, request)
 }))
 
