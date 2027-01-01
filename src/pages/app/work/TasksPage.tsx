@@ -121,7 +121,7 @@ export default function TasksPage() {
 
   const [page, setPage] = useState(0);
   useEffect(() => { setPage(0); }, [search, assigneeFilter, priorityFilter, view]);
-  const { data, isLoading, error } = useTaskPage({
+  const { data, isLoading, error, isPlaceholderData } = useTaskPage({
     view,
     search: search || undefined,
     assignee: assigneeFilter === 'all' ? undefined : assigneeFilter,
@@ -241,7 +241,7 @@ export default function TasksPage() {
       <Card key={task.id} className={`transition-all ${task.status === 'completed' ? 'opacity-60' : ''}`}>
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
-            <Checkbox checked={selectedIds.has(task.id)} onCheckedChange={() => toggleSelect(task.id)} className="mt-1" aria-label={`${tx('Vælg', 'Select')}: ${task.title}`} />
+            <Checkbox disabled={isPlaceholderData} checked={selectedIds.has(task.id)} onCheckedChange={() => toggleSelect(task.id)} className="mt-1" aria-label={`${tx('Vælg', 'Select')}: ${task.title}`} />
             <Checkbox checked={task.status === 'completed'} onCheckedChange={() => handleToggleComplete(task)} className="mt-1" aria-label={`${t('pages.tasks.completed')}: ${task.title}`} />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -312,7 +312,7 @@ export default function TasksPage() {
 
   // Cards re-render only when the rows, the selection or the language change, not on every click elsewhere.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers only use their arguments and stable setters
-  const taskCards = useMemo(() => pageTasks.map(renderTask), [pageTasks, selectedIds, t]);
+  const taskCards = useMemo(() => pageTasks.map(renderTask), [pageTasks, selectedIds, t, isPlaceholderData]);
 
   return (
     <div className="workspace-theme space-y-6">
@@ -446,22 +446,22 @@ export default function TasksPage() {
 
       {total > 0 && (
         <div className="flex items-center gap-3">
-          <Checkbox checked={selectedIds.size > 0 && selectedIds.size === pageTasks.length} onCheckedChange={selectAllVisible} aria-label={t('pages.tasks.selectAll')} />
+          <Checkbox checked={selectedIds.size > 0 && selectedIds.size === pageTasks.length} disabled={isPlaceholderData} onCheckedChange={selectAllVisible} aria-label={t('pages.tasks.selectAll')} />
           <span className="text-xs text-muted-foreground">{t('pages.tasks.selectAllVisible')} ({pageTasks.length})</span>
           {selectedIds.size > 0 && (
             <div className="flex items-center gap-2 ml-auto">
               <span className="text-xs text-muted-foreground">{selectedIds.size} {t('pages.tasks.selected')}</span>
-              <Button size="sm" variant="outline" onClick={handleBulkComplete}>Fuldfør</Button>
+              <Button size="sm" variant="outline" disabled={isPlaceholderData} onClick={handleBulkComplete}>Fuldfør</Button>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button size="sm" variant="outline">{t3('Tildel til', 'Assign to', 'Zuweisen an')}</Button></DropdownMenuTrigger>
+                <DropdownMenuTrigger asChild><Button size="sm" variant="outline" disabled={isPlaceholderData}>{t3('Tildel til', 'Assign to', 'Zuweisen an')}</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   {(teamProfiles ?? []).map(p => (
                     <DropdownMenuItem key={p.user_id} onClick={() => handleBulkReassign(p.user_id)}>{p.full_name || p.email}</DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button size="sm" variant="outline" onClick={handleBulkArchive}>{view === 'archived' ? t3('Fjern fra arkiv', 'Unarchive', 'Aus Archiv entfernen') : t3('Arkivér', 'Archive', 'Archivieren')}</Button>
-              <Button size="sm" variant="destructive" onClick={handleBulkDelete}>{t3("Slet", "Delete", "Löschen")}</Button>
+              <Button size="sm" variant="outline" disabled={isPlaceholderData} onClick={handleBulkArchive}>{view === 'archived' ? t3('Fjern fra arkiv', 'Unarchive', 'Aus Archiv entfernen') : t3('Arkivér', 'Archive', 'Archivieren')}</Button>
+              <Button size="sm" variant="destructive" disabled={isPlaceholderData} onClick={handleBulkDelete}>{t3("Slet", "Delete", "Löschen")}</Button>
             </div>
           )}
         </div>

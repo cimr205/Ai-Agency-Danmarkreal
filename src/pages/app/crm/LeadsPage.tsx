@@ -162,6 +162,7 @@ export default function LeadsPage() {
   }, [crmSyncAvailable]);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [listApplications, setListApplications] = useState(0);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   // Converted leads (status 'customer') live under Customers; hide them from the
   // default list and KPIs so the lead list only shows open leads.
@@ -431,6 +432,7 @@ export default function LeadsPage() {
     setSearch(f.search || '');
     setDebouncedSearch(f.search || '');
     setActiveListId(filter.id);
+    setListApplications(n => n + 1);
     setPage(0);
   };
 
@@ -864,7 +866,7 @@ export default function LeadsPage() {
       <div className="flex flex-col gap-2 rounded-[1.75rem] border border-white/70 bg-white/62 p-3 shadow-[0_20px_60px_rgba(45,77,150,0.11)] backdrop-blur-2xl sm:flex-row">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <DebouncedInput placeholder={t('pages.leads.search')} className="h-11 rounded-full border-white/80 bg-white/70 pl-10 shadow-none" value={search} onCommit={commitSearch} />
+          <DebouncedInput placeholder={t('pages.leads.search')} className="h-11 rounded-full border-white/80 bg-white/70 pl-10 shadow-none" value={search} resetKey={listApplications} onCommit={commitSearch} />
         </div>
         <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setPage(0); }}>
           <SelectTrigger className="w-full sm:w-[150px]"><SelectValue placeholder={t('pages.leads.statusLabel')} /></SelectTrigger>

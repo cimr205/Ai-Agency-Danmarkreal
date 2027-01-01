@@ -25,10 +25,12 @@ export type TaskView = 'today' | 'overdue' | 'upcoming' | 'mine' | 'all' | 'comp
 export type TaskFilters = { view: TaskView; search?: string; assignee?: string; priority?: string; userId?: string };
 
 // The filter methods used here. Typed by hand: the generated builder types recurse too deeply as a generic.
-type Chain = { eq(c: string, v: unknown): Chain; gte(c: string, v: string): Chain; lt(c: string, v: string): Chain; or(f: string): Chain; ilike(c: string, p: string): Chain };
+type Chain = { eq(c: string, v: unknown): Chain; gt(c: string, v: string): Chain; lt(c: string, v: string): Chain; or(f: string): Chain; ilike(c: string, p: string): Chain };
+
+const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The task page's views, applied in the database so only one page of rows is downloaded. */
-function applyView<Q>(query: Q, { view, search, assignee, priority, userId }: TaskFilters): Q {
+export function applyView<Q>(query: Q, { view, search, assignee, priority, userId }: TaskFilters): Q {
   const done = (c: Chain) => c as unknown as Q;
   let q = (query as unknown as Chain).eq('archived', view === 'archived');
   if (search) q = q.ilike('title', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
@@ -38,12 +40,12 @@ function applyView<Q>(query: Q, { view, search, assignee, priority, userId }: Ta
   if (view === 'completed') return done(q.eq('status', 'completed'));
   q = q.or('status.is.null,status.neq.completed');
   if (view === 'mine') return done(q.eq('assigned_to', userId ?? '00000000-0000-0000-0000-000000000000'));
-  // Day boundaries are the viewer's own midnight.
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
-  if (view === 'today') return done(q.gte('due_date', today.toISOString()).lt('due_date', tomorrow.toISOString()));
-  if (view === 'overdue') return done(q.lt('due_date', today.toISOString()));
-  if (view === 'upcoming') return done(q.gte('due_date', tomorrow.toISOString()));
+  // due_date is a date without a time, so compare with the viewer's calendar day.
+  // A UTC timestamp would name yesterday just after midnight in Denmark.
+  const today = localDate(new Date());
+  if (view === 'today') return done(q.eq('due_date', today));
+  if (view === 'overdue') return done(q.lt('due_date', today));
+  if (view === 'upcoming') return done(q.gt('due_date', today));
   return done(q);
 }
 
