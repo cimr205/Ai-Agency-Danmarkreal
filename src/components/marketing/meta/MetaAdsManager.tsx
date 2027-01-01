@@ -13,9 +13,11 @@ import { Copy, Download, Eye, Loader2, Pencil, Target, Trash2 } from "lucide-rea
 import { invokeFunction } from "@/lib/functions";
 import { showError } from "@/lib/showError";
 import { useI18n } from "@/lib/i18n";
+import { explainError } from "@/lib/errors";
 import { useAuth } from "@/hooks/useAuth";
 import { AdSetTargetingDialog } from "./AdSetTargetingDialog";
 import { useCampaignAttribution, useMetaCampaigns } from "@/hooks/api/useMetaAdsData";
+import { useCanManageAds } from "@/hooks/useCanManageAds";
 
 type Level = "campaign" | "adset" | "ad";
 type Row = {
@@ -51,6 +53,7 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
   const { t, locale } = useI18n();
   const { profile } = useAuth();
   const queryClient = useQueryClient();
+  const canManage = useCanManageAds();
   const [accountId, setAccountId] = useState("");
   const [level, setLevel] = useState<Level>(initialLevel);
   const [parent, setParent] = useState<{ level: Level; id: string; name: string } | null>(null);
@@ -74,21 +77,21 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
   const rows = useQuery({
     queryKey: ["meta-manage", account?.account_id, level, preset],
     enabled: enabled && !report,
-    queryFn: () => manage<{ rows: Row[] }>({ action: "list", accountId: account!.account_id, level, datePreset: preset }),
+    queryFn: () => manage<{ rows: Row[] }>({ action: "list", accountId: account.account_id, level, datePreset: preset }),
   });
   const segments = useQuery({
     queryKey: ["meta-report", account?.account_id, breakdown, preset],
     enabled: enabled && report,
-    queryFn: () => manage<{ rows: Segment[] }>({ action: "report", accountId: account!.account_id, breakdown, datePreset: preset }),
+    queryFn: () => manage<{ rows: Segment[] }>({ action: "report", accountId: account.account_id, breakdown, datePreset: preset }),
   });
   const frame = useQuery({
     queryKey: ["meta-preview", preview?.row.id, preview?.format],
     enabled: !!preview && enabled,
-    queryFn: () => manage<{ url: string | null }>({ action: "preview", accountId: account!.account_id, objectId: preview!.row.id, format: preview!.format }),
+    queryFn: () => manage<{ url: string | null }>({ action: "preview", accountId: account.account_id, objectId: preview!.row.id, format: preview!.format }),
   });
 
   const write = useMutation({
-    mutationFn: (body: Record<string, unknown>) => manage({ ...body, accountId: account!.account_id }),
+    mutationFn: (body: Record<string, unknown>) => manage({ ...body, accountId: account.account_id }),
     onSuccess: () => { setConfirm(null); setEditing(null); },
     onError: (error) => showError(error, { module: "meta-manage" }),
     // Meta is read again even after a failure: the change may have gone through.
@@ -134,8 +137,13 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
   };
 
   if (accounts.isLoading) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground mx-auto" />;
-  if (accounts.isError) return <p className="text-sm text-destructive">{t("metaManager.loadFailed")}</p>;
-  if (!enabled) return <p className="text-sm text-muted-foreground">{t("metaManager.notConnected")}</p>;
+  if (accounts.isError) return (
+    <p className="text-sm text-destructive">
+      {t("metaManager.loadFailed")} <button type="button" className="underline" onClick={() => void accounts.refetch()}>{t("metaAds.retry")}</button>
+    </p>
+  );
+  if (!accounts.data?.connected) return <p className="text-sm text-muted-foreground">{t("metaManager.notConnected")}</p>;
+  if (!account) return <p className="text-sm text-muted-foreground">{t("metaManager.noAccounts")}</p>;
 
   const query = report ? segments : rows;
   const columns = report ? 9 : 12 + (level === "campaign" ? 2 : 0);
@@ -150,7 +158,7 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
             </Button>
           ))}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Select value={account!.account_id} onValueChange={(v) => { setAccountId(v); setParent(null); }}>
+            <Select value={account.account_id} onValueChange={(v) => { setAccountId(v); setParent(null); }}>
               <SelectTrigger className="h-8 w-44 text-sm" aria-label={t("metaManager.account")}><SelectValue /></SelectTrigger>
               <SelectContent>{list.map((a) => <SelectItem key={a.account_id} value={a.account_id}>{a.account_name || a.account_id}</SelectItem>)}</SelectContent>
             </Select>
@@ -164,7 +172,7 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
               <SelectTrigger className="h-8 w-36 text-sm" aria-label={t("metaManager.period")}><SelectValue /></SelectTrigger>
               <SelectContent>{PRESETS.map((p) => <SelectItem key={p} value={p}>{t(`metaManager.presets.${p}`)}</SelectItem>)}</SelectContent>
             </Select>
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={exportCsv} disabled={!query.data?.rows.length}>
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={exportCsv} disabled={!(report ? segments.data?.rows : shown)?.length}>
               <Download className="h-3.5 w-3.5" /> CSV
             </Button>
           </div>
@@ -202,7 +210,7 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
             {query.isLoading ? (
               <TableRow><TableCell colSpan={columns} className="py-10"><Loader2 className="h-5 w-5 animate-spin mx-auto" /></TableCell></TableRow>
             ) : query.isError ? (
-              <TableRow><TableCell colSpan={columns} className="py-10 text-center text-sm text-destructive">{(query.error as Error).message}</TableCell></TableRow>
+              <TableRow><TableCell colSpan={columns} className="py-10 text-center text-sm text-destructive">{explainError(query.error).message}</TableCell></TableRow>
             ) : (report ? segments.data?.rows : shown)?.length === 0 ? (
               <TableRow><TableCell colSpan={columns} className="py-10 text-center text-sm text-muted-foreground">{t("metaManager.empty")}</TableCell></TableRow>
             ) : report ? (
@@ -225,7 +233,7 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
                   <TableCell>
                     <Switch
                       checked={r.status === "ACTIVE"}
-                      disabled={write.isPending}
+                      disabled={write.isPending || !canManage}
                       aria-label={`${t("metaManager.on")}: ${r.name}`}
                       onCheckedChange={(on) => on ? setConfirm({ row: r, kind: "activate" })
                         : write.mutate({ action: "update", objectId: r.id, change: { status: "PAUSED" } })}
@@ -255,12 +263,14 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
                       {level === "ad" && (
                         <Button size="icon" variant="ghost" aria-label={t("metaManager.preview")} onClick={() => setPreview({ row: r, format: FORMATS[0] })}><Eye className="h-4 w-4" /></Button>
                       )}
-                      {level === "adset" && (
+                      {level === "adset" && canManage && (
                         <Button size="icon" variant="ghost" aria-label={t("metaManager.targeting.title")} onClick={() => setTargeting(r)}><Target className="h-4 w-4" /></Button>
                       )}
+                      {canManage && <>
                       <Button size="icon" variant="ghost" aria-label={t("metaManager.edit")} onClick={() => setEditing({ row: r, name: r.name, budget: String(r.dailyBudget ?? "") })}><Pencil className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" aria-label={t("metaManager.copy")} disabled={write.isPending} onClick={() => write.mutate({ action: "copy", level, objectId: r.id })}><Copy className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" aria-label={t("metaManager.delete")} onClick={() => setConfirm({ row: r, kind: "delete" })}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                      </>}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -324,11 +334,16 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
             <SelectContent>{FORMATS.map((f) => <SelectItem key={f} value={f}>{t(`metaManager.formats.${f}`)}</SelectItem>)}</SelectContent>
           </Select>
           {frame.isLoading ? <Loader2 className="h-5 w-5 animate-spin mx-auto" />
+            : frame.isError ? (
+              <p className="text-sm text-destructive">
+                {t("metaManager.previewFailed")} <button type="button" className="underline" onClick={() => void frame.refetch()}>{t("metaAds.retry")}</button>
+              </p>
+            )
             : frame.data?.url ? <iframe title={t("metaManager.preview")} src={frame.data.url} sandbox="allow-scripts allow-same-origin allow-popups" className="w-full h-[560px] rounded border border-border" />
             : <p className="text-sm text-muted-foreground">{t("metaManager.noPreview")}</p>}
         </DialogContent>
       </Dialog>
-      {targeting && <AdSetTargetingDialog accountId={account!.account_id} adSet={targeting} onClose={() => setTargeting(null)} />}
+      {targeting && <AdSetTargetingDialog accountId={account.account_id} adSet={targeting} onClose={() => setTargeting(null)} />}
     </Card>
   );
 }

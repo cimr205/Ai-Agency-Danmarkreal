@@ -10,25 +10,12 @@ import { explainError } from "@/lib/errors";
 import { useI18n } from "@/lib/i18n";
 
 export function MetaQuickAnalyst() {
-  const { locale } = useI18n();
-  const isDa = locale === 'da';
+  const { t } = useI18n();
   const [messages, setMessages] = useState<{ role: "user" | "assistant"; text: string }[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const quickPrompts = isDa
-    ? [
-        "Hvilken annonce spilder mest budget?",
-        "Hvad bør jeg forbedre først?",
-        "Hvilken kampagne bør jeg pause?",
-        "Hvad skal jeg teste næste uge?",
-      ]
-    : [
-        "Which ad is wasting the most budget?",
-        "What should I improve first?",
-        "Which campaign should I pause?",
-        "What should I test next week?",
-      ];
+  const quickPrompts = ["promptWaste", "promptImprove", "promptPause", "promptTest"].map((k) => t(`metaAnalyst.${k}`));
 
   const ask = async (question: string) => {
     if (loading) return;
@@ -40,15 +27,16 @@ export function MetaQuickAnalyst() {
     setLoading(true);
 
     try {
-      const data = await invokeFunction<{ answer: string; error?: string }>("meta-ads-ai", {
+      const data = await invokeFunction<{ answer: string | null; code?: string; error?: string }>("meta-ads-ai", {
         body: { type: "analyst", question: trimmed },
       });
       if (data?.error) throw new Error(data.error);
 
-      setMessages((prev) => [...prev, { role: "assistant", text: data.answer }]);
+      const answer = data.code === "no_meta_data" ? t("metaAnalyst.noData") : data.answer ?? "";
+      setMessages((prev) => [...prev, { role: "assistant", text: answer }]);
     } catch (e) {
       const msg = explainError(e).message;
-      setMessages((prev) => [...prev, { role: "assistant", text: `${isDa ? 'Fejl' : 'Error'}: ${msg}` }]);
+      setMessages((prev) => [...prev, { role: "assistant", text: msg }]);
       showError(e, { module: "meta-ads-ai" });
     } finally {
       setLoading(false);
@@ -60,7 +48,7 @@ export function MetaQuickAnalyst() {
       <CardHeader className="pb-2">
         <div className="flex items-center gap-2">
           <Bot className="h-4 w-4 text-primary" />
-          <CardTitle className="text-base font-semibold">{isDa ? 'Hurtig AI-analytiker' : 'Quick AI Analyst'}</CardTitle>
+          <CardTitle className="text-base font-semibold">{t('metaAnalyst.title')}</CardTitle>
           <Badge variant="secondary" className="text-[10px]">AI</Badge>
         </div>
       </CardHeader>
@@ -68,7 +56,7 @@ export function MetaQuickAnalyst() {
         {messages.length === 0 && !loading && (
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground">
-              {isDa ? 'Spørg om hvad som helst vedrørende dine Meta Ads:' : 'Ask anything about your Meta Ads performance:'}
+              {t('metaAnalyst.intro')}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {quickPrompts.map((p) => (
@@ -94,14 +82,14 @@ export function MetaQuickAnalyst() {
                 <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10">
                   <Loader2 className="h-3 w-3 text-primary animate-spin" />
                 </div>
-                <p className="text-xs text-muted-foreground">{isDa ? 'Analyserer dine data...' : 'Analyzing your data...'}</p>
+                <p className="text-xs text-muted-foreground">{t('metaAnalyst.analyzing')}</p>
               </div>
             )}
           </div>
         )}
         <div className="flex gap-2 mt-auto pt-2">
           <Input
-            placeholder={isDa ? 'Spørg om dine annoncer...' : 'Ask about your ads...'}
+            placeholder={t('metaAnalyst.placeholder')}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && !loading && input.trim() && ask(input.trim())}

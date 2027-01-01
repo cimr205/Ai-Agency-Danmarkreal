@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2, AlertCircle } from "lucide-react";
 import { invokeFunction } from "@/lib/functions";
@@ -12,28 +12,42 @@ import { useI18n } from "@/lib/i18n";
  */
 export default function MetaOAuthCallbackPage() {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const back = `/${locale}/app/marketing/meta-ads`;
   const [error, setError] = useState<string | null>(null);
 
   const exchangeCode = useCallback(async (code: string, state: string) => {
     try {
-      const data = await invokeFunction<{ error?: string; detail?: string; ad_accounts_count?: number }>("meta-oauth-callback", {
+      const data = await invokeFunction<{ error?: string; detail?: string; ad_accounts_count?: number; accounts_failed?: boolean; pages_error?: boolean; pages_failed?: number; pages_taken?: number }>("meta-oauth-callback", {
         body: { code, state },
       });
 
       if (data?.error) throw new Error(data.detail || data.error);
 
+      const problems = [
+        data.accounts_failed && t('metaOAuth.accountsFailed'),
+        (data.pages_error || !!data.pages_failed) && t('metaOAuth.pagesFailed'),
+        !!data.pages_taken && t('metaOAuth.pagesTaken'),
+      ].filter(Boolean);
       toast({
         title: t('metaOAuth.connected'),
-        description: t('metaOAuth.adAccountsFound').replace('{count}', String(data.ad_accounts_count)),
+        description: [t('metaOAuth.adAccountsFound').replace('{count}', String(data.ad_accounts_count)), ...problems].join(' '),
+        variant: problems.length ? "destructive" : "default",
       });
-      navigate("/en/app/marketing/meta-ads", { replace: true });
+      // Fetch the figures right away; the screen shows the result or the problem.
+      if (data.ad_accounts_count) void invokeFunction("meta-sync", { body: {} }).catch(() => undefined);
+      navigate(back, { replace: true });
     } catch (err) {
       setError(explainError(err).message);
     }
-  }, [navigate]);
+  }, [navigate, back, t]);
+
+  // The code and state work once.
+  const handled = useRef(false);
 
   useEffect(() => {
+    if (handled.current) return;
+    handled.current = true;
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
     const state = params.get("state");
@@ -41,7 +55,8 @@ export default function MetaOAuthCallbackPage() {
     const errorDesc = params.get("error_description");
 
     if (errorParam) {
-      setError(errorDesc || errorParam);
+      // Meta's description is English; the usual case is that the person cancelled.
+      setError(errorParam === "access_denied" ? t('metaOAuth.cancelled') : errorDesc || errorParam);
       return;
     }
 
@@ -51,7 +66,7 @@ export default function MetaOAuthCallbackPage() {
     }
 
     void exchangeCode(code, state);
-  }, [exchangeCode]);
+  }, [exchangeCode, t]);
 
   if (error) {
     return (
@@ -61,7 +76,7 @@ export default function MetaOAuthCallbackPage() {
           <h2 className="text-lg font-semibold text-foreground">{t('metaOAuth.connectionFailed')}</h2>
           <p className="text-sm text-muted-foreground">{error}</p>
           <button
-            onClick={() => navigate("/en/app/marketing/meta-ads", { replace: true })}
+            onClick={() => navigate(back, { replace: true })}
             className="text-sm text-primary underline"
           >
             {t('metaOAuth.backToMetaAds')}

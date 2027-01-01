@@ -6,7 +6,6 @@ import { MetaCampaignsTable } from "@/components/marketing/meta/MetaCampaignsTab
 import { MetaAdsManager } from "@/components/marketing/meta/MetaAdsManager";
 import { MetaAIRecommendations } from "@/components/marketing/meta/MetaAIRecommendations";
 import { MetaAIAdGenerator } from "@/components/marketing/meta/MetaAIAdGenerator";
-import { MetaReports } from "@/components/marketing/meta/MetaReports";
 import { MetaQuickAnalyst } from "@/components/marketing/meta/MetaQuickAnalyst";
 import { MetaPerformanceCharts } from "@/components/marketing/meta/MetaPerformanceCharts";
 import { CreateCampaignWizard } from "@/components/marketing/meta/CreateCampaignWizard";
@@ -14,11 +13,13 @@ import AiMediaContent from "@/components/marketing/AiMediaContent";
 import { Plus } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SegmentedControl } from "@/components/workspace/SegmentedControl";
+import { useCanManageAds } from "@/hooks/useCanManageAds";
 
 type MetaSection = "overview" | "campaigns" | "adsets" | "insights" | "reports" | "media";
 
 export default function MetaAdsManagePage() {
   const { t } = useI18n();
+  const canManage = useCanManageAds();
   const [activeSection, setActiveSection] = useState<MetaSection>("overview");
   const [wizardOpen, setWizardOpen] = useState(false);
 
@@ -38,10 +39,12 @@ export default function MetaAdsManagePage() {
           <h1 className="text-[22px] font-semibold tracking-tight text-foreground">{t('pages.meta.title')}</h1>
           <p className="text-[13px] text-muted-foreground mt-0.5">{t('pages.meta.subtitle')}</p>
         </div>
-        <Button className="gap-2" onClick={() => setWizardOpen(true)}>
-          <Plus className="h-4 w-4" />
-          {t('pages.meta.createCampaign')}
-        </Button>
+        {canManage && (
+          <Button className="gap-2" onClick={() => setWizardOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {t('pages.meta.createCampaign')}
+          </Button>
+        )}
       </div>
 
       <SegmentedControl<MetaSection> layoutId="metaSectionPill" value={activeSection} onChange={setActiveSection} options={sections} />
@@ -74,12 +77,7 @@ export default function MetaAdsManagePage() {
           </div>
         )}
 
-        {activeSection === "reports" && (
-          <div className="space-y-6">
-            <MetaAdsManager key="report" report />
-            <MetaReports />
-          </div>
-        )}
+        {activeSection === "reports" && <MetaAdsManager key="report" report />}
         {activeSection === "media" && <AiMediaContent />}
       </div>
 

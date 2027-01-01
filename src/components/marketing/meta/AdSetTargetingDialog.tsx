@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { invokeFunction } from "@/lib/functions";
 import { showError } from "@/lib/showError";
 import { useI18n } from "@/lib/i18n";
+import { explainError } from "@/lib/errors";
 
 type Item = { id: string; name: string };
 type Targeting = {
@@ -71,7 +72,11 @@ export function AdSetTargetingDialog({ accountId, adSet, onClose }: { accountId:
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader><DialogTitle>{t("metaManager.targeting.title")}: {adSet.name}</DialogTitle></DialogHeader>
         {current.isLoading ? <Loader2 className="h-5 w-5 animate-spin mx-auto" />
-          : current.isError || !value ? <p className="text-sm text-destructive">{(current.error as Error)?.message}</p>
+          : current.isError || !value ? (
+            <p className="text-sm text-destructive">
+              {explainError(current.error).message} <button type="button" className="underline" onClick={() => void current.refetch()}>{t("metaAds.retry")}</button>
+            </p>
+          )
           : (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
@@ -113,6 +118,9 @@ export function AdSetTargetingDialog({ accountId, adSet, onClose }: { accountId:
                       ))}
                     </div>
                     <Input id="interests" placeholder={t("metaManager.targeting.searchInterests")} value={search} onChange={(e) => setSearch(e.target.value)} />
+                    {found.isFetching && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                    {found.isError && <p className="text-xs text-destructive">{explainError(found.error).message}</p>}
+                    {found.data?.rows.length === 0 && <p className="text-xs text-muted-foreground">{t("metaManager.targeting.noInterests")}</p>}
                     <div className="flex flex-wrap gap-1">
                       {found.data?.rows.filter((r) => !value.interests.some((i) => i.id === r.id)).map((r) => (
                         <Button key={r.id} size="sm" variant="outline" onClick={() => update({ interests: [...value.interests, r] })}>+ {r.name}</Button>

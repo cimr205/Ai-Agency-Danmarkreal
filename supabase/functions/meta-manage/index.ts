@@ -63,7 +63,12 @@ Deno.serve(withSentry("meta-manage", async (req) => {
     const id = chosen.account_id as string;
     const currency = chosen.currency as string | null;
     let result: unknown;
-    if (action === "list") result = { rows: await listObjects(graph, id, currency, input.level, input.datePreset) };
+    if (action === "billing") {
+      // Meta reports money in the currency's minor unit.
+      const bill = await graph(`act_${id}?fields=balance`) as { balance?: string };
+      result = { outstanding: bill.balance == null ? null : Number(bill.balance) / 100 };
+    }
+    else if (action === "list") result = { rows: await listObjects(graph, id, currency, input.level, input.datePreset) };
     else if (action === "report") result = { rows: await breakdownReport(graph, id, input.breakdown, input.datePreset) };
     else if (action === "preview") result = await previewAd(graph, id, input.objectId, input.format);
     else if (action === "update") result = await updateObject(graph, id, currency, input.objectId, (input.change ?? {}) as Record<string, unknown>);

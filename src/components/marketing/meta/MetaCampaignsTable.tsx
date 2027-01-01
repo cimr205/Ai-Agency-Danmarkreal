@@ -2,19 +2,27 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, TrendingUp, TrendingDown, Minus, Megaphone, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { useMetaCampaigns, useCampaignAttribution } from "@/hooks/api/useMetaAdsData";
-import { useCurrency } from "@/contexts/CurrencyContext";
 
 export function MetaCampaignsTable({ compact }: { compact?: boolean }) {
-  const { t } = useI18n();
-  const { format: formatCurrency } = useCurrency();
+  const { t, locale } = useI18n();
+  const money = (value: number, currency: string | null) =>
+    new Intl.NumberFormat(locale, currency ? { style: 'currency', currency } : { maximumFractionDigits: 2 }).format(value);
+  // Meta sends identifiers; an unknown one is shown readably instead of as a missing key.
+  const label = (group: string, value: string | null) => {
+    if (!value) return '—';
+    const key = `metaAds.${group}.${value}`;
+    const text = t(key);
+    return text === key ? value.toLowerCase().replace(/_/g, ' ') : text;
+  };
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const { data: campaigns = [], isLoading } = useMetaCampaigns();
+  const { data: campaigns = [], isLoading, isError, refetch } = useMetaCampaigns();
   const { data: attribution } = useCampaignAttribution();
 
   const filtered = useMemo(() => campaigns.filter((c) => {
@@ -75,6 +83,13 @@ export function MetaCampaignsTable({ compact }: { compact?: boolean }) {
                     <Loader2 className="h-5 w-5 animate-spin text-muted-foreground mx-auto" />
                   </TableCell>
                 </TableRow>
+              ) : isError ? (
+                <TableRow>
+                  <TableCell colSpan={compact ? 9 : 12} className="text-center py-12">
+                    <p className="text-sm text-destructive mb-2">{t('metaAds.campaignsLoadFailed')}</p>
+                    <Button size="sm" variant="outline" onClick={() => void refetch()}>{t('metaAds.retry')}</Button>
+                  </TableCell>
+                </TableRow>
               ) : filtered.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={compact ? 9 : 12} className="text-center py-12">
@@ -95,16 +110,16 @@ export function MetaCampaignsTable({ compact }: { compact?: boolean }) {
                   <TableRow key={c.id}>
                     <TableCell className="text-sm font-medium">{c.name}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-xs capitalize">{(c.effectiveStatus ?? c.status ?? '—').toLowerCase()}</Badge>
+                      <Badge variant="outline" className="text-xs">{label('campaignStatus', c.effectiveStatus ?? c.status)}</Badge>
                     </TableCell>
-                    {!compact && <TableCell className="text-sm text-muted-foreground">{c.objective ?? '—'}</TableCell>}
-                    <TableCell className="text-sm text-right">{formatCurrency(c.spend)}</TableCell>
+                    {!compact && <TableCell className="text-sm text-muted-foreground">{label('objectives', c.objective)}</TableCell>}
+                    <TableCell className="text-sm text-right">{money(c.spend, c.currency)}</TableCell>
                     <TableCell className="text-sm text-right">{c.ctr.toFixed(2)}%</TableCell>
-                    <TableCell className="text-sm text-right">{formatCurrency(c.cpc)}</TableCell>
+                    <TableCell className="text-sm text-right">{money(c.cpc, c.currency)}</TableCell>
                     <TableCell className="text-sm text-right">{c.conversions}</TableCell>
                     {!compact && <TableCell className="text-sm text-right text-muted-foreground">{attr?.leads ?? 0}</TableCell>}
                     {!compact && <TableCell className="text-sm text-right text-muted-foreground">{attr?.won ?? 0}</TableCell>}
-                    <TableCell className="text-sm text-right">{attr && attr.revenue > 0 ? formatCurrency(attr.revenue) : <span className="text-muted-foreground">—</span>}</TableCell>
+                    <TableCell className="text-sm text-right">{attr && attr.revenue > 0 ? money(attr.revenue, 'DKK') : <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="text-sm text-right">{roas !== null ? `${roas.toFixed(1)}x` : <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell className="text-center">
                       {c.trend === 'up' ? <TrendingUp className="h-3.5 w-3.5 text-emerald-500 mx-auto" /> :
