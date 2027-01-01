@@ -98,6 +98,15 @@ export async function breakdownReport(graph: Graph, accountId: string, breakdown
   }));
 }
 
+/** One row per day plus Meta's own total for the period; reach cannot be summed from days. */
+export async function dailyInsights(graph: Graph, accountId: string, presetInput: unknown) {
+  const preset = oneOf(DATE_PRESETS, presetInput, "date range");
+  const path = (extra: Record<string, string>) =>
+    `${account(accountId)}/insights?${query({ level: "account", date_preset: preset, fields: METRICS, ...extra })}`;
+  const [days, total] = await Promise.all([all(graph, path({ time_increment: "1" })), all(graph, path({}))]);
+  return { days: days.map((row) => ({ date: String(row.date_start ?? ""), ...metrics(row) })), total: metrics(total[0]) };
+}
+
 export async function owned(graph: Graph, accountId: string, objectId: unknown): Promise<string> {
   if (typeof objectId !== "string" || !/^\d{1,30}$/.test(objectId)) throw new ManageInputError("Unknown object");
   const found = await graph(`${objectId}?fields=account_id`);

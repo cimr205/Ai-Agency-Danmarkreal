@@ -5611,6 +5611,18 @@
       "activateText": "Meta kan begynde at bruge penge på den.",
       "delete": "Slet",
       "deleteText": "Den slettes hos Meta og kan ikke gendannes."
+    },
+    "connections": "Forbindelser",
+    "writeCopy": "Skriv annoncetekst",
+    "report": "Rapport",
+    "noFigures": "Ingen tal for perioden",
+    "noAd": "Der er ingen annonce at vise endnu",
+    "tiles": {
+      "spend": "Brugt",
+      "reach": "Rækkevidde",
+      "ctr": "Klikrate",
+      "leads": "Leads",
+      "cpl": "Pr. lead"
     }
   },
   "tiktok": {

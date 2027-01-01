@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +13,8 @@ import { invokeFunction } from "@/lib/functions";
 import { showError } from "@/lib/showError";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/hooks/useAuth";
+import { cn } from "@/lib/utils";
+import { MetaDailyChart } from "./MetaDailyChart";
 import { AdSetTargetingDialog } from "./AdSetTargetingDialog";
 import { useCampaignAttribution, useMetaCampaigns } from "@/hooks/api/useMetaAdsData";
 
@@ -27,6 +28,15 @@ type Row = {
 type Segment = Pick<Row, "spend" | "impressions" | "reach" | "clicks" | "ctr" | "cpc" | "leads" | "purchases"> & { segment: string };
 type Account = { account_id: string; account_name: string | null; currency: string | null };
 type Confirm = { row: Row; kind: "activate" | "delete" };
+type Figures = Pick<Row, "spend" | "reach" | "ctr" | "leads">;
+type Daily = { days: (Figures & { date: string })[]; total: Figures };
+export type MetaTool = "connections" | "copy" | "media";
+
+const TILES = ["spend", "reach", "ctr", "leads", "cpl"] as const;
+type Metric = typeof TILES[number];
+/** null when there is nothing to divide by, which is not the same as zero. */
+const figure = (f: Figures, m: Metric): number | null => (m === "cpl" ? (f.leads > 0 ? f.spend / f.leads : null) : f[m]);
+const pill = "h-9 w-auto gap-2 rounded-[12px] border-[#0A0A0A]/10 bg-white px-3 text-[13px] font-semibold text-[#0A0A0A]";
 
 const PRESETS = ["today", "yesterday", "last_7d", "last_14d", "last_30d", "last_90d", "this_month", "last_month", "maximum"];
 const BREAKDOWNS = ["age", "gender", "country", "publisher_platform", "platform_position", "impression_device"];
@@ -47,12 +57,15 @@ function download(name: string, rows: (string | number | null)[][]) {
   URL.revokeObjectURL(url);
 }
 
-export function MetaAdsManager({ initialLevel = "campaign", report = false }: { initialLevel?: Level; report?: boolean }) {
+export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onTool: (tool: MetaTool) => void }) {
   const { t, locale } = useI18n();
   const { profile } = useAuth();
   const queryClient = useQueryClient();
   const [accountId, setAccountId] = useState("");
-  const [level, setLevel] = useState<Level>(initialLevel);
+  const [level, setLevel] = useState<Level>("campaign");
+  const [report, setReport] = useState(false);
+  const [metric, setMetric] = useState<Metric>("leads");
+  const [selected, setSelected] = useState("");
   const [parent, setParent] = useState<{ level: Level; id: string; name: string } | null>(null);
   const [preset, setPreset] = useState("last_30d");
   const [breakdown, setBreakdown] = useState("age");
@@ -85,6 +98,24 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
     queryKey: ["meta-preview", preview?.row.id, preview?.format],
     enabled: !!preview && enabled,
     queryFn: () => manage<{ url: string | null }>({ action: "preview", accountId: account!.account_id, objectId: preview!.row.id, format: preview!.format }),
+  });
+
+  const daily = useQuery({
+    queryKey: ["meta-manage", account?.account_id, "daily", preset],
+    enabled,
+    queryFn: () => manage<Daily>({ action: "daily", accountId: account!.account_id, datePreset: preset }),
+  });
+  // The ads behind the preview: Meta renders the selected one itself.
+  const ads = useQuery({
+    queryKey: ["meta-manage", account?.account_id, "ad", preset],
+    enabled,
+    queryFn: () => manage<{ rows: Row[] }>({ action: "list", accountId: account!.account_id, level: "ad", datePreset: preset }),
+  });
+  const shownAd = (ads.data?.rows ?? []).find((a) => !selected || a.id === selected || a.campaignId === selected || a.adSetId === selected);
+  const inline = useQuery({
+    queryKey: ["meta-preview", shownAd?.id, FORMATS[1]],
+    enabled: enabled && !!shownAd,
+    queryFn: () => manage<{ url: string | null }>({ action: "preview", accountId: account!.account_id, objectId: shownAd!.id, format: FORMATS[1] }),
   });
 
   const write = useMutation({
@@ -133,52 +164,104 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
     write.mutate({ action: "update", objectId: editing.row.id, change });
   };
 
-  if (accounts.isLoading) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground mx-auto" />;
-  if (accounts.isError) return <p className="text-sm text-destructive">{t("metaManager.loadFailed")}</p>;
-  if (!enabled) return <p className="text-sm text-muted-foreground">{t("metaManager.notConnected")}</p>;
-
   const query = report ? segments : rows;
   const columns = report ? 9 : 12 + (level === "campaign" ? 2 : 0);
+  const format = (m: Metric, v: number | null) => v === null ? "—"
+    : m === "spend" || m === "cpl" ? money(v) : m === "ctr" ? `${v.toFixed(1)} %` : count(v);
+  const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale, { day: "numeric", month: "short" });
+  const days = daily.data?.days ?? [];
+  const openLevel = (l: Level) => { setReport(false); setLevel(l); setParent(null); setSelected(""); };
+  const tab = (on: boolean) => cn("rounded-full px-4 py-1.5 text-[13px] font-medium", on && "bg-[#0A0A0A] text-white");
 
   return (
-    <Card className="border border-border/60 shadow-none">
-      <CardHeader className="pb-3 space-y-3">
+    <div className="-mx-4 -my-6 min-h-full bg-cal-app-bg p-2 font-cal text-[#0A0A0A] sm:-mx-8 sm:-my-8" style={{ fontFeatureSettings: '"tnum"' }}>
+      <header className="rounded-[28px] p-4" style={{ background: "var(--cal-panel-gradient)" }}>
         <div className="flex flex-wrap items-center gap-2">
-          {!report && (["campaign", "adset", "ad"] as const).map((l) => (
-            <Button key={l} size="sm" variant={l === level ? "default" : "outline"} onClick={() => { setLevel(l); setParent(null); }}>
-              {t(`metaManager.level.${l}`)}
-            </Button>
-          ))}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Select value={account!.account_id} onValueChange={(v) => { setAccountId(v); setParent(null); }}>
-              <SelectTrigger className="h-8 w-44 text-sm" aria-label={t("metaManager.account")}><SelectValue /></SelectTrigger>
-              <SelectContent>{list.map((a) => <SelectItem key={a.account_id} value={a.account_id}>{a.account_name || a.account_id}</SelectItem>)}</SelectContent>
-            </Select>
-            {report && (
-              <Select value={breakdown} onValueChange={setBreakdown}>
-                <SelectTrigger className="h-8 w-40 text-sm" aria-label={t("metaManager.breakdown")}><SelectValue /></SelectTrigger>
-                <SelectContent>{BREAKDOWNS.map((b) => <SelectItem key={b} value={b}>{t(`metaManager.breakdowns.${b}`)}</SelectItem>)}</SelectContent>
+          <h1 className="mr-auto text-[24px] font-bold tracking-[-0.02em]">Meta Ads</h1>
+          {enabled && (
+            <>
+              <Select value={account!.account_id} onValueChange={(v) => { setAccountId(v); setParent(null); setSelected(""); }}>
+                <SelectTrigger className={pill} aria-label={t("metaManager.account")}><SelectValue /></SelectTrigger>
+                <SelectContent>{list.map((a) => <SelectItem key={a.account_id} value={a.account_id}>{a.account_name || a.account_id}{a.currency ? ` · ${a.currency}` : ""}</SelectItem>)}</SelectContent>
               </Select>
-            )}
-            <Select value={preset} onValueChange={setPreset}>
-              <SelectTrigger className="h-8 w-36 text-sm" aria-label={t("metaManager.period")}><SelectValue /></SelectTrigger>
-              <SelectContent>{PRESETS.map((p) => <SelectItem key={p} value={p}>{t(`metaManager.presets.${p}`)}</SelectItem>)}</SelectContent>
-            </Select>
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={exportCsv} disabled={!query.data?.rows.length}>
-              <Download className="h-3.5 w-3.5" /> CSV
-            </Button>
-          </div>
+              <Select value={preset} onValueChange={setPreset}>
+                <SelectTrigger className={pill} aria-label={t("metaManager.period")}><SelectValue /></SelectTrigger>
+                <SelectContent>{PRESETS.map((p) => <SelectItem key={p} value={p}>{t(`metaManager.presets.${p}`)}</SelectItem>)}</SelectContent>
+              </Select>
+            </>
+          )}
+          <Button variant="outline" className={pill} onClick={() => onTool("connections")}>{t("metaManager.connections")}</Button>
+          <Button variant="outline" className={pill} onClick={() => onTool("copy")}>{t("metaManager.writeCopy")}</Button>
+          <Button variant="outline" className={pill} onClick={() => onTool("media")}>{t("pages.meta.aiMedia")}</Button>
+          <Button className={cn(pill, "bg-[#0A0A0A] text-white hover:bg-[#0A0A0A]/90")} onClick={onCreate}>+ {t("pages.meta.createCampaign")}</Button>
         </div>
-        {!report && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Input className="h-8 w-56 text-sm" placeholder={t("metaManager.search")} value={search} onChange={(e) => setSearch(e.target.value)} />
-            {parent && (
-              <Badge variant="outline" className="cursor-pointer" onClick={() => setParent(null)}>{parent.name} ×</Badge>
-            )}
+        {enabled && (
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {TILES.map((m) => (
+              <button key={m} type="button" aria-pressed={metric === m} onClick={() => setMetric(m)}
+                className={cn("rounded-[16px] px-3 py-2.5 text-left", metric === m ? "bg-white text-[#6A5AE0]" : "bg-white/45")}>
+                <span className="block text-[12px]">{t(`metaManager.tiles.${m}`)}</span>
+                <span className="block truncate text-[22px] font-bold tracking-[-0.02em]">{daily.data ? format(m, figure(daily.data.total, m)) : "—"}</span>
+              </button>
+            ))}
           </div>
         )}
-      </CardHeader>
-      <CardContent className="p-0 overflow-x-auto">
+      </header>
+
+      {!enabled ? (
+        <div className="mt-2 rounded-[22px] bg-white px-4 py-10 text-center">
+          {accounts.isLoading ? <Loader2 className="mx-auto h-5 w-5 animate-spin" />
+            : accounts.isError ? <p role="alert">{t("metaManager.loadFailed")}</p>
+            : (
+              <>
+                <p>{t("metaManager.notConnected")}</p>
+                <Button className={cn(pill, "mt-4")} variant="outline" onClick={() => onTool("connections")}>{t("metaManager.connections")}</Button>
+              </>
+            )}
+        </div>
+      ) : (
+        <>
+          <div className="mt-2 grid gap-2 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <section className="min-w-0 rounded-[22px] bg-white p-4">
+              <h2 className="text-[14px] font-semibold">{t(`metaManager.tiles.${metric}`)}</h2>
+              {daily.isLoading ? <Loader2 className="mx-auto my-16 h-5 w-5 animate-spin" />
+                : daily.isError ? <p role="alert" className="py-16 text-center text-[#6B6B70]">{t("metaManager.loadFailed")}</p>
+                : !days.length ? <p className="py-16 text-center text-[#6B6B70]">{t("metaManager.noFigures")}</p>
+                : <MetaDailyChart days={days.map((d) => d.date)} values={days.map((d) => figure(d, metric))}
+                    format={(v) => format(metric, v)} dayLabel={dayLabel} label={t(`metaManager.tiles.${metric}`)} />}
+            </section>
+            <section className="rounded-[22px] bg-white p-4">
+              <h2 className="truncate text-[14px] font-semibold">{shownAd?.name ?? t("metaManager.preview")}</h2>
+              {ads.isLoading || (shownAd && inline.isLoading) ? <Loader2 className="mx-auto my-16 h-5 w-5 animate-spin" />
+                : inline.data?.url ? <iframe title={t("metaManager.preview")} src={inline.data.url} sandbox="allow-scripts allow-same-origin allow-popups" className="mt-2 h-[380px] w-full" />
+                : <p className="py-16 text-center text-[#6B6B70]">{t("metaManager.noAd")}</p>}
+            </section>
+          </div>
+
+          <section className="mt-2 rounded-[22px] bg-white py-2">
+            <div className="flex flex-wrap items-center gap-1 border-b border-[#ECECEF] px-3 pb-2">
+              {(["campaign", "adset", "ad"] as const).map((l) => (
+                <button key={l} type="button" aria-pressed={!report && level === l} className={tab(!report && level === l)} onClick={() => openLevel(l)}>
+                  {t(`metaManager.level.${l}`)}
+                </button>
+              ))}
+              <button type="button" aria-pressed={report} className={tab(report)} onClick={() => setReport(true)}>{t("metaManager.report")}</button>
+              {parent && !report && <Badge variant="outline" className="cursor-pointer" onClick={() => setParent(null)}>{parent.name} ×</Badge>}
+              <div className="ml-auto flex items-center gap-2">
+                {report ? (
+                  <Select value={breakdown} onValueChange={setBreakdown}>
+                    <SelectTrigger className="h-8 w-40 rounded-full text-[13px]" aria-label={t("metaManager.breakdown")}><SelectValue /></SelectTrigger>
+                    <SelectContent>{BREAKDOWNS.map((b) => <SelectItem key={b} value={b}>{t(`metaManager.breakdowns.${b}`)}</SelectItem>)}</SelectContent>
+                  </Select>
+                ) : (
+                  <Input className="h-8 w-44 rounded-full text-[13px]" placeholder={t("metaManager.search")} value={search} onChange={(e) => setSearch(e.target.value)} />
+                )}
+                <Button size="sm" variant="outline" className="gap-1.5 rounded-full" onClick={exportCsv} disabled={!query.data?.rows.length}>
+                  <Download className="h-3.5 w-3.5" /> CSV
+                </Button>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
@@ -221,7 +304,7 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
               ))
             ) : (
               shown.map((r) => (
-                <TableRow key={r.id}>
+                <TableRow key={r.id} onClick={() => setSelected(r.id)} className={cn("cursor-pointer", selected === r.id && "bg-[#F4F2FE]")}>
                   <TableCell>
                     <Switch
                       checked={r.status === "ACTIVE"}
@@ -268,7 +351,10 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
             )}
           </TableBody>
         </Table>
-      </CardContent>
+            </div>
+          </section>
+        </>
+      )}
 
       <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
         <DialogContent>
@@ -329,6 +415,6 @@ export function MetaAdsManager({ initialLevel = "campaign", report = false }: { 
         </DialogContent>
       </Dialog>
       {targeting && <AdSetTargetingDialog accountId={account!.account_id} adSet={targeting} onClose={() => setTargeting(null)} />}
-    </Card>
+    </div>
   );
 }

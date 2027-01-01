@@ -5611,6 +5611,18 @@
       "activateText": "Meta kann anfangen, Geld dafür auszugeben.",
       "delete": "Löschen",
       "deleteText": "Sie wird bei Meta gelöscht und kann nicht wiederhergestellt werden."
+    },
+    "connections": "Verbindungen",
+    "writeCopy": "Anzeigentext schreiben",
+    "report": "Bericht",
+    "noFigures": "Keine Zahlen für diesen Zeitraum",
+    "noAd": "Es gibt noch keine Anzeige",
+    "tiles": {
+      "spend": "Ausgegeben",
+      "reach": "Reichweite",
+      "ctr": "Klickrate",
+      "leads": "Leads",
+      "cpl": "Pro Lead"
     }
   },
   "tiktok": {
