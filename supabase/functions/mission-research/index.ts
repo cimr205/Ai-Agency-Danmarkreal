@@ -8,6 +8,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import type { MissionRow } from "../_shared/missionResearch.ts";
 import { runMissionResearch } from "../_shared/missionResearchRunner.ts";
 import { companyLookupDeps } from "../_shared/companyLookupCache.ts";
+import { isSchedulerToken } from "../_shared/schedulerAuth.ts";
 import { withLease } from "../../../growth-os/conductor/lease.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -32,8 +33,7 @@ Deno.serve(withSentry("mission-research", async (req) => {
   });
 
   if (body.action === "drain") {
-    const secret = Deno.env.get("WORKFLOW_DRAIN_SECRET");
-    if (!secret || token !== secret) return json({ error: "Internal scheduler secret required" }, 403);
+    if (!(await isSchedulerToken(token, () => db))) return json({ error: "Internal scheduler secret required" }, 403);
     const limit = typeof body.limit === "number" ? Math.min(10, Math.max(1, body.limit)) : 3;
     // Missions past their deadline end first, with their honest partial result.
     const { data: ended } = await db.rpc("evaluate_growth_missions", {});

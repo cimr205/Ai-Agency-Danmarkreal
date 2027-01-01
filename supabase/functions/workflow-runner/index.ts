@@ -9,11 +9,14 @@ import { budgetedFetch } from "../_shared/aiBudget.ts";
 import { drainDurableQueue } from "./worker.ts";
 import { safeFetch } from "../_shared/safeFetch.ts";
 import { requireActiveCompany } from "../_shared/subscriptionGate.ts";
+import { isSchedulerToken } from "../_shared/schedulerAuth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+
+const serviceClient = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
 Deno.serve(withSentry("workflow-runner", async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -24,9 +27,16 @@ Deno.serve(withSentry("workflow-runner", async (req) => {
     const token = authHeader.replace(/^Bearer\s+/i, "");
     const body = await req.json() as Record<string, unknown>;
     if (body.action === "drain") {
-      if (!Deno.env.get("WORKFLOW_DRAIN_SECRET") || token !== Deno.env.get("WORKFLOW_DRAIN_SECRET")) return json({ error: "Internal scheduler secret required" }, 403);
+      if (!(await isSchedulerToken(token, serviceClient))) return json({ error: "Internal scheduler secret required" }, 403);
       const workerId = typeof body.worker_id === "string" && body.worker_id.trim() ? body.worker_id : crypto.randomUUID();
       return json(await drainDurableQueue(workerId, typeof body.limit === "number" ? body.limit : 10));
+    }
+    // Read by the GitHub scheduler, so a database job that stops working turns a run red.
+    if (body.action === "scheduler-health") {
+      if (!Deno.env.get("WORKFLOW_DRAIN_SECRET") || token !== Deno.env.get("WORKFLOW_DRAIN_SECRET")) return json({ error: "Internal scheduler secret required" }, 403);
+      const { data, error } = await serviceClient().rpc("scheduler_health");
+      if (error) return json({ error: "health_unavailable" }, 500);
+      return json(data, (data as { healthy?: boolean })?.healthy ? 200 : 503);
     }
     if (body.action === "campaign-email") {
       if (!Deno.env.get("WORKFLOW_DRAIN_SECRET") || token !== Deno.env.get("WORKFLOW_DRAIN_SECRET")) return json({ error: "Internal scheduler secret required" }, 403);

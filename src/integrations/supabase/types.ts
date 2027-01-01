@@ -14848,6 +14848,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      scheduler_health: { Args: never; Returns: Json }
       seo_autopilot_cron_secret_matches: {
         Args: { candidate: string }
         Returns: boolean
@@ -15092,6 +15093,7 @@ export type Database = {
       }
       user_is_deactivated: { Args: { _user_id: string }; Returns: boolean }
       validate_activation_code: { Args: { _code: string }; Returns: string }
+      verify_scheduler_secret: { Args: { candidate: string }; Returns: boolean }
       void_invoice: {
         Args: {
           p_expected_version?: number

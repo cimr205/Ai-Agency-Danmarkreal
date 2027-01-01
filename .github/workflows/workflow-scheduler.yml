@@ -2,6 +2,7 @@ name: Workflow scheduler
 
 on:
   schedule:
+    # GitHub starts this hours late. Only jobs that can wait are timed here.
     - cron: '*/5 * * * *'
   workflow_dispatch:
 
@@ -11,6 +12,8 @@ concurrency:
 
 jobs:
   drain:
+    # Timed by pg_cron in the database; here for manual recovery only.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -34,6 +37,25 @@ jobs:
             echo "Workflow drain attempt $attempt failed" >&2
           done
           exit 1
+
+  scheduler-health:
+    # Fails when a database-timed job has not succeeded lately.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check database scheduler
+        env:
+          WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
+        run: |
+          PROJECT_REF=$(bash scripts/supabase-project-ref.sh)
+          test -n "$WORKFLOW_DRAIN_SECRET"
+          curl --fail-with-body --silent --show-error \
+            --connect-timeout 10 --max-time 60 \
+            -H "Authorization: Bearer $WORKFLOW_DRAIN_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{"action":"scheduler-health"}' \
+            "https://${PROJECT_REF}.supabase.co/functions/v1/workflow-runner"
 
   campaign-email:
     # Sends queued bulk e-mail through workflow-runner. Off until the owner sets
@@ -60,6 +82,8 @@ jobs:
   mission-research:
     # Advances active lead missions (deadline check + one research step each).
     # The URL is derived from project_id, so a missing setup fails visibly.
+    # Timed by pg_cron in the database; here for manual recovery only.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -80,6 +104,8 @@ jobs:
   meta-sync:
     # Refreshes Meta campaigns, figures and lead-form submissions. The function
     # skips workspaces that were tried within the last hour.
+    # Timed by pg_cron in the database; here for manual recovery only.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:

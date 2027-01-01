@@ -86,10 +86,11 @@ switching it on sends everything already waiting.
 
 ### Background schedule (owner decision)
 
-All periodic work is started by GitHub Actions cron. GitHub delays such runs under load and
-**disables the schedules of a public repository after 60 days without activity**; then queued
-work silently stops. Moving the triggers to Supabase `pg_cron` or another external scheduler is
-an open decision. Until then, check the Actions tab for a "scheduled workflows disabled" notice.
+Time-critical periodic work is started by `pg_cron` in the database; see
+[workflow-scheduler.md](workflow-scheduler.md). Social status, Gmail watches, campaign mail and the
+scheduler health check still run on GitHub cron, which delays runs by hours and **disables the
+schedules of a public repository after 60 days without activity**. Check the Actions tab for a
+"scheduled workflows disabled" notice.
 
 ### Retention of operational logs (owner decides the period)
 
