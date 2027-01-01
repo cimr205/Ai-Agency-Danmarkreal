@@ -7466,6 +7466,122 @@ export type Database = {
           },
         ]
       }
+      meta_capi_outbox: {
+        Row: {
+          attempts: number
+          company_id: string
+          event_name: string
+          id: string
+          last_error: string | null
+          lead_id: string
+          lease_owner: string | null
+          lease_until: string | null
+          meta_lead_id: string
+          next_attempt_at: string
+          occurred_at: string
+          sent_at: string | null
+          status: string
+          trace_id: string | null
+        }
+        Insert: {
+          attempts?: number
+          company_id: string
+          event_name: string
+          id?: string
+          last_error?: string | null
+          lead_id: string
+          lease_owner?: string | null
+          lease_until?: string | null
+          meta_lead_id: string
+          next_attempt_at?: string
+          occurred_at?: string
+          sent_at?: string | null
+          status?: string
+          trace_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          company_id?: string
+          event_name?: string
+          id?: string
+          last_error?: string | null
+          lead_id?: string
+          lease_owner?: string | null
+          lease_until?: string | null
+          meta_lead_id?: string
+          next_attempt_at?: string
+          occurred_at?: string
+          sent_at?: string | null
+          status?: string
+          trace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_capi_outbox_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meta_capi_outbox_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meta_capi_settings: {
+        Row: {
+          company_id: string
+          consent_at: string
+          consent_by: string
+          consent_version: string
+          dataset_id: string
+          enabled: boolean
+          last_sent_at: string | null
+          paused_reason: string | null
+          token_ciphertext: string
+          token_iv: string
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          consent_at?: string
+          consent_by: string
+          consent_version: string
+          dataset_id: string
+          enabled?: boolean
+          last_sent_at?: string | null
+          paused_reason?: string | null
+          token_ciphertext: string
+          token_iv: string
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          consent_at?: string
+          consent_by?: string
+          consent_version?: string
+          dataset_id?: string
+          enabled?: boolean
+          last_sent_at?: string | null
+          paused_reason?: string | null
+          token_ciphertext?: string
+          token_iv?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_capi_settings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       meta_connections: {
         Row: {
           access_token: string | null
@@ -14204,6 +14320,56 @@ export type Database = {
           ends_at: string
           starts_at: string
         }[]
+      }
+      meta_capi_checkout: {
+        Args: { p_id: string; p_worker: string }
+        Returns: {
+          dataset_id: string
+          token_ciphertext: string
+          token_iv: string
+        }[]
+      }
+      meta_capi_claim: {
+        Args: { p_limit?: number; p_worker: string }
+        Returns: {
+          email: string
+          event_name: string
+          id: string
+          meta_lead_id: string
+          occurred_at: string
+          phone: string
+        }[]
+      }
+      meta_capi_configure: {
+        Args: {
+          p_company_id: string
+          p_consent_version: string
+          p_dataset_id: string
+          p_enabled: boolean
+          p_token_ciphertext: string
+          p_token_iv: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      meta_capi_enqueue: {
+        Args: { p_company_id: string; p_contact_id: string; p_event: string }
+        Returns: undefined
+      }
+      meta_capi_finish: {
+        Args: {
+          p_error?: string
+          p_id: string
+          p_outcome: string
+          p_token_iv?: string
+          p_trace?: string
+          p_worker: string
+        }
+        Returns: undefined
+      }
+      meta_capi_lead_for: {
+        Args: { p_company_id: string; p_customer_id: string; p_deal_id: string }
+        Returns: string
       }
       mission_is_admin: { Args: { _user: string }; Returns: boolean }
       mission_progress_apply: {
