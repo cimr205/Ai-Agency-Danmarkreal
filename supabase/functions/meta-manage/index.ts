@@ -3,7 +3,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { isCompanyManager } from "../_shared/roles.ts";
 import {
-  breakdownReport, copyObject, deleteObject, type Graph, listObjects, ManageInputError, previewAd, updateObject,
+  breakdownReport, copyObject, dailyInsights, deleteObject, type Graph, listObjects, ManageInputError, previewAd, updateObject,
 } from "../_shared/metaManage.ts";
 import { getTargeting, listAudiences, searchInterests, updateTargeting } from "../_shared/metaTargeting.ts";
 
@@ -64,6 +64,7 @@ Deno.serve(withSentry("meta-manage", async (req) => {
     const currency = chosen.currency as string | null;
     let result: unknown;
     if (action === "list") result = { rows: await listObjects(graph, id, currency, input.level, input.datePreset) };
+    else if (action === "daily") result = await dailyInsights(graph, id, input.datePreset);
     else if (action === "report") result = { rows: await breakdownReport(graph, id, input.breakdown, input.datePreset) };
     else if (action === "preview") result = await previewAd(graph, id, input.objectId, input.format);
     else if (action === "update") result = await updateObject(graph, id, currency, input.objectId, (input.change ?? {}) as Record<string, unknown>);

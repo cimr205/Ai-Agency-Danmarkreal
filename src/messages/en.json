@@ -5611,6 +5611,18 @@
       "activateText": "Meta can start spending money on it.",
       "delete": "Delete",
       "deleteText": "It is deleted at Meta and cannot be restored."
+    },
+    "connections": "Connections",
+    "writeCopy": "Write ad copy",
+    "report": "Report",
+    "noFigures": "No figures for this period",
+    "noAd": "There is no ad to show yet",
+    "tiles": {
+      "spend": "Spent",
+      "reach": "Reach",
+      "ctr": "Click rate",
+      "leads": "Leads",
+      "cpl": "Per lead"
     }
   },
   "tiktok": {

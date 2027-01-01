@@ -2,6 +2,7 @@ import { withSentry } from "../_shared/sentry.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.91.0";
 import { AI_BUDGET_HEADER, AI_BUDGET_MESSAGE, budgetedFetch } from "../_shared/aiBudget.ts";
+import { getCompanyAI, AI_NOT_CONNECTED_MESSAGE } from "../_shared/aiConnection.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -53,17 +54,21 @@ serve(withSentry("chat", async (req) => {
     }
 
     const { messages } = await req.json();
-    const LOVABLE_API_KEY = (Deno.env.get("AI_GATEWAY_API_KEY") ?? Deno.env.get("LOVABLE_API_KEY"));
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    const ai = await getCompanyAI(supabase, profile.company_id);
+    if (!ai) {
+      return new Response(JSON.stringify({ error: AI_NOT_CONNECTED_MESSAGE }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
-    const response = await budgetedFetch(supabase, profile.company_id, "chat")((Deno.env.get("AI_GATEWAY_URL") ?? "https://ai.gateway.lovable.dev/v1/chat/completions"), {
+    const response = await budgetedFetch(supabase, profile.company_id, "chat")(ai.url, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        Authorization: `Bearer ${ai.apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "llama3.2:3b",
+        model: ai.model, models: ai.models,
         messages: [
           {
             role: "system",
