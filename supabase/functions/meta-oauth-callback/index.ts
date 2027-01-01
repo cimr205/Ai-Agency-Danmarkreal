@@ -72,9 +72,12 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
     const me = await graph('me?fields=id,name', accessToken)
     // Someone who granted only Page permissions can still receive leads.
     let accounts: { data?: Record<string, unknown>[] } = {}
+    let accountsFailed = false
+    let pagesError = false
     try {
       accounts = await graph('me/adaccounts?fields=id,name,account_id,account_status,currency,business{id,name}&limit=100', accessToken)
     } catch (cause) {
+      accountsFailed = true
       console.error('Meta ad accounts could not be read', cause instanceof Error ? cause.message : String(cause))
     }
     const encrypted = await encryptMetaToken(accessToken)
@@ -127,10 +130,11 @@ Deno.serve(withSentry("meta-oauth-callback", async (req) => {
       pageResult = await connectPages(deps, connection.id, pages, encryptMetaToken)
       if (grantedScopes.includes('pages_manage_engagement')) await subscribeComments(deps, pages)
     } catch (cause) {
+      pagesError = true
       console.error('Meta pages could not be connected', cause instanceof Error ? cause.message : String(cause))
     }
     return json({
-      success: true, status: 'connected', ad_accounts_count: accountRows.length,
+      success: true, status: 'connected', ad_accounts_count: accountRows.length, accounts_failed: accountsFailed, pages_error: pagesError,
       pages_connected: pageResult.connected, pages_failed: pageResult.failed, pages_taken: pageResult.taken,
     })
   } catch (cause) {

@@ -175,8 +175,6 @@ serve(withSentry("ai-generate", async (req) => {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const imageData = `data:${mediaType};base64,${base64Data}`;
-
     // Upload image to storage
     const binaryData = Uint8Array.from(atob(base64Data), c => c.charCodeAt(0));
     const filePath = `${profile.company_id}/${genId}.png`;
@@ -190,16 +188,17 @@ serve(withSentry("ai-generate", async (req) => {
 
     if (uploadError) {
       console.error("Upload error:", uploadError);
+      // Without a stored file there is no https address, which publishing needs.
       await adminClient.from("ai_generations").update({
-        status: "completed",
-        output_url: imageData,
+        status: "failed",
+        error_message: "The image could not be stored",
         completed_at: new Date().toISOString(),
         duration_ms: Date.now() - startTime,
       }).eq("id", genId);
 
-      return new Response(JSON.stringify({
-        id: genId, status: "completed", output_url: imageData,
-      }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ error: "The image could not be stored. Try again." }), {
+        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     const { data: publicUrlData } = adminClient.storage
