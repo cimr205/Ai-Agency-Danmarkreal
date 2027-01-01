@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -21,6 +21,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { getErrorMessage } from '@/lib/errors';
 import { useI18n } from '@/lib/i18n';
+import { refreshMetaData } from '@/hooks/api/useMetaAdsData';
 
 type WizardMode = "simple" | "advanced" | "ai";
 type BudgetLevel = "campaign" | "adset";
@@ -45,10 +46,10 @@ type AdVariant = {
 };
 
 const aspectRatioOptions: { value: AspectRatio; label: string; desc: string }[] = [
-  { value: "1:1", label: "1:1", desc: "Kvadrat" },
-  { value: "9:16", label: "9:16", desc: "Story/Reel" },
-  { value: "16:9", label: "16:9", desc: "Landskab" },
-  { value: "4:5", label: "4:5", desc: "Feed" },
+  { value: "1:1", label: "1:1", desc: "ratioSquare" },
+  { value: "9:16", label: "9:16", desc: "ratioStory" },
+  { value: "16:9", label: "16:9", desc: "ratioLandscape" },
+  { value: "4:5", label: "4:5", desc: "ratioFeed" },
 ];
 
 const aspectRatioClass: Record<AspectRatio, string> = {
@@ -100,18 +101,18 @@ const defaultData: CampaignData = {
 };
 
 const objectives = [
-  { value: "OUTCOME_TRAFFIC", label: "Trafik", desc: "Send folk til din hjemmeside" },
-  { value: "OUTCOME_AWARENESS", label: "Brand Awareness", desc: "Øg kendskabet til dit brand" },
+  { value: "OUTCOME_TRAFFIC", label: "objTraffic", desc: "objTrafficDesc" },
+  { value: "OUTCOME_AWARENESS", label: "objAwareness", desc: "objAwarenessDesc" },
 ];
 
 const ctaOptions = [
-  { value: "LEARN_MORE", label: "Lær mere" },
-  { value: "SHOP_NOW", label: "Shop nu" },
-  { value: "SIGN_UP", label: "Tilmeld dig" },
-  { value: "CONTACT_US", label: "Kontakt os" },
-  { value: "GET_OFFER", label: "Få tilbud" },
-  { value: "BOOK_NOW", label: "Book nu" },
-  { value: "DOWNLOAD", label: "Download" },
+  { value: "LEARN_MORE", label: "ctaLearnMore" },
+  { value: "SHOP_NOW", label: "ctaShopNow" },
+  { value: "SIGN_UP", label: "ctaSignUp" },
+  { value: "CONTACT_US", label: "ctaContactUs" },
+  { value: "GET_OFFER", label: "ctaGetOffer" },
+  { value: "BOOK_NOW", label: "ctaBookNow" },
+  { value: "DOWNLOAD", label: "ctaDownload" },
 ];
 
 interface Props {
@@ -121,7 +122,8 @@ interface Props {
 
 export function CreateCampaignWizard({ open, onOpenChange }: Props) {
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const queryClient = useQueryClient();
   const [mode, setMode] = useState<WizardMode | null>(null);
   const [step, setStep] = useState(0);
   const [data, setData] = useState<CampaignData>({ ...defaultData });
@@ -160,7 +162,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
 
   const addVariant = () => {
     if (variants.length >= 5) {
-      toast({ title: "Maks 5 varianter", description: "Du kan have op til 5 annoncevarianter.", variant: "destructive" });
+      toast({ title: t('campaignWizard.maxVariantsTitle'), description: t('campaignWizard.maxVariantsDesc'), variant: "destructive" });
       return;
     }
     setVariants(prev => [...prev, createVariant(prev.length)]);
@@ -200,25 +202,27 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
     onOpenChange(false);
   };
 
-  const simpleSteps = ["Kampagneinfo", "Annoncer", "Offentliggør"];
-  const advancedSteps = ["Kampagneinfo", "Budget & Tidsplan", "Målgruppe", "Annoncer", "Review & Offentliggør"];
-  const aiSteps = ["Beskriv dit mål", "AI Forslag", "Review & Offentliggør"];
+  const simpleSteps = ["stepInfo", "stepAds", "stepPublish"];
+  const advancedSteps = ["stepInfo", "stepBudget", "stepAudience", "stepAds", "stepReview"];
+  const aiSteps = ["stepDescribe", "stepSuggestion", "stepReview"];
 
   const steps = mode === "simple" ? simpleSteps : mode === "advanced" ? advancedSteps : aiSteps;
   const maxStep = steps.length - 1;
 
   const activeVariant = variants[activeVariantIdx] || variants[0];
 
+  const incompleteVariant = variants.find(v => !v.primaryText.trim() || !v.headline.trim());
+
   const canNext = () => {
     if (mode === "simple") {
       if (step === 0) return data.name.trim().length > 0;
-      if (step === 1) return activeVariant.primaryText.trim().length > 0 && activeVariant.headline.trim().length > 0;
+      if (step === 1) return !incompleteVariant;
     }
     if (mode === "advanced") {
       if (step === 0) return data.name.trim().length > 0;
       if (step === 1) return parseFloat(data.dailyBudget.replace(",", ".")) > 0;
       if (step === 2) return true;
-      if (step === 3) return activeVariant.primaryText.trim().length > 0 && activeVariant.headline.trim().length > 0;
+      if (step === 3) return !incompleteVariant;
     }
     if (mode === "ai") {
       if (step === 0) return data.aiPrompt.trim().length > 0;
@@ -257,7 +261,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
       };
 
       update({
-        name: `AI Campaign – ${new Date().toLocaleDateString('da-DK')}`,
+        name: `${t('campaignWizard.aiCampaignName')} – ${new Date().toLocaleDateString(locale)}`,
       });
       setVariants([variantA, variantB]);
       setActiveVariantIdx(0);
@@ -281,7 +285,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
       });
       if (result?.output_url) {
         updateVariant(activeVariantIdx, { imageUrl: result.output_url, aiGeneratedImage: result.output_url });
-        toast({ title: "Billede genereret!" });
+        toast({ title: t('campaignWizard.imageReady') });
       }
     } catch (err) {
       showError(err, { module: "ai-generate" });
@@ -333,39 +337,30 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
       if (result?.error) {
         const msg = result.detail || result.error;
         if (msg.includes("ikke forbundet") || msg.includes("No connection") || msg.includes("Forbind")) {
-          toast({
-            title: "Meta Ads ikke forbundet",
-            description: "Du skal først forbinde din Meta Ads konto under Overview → 'Forbind Meta Ads' før du kan offentliggøre kampagner.",
-            variant: "destructive",
-          });
+          toast({ title: t('campaignWizard.notConnectedTitle'), description: t('campaignWizard.notConnectedDesc'), variant: "destructive" });
           setPublishing(false);
           return;
         }
         if (msg.includes("Ingen annonce-konto") || msg.includes("No ad account")) {
-          toast({
-            title: "Ingen annonce-konto fundet",
-            description: "Din Meta-konto har ingen annonce-konti tilknyttet. Opret en annonce-konto i Meta Business Manager først.",
-            variant: "destructive",
-          });
+          toast({ title: t('campaignWizard.noAdAccountTitle'), description: t('campaignWizard.noAdAccountDesc'), variant: "destructive" });
           setPublishing(false);
           return;
         }
         throw new Error(msg);
       }
 
+      refreshMetaData(queryClient);
       toast({ title: t('campaignWizard.createdPausedTitle'), description: t('campaignWizard.createdPausedDesc') });
       handleClose();
     } catch (err) {
-      let msg = getErrorMessage(err) || "Ukendt fejl";
-      msg = msg
-        .replace(/Campaign creation failed:\s*/i, "Kampagne kunne ikke oprettes: ")
-        .replace(/Ad Set creation failed:\s*/i, "Annonce-sæt kunne ikke oprettes: ")
-        .replace(/Creative creation failed:\s*/i, "Annonce-kreativ kunne ikke oprettes: ")
-        .replace(/Ad creation failed:\s*/i, "Annonce kunne ikke oprettes: ")
-        .replace(/Unauthorized/i, "Du er ikke logget ind. Log ind igen og prøv.")
-        .replace(/No company found/i, "Din profil er ikke knyttet til en virksomhed.")
-        .replace(/No authorization header/i, "Du er ikke logget ind. Log ind igen og prøv.");
-      toast({ title: "Publicering fejlede", description: msg, variant: "destructive" });
+      const msg = (getErrorMessage(err) || t('campaignWizard.unknownError'))
+        .replace(/Campaign creation failed/i, t('campaignWizard.failCampaign'))
+        .replace(/Ad Set creation failed/i, t('campaignWizard.failAdSet'))
+        .replace(/Creative creation failed/i, t('campaignWizard.failCreative'))
+        .replace(/Ad creation failed/i, t('campaignWizard.failAd'))
+        .replace(/Unauthorized|No authorization header/i, t('campaignWizard.notSignedIn'))
+        .replace(/No company found/i, t('campaignWizard.noCompany'));
+      toast({ title: t('campaignWizard.publishFailed'), description: msg, variant: "destructive" });
     } finally {
       setPublishing(false);
     }
@@ -396,10 +391,10 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
         <DialogHeader className="shrink-0">
           <div className="flex items-center justify-between">
             <DialogTitle className="text-lg">
-              {mode === "simple" ? "Simpel" : mode === "advanced" ? "Avanceret" : "AI-drevet"} kampagne
+              {t(`campaignWizard.${mode === "simple" ? "titleSimple" : mode === "advanced" ? "titleAdvanced" : "titleAi"}`)}
             </DialogTitle>
             <Button variant="ghost" size="sm" onClick={reset} className="text-xs text-muted-foreground">
-              Skift tilstand
+              {t('campaignWizard.switchMode')}
             </Button>
           </div>
           <div className="flex items-center gap-2 mt-3">
@@ -412,7 +407,7 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
                   "bg-muted text-muted-foreground"
                 )}>
                   {i < step ? <Check className="h-3 w-3" /> : <span>{i + 1}</span>}
-                  <span className="hidden sm:inline">{s}</span>
+                  <span className="hidden sm:inline">{t(`campaignWizard.${s}`)}</span>
                 </div>
                 {i < steps.length - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
               </div>
@@ -462,20 +457,20 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-2">
                 <Wand2 className="h-5 w-5 text-purple-600" />
-                <h3 className="font-semibold">Beskriv dit mål</h3>
+                <h3 className="font-semibold">{t('campaignWizard.stepDescribe')}</h3>
               </div>
               <p className="text-sm text-muted-foreground">
-                Fortæl AI hvad du vil opnå. Den genererer automatisk 2 annoncevarianter med tekst og overskrifter.
+                {t('campaignWizard.aiIntro')}
               </p>
               <Textarea
-                placeholder="F.eks. 'Jeg vil sælge flere løbesko til kvinder 25-40 i Danmark med et Black Friday tilbud på 30% rabat'"
+                placeholder={t('campaignWizard.aiPlaceholder')}
                 value={data.aiPrompt}
                 onChange={e => update({ aiPrompt: e.target.value })}
                 rows={5}
                 className="resize-none"
               />
               <div className="flex flex-wrap gap-2">
-                {["Øg salg af mit produkt", "Få flere leads til min tjeneste", "Byg brandkendskab i Danmark"].map(s => (
+                {["ideaSales", "ideaLeads", "ideaBrand"].map(k => t(`campaignWizard.${k}`)).map(s => (
                   <Badge key={s} variant="outline" className="cursor-pointer hover:bg-primary/5 transition-colors" onClick={() => update({ aiPrompt: s })}>
                     {s}
                   </Badge>
@@ -487,10 +482,10 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
             <div className="space-y-4">
               <div className="flex items-center gap-2 mb-2">
                 <Sparkles className="h-5 w-5 text-purple-600" />
-                <h3 className="font-semibold">AI-genererede varianter</h3>
+                <h3 className="font-semibold">{t('campaignWizard.aiVariants')}</h3>
               </div>
               <p className="text-sm text-muted-foreground">
-                AI har oprettet {variants.length} varianter. Du kan redigere dem eller tilføje flere.
+                {t('campaignWizard.aiCreated').replace('{count}', String(variants.length))}
               </p>
               <StepCampaignInfo data={data} update={update} />
               <VariantEditor
@@ -532,6 +527,12 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
                     </Select>
                   </div>
                 </div>
+                {options.isLoading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+                {options.isError && (
+                  <p className="text-sm text-destructive">
+                    {t('campaignWizard.optionsFailed')} <button type="button" className="underline" onClick={() => void options.refetch()}>{t('campaignWizard.retry')}</button>
+                  </p>
+                )}
                 {options.isSuccess && (accounts.length === 0 || pages.length === 0) && (
                   <p className="text-sm text-destructive">{t('campaignWizard.nothingConnected')}</p>
                 )}
@@ -546,11 +547,15 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
           )}
         </div>
 
+        {incompleteVariant && ((mode === "simple" && step === 1) || (mode === "advanced" && step === 3)) && variants.length > 1 && (
+          <p className="text-xs text-muted-foreground shrink-0">{t('campaignWizard.variantIncomplete').replace('{name}', incompleteVariant.name)}</p>
+        )}
+
         {/* Footer */}
         <div className="flex items-center justify-between pt-4 border-t border-border shrink-0">
           <Button variant="outline" onClick={() => step > 0 ? setStep(step - 1) : reset()} className="gap-2">
             <ArrowLeft className="h-4 w-4" />
-            {step === 0 ? "Tilbage" : "Forrige"}
+            {t(step === 0 ? 'campaignWizard.back' : 'campaignWizard.previous')}
           </Button>
 
           {step < maxStep ? (
@@ -563,15 +568,15 @@ export function CreateCampaignWizard({ open, onOpenChange }: Props) {
               className="gap-2"
             >
               {mode === "ai" && step === 0 ? (
-                aiGenerating ? <><Loader2 className="h-4 w-4 animate-spin" /> AI genererer...</> : <><Wand2 className="h-4 w-4" /> Generer med AI</>
+                aiGenerating ? <><Loader2 className="h-4 w-4 animate-spin" /> {t('campaignWizard.generating')}</> : <><Wand2 className="h-4 w-4" /> {t('campaignWizard.generate')}</>
               ) : (
-                <>Næste <ArrowRight className="h-4 w-4" /></>
+                <>{t('campaignWizard.next')} <ArrowRight className="h-4 w-4" /></>
               )}
             </Button>
           ) : (
             <Button onClick={handlePublish} disabled={publishing || !readyToPublish} className="gap-2">
               {publishing ? (
-                <><Loader2 className="h-4 w-4 animate-spin" /> Offentliggør...</>
+                <><Loader2 className="h-4 w-4 animate-spin" /> {t('campaignWizard.creating')}</>
               ) : (
                 <><Send className="h-4 w-4" /> {t('campaignWizard.createPaused')}</>
               )}
@@ -602,26 +607,27 @@ function ModeCard({ icon: Icon, title, desc, onClick, accent }: {
 }
 
 function StepCampaignInfo({ data, update }: { data: CampaignData; update: (d: Partial<CampaignData>) => void }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 mb-2">
         <Target className="h-5 w-5 text-primary" />
-        <h3 className="font-semibold">Kampagneinformation</h3>
+        <h3 className="font-semibold">{t('campaignWizard.infoTitle')}</h3>
       </div>
       <div className="space-y-2">
-        <Label>Kampagnenavn *</Label>
-        <Input placeholder="F.eks. 'Forårskampagne 2026'" value={data.name} onChange={e => update({ name: e.target.value })} />
+        <Label>{t('campaignWizard.campaignName')} *</Label>
+        <Input placeholder={t('campaignWizard.namePlaceholder')} value={data.name} onChange={e => update({ name: e.target.value })} />
       </div>
       <div className="space-y-2">
-        <Label>Mål</Label>
+        <Label>{t('campaignWizard.goal')}</Label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {objectives.map(obj => (
             <div key={obj.value} onClick={() => update({ objective: obj.value })} className={cn(
               "p-3 rounded-lg border cursor-pointer transition-all text-left",
               data.objective === obj.value ? "border-primary bg-primary/5" : "border-border hover:border-primary/30"
             )}>
-              <p className="text-sm font-medium">{obj.label}</p>
-              <p className="text-xs text-muted-foreground">{obj.desc}</p>
+              <p className="text-sm font-medium">{t(`campaignWizard.${obj.label}`)}</p>
+              <p className="text-xs text-muted-foreground">{t(`campaignWizard.${obj.desc}`)}</p>
             </div>
           ))}
         </div>
@@ -631,38 +637,39 @@ function StepCampaignInfo({ data, update }: { data: CampaignData; update: (d: Pa
 }
 
 function StepBudgetSchedule({ data, update }: { data: CampaignData; update: (d: Partial<CampaignData>) => void }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 mb-2">
         <DollarSign className="h-5 w-5 text-primary" />
-        <h3 className="font-semibold">Budget & Tidsplan</h3>
+        <h3 className="font-semibold">{t('campaignWizard.stepBudget')}</h3>
       </div>
       <div className="space-y-2">
-        <Label>Budget-niveau</Label>
+        <Label>{t('campaignWizard.budgetLevel')}</Label>
         <div className="grid grid-cols-2 gap-3">
           <div onClick={() => update({ budgetLevel: "campaign" })} className={cn("p-3 rounded-lg border cursor-pointer transition-all text-left", data.budgetLevel === "campaign" ? "border-primary bg-primary/5" : "border-border hover:border-primary/30")}>
-            <p className="text-sm font-medium">Kampagne-budget</p>
-            <p className="text-xs text-muted-foreground">Meta fordeler budgettet automatisk mellem annonce-sæt</p>
+            <p className="text-sm font-medium">{t('campaignWizard.campaignBudget')}</p>
+            <p className="text-xs text-muted-foreground">{t('campaignWizard.campaignBudgetDesc')}</p>
           </div>
           <div onClick={() => update({ budgetLevel: "adset" })} className={cn("p-3 rounded-lg border cursor-pointer transition-all text-left", data.budgetLevel === "adset" ? "border-primary bg-primary/5" : "border-border hover:border-primary/30")}>
-            <p className="text-sm font-medium">Annonce-sæt budget</p>
-            <p className="text-xs text-muted-foreground">Du styrer budgettet per annonce-sæt individuelt</p>
+            <p className="text-sm font-medium">{t('campaignWizard.adSetBudget')}</p>
+            <p className="text-xs text-muted-foreground">{t('campaignWizard.adSetBudgetDesc')}</p>
           </div>
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4">
         <div className="space-y-2">
-          <Label>Dagligt budget *</Label>
+          <Label>{t('campaignWizard.dailyBudget')} *</Label>
           <Input type="number" value={data.dailyBudget} onChange={e => update({ dailyBudget: e.target.value })} min="1" />
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>Startdato</Label>
+          <Label>{t('campaignWizard.startDate')}</Label>
           <Input type="date" value={data.startDate} onChange={e => update({ startDate: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label>Slutdato</Label>
+          <Label>{t('campaignWizard.endDate')}</Label>
           <Input type="date" value={data.endDate} onChange={e => update({ endDate: e.target.value })} />
         </div>
       </div>
@@ -671,35 +678,36 @@ function StepBudgetSchedule({ data, update }: { data: CampaignData; update: (d: 
 }
 
 function StepAudience({ data, update }: { data: CampaignData; update: (d: Partial<CampaignData>) => void }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 mb-2">
         <Users className="h-5 w-5 text-primary" />
-        <h3 className="font-semibold">Målgruppe</h3>
+        <h3 className="font-semibold">{t('campaignWizard.stepAudience')}</h3>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>Min. alder</Label>
+          <Label>{t('campaignWizard.ageMin')}</Label>
           <Input type="number" min="13" max="65" value={data.ageMin} onChange={e => update({ ageMin: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label>Max. alder</Label>
+          <Label>{t('campaignWizard.ageMax')}</Label>
           <Input type="number" min="13" max="65" value={data.ageMax} onChange={e => update({ ageMax: e.target.value })} />
         </div>
       </div>
       <div className="space-y-2">
-        <Label>Køn</Label>
+        <Label>{t('campaignWizard.gender')}</Label>
         <Select value={data.genders} onValueChange={v => update({ genders: v })}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Alle</SelectItem>
-            <SelectItem value="male">Mænd</SelectItem>
-            <SelectItem value="female">Kvinder</SelectItem>
+            <SelectItem value="all">{t('campaignWizard.genderAll')}</SelectItem>
+            <SelectItem value="male">{t('campaignWizard.genderMale')}</SelectItem>
+            <SelectItem value="female">{t('campaignWizard.genderFemale')}</SelectItem>
           </SelectContent>
         </Select>
       </div>
       <div className="space-y-2">
-        <Label>Lande (kommasepareret)</Label>
+        <Label>{t('campaignWizard.countries')}</Label>
         <Input placeholder="DK, SE, NO" value={data.locations} onChange={e => update({ locations: e.target.value })} />
       </div>
     </div>
@@ -729,7 +737,7 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
       {!compact && (
         <div className="flex items-center gap-2 mb-2">
           <FlaskConical className="h-5 w-5 text-primary" />
-          <h3 className="font-semibold">Annonce-varianter</h3>
+          <h3 className="font-semibold">{t('campaignWizard.adVariants')}</h3>
         </div>
       )}
 
@@ -752,7 +760,7 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
           </button>
         ))}
         <Button type="button" variant="outline" size="sm" onClick={addVariant} className="gap-1 text-xs h-8" disabled={variants.length >= 5}>
-          <Plus className="h-3 w-3" /> Tilføj variant
+          <Plus className="h-3 w-3" /> {t('campaignWizard.addVariant')}
         </Button>
       </div>
 
@@ -760,13 +768,13 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
       {variants.length > 1 && (
         <div className="flex items-center gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => duplicateVariant(idx)} className="gap-1 text-xs h-7" disabled={variants.length >= 5}>
-            <Copy className="h-3 w-3" /> Duplikér
+            <Copy className="h-3 w-3" /> {t('campaignWizard.duplicate')}
           </Button>
           <Button type="button" variant="ghost" size="sm" onClick={() => removeVariant(idx)} className="gap-1 text-xs h-7 text-destructive hover:text-destructive">
-            <Trash2 className="h-3 w-3" /> Fjern
+            <Trash2 className="h-3 w-3" /> {t('campaignWizard.remove')}
           </Button>
           <span className="text-[10px] text-muted-foreground ml-auto">
-            {variants.length} varianter – Meta vælger selv, hvilken der vises mest
+            {t('campaignWizard.variantsNote').replace('{count}', String(variants.length))}
           </span>
         </div>
       )}
@@ -775,9 +783,9 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
       <Card className="border-primary/20">
         <CardContent className="p-4 space-y-4">
           <div className="space-y-2">
-            <Label>Primær tekst *</Label>
+            <Label>{t('campaignWizard.primaryText')} *</Label>
             <Textarea
-              placeholder="Den tekst der vises over dit billede/video..."
+              placeholder={t('campaignWizard.primaryTextPlaceholder')}
               value={v.primaryText}
               onChange={e => updateVariant(idx, { primaryText: e.target.value })}
               rows={compact ? 2 : 3}
@@ -785,30 +793,30 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Overskrift *</Label>
-              <Input placeholder="Fængende overskrift" value={v.headline} onChange={e => updateVariant(idx, { headline: e.target.value })} />
+              <Label>{t('campaignWizard.headline')} *</Label>
+              <Input placeholder={t('campaignWizard.headlinePlaceholder')} value={v.headline} onChange={e => updateVariant(idx, { headline: e.target.value })} />
             </div>
             <div className="space-y-2">
-              <Label>Call-to-Action</Label>
+              <Label>{t('campaignWizard.cta')}</Label>
               <Select value={v.callToAction} onValueChange={val => updateVariant(idx, { callToAction: val })}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {ctaOptions.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                  {ctaOptions.map(o => <SelectItem key={o.value} value={o.value}>{t(`campaignWizard.${o.label}`)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
           </div>
           <div className="space-y-2">
-            <Label>Beskrivelse</Label>
-            <Input placeholder="Kort beskrivelse" value={v.description} onChange={e => updateVariant(idx, { description: e.target.value })} />
+            <Label>{t('campaignWizard.description')}</Label>
+            <Input placeholder={t('campaignWizard.descriptionPlaceholder')} value={v.description} onChange={e => updateVariant(idx, { description: e.target.value })} />
           </div>
           <div className="space-y-2">
-            <Label>Link URL</Label>
+            <Label>{t('campaignWizard.linkUrl')}</Label>
             <Input placeholder="https://din-side.dk/landing" value={v.linkUrl} onChange={e => updateVariant(idx, { linkUrl: e.target.value })} />
           </div>
             {/* Aspect Ratio selector */}
             <div className="space-y-2">
-              <Label className="text-xs">Format</Label>
+              <Label className="text-xs">{t('campaignWizard.format')}</Label>
               <div className="flex items-center gap-1.5 flex-wrap">
                 {aspectRatioOptions.map(ar => (
                   <button
@@ -822,7 +830,7 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
                         : "border-border text-muted-foreground hover:border-primary/30"
                     )}
                   >
-                    {ar.label} <span className="text-[10px] opacity-70 ml-1">{ar.desc}</span>
+                    {ar.label} <span className="text-[10px] opacity-70 ml-1">{t(`campaignWizard.${ar.desc}`)}</span>
                   </button>
                 ))}
               </div>
@@ -831,17 +839,17 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
           {/* Media */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <Label>Annonce-medie</Label>
+              <Label>{t('campaignWizard.media')}</Label>
               <Button variant="outline" size="sm" onClick={onAiImage} disabled={aiImageGenerating} className="gap-1.5 text-xs">
                 {aiImageGenerating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                Generer med AI
+                {t('campaignWizard.generate')}
               </Button>
             </div>
             {v.imageUrl && (
               <div className={cn("relative rounded-lg overflow-hidden border border-border mx-auto", v.aspectRatio === "9:16" ? "max-w-[200px]" : v.aspectRatio === "4:5" ? "max-w-[280px]" : "w-full")}>
-                <img src={v.imageUrl} alt="Ad preview" className={cn("w-full object-cover", aspectRatioClass[v.aspectRatio])} />
+                <img src={v.imageUrl} alt={t('campaignWizard.adPreview')} className={cn("w-full object-cover", aspectRatioClass[v.aspectRatio])} />
                 <Button variant="destructive" size="sm" className="absolute top-2 right-2 h-7 text-xs gap-1" onClick={() => updateVariant(idx, { imageUrl: "", aiGeneratedImage: null })}>
-                  <X className="h-3 w-3" /> Fjern
+                  <X className="h-3 w-3" /> {t('campaignWizard.remove')}
                 </Button>
               </div>
             )}
@@ -855,33 +863,34 @@ function VariantEditor({ variants, activeIdx, setActiveIdx, updateVariant, addVa
 }
 
 function StepReview({ data, variants }: { data: CampaignData; variants: AdVariant[] }) {
+  const { t } = useI18n();
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 mb-2">
         <Check className="h-5 w-5 text-emerald-600" />
-        <h3 className="font-semibold">Review & Offentliggør</h3>
+        <h3 className="font-semibold">{t('campaignWizard.stepReview')}</h3>
       </div>
 
       <Card>
         <CardContent className="p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground uppercase">Kampagne</span>
-            <Badge variant="outline">{data.name || "Ikke navngivet"}</Badge>
+            <span className="text-xs font-medium text-muted-foreground uppercase">{t('campaignWizard.campaign')}</span>
+            <Badge variant="outline">{data.name || t('campaignWizard.unnamed')}</Badge>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground uppercase">Mål</span>
-            <span className="text-sm">{objectives.find(o => o.value === data.objective)?.label || data.objective}</span>
+            <span className="text-xs font-medium text-muted-foreground uppercase">{t('campaignWizard.goal')}</span>
+            <span className="text-sm">{t(`campaignWizard.${objectives.find(o => o.value === data.objective)?.label ?? "objTraffic"}`)}</span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground uppercase">Budget</span>
-            <span className="text-sm">{data.dailyBudget}/dag ({data.budgetLevel === 'campaign' ? 'Kampagne-niveau' : 'Annonce-sæt niveau'})</span>
+            <span className="text-xs font-medium text-muted-foreground uppercase">{t('campaignWizard.budget')}</span>
+            <span className="text-sm">{data.dailyBudget} {t('campaignWizard.perDay')} ({t(data.budgetLevel === 'campaign' ? 'campaignWizard.campaignBudget' : 'campaignWizard.adSetBudget')})</span>
           </div>
           {variants.length > 1 && (
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground uppercase">Varianter</span>
+              <span className="text-xs font-medium text-muted-foreground uppercase">{t('campaignWizard.variants')}</span>
               <Badge className="bg-primary/10 text-primary border-primary/20">
                 <FlaskConical className="h-3 w-3 mr-1" />
-                {variants.length} varianter
+                {variants.length}
               </Badge>
             </div>
           )}
@@ -894,17 +903,17 @@ function StepReview({ data, variants }: { data: CampaignData; variants: AdVarian
           <CardContent className="p-4 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground uppercase">
-                {variants.length > 1 ? v.name : "Annonce-forhåndsvisning"}
+                {variants.length > 1 ? v.name : t('campaignWizard.adPreview')}
               </span>
             </div>
             <div className="border border-border rounded-lg p-4 space-y-3 bg-muted/30">
-              <p className="text-sm">{v.primaryText || "Ingen primær tekst"}</p>
+              <p className="text-sm">{v.primaryText || t('campaignWizard.noPrimaryText')}</p>
               {v.imageUrl && (
-                <img src={v.imageUrl} alt="Preview" className="w-full rounded-lg max-h-48 object-cover" />
+                <img src={v.imageUrl} alt={t('campaignWizard.adPreview')} className="w-full rounded-lg max-h-48 object-cover" />
               )}
               <div className="border-t border-border pt-3">
                 <p className="text-xs text-muted-foreground">{v.linkUrl || "din-side.dk"}</p>
-                <p className="text-sm font-semibold">{v.headline || "Ingen overskrift"}</p>
+                <p className="text-sm font-semibold">{v.headline || t('campaignWizard.noHeadline')}</p>
                 <p className="text-xs text-muted-foreground">{v.description}</p>
               </div>
             </div>

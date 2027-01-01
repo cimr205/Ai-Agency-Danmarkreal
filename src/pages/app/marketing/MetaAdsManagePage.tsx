@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { refreshMetaData } from "@/hooks/api/useMetaAdsData";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MetaAccountConnection } from "@/components/marketing/meta/MetaAccountConnection";
 import { MetaAdsManager, type MetaTool } from "@/components/marketing/meta/MetaAdsManager";
@@ -15,10 +16,7 @@ export default function MetaAdsManagePage() {
   const [tool, setTool] = useState<MetaTool | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   // A connection or a new campaign changes what Meta answers.
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["meta-manage-accounts"] });
-    void queryClient.invalidateQueries({ queryKey: ["meta-manage"] });
-  };
+  const refresh = () => refreshMetaData(queryClient);
 
   return (
     <>

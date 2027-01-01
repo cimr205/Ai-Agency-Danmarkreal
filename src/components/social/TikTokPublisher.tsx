@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/useAuth';
 import { invokeFunction } from '@/lib/functions';
+import { explainError } from '@/lib/errors';
 import { showError } from '@/lib/showError';
 import { useI18n } from '@/lib/i18n';
 
@@ -96,12 +97,25 @@ export function TikTokPublisher() {
   useEffect(() => { if (finished && attemptKey) localStorage.removeItem(attemptKey); }, [finished, attemptKey]);
 
   if (status.isLoading) return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />;
-  // Only owners and admins may use it; others see nothing.
-  if (status.isError) return null;
+  if (status.isError) {
+    // Only owners and admins may use it; others see nothing.
+    if ((status.error as { status?: number }).status === 403) return null;
+    return (
+      <Card>
+        <CardHeader><CardTitle className="text-base">TikTok</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          <p className="text-sm text-destructive">{explainError(status.error).message}</p>
+          <Button variant="outline" size="sm" onClick={() => void status.refetch()}>{t('tiktok.retry')}</Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const tooLong = !!info && duration > info.max_video_post_duration_sec;
   const commercialIncomplete = commercial.on && !commercial.yourBrand && !commercial.brandedContent;
-  const ready = !!file && duration > 0 && !!privacy && !tooLong && !commercialIncomplete && !post.isPending;
+  // An accepted post that has not failed must not be sent again.
+  const sent = !!result && result.status !== 'FAILED';
+  const ready = !!file && duration > 0 && !!privacy && !tooLong && !commercialIncomplete && !post.isPending && !sent;
 
   const toggle = (id: 'comment' | 'duet' | 'stitch', disabled: boolean) => (
     <div className="flex items-center gap-2" key={id}>
@@ -128,7 +142,7 @@ export function TikTokPublisher() {
               <p className="text-sm font-medium">{info ? `${t('tiktok.postingAs')} ${info.creator_nickname} (@${info.creator_username})` : ''}</p>
               <Button variant="ghost" size="sm" className="ml-auto" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>{t('tiktok.disconnect')}</Button>
             </div>
-            {creator.isError && <p className="text-sm text-destructive">{(creator.error as Error).message}</p>}
+            {creator.isError && <p className="text-sm text-destructive">{explainError(creator.error).message}</p>}
             {info && (
               <div className="grid gap-4 md:grid-cols-[1fr_220px]">
                 <div className="space-y-4">
@@ -211,6 +225,7 @@ export function TikTokPublisher() {
               {t('tiktok.post')}
             </Button>
             {(post.error as { code?: string } | null)?.code === 'unaudited_client_can_only_post_to_private_accounts' && <p className="text-sm text-destructive">{t('tiktok.privateAccount')}</p>}
+            {progress.isError && <p className="text-sm text-destructive">{explainError(progress.error).message}</p>}
             {result && (
               <p className="text-sm" role="status">
                 {result.status === 'FAILED' ? `${t('tiktok.failed')} ${result.failReason ?? ''}`
