@@ -31,6 +31,13 @@ verify_jwt = false
 [functions.meta-manage]
 verify_jwt = true
 
+[functions.meta-capi]
+verify_jwt = true
+
+# Authenticated by WORKFLOW_DRAIN_SECRET inside the function (scheduler, not a user).
+[functions.meta-capi-drain]
+verify_jwt = false
+
 [functions.meta-lead-webhook]
 verify_jwt = false
 

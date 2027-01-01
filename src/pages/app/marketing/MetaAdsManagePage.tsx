@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { MetaAccountConnection } from "@/components/marketing/meta/MetaAccountConnection";
 import { MetaAdsManager, type MetaTool } from "@/components/marketing/meta/MetaAdsManager";
 import { MetaAIAdGenerator } from "@/components/marketing/meta/MetaAIAdGenerator";
+import { MetaConversions } from "@/components/marketing/meta/MetaConversions";
 import { CreateCampaignWizard } from "@/components/marketing/meta/CreateCampaignWizard";
 import AiMediaContent from "@/components/marketing/AiMediaContent";
 import { useI18n } from "@/lib/i18n";
@@ -27,7 +28,12 @@ export default function MetaAdsManagePage() {
               {tool === "connections" ? t("metaManager.connections") : tool === "copy" ? t("metaManager.writeCopy") : t("pages.meta.aiMedia")}
             </DialogTitle>
           </DialogHeader>
-          {tool === "connections" && <MetaAccountConnection />}
+          {tool === "connections" && (
+            <div className="space-y-6">
+              <MetaAccountConnection />
+              <MetaConversions />
+            </div>
+          )}
           {tool === "copy" && <MetaAIAdGenerator />}
           {tool === "media" && <AiMediaContent />}
         </DialogContent>

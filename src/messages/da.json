@@ -5825,5 +5825,35 @@
     "hooks": "Hook-idéer",
     "ctas": "CTA-forslag",
     "angles": "Kreative vinkler"
+  },
+  "metaCapi": {
+    "title": "Salg tilbage til Meta",
+    "explain": "Når et lead fra en Meta-formular bliver kvalificeret, vinder en handel eller betaler en faktura, får Meta besked. Så kan Meta lede efter flere, der ligner dem, der køber.",
+    "whatIsSent": "Der sendes: Metas eget leadnummer, trinnet, tidspunktet samt e-mail og telefon som ulæselige fingeraftryk (SHA-256). Aldrig navne, beløb eller noter. Kun fra det øjeblik, du slår det til.",
+    "datasetId": "Datasæt-id (Events Manager)",
+    "token": "Adgangstoken til Conversions API",
+    "tokenSaved": "Der er gemt et token. Lad feltet være tomt for at beholde det.",
+    "tokenHelp": "Oprettes i Events Manager under datasættets indstillinger. Det gemmes krypteret og vises aldrig igen.",
+    "consent": "Vi har et lovligt grundlag for at dele dette med Meta, og vores privatlivspolitik fortæller, at vi gør det.",
+    "enabled": "Send salg til Meta",
+    "save": "Gem",
+    "saved": "Gemt.",
+    "sent": "Sendt",
+    "waiting": "Venter",
+    "failed": "Fejlet",
+    "lastSent": "Sidst sendt",
+    "testCode": "Testkode",
+    "test": "Send testhændelse",
+    "testOk": "Meta har modtaget testhændelsen. Find den under Testhændelser.",
+    "testFailed": "Meta tog ikke imod den:",
+    "paused": "Afsendelsen er stoppet. Gem et nyt token for at fortsætte. Meta svarede:",
+    "unavailable": "Kun ejer eller admin kan sætte salg tilbage til Meta op.",
+    "errors": {
+      "INVALID_DATASET": "Datasæt-id må kun indeholde tal.",
+      "TOKEN_REQUIRED": "Indsæt adgangstokenet først.",
+      "CONSENT_REQUIRED": "Sæt hak i bekræftelsen, før du slår det til.",
+      "TEST_CODE_REQUIRED": "Skriv testkoden fra Testhændelser. Den starter med TEST.",
+      "generic": "Det lykkedes ikke. Prøv igen."
+    }
   }
 }

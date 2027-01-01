@@ -5825,5 +5825,35 @@
     "hooks": "Hook-Ideen",
     "ctas": "CTA-Vorschläge",
     "angles": "Kreative Blickwinkel"
+  },
+  "metaCapi": {
+    "title": "Abschlüsse an Meta melden",
+    "explain": "Wird ein Lead aus einem Meta-Formular qualifiziert, gewinnt er einen Deal oder bezahlt er eine Rechnung, erfährt Meta davon. So kann Meta nach weiteren Menschen suchen, die den Käufern ähneln.",
+    "whatIsSent": "Gesendet werden: Metas eigene Lead-Nummer, die Stufe, der Zeitpunkt sowie E-Mail und Telefon als unlesbare Fingerabdrücke (SHA-256). Nie Namen, Beträge oder Notizen. Erst ab dem Einschalten.",
+    "datasetId": "Datensatz-ID (Events Manager)",
+    "token": "Zugriffstoken für die Conversions API",
+    "tokenSaved": "Ein Token ist gespeichert. Leer lassen, um es zu behalten.",
+    "tokenHelp": "Wird im Events Manager in den Einstellungen des Datensatzes erstellt. Es wird verschlüsselt gespeichert und nie wieder angezeigt.",
+    "consent": "Wir haben eine Rechtsgrundlage, dies mit Meta zu teilen, und unsere Datenschutzerklärung sagt, dass wir es tun.",
+    "enabled": "Abschlüsse an Meta senden",
+    "save": "Speichern",
+    "saved": "Gespeichert.",
+    "sent": "Gesendet",
+    "waiting": "Wartend",
+    "failed": "Fehlgeschlagen",
+    "lastSent": "Zuletzt gesendet",
+    "testCode": "Testereigniscode",
+    "test": "Testereignis senden",
+    "testOk": "Meta hat das Testereignis erhalten. Sie finden es unter Testereignisse.",
+    "testFailed": "Meta hat es nicht angenommen:",
+    "paused": "Das Senden wurde angehalten. Speichern Sie ein neues Token, um fortzufahren. Meta antwortete:",
+    "unavailable": "Nur Inhaber oder Admins können das Melden an Meta einrichten.",
+    "errors": {
+      "INVALID_DATASET": "Die Datensatz-ID darf nur Ziffern enthalten.",
+      "TOKEN_REQUIRED": "Fügen Sie zuerst das Zugriffstoken ein.",
+      "CONSENT_REQUIRED": "Bestätigen Sie den Hinweis, bevor Sie einschalten.",
+      "TEST_CODE_REQUIRED": "Geben Sie den Testcode aus Testereignisse ein. Er beginnt mit TEST.",
+      "generic": "Das hat nicht geklappt. Bitte erneut versuchen."
+    }
   }
 }
