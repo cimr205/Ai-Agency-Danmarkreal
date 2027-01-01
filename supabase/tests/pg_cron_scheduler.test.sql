@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(15);
 
 select results_eq(
   $$ select jobname::text from cron.job where jobname like 'scheduler-%' order by jobname $$,
@@ -28,11 +28,14 @@ select isnt(private.run_scheduled_job('meta-sync'), null, 'an active scheduler s
 select is((select count(*) from private.scheduler_runs where job = 'meta-sync'), 1::bigint, 'and records it');
 select throws_ok($$ select private.run_scheduled_job('campaign-email') $$, 'unknown scheduled job campaign-email', 'bulk mail is not a scheduled job');
 
+select is((public.scheduler_health() ->> 'healthy')::boolean, true, 'a newly activated scheduler gets time to run');
+
+-- Seen from three hours later: one job last failed, one has just succeeded.
 insert into private.scheduler_runs (job, request_id, sent_at, status_code, checked_at)
-values ('drain', -1, now() - interval '3 hours', 500, now()),
-       ('journeys', -2, now(), 200, now());
-select ok(public.scheduler_health() -> 'failing' @> '[{"job":"drain","last_status":500}]', 'a job without a recent success is reported');
-select ok(not (public.scheduler_health() -> 'failing' @> '[{"job":"journeys"}]'), 'a job with a recent success is not');
+values ('drain', -1, now(), 500, now()),
+       ('journeys', -2, now() + interval '3 hours', 200, now());
+select ok(private.scheduler_health_at(now() + interval '3 hours') -> 'failing' @> '[{"job":"drain","last_status":500}]', 'a job without a recent success is reported');
+select ok(not (private.scheduler_health_at(now() + interval '3 hours') -> 'failing' @> '[{"job":"journeys"}]'), 'a job with a recent success is not');
 
 select * from finish();
 rollback;

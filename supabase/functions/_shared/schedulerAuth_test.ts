@@ -29,6 +29,10 @@ Deno.test("rejects wrong, empty and user tokens", async () => {
   assertEquals(calls, ["b".repeat(64)]);
 });
 
+Deno.test("ignores an env secret too short to be one", async () => {
+  assertEquals(await isSchedulerToken("short", db(), "short"), false);
+});
+
 Deno.test("fails closed when the check errors", async () => {
   assertEquals(await isSchedulerToken(vaultSecret, db({ message: "down" }), ""), false);
 });

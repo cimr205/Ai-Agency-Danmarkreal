@@ -99,7 +99,7 @@ begin
 end $$;
 
 -- Job names and status codes only: the answer ends up in public workflow logs.
-create or replace function public.scheduler_health()
+create or replace function private.scheduler_health_at(moment timestamptz)
 returns jsonb
 language plpgsql
 security definer
@@ -114,8 +114,6 @@ begin
     return jsonb_build_object('configured', false, 'healthy', true, 'failing', '[]'::jsonb);
   end if;
   perform private.record_scheduler_responses();
-  -- A job gets one full window after scheduling started before it counts as missing.
-  activated := least(activated, (select min(sent_at) from private.scheduler_runs));
 
   select coalesce(jsonb_agg(jsonb_build_object('job', j.job, 'last_status', l.status_code) order by j.job), '[]'::jsonb)
     into failing
@@ -126,14 +124,22 @@ begin
       select r.status_code from private.scheduler_runs r
        where r.job = j.job and r.checked_at is not null order by r.id desc limit 1
     ) l on true
-   where activated < now() - j.max_age
+   where activated < moment - j.max_age
      and not exists (
        select 1 from private.scheduler_runs r
-        where r.job = j.job and r.status_code between 200 and 299 and r.sent_at > now() - j.max_age
+        where r.job = j.job and r.status_code between 200 and 299 and r.sent_at > moment - j.max_age
      );
 
   return jsonb_build_object('configured', true, 'healthy', failing = '[]'::jsonb, 'failing', failing);
 end $$;
+
+-- A job gets one full window after activation before it counts as missing.
+create or replace function public.scheduler_health()
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$ select private.scheduler_health_at(now()) $$;
 
 revoke all on function public.verify_scheduler_secret(text) from public, anon, authenticated;
 grant execute on function public.verify_scheduler_secret(text) to service_role;
@@ -141,6 +147,7 @@ revoke all on function public.scheduler_health() from public, anon, authenticate
 grant execute on function public.scheduler_health() to service_role;
 revoke all on function private.record_scheduler_responses() from public, anon, authenticated;
 revoke all on function private.run_scheduled_job(text) from public, anon, authenticated;
+revoke all on function private.scheduler_health_at(timestamptz) from public, anon, authenticated;
 
 select cron.schedule('scheduler-drain', '*/5 * * * *', $job$select private.run_scheduled_job('drain')$job$);
 select cron.schedule('scheduler-journeys', '*/5 * * * *', $job$select private.run_scheduled_job('journeys')$job$);
