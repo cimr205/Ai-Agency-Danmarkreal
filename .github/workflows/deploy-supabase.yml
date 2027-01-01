@@ -4,8 +4,9 @@
 #
 # One-time setup (GitHub → Settings → Secrets and variables → Actions):
 #   SUPABASE_ACCESS_TOKEN  – personal access token from supabase.com/dashboard/account/tokens
-#   SUPABASE_DB_PASSWORD   – the production database password
-# Both secrets must belong to the production project in supabase/config.toml.
+# The token must belong to the account that owns the production project in
+# supabase/config.toml. No database password is needed: without one the CLI
+# connects through a temporary login role created with the token.
 name: Deploy Supabase
 
 on:
@@ -25,12 +26,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
       - name: Check secrets
         run: |
-          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
-            echo "::error::SUPABASE_ACCESS_TOKEN / SUPABASE_DB_PASSWORD missing — backend was not deployed."
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN missing — backend was not deployed."
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -43,8 +43,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with: { version: 2.116.0 }
       - name: Link project
-        run: supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+        run: supabase link --project-ref "$PROJECT_REF"
       - name: Apply new migrations
-        run: supabase db push --linked --password "$SUPABASE_DB_PASSWORD"
+        run: supabase db push --linked --yes
       - name: Deploy edge functions
         run: supabase functions deploy --project-ref "$PROJECT_REF"

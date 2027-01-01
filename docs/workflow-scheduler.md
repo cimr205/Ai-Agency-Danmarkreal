@@ -7,7 +7,7 @@ Both the scheduler and backend deployment derive the production project from `pr
 
 1. Confirm the new project's schema, migration history, user/data migration (if required), RLS, Edge Functions, and storage before moving traffic. Back up existing data; do not overwrite a populated database to fix a configuration error.
 2. Update `project_id`, Vercel's Supabase CSP allowlist and frontend environment (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`), and the Growth OS Railway service (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) together.
-3. Configure GitHub Actions `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` for the new project; the deployment fails explicitly if either is missing.
+3. Configure GitHub Actions `SUPABASE_ACCESS_TOKEN` for the new project; the deployment fails explicitly if it is missing.
 4. Configure the same high-entropy `WORKFLOW_DRAIN_SECRET` in the new project's Edge Function secrets and GitHub Actions. Configure `SOCIAL_CRON_SECRET` in both for social sync. Never use the service-role key as either scheduler secret.
 5. Check the other Edge Function secrets, OAuth redirect URLs, webhooks, auth settings and integrations against the new project. Reconnect customer accounts where required.
 6. Verify that migrations and Edge Functions actually execute successfully in the deploy job (not skipped), then run the scheduler and confirm both jobs reach the new project and receive success responses. Confirm a test workflow is processed exactly once before enabling production automation.
