@@ -25,7 +25,8 @@ verify_jwt = false
 verify_jwt = true
 
 [functions.meta-sync]
-verify_jwt = true
+# Authenticates itself: a signed-in user, the service key or the scheduler secret.
+verify_jwt = false
 
 [functions.meta-manage]
 verify_jwt = true

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCanManageAds } from "@/hooks/useCanManageAds";
+import { refreshMetaData } from "@/hooks/api/useMetaAdsData";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +55,10 @@ const statusLabelKey: Record<string, string> = {
 
 export function MetaAccountConnection() {
   const { user } = useAuth();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const queryClient = useQueryClient();
+  const canManage = useCanManageAds();
+  const [loadFailed, setLoadFailed] = useState(false);
   const companyId = user?.company_id;
   const [connection, setConnection] = useState<MetaConnection | null>(null);
   const [adAccounts, setAdAccounts] = useState<MetaAdAccount[]>([]);
@@ -73,8 +79,10 @@ export function MetaAccountConnection() {
         .from("meta_pages").select("page_id,page_name,leadgen_subscribed").order("page_name");
       if (pagesError) throw pagesError;
       setPages(pageRows ?? []);
-    } catch {
-      // silent
+      setLoadFailed(false);
+    } catch (err) {
+      setLoadFailed(true);
+      showError(err, { module: "meta-status" });
     } finally {
       setLoading(false);
     }
@@ -100,13 +108,20 @@ export function MetaAccountConnection() {
   const handleSync = async () => {
     setLoading(true);
     try {
-      const data = await invokeFunction<{ error?: string; detail?: string; records_synced?: number }>("meta-sync", { body: {} });
+      const data = await invokeFunction<{ error?: string; detail?: string; records_synced?: number; warnings?: string[] }>("meta-sync", { body: {} });
       if (data?.error) throw new Error(data.detail || data.error);
-      toast({ title: t('metaAds.updatedToast'), description: t('metaAds.recordsSynced').replace('{count}', String(data.records_synced)) });
-      await fetchConnection();
+      toast({
+        title: t(data.warnings?.length ? 'metaAds.updatedWithProblems' : 'metaAds.updatedToast'),
+        description: data.warnings?.length ? data.warnings.join('; ') : t('metaAds.recordsSynced').replace('{count}', String(data.records_synced)),
+        variant: data.warnings?.length ? "destructive" : "default",
+      });
     } catch (err) {
       showError(err, { module: "meta-sync" });
-    } finally { setLoading(false); }
+    } finally {
+      // Also after a failure: the saved status and any partial figures changed.
+      refreshMetaData(queryClient);
+      await fetchConnection();
+    }
   };
 
   const handleDisconnect = async () => {
@@ -115,6 +130,7 @@ export function MetaAccountConnection() {
     try {
       await invokeFunction("meta-disconnect", { body: { company_id: companyId } });
       toast({ title: t('metaAds.disconnectedToast') });
+      refreshMetaData(queryClient);
       await fetchConnection();
     } catch (err) {
       showError(err, { module: "meta-disconnect" });
@@ -138,12 +154,23 @@ export function MetaAccountConnection() {
     );
   }
 
+  if (loadFailed) {
+    return (
+      <Card className="border border-border/60 shadow-none">
+        <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+          <p className="text-sm text-destructive">{t('metaAds.statusLoadFailed')}</p>
+          <Button size="sm" variant="outline" onClick={fetchConnection}>{t('metaAds.retry')}</Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <Card className="border border-border/60 shadow-none">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-[14px] font-medium">{t('metaAds.connectionTitle')}</CardTitle>
-          {!isConnected ? (
+          {!canManage ? null : !isConnected ? (
             <Button size="sm" className="gap-2" onClick={handleConnect}>
               <Link2 className="h-4 w-4" />
               {t('metaAds.connectMetaAds')}
@@ -194,6 +221,14 @@ export function MetaAccountConnection() {
               </Badge>
             </div>
 
+            {connection.status === "error" && <p className="text-xs text-destructive">{t('metaAds.reconnectNeeded')}</p>}
+            {connection.sync_error && <p className="text-xs text-destructive break-words">{t('metaAds.lastSyncProblem')}: {connection.sync_error}</p>}
+            <p className="text-xs text-muted-foreground">
+              {connection.last_sync_at
+                ? `${t('metaAds.lastSynced')}: ${new Date(connection.last_sync_at).toLocaleString(locale)}`
+                : t('metaAds.neverSynced')}
+            </p>
+
             {/* Pages that deliver lead-form submissions */}
             {isConnected && (
               <div>
@@ -213,7 +248,7 @@ export function MetaAccountConnection() {
                 {!pages.some((page) => page.leadgen_subscribed) && (
                   <div className="flex items-center justify-between gap-3 mt-2">
                     <p className="text-xs text-muted-foreground">{t('metaAds.noLeadPages')}</p>
-                    <Button size="sm" variant="outline" onClick={handleConnect}>{t('metaAds.reconnectForLeads')}</Button>
+                    {canManage && <Button size="sm" variant="outline" onClick={handleConnect}>{t('metaAds.reconnectForLeads')}</Button>}
                   </div>
                 )}
               </div>

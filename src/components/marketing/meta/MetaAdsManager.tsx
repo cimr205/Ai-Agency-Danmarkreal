@@ -12,6 +12,8 @@ import { Copy, Download, Eye, Loader2, Pencil, Target, Trash2 } from "lucide-rea
 import { invokeFunction } from "@/lib/functions";
 import { showError } from "@/lib/showError";
 import { useI18n } from "@/lib/i18n";
+import { explainError } from "@/lib/errors";
+import { useCanManageAds } from "@/hooks/useCanManageAds";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { MetaDailyChart } from "./MetaDailyChart";
@@ -61,6 +63,7 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
   const { t, locale } = useI18n();
   const { profile } = useAuth();
   const queryClient = useQueryClient();
+  const canManage = useCanManageAds();
   const [accountId, setAccountId] = useState("");
   const [level, setLevel] = useState<Level>("campaign");
   const [report, setReport] = useState(false);
@@ -139,6 +142,12 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
     r.name.toLowerCase().includes(search.toLowerCase())
     && (!parent || (parent.level === "campaign" ? r.campaignId === parent.id : r.adSetId === parent.id)));
 
+  const statusLabel = (status: string) => {
+    const key = `metaAds.campaignStatus.${status}`;
+    const label = t(key);
+    return label === key ? status.toLowerCase().replace(/_/g, " ") : label;
+  };
+
   const open = (row: Row) => {
     if (level === "ad") return;
     setParent({ level, id: row.id, name: row.name });
@@ -193,7 +202,7 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
           <Button variant="outline" className={pill} onClick={() => onTool("connections")}>{t("metaManager.connections")}</Button>
           <Button variant="outline" className={pill} onClick={() => onTool("copy")}>{t("metaManager.writeCopy")}</Button>
           <Button variant="outline" className={pill} onClick={() => onTool("media")}>{t("pages.meta.aiMedia")}</Button>
-          <Button className={cn(pill, "bg-[#0A0A0A] text-white hover:bg-[#0A0A0A]/90")} onClick={onCreate}>+ {t("pages.meta.createCampaign")}</Button>
+          {canManage && <Button className={cn(pill, "bg-[#0A0A0A] text-white hover:bg-[#0A0A0A]/90")} onClick={onCreate}>+ {t("pages.meta.createCampaign")}</Button>}
         </div>
         {enabled && (
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -211,10 +220,14 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
       {!enabled ? (
         <div className="mt-2 rounded-[22px] bg-white px-4 py-10 text-center">
           {accounts.isLoading ? <Loader2 className="mx-auto h-5 w-5 animate-spin" />
-            : accounts.isError ? <p role="alert">{t("metaManager.loadFailed")}</p>
+            : accounts.isError ? (
+              <p role="alert">
+                {t("metaManager.loadFailed")} <button type="button" className="underline" onClick={() => void accounts.refetch()}>{t("metaAds.retry")}</button>
+              </p>
+            )
             : (
               <>
-                <p>{t("metaManager.notConnected")}</p>
+                <p>{t(accounts.data?.connected ? "metaManager.noAccounts" : "metaManager.notConnected")}</p>
                 <Button className={cn(pill, "mt-4")} variant="outline" onClick={() => onTool("connections")}>{t("metaManager.connections")}</Button>
               </>
             )}
@@ -225,7 +238,11 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
             <section className="min-w-0 rounded-[22px] bg-white p-4">
               <h2 className="text-[14px] font-semibold">{t(`metaManager.tiles.${metric}`)}</h2>
               {daily.isLoading ? <Loader2 className="mx-auto my-16 h-5 w-5 animate-spin" />
-                : daily.isError ? <p role="alert" className="py-16 text-center text-[#6B6B70]">{t("metaManager.loadFailed")}</p>
+                : daily.isError ? (
+                  <p role="alert" className="py-16 text-center text-[#6B6B70]">
+                    {explainError(daily.error).message} <button type="button" className="underline" onClick={() => void daily.refetch()}>{t("metaAds.retry")}</button>
+                  </p>
+                )
                 : !days.length ? <p className="py-16 text-center text-[#6B6B70]">{t("metaManager.noFigures")}</p>
                 : <MetaDailyChart days={days.map((d) => d.date)} values={days.map((d) => figure(d, metric))}
                     format={(v) => format(metric, v)} dayLabel={dayLabel} label={t(`metaManager.tiles.${metric}`)} />}
@@ -234,7 +251,13 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
               <h2 className="truncate text-[14px] font-semibold">{shownAd?.name ?? t("metaManager.preview")}</h2>
               {ads.isLoading || (shownAd && inline.isLoading) ? <Loader2 className="mx-auto my-16 h-5 w-5 animate-spin" />
                 : inline.data?.url ? <iframe title={t("metaManager.preview")} src={inline.data.url} sandbox="allow-scripts allow-same-origin allow-popups" className="mt-2 h-[380px] w-full" />
-                : <p className="py-16 text-center text-[#6B6B70]">{t("metaManager.noAd")}</p>}
+                : ads.isError || inline.isError ? (
+                  <p role="alert" className="py-16 text-center text-[#6B6B70]">
+                    {explainError(ads.error ?? inline.error).message}{" "}
+                    <button type="button" className="underline" onClick={() => void (ads.isError ? ads : inline).refetch()}>{t("metaAds.retry")}</button>
+                  </p>
+                )
+                : <p className="py-16 text-center text-[#6B6B70]">{t(shownAd ? "metaManager.noPreview" : "metaManager.noAd")}</p>}
             </section>
           </div>
 
@@ -256,7 +279,7 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
                 ) : (
                   <Input className="h-8 w-44 rounded-full text-[13px]" placeholder={t("metaManager.search")} value={search} onChange={(e) => setSearch(e.target.value)} />
                 )}
-                <Button size="sm" variant="outline" className="gap-1.5 rounded-full" onClick={exportCsv} disabled={!query.data?.rows.length}>
+                <Button size="sm" variant="outline" className="gap-1.5 rounded-full" onClick={exportCsv} disabled={!(report ? segments.data?.rows : shown)?.length}>
                   <Download className="h-3.5 w-3.5" /> CSV
                 </Button>
               </div>
@@ -285,7 +308,7 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
             {query.isLoading ? (
               <TableRow><TableCell colSpan={columns} className="py-10"><Loader2 className="h-5 w-5 animate-spin mx-auto" /></TableCell></TableRow>
             ) : query.isError ? (
-              <TableRow><TableCell colSpan={columns} className="py-10 text-center text-sm text-destructive">{(query.error as Error).message}</TableCell></TableRow>
+              <TableRow><TableCell colSpan={columns} className="py-10 text-center text-sm text-destructive">{explainError(query.error).message}</TableCell></TableRow>
             ) : (report ? segments.data?.rows : shown)?.length === 0 ? (
               <TableRow><TableCell colSpan={columns} className="py-10 text-center text-sm text-muted-foreground">{t("metaManager.empty")}</TableCell></TableRow>
             ) : report ? (
@@ -308,7 +331,7 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
                   <TableCell>
                     <Switch
                       checked={r.status === "ACTIVE"}
-                      disabled={write.isPending}
+                      disabled={write.isPending || !canManage}
                       aria-label={`${t("metaManager.on")}: ${r.name}`}
                       onCheckedChange={(on) => on ? setConfirm({ row: r, kind: "activate" })
                         : write.mutate({ action: "update", objectId: r.id, change: { status: "PAUSED" } })}
@@ -320,7 +343,7 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
                       {level === "ad" ? <span className="text-sm font-medium">{r.name}</span>
                         : <button type="button" className="text-sm font-medium text-left hover:underline" onClick={() => open(r)}>{r.name}</button>}
                     </div>
-                    <span className="text-xs text-muted-foreground">{r.effectiveStatus.toLowerCase().replace(/_/g, " ")}</span>
+                    <span className="text-xs text-muted-foreground">{statusLabel(r.effectiveStatus)}</span>
                   </TableCell>
                   <TableCell className="text-right">{money(r.dailyBudget)}</TableCell>
                   <TableCell className="text-right">{money(r.spend)}</TableCell>
@@ -338,12 +361,14 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
                       {level === "ad" && (
                         <Button size="icon" variant="ghost" aria-label={t("metaManager.preview")} onClick={() => setPreview({ row: r, format: FORMATS[0] })}><Eye className="h-4 w-4" /></Button>
                       )}
-                      {level === "adset" && (
+                      {level === "adset" && canManage && (
                         <Button size="icon" variant="ghost" aria-label={t("metaManager.targeting.title")} onClick={() => setTargeting(r)}><Target className="h-4 w-4" /></Button>
                       )}
+                      {canManage && <>
                       <Button size="icon" variant="ghost" aria-label={t("metaManager.edit")} onClick={() => setEditing({ row: r, name: r.name, budget: String(r.dailyBudget ?? "") })}><Pencil className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" aria-label={t("metaManager.copy")} disabled={write.isPending} onClick={() => write.mutate({ action: "copy", level, objectId: r.id })}><Copy className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" aria-label={t("metaManager.delete")} onClick={() => setConfirm({ row: r, kind: "delete" })}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                      </>}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -410,6 +435,11 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
             <SelectContent>{FORMATS.map((f) => <SelectItem key={f} value={f}>{t(`metaManager.formats.${f}`)}</SelectItem>)}</SelectContent>
           </Select>
           {frame.isLoading ? <Loader2 className="h-5 w-5 animate-spin mx-auto" />
+            : frame.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {t("metaManager.previewFailed")} <button type="button" className="underline" onClick={() => void frame.refetch()}>{t("metaAds.retry")}</button>
+              </p>
+            )
             : frame.data?.url ? <iframe title={t("metaManager.preview")} src={frame.data.url} sandbox="allow-scripts allow-same-origin allow-popups" className="w-full h-[560px] rounded border border-border" />
             : <p className="text-sm text-muted-foreground">{t("metaManager.noPreview")}</p>}
         </DialogContent>

@@ -21,7 +21,7 @@ export default function TikTokOAuthCallbackPage() {
     const code = params.get('code');
     const state = params.get('state');
     if (params.get('error') || !code || !state) {
-      setError(params.get('error_description') || params.get('error') || t('tiktok.missingCode'));
+      setError(params.get('error') === 'access_denied' ? t('tiktok.cancelled') : params.get('error_description') || params.get('error') || t('tiktok.missingCode'));
       return;
     }
     invokeFunction('tiktok', { body: { action: 'callback', code, state } })

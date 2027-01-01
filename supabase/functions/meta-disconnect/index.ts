@@ -71,7 +71,13 @@ Deno.serve(withSentry("meta-disconnect", async (req) => {
     }, decryptMetaToken);
 
     // Delete ad accounts
-    await supabase.from("meta_ad_accounts").delete().eq("company_id", company_id);
+    const { error: accountsError } = await supabase.from("meta_ad_accounts").delete().eq("company_id", company_id);
+    if (accountsError) {
+      return new Response(JSON.stringify({ error: "Failed to disconnect", detail: accountsError.message }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     // Update connection status
     const { error } = await supabase

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { allRows, allRowsIn } from '@/lib/allRows';
@@ -27,6 +27,13 @@ export interface MetaCampaignSummary {
 }
 
 const WINDOW_DAYS = 30;
+
+/** Everything on the Meta screen that a sync, connect, disconnect or publish can change. */
+export function refreshMetaData(queryClient: QueryClient) {
+  for (const key of ['meta-campaigns', 'campaign-attribution', 'meta-manage', 'meta-manage-accounts', 'meta-publish-options']) {
+    void queryClient.invalidateQueries({ queryKey: [key] });
+  }
+}
 
 export function useMetaCampaigns() {
   const { profile } = useAuth();

@@ -21,8 +21,7 @@ type AdOutput = {
 };
 
 export function MetaAIAdGenerator() {
-  const { locale } = useI18n();
-  const isDa = locale === 'da';
+  const { t } = useI18n();
   const [product, setProduct] = useState("");
   const [audience, setAudience] = useState("");
   const [offer, setOffer] = useState("");
@@ -40,7 +39,7 @@ export function MetaAIAdGenerator() {
   const handleGenerate = async () => {
     setTouched(true);
     if (!isValid) {
-      toast({ title: isDa ? "Produkt/ydelse er påkrævet" : "Product/Service is required", variant: "destructive" });
+      toast({ title: t('metaGenerator.productRequired'), variant: "destructive" });
       return;
     }
     setLoading(true);
@@ -62,8 +61,13 @@ export function MetaAIAdGenerator() {
     }
   };
 
-  const copyText = (text: string) => {
-    navigator.clipboard.writeText(text);
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      toast({ title: t('metaGenerator.copyFailed'), variant: "destructive" });
+      return;
+    }
     setCopied(text);
     setTimeout(() => setCopied(null), 2000);
   };
@@ -81,57 +85,57 @@ export function MetaAIAdGenerator() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label className="text-xs">{isDa ? 'Produkt/ydelse *' : 'Product or Service *'}</Label>
+            <Label className="text-xs">{t('metaGenerator.product')}</Label>
             <Input
-              placeholder={isDa ? 'f.eks. AI-drevet annonceringsplatform' : 'e.g. AI-powered ad management platform'}
+              placeholder={t('metaGenerator.productExample')}
               className={`text-sm ${touched && !isValid ? 'border-destructive' : ''}`}
               value={product} onChange={(e) => setProduct(e.target.value)} maxLength={200}
             />
-            {touched && !isValid && <p className="text-[10px] text-destructive">{isDa ? 'Dette felt er påkrævet' : 'This field is required'}</p>}
+            {touched && !isValid && <p className="text-[10px] text-destructive">{t('metaGenerator.required')}</p>}
           </div>
           <div className="space-y-2">
-            <Label className="text-xs">{isDa ? 'Målgruppe' : 'Target Audience'}</Label>
-            <Input placeholder={isDa ? 'f.eks. B2B-marketingfolk, 25-45' : 'e.g. B2B SaaS marketers, 25-45'} className="text-sm" value={audience} onChange={(e) => setAudience(e.target.value)} maxLength={200} />
+            <Label className="text-xs">{t('metaGenerator.audience')}</Label>
+            <Input placeholder={t('metaGenerator.audienceExample')} className="text-sm" value={audience} onChange={(e) => setAudience(e.target.value)} maxLength={200} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label className="text-xs">{isDa ? 'Tilbud' : 'Offer'}</Label>
-              <Input placeholder={isDa ? 'f.eks. Gratis 3-dages prøve' : 'e.g. Free 3-day trial'} className="text-sm" value={offer} onChange={(e) => setOffer(e.target.value)} maxLength={150} />
+              <Label className="text-xs">{t('metaGenerator.offer')}</Label>
+              <Input placeholder={t('metaGenerator.offerExample')} className="text-sm" value={offer} onChange={(e) => setOffer(e.target.value)} maxLength={150} />
             </div>
             <div className="space-y-2">
-              <Label className="text-xs">{isDa ? 'Formål' : 'Objective'}</Label>
+              <Label className="text-xs">{t('metaGenerator.objective')}</Label>
               <Select value={objective} onValueChange={setObjective}>
-                <SelectTrigger className="text-sm h-9"><SelectValue placeholder={isDa ? 'Vælg' : 'Select'} /></SelectTrigger>
+                <SelectTrigger className="text-sm h-9"><SelectValue placeholder={t('metaGenerator.select')} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="conversions">{isDa ? 'Konverteringer' : 'Conversions'}</SelectItem>
+                  <SelectItem value="conversions">{t('metaGenerator.conversions')}</SelectItem>
                   <SelectItem value="traffic">Traffic</SelectItem>
                   <SelectItem value="leads">Lead Gen</SelectItem>
-                  <SelectItem value="awareness">{isDa ? 'Kendskab' : 'Awareness'}</SelectItem>
+                  <SelectItem value="awareness">{t('metaGenerator.awareness')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label className="text-xs">{isDa ? 'Tone' : 'Tone'}</Label>
+              <Label className="text-xs">Tone</Label>
               <Select value={tone} onValueChange={setTone}>
-                <SelectTrigger className="text-sm h-9"><SelectValue placeholder={isDa ? 'Vælg' : 'Select'} /></SelectTrigger>
+                <SelectTrigger className="text-sm h-9"><SelectValue placeholder={t('metaGenerator.select')} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="professional">{isDa ? 'Professionel' : 'Professional'}</SelectItem>
-                  <SelectItem value="bold">{isDa ? 'Modig' : 'Bold'}</SelectItem>
-                  <SelectItem value="friendly">{isDa ? 'Venlig' : 'Friendly'}</SelectItem>
-                  <SelectItem value="urgent">{isDa ? 'Presserende' : 'Urgent'}</SelectItem>
+                  <SelectItem value="professional">{t('metaGenerator.professional')}</SelectItem>
+                  <SelectItem value="bold">{t('metaGenerator.bold')}</SelectItem>
+                  <SelectItem value="friendly">{t('metaGenerator.friendly')}</SelectItem>
+                  <SelectItem value="urgent">{t('metaGenerator.urgent')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
               <Label className="text-xs">CTA</Label>
-              <Input placeholder={isDa ? 'f.eks. Start gratis' : 'e.g. Start Free Trial'} className="text-sm" value={cta} onChange={(e) => setCta(e.target.value)} maxLength={50} />
+              <Input placeholder={t('metaGenerator.ctaExample')} className="text-sm" value={cta} onChange={(e) => setCta(e.target.value)} maxLength={50} />
             </div>
           </div>
           <Button onClick={handleGenerate} disabled={loading} className="w-full gap-2">
             <Sparkles className="h-4 w-4" />
-            {loading ? (isDa ? 'Genererer med AI...' : 'Generating with AI...') : (isDa ? 'Generer annoncetekst' : 'Generate Ad Copy')}
+            {loading ? (t('metaGenerator.generating')) : (t('metaGenerator.generate'))}
           </Button>
         </CardContent>
       </Card>
@@ -139,32 +143,32 @@ export function MetaAIAdGenerator() {
       {/* Output */}
       <Card className="border-border">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base font-semibold">{isDa ? 'Genereret output' : 'Generated Output'}</CardTitle>
+          <CardTitle className="text-base font-semibold">{t('metaGenerator.output')}</CardTitle>
         </CardHeader>
         <CardContent>
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent mb-3" />
-              <p className="text-sm text-muted-foreground">{isDa ? 'AI skaber din annoncetekst...' : 'AI is crafting your ad copy...'}</p>
+              <p className="text-sm text-muted-foreground">{t('metaGenerator.crafting')}</p>
             </div>
           ) : error ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <AlertCircle className="h-8 w-8 text-destructive/40 mb-3" />
               <p className="text-sm text-destructive">{error}</p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={handleGenerate}>{isDa ? 'Prøv igen' : 'Try Again'}</Button>
+              <Button variant="outline" size="sm" className="mt-3" onClick={handleGenerate}>{t('metaGenerator.tryAgain')}</Button>
             </div>
           ) : !output ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <Sparkles className="h-8 w-8 text-muted-foreground/40 mb-3" />
-              <p className="text-sm text-muted-foreground">{isDa ? 'Udfyld formularen og generer annoncetekst' : 'Fill in the form and generate ad copy'}</p>
+              <p className="text-sm text-muted-foreground">{t('metaGenerator.fillForm')}</p>
             </div>
           ) : (
             <div className="space-y-5 max-h-[500px] overflow-y-auto pr-1">
-              {output.headlines?.length > 0 && <OutputSection title={isDa ? 'Overskrifter' : 'Headlines'} items={output.headlines} onCopy={copyText} copied={copied} />}
-              {output.primaryTexts?.length > 0 && <OutputSection title={isDa ? 'Brødtekst' : 'Primary Text'} items={output.primaryTexts} onCopy={copyText} copied={copied} />}
-              {output.hooks?.length > 0 && <OutputSection title={isDa ? 'Hook-idéer' : 'Hook Ideas'} items={output.hooks} onCopy={copyText} copied={copied} />}
-              {output.ctas?.length > 0 && <OutputSection title={isDa ? 'CTA-forslag' : 'CTA Suggestions'} items={output.ctas} onCopy={copyText} copied={copied} inline />}
-              {output.angles?.length > 0 && <OutputSection title={isDa ? 'Kreative vinkler' : 'Creative Angles'} items={output.angles} onCopy={copyText} copied={copied} />}
+              {output.headlines?.length > 0 && <OutputSection title={t('metaGenerator.headlines')} items={output.headlines} onCopy={copyText} copied={copied} />}
+              {output.primaryTexts?.length > 0 && <OutputSection title={t('metaGenerator.primaryText')} items={output.primaryTexts} onCopy={copyText} copied={copied} />}
+              {output.hooks?.length > 0 && <OutputSection title={t('metaGenerator.hooks')} items={output.hooks} onCopy={copyText} copied={copied} />}
+              {output.ctas?.length > 0 && <OutputSection title={t('metaGenerator.ctas')} items={output.ctas} onCopy={copyText} copied={copied} inline />}
+              {output.angles?.length > 0 && <OutputSection title={t('metaGenerator.angles')} items={output.angles} onCopy={copyText} copied={copied} />}
             </div>
           )}
         </CardContent>
