@@ -26,9 +26,9 @@ insert into public.meta_daily_insights(company_id, ad_account_id, insight_date, 
 
 insert into public.customers(id, company_id, name, email, record_type) values
   ('9f0f0000-0000-0000-0000-000000000001', '9f0f0000-0000-0000-0000-0000000000a1', 'Buyer', 'buyer@profit.test', 'customer');
-insert into public.workspace_events(company_id, type, source_module, entity_type, entity_id, payload, occurred_at) values
-  ('9f0f0000-0000-0000-0000-0000000000a1', 'marketing.lead_received', 'meta', 'lead', '9f0f0000-0000-0000-0000-000000000001', '{"ad_id":"ad1"}', '2027-01-05 12:00+00'),
-  ('9f0f0000-0000-0000-0000-0000000000a1', 'marketing.lead_received', 'meta', 'lead', '9f0f0000-0000-0000-0000-000000000001', '{"ad_id":"ad2"}', '2027-01-20 12:00+00');
+insert into public.workspace_events(company_id, type, source_module, source, entity_type, entity_id, payload, occurred_at) values
+  ('9f0f0000-0000-0000-0000-0000000000a1', 'marketing.lead_received', 'meta', 'meta', 'lead', '9f0f0000-0000-0000-0000-000000000001', '{"ad_id":"ad1"}', '2027-01-05 12:00+00'),
+  ('9f0f0000-0000-0000-0000-0000000000a1', 'marketing.lead_received', 'meta', 'meta', 'lead', '9f0f0000-0000-0000-0000-000000000001', '{"ad_id":"ad2"}', '2027-01-20 12:00+00');
 -- external identity makes the buyer a Meta lead for invoice matching
 insert into public.external_identities(company_id, provider, external_account_id, external_entity_type, external_entity_id, entity_type, entity_id) values
   ('9f0f0000-0000-0000-0000-0000000000a1', 'meta', 'page', 'lead', '800000000000000001', 'customer', '9f0f0000-0000-0000-0000-000000000001');

@@ -5,7 +5,7 @@
 create table public.invoice_costs (
   invoice_id uuid primary key references public.invoices(id) on delete cascade,
   company_id uuid not null references public.companies(id) on delete cascade,
-  amount numeric not null check (amount >= 0 and amount < 'Infinity'::numeric), -- in the invoice's currency, excluding VAT
+  amount numeric not null check (amount >= 0 and amount < 'Infinity'::numeric), -- in the currency of the invoice, excluding VAT
   updated_by uuid not null,
   updated_at timestamptz not null default now()
 );
@@ -34,8 +34,8 @@ begin
 end; $$;
 
 -- Leads acquired in [p_from, p_to] and everything they have paid since, beside the
--- ad spend of the same days. Amounts in another currency than the ad account's
--- are counted, never added.
+-- ad spend of the same days. Amounts in another currency than that of the ad
+-- account are counted, never added.
 create function public.get_meta_profit(p_account_id text, p_from date, p_to date)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
