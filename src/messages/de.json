@@ -5855,5 +5855,31 @@
       "TEST_CODE_REQUIRED": "Geben Sie den Testcode aus Testereignisse ein. Er beginnt mit TEST.",
       "generic": "Das hat nicht geklappt. Bitte erneut versuchen."
     }
+  },
+  "metaProfit": {
+    "title": "Gewinn pro Anzeige",
+    "by": {
+      "ad": "Pro Anzeige",
+      "campaign": "Pro Kampagne"
+    },
+    "period": "Leads erhalten",
+    "periods": {
+      "30": "Leads der letzten 30 Tage",
+      "90": "Leads der letzten 90 Tage",
+      "365": "Leads der letzten 365 Tage"
+    },
+    "explain": "Bezahlte Rechnungen ohne MwSt., abzüglich direkter Kosten und Werbeausgaben. Ein Verkauf zählt für die Anzeige, aus der der Lead zuerst kam, auch wenn erst Monate später bezahlt wird.",
+    "spendFrom": "Werbeausgaben liegen vor ab",
+    "empty": "In diesem Zeitraum gibt es noch keine Werbeausgaben oder Meta-Leads.",
+    "leads": "Leads",
+    "invoices": "Bezahlte Rechnungen",
+    "revenue": "Umsatz",
+    "costs": "Direkte Kosten",
+    "spend": "Werbeausgaben",
+    "profit": "Gewinn",
+    "incomplete": "* Kosten fehlen bei Rechnungen",
+    "otherCurrency": "Rechnungen in anderer Währung nicht mitgezählt",
+    "enterCosts": "Direkte Kosten je Rechnung eingeben (ohne MwSt.)",
+    "costFor": "Direkte Kosten für Rechnung"
   }
 }

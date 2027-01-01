@@ -14,6 +14,7 @@ import { showError } from "@/lib/showError";
 import { useI18n } from "@/lib/i18n";
 import { explainError } from "@/lib/errors";
 import { useCanManageAds } from "@/hooks/useCanManageAds";
+import { MetaProfit } from "./MetaProfit";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { MetaDailyChart } from "./MetaDailyChart";
@@ -378,6 +379,7 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
         </Table>
             </div>
           </section>
+          {canManage && account && <MetaProfit accountId={account.account_id} />}
         </>
       )}
 

@@ -5855,5 +5855,31 @@
       "TEST_CODE_REQUIRED": "Enter the test code from Test events. It starts with TEST.",
       "generic": "That did not work. Try again."
     }
+  },
+  "metaProfit": {
+    "title": "Profit per ad",
+    "by": {
+      "ad": "Per ad",
+      "campaign": "Per campaign"
+    },
+    "period": "Leads received in",
+    "periods": {
+      "30": "Leads from last 30 days",
+      "90": "Leads from last 90 days",
+      "365": "Leads from last 365 days"
+    },
+    "explain": "Paid invoices without VAT, minus direct costs and ad spend. A sale counts for the ad the lead first came from, also when it is paid months later.",
+    "spendFrom": "Ad spend is available from",
+    "empty": "No ad spend or Meta leads in this period yet.",
+    "leads": "Leads",
+    "invoices": "Paid invoices",
+    "revenue": "Revenue",
+    "costs": "Direct costs",
+    "spend": "Ad spend",
+    "profit": "Profit",
+    "incomplete": "* Costs missing on invoices",
+    "otherCurrency": "Invoices in another currency not counted",
+    "enterCosts": "Enter direct costs per invoice (without VAT)",
+    "costFor": "Direct cost for invoice"
   }
 }
