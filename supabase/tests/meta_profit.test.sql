@@ -1,7 +1,7 @@
 -- Profit per ad (20270101020000): first ad wins, late payments count, VAT is left
 -- out, an unknown cost is flagged, and only the company's own owner sees it.
 begin;
-select plan(9);
+select plan(11);
 
 insert into public.companies(id, name) values
   ('9f0f0000-0000-0000-0000-0000000000a1', 'Profit tenant A'),
@@ -47,6 +47,8 @@ select is((select (r->'rows'->0->>'missing_costs')::int from before_cost), 1, 'a
 select is((select (r->'rows'->0->>'other_currency')::int from before_cost), 1, 'another currency is not added in');
 select is((select (r->'rows'->1->>'revenue')::numeric from before_cost), 0::numeric, 'the later ad gets no second share');
 
+select throws_ok($$ select public.set_invoice_cost('9f0f0000-0000-0000-0000-0000000000f1', 'NaN') $$, '23514', null, 'a cost must be a number');
+select throws_ok($$ select public.set_invoice_cost('9f0f0000-0000-0000-0000-0000000000f1', 'Infinity') $$, '23514', null, 'and a finite one');
 select public.set_invoice_cost('9f0f0000-0000-0000-0000-0000000000f1', 300);
 select is((select (public.get_meta_profit('act_1', '2027-01-01', '2027-01-31')->'rows'->0->>'costs')::numeric), 300::numeric, 'entered costs are counted');
 select throws_ok($$ select * from public.invoice_costs $$, '42501', null, 'the table itself is closed to users');

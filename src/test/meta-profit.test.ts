@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { copenhagenPeriod } from "@/hooks/api/useMetaProfit";
 import { profitLines } from "@/components/marketing/meta/metaProfitTotals";
 
 const row = { spend: 100, leads: 2, invoices: 1, revenue: 500, costs: 50, missing_costs: 0, other_currency: 0 };
@@ -16,5 +17,12 @@ describe("profitLines", () => {
     expect(profitLines(rows, "campaign")).toEqual([
       expect.objectContaining({ id: "c", name: "C", spend: 200, revenue: 500, costs: 50, profit: 250, missing_costs: 1 }),
     ]);
+  });
+});
+
+describe("copenhagenPeriod", () => {
+  it("counts Danish calendar days across the change to summer time", () => {
+    // 22:30 UTC on 28 March is already 29 March in Copenhagen.
+    expect(copenhagenPeriod(3, new Date("2027-03-28T22:30:00Z"))).toEqual({ p_from: "2027-03-27", p_to: "2027-03-29" });
   });
 });

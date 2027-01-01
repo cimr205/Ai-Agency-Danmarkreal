@@ -35,14 +35,22 @@ export interface MetaProfitResult {
   invoices: ProfitInvoice[];
 }
 
+/** The last `days` Danish calendar days, today included, as the database counts them. */
+export function copenhagenPeriod(days: number, now = new Date()) {
+  const to = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' }).format(now);
+  // Calendar arithmetic in UTC: no day is 23 or 25 hours long there.
+  const from = new Date(`${to}T00:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - (days - 1));
+  return { p_from: from.toISOString().slice(0, 10), p_to: to };
+}
+
 export function useMetaProfit(accountId: string | undefined, days: number) {
   return useQuery({
     queryKey: ['meta-profit', accountId, days],
     enabled: !!accountId,
     queryFn: async () => {
-      const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toLocaleDateString('sv-SE');
       const { data, error } = await supabase.rpc('get_meta_profit', {
-        p_account_id: accountId!, p_from: day(days - 1), p_to: day(0),
+        p_account_id: accountId!, ...copenhagenPeriod(days),
       });
       if (error) throw error;
       return data as unknown as MetaProfitResult;

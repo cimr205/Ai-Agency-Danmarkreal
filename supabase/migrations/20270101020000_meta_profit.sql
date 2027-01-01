@@ -5,7 +5,7 @@
 create table public.invoice_costs (
   invoice_id uuid primary key references public.invoices(id) on delete cascade,
   company_id uuid not null references public.companies(id) on delete cascade,
-  amount numeric not null check (amount >= 0), -- in the invoice's currency, excluding VAT
+  amount numeric not null check (amount >= 0 and amount < 'Infinity'::numeric), -- in the invoice's currency, excluding VAT
   updated_by uuid not null,
   updated_at timestamptz not null default now()
 );
