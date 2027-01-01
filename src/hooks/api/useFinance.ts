@@ -49,8 +49,9 @@ function closePaymentLink(invoiceId: string) {
     .catch(() => undefined);
 }
 
-export function useCustomers() {
+export function useCustomers({ enabled = true } = {}) {
   return useQuery({
+    enabled,
     queryKey: ['customers'],
     queryFn: async () => {
       const { data: { session } } = await supabase.auth.getSession();

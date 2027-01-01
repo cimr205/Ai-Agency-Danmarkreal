@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { allRows } from '@/lib/allRows';
 
@@ -15,6 +15,68 @@ export function useTasks(opts: { archived?: boolean } = {}) {
         .order('due_date', { ascending: true, nullsFirst: false })
         .order('id')
         .range(from, to));
+    },
+  });
+}
+
+const TASK_SELECT = '*, assigned_profile:profiles!tasks_assigned_to_fkey(full_name, email), related:customers!tasks_lead_id_fkey(id, name, record_type)';
+
+export type TaskView = 'today' | 'overdue' | 'upcoming' | 'mine' | 'all' | 'completed' | 'archived';
+export type TaskFilters = { view: TaskView; search?: string; assignee?: string; priority?: string; userId?: string };
+
+// The filter methods used here. Typed by hand: the generated builder types recurse too deeply as a generic.
+type Chain = { eq(c: string, v: unknown): Chain; gt(c: string, v: string): Chain; lt(c: string, v: string): Chain; or(f: string): Chain; ilike(c: string, p: string): Chain };
+
+const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** The task page's views, applied in the database so only one page of rows is downloaded. */
+export function applyView<Q>(query: Q, { view, search, assignee, priority, userId }: TaskFilters): Q {
+  const done = (c: Chain) => c as unknown as Q;
+  let q = (query as unknown as Chain).eq('archived', view === 'archived');
+  if (search) q = q.ilike('title', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
+  if (assignee) q = q.eq('assigned_to', assignee);
+  if (priority) q = q.eq('priority', priority);
+  if (view === 'archived') return done(q);
+  if (view === 'completed') return done(q.eq('status', 'completed'));
+  q = q.or('status.is.null,status.neq.completed');
+  if (view === 'mine') return done(q.eq('assigned_to', userId ?? '00000000-0000-0000-0000-000000000000'));
+  // due_date is a date without a time, so compare with the viewer's calendar day.
+  // A UTC timestamp would name yesterday just after midnight in Denmark.
+  const today = localDate(new Date());
+  if (view === 'today') return done(q.eq('due_date', today));
+  if (view === 'overdue') return done(q.lt('due_date', today));
+  if (view === 'upcoming') return done(q.gt('due_date', today));
+  return done(q);
+}
+
+export function useTaskPage(filters: TaskFilters, page: number, pageSize: number) {
+  return useQuery({
+    queryKey: ['tasks', 'page', filters, page, pageSize],
+    queryFn: async () => {
+      const { data, error, count } = await applyView(supabase.from('tasks').select(TASK_SELECT, { count: 'exact' }), filters)
+        .order('due_date', { ascending: true, nullsFirst: false })
+        .order('id')
+        .range(page * pageSize, (page + 1) * pageSize - 1);
+      // Asking past the end (the last row on a page was just deleted) is not a failure.
+      if (error?.code === 'PGRST103') return { rows: [], total: 0 };
+      if (error) throw error;
+      return { rows: data ?? [], total: count ?? 0 };
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useTaskCounts(userId?: string) {
+  return useQuery({
+    queryKey: ['tasks', 'counts', userId],
+    queryFn: async () => {
+      const views = ['today', 'overdue', 'upcoming', 'mine', 'all', 'completed'] as const;
+      const counts = await Promise.all(views.map(async (view) => {
+        const { count, error } = await applyView(supabase.from('tasks').select('id', { count: 'exact', head: true }), { view, userId });
+        if (error) throw error;
+        return [view, count ?? 0] as const;
+      }));
+      return Object.fromEntries(counts) as Record<(typeof views)[number], number>;
     },
   });
 }

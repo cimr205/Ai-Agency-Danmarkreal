@@ -39,7 +39,7 @@ describe('form fields are named by their labels', () => {
       expect(src, id).toContain(`htmlFor="${id}"`);
       expect(src, id).toContain(`id="${id}"`);
     }
-    expect(src).toContain('useCustomers()');
+    expect(src).toContain('useCustomers({ enabled: isCreateOpen })');
     // A converted lead is offered only as its customer (QA RC-023).
     expect(src).toContain('.filter(l => !l.converted_customer_id)');
     expect(read('src/pages/app/finance/QuotesPage.tsx')).toContain('.filter(l => !l.converted_customer_id)');

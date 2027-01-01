@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useTasks, useCreateTask, useUpdateTask, useTeamProfiles, useBulkUpdateTasks, useBulkDeleteTasks, useDeleteTask } from '@/hooks/api/useTasks';
+import { useTaskPage, useTaskCounts, useCreateTask, useUpdateTask, useTeamProfiles, useBulkUpdateTasks, useBulkDeleteTasks, useDeleteTask } from '@/hooks/api/useTasks';
 import { useAuth } from '@/hooks/useAuth';
 import { useLeads } from '@/hooks/api/useLeads';
 import { useDeals } from '@/hooks/api/useDeals';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DebouncedInput } from '@/components/shared/DebouncedInput';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -51,6 +52,9 @@ function describeTask(description: string): string {
   const ev = EVENT_TEXT[m[1]];
   return ev ? t3(`Oprettet automatisk ved ${ev[0]}`, `Created automatically by ${ev[1]}`, `Automatisch erstellt durch ${ev[2]}`) : description;
 }
+
+// Rendering every task froze the page for large companies; counts and filters still use the full list.
+const PAGE_SIZE = 50;
 
 function isSameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -103,72 +107,43 @@ export default function TasksPage() {
     completed: t('pages.tasks.completed'),
   };
 
-  const { data: leadsData } = useLeads({ page: 0 });
+  // Only the create dialog needs these, and they are large for big companies.
+  const { data: leadsData } = useLeads({ page: 0 }, { enabled: isCreateOpen });
   // Tasks link to a customer or a lead through lead_id (both live in `customers`).
-  const { data: customersData } = useCustomers();
-  const { data: dealsData } = useDeals();
+  const { data: customersData } = useCustomers({ enabled: isCreateOpen });
+  const { data: dealsData } = useDeals({ enabled: isCreateOpen });
   const { data: teamProfiles } = useTeamProfiles();
-  const { data, isLoading, error } = useTasks({ archived: view === 'archived' });
   const createTask = useCreateTask();
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
   const bulkUpdate = useBulkUpdateTasks();
   const bulkDelete = useBulkDeleteTasks();
 
-  const allTasks = (data ?? []) as Task[];
-
-  const viewFiltered = useMemo(() => {
-    const now = new Date();
-    return allTasks.filter(task => {
-      if (search && !task.title.toLowerCase().includes(search.toLowerCase())) return false;
-      if (assigneeFilter !== 'all' && task.assigned_to !== assigneeFilter) return false;
-      if (priorityFilter !== 'all' && task.priority !== priorityFilter) return false;
-
-      switch (view) {
-        case 'archived': return true;
-        case 'completed': return task.status === 'completed';
-        case 'mine': return task.assigned_to === profile?.user_id && task.status !== 'completed';
-        case 'today': {
-          if (task.status === 'completed' || !task.due_date) return false;
-          return isSameDay(new Date(task.due_date), now);
-        }
-        case 'overdue': {
-          if (task.status === 'completed' || !task.due_date) return false;
-          return new Date(task.due_date) < now && !isSameDay(new Date(task.due_date), now);
-        }
-        case 'upcoming': {
-          if (task.status === 'completed' || !task.due_date) return false;
-          return new Date(task.due_date) > now && !isSameDay(new Date(task.due_date), now);
-        }
-        case 'all':
-        default:
-          return task.status !== 'completed';
-      }
-    });
-  }, [allTasks, search, assigneeFilter, priorityFilter, view, profile?.user_id]);
+  const [page, setPage] = useState(0);
+  useEffect(() => { setPage(0); }, [search, assigneeFilter, priorityFilter, view]);
+  const { data, isLoading, error, isPlaceholderData } = useTaskPage({
+    view,
+    search: search || undefined,
+    assignee: assigneeFilter === 'all' ? undefined : assigneeFilter,
+    priority: priorityFilter === 'all' ? undefined : priorityFilter,
+    userId: profile?.user_id,
+  }, page, PAGE_SIZE);
+  const { data: taskCounts } = useTaskCounts(profile?.user_id);
+  const counts = taskCounts ?? { today: 0, overdue: 0, upcoming: 0, mine: 0, all: 0, completed: 0 };
+  const pageTasks = useMemo(() => (data?.rows ?? []) as Task[], [data]);
+  const total = data?.total ?? 0;
+  const lastPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
+  useEffect(() => { if (data && page > lastPage) setPage(lastPage); }, [data, page, lastPage]);
 
   // Bulk actions only ever touch tasks that are on screen.
   useEffect(() => {
     setSelectedIds(prev => {
-      const shown = new Set(viewFiltered.map(t => t.id));
+      const shown = new Set(pageTasks.map(t => t.id));
       const next = [...prev].filter(id => shown.has(id));
       return next.length === prev.size ? prev : new Set(next);
     });
-  }, [viewFiltered]);
+  }, [pageTasks]);
 
-
-  const counts = useMemo(() => {
-    const now = new Date();
-    const active = allTasks.filter(t => t.status !== 'completed');
-    return {
-      today: active.filter(t => t.due_date && isSameDay(new Date(t.due_date), now)).length,
-      overdue: active.filter(t => t.due_date && new Date(t.due_date) < now && !isSameDay(new Date(t.due_date), now)).length,
-      upcoming: active.filter(t => t.due_date && new Date(t.due_date) > now && !isSameDay(new Date(t.due_date), now)).length,
-      mine: active.filter(t => t.assigned_to === profile?.user_id).length,
-      all: active.length,
-      completed: allTasks.filter(t => t.status === 'completed').length,
-    };
-  }, [allTasks, profile?.user_id]);
 
   const handleCreate = async () => {
     if (!newTask.title) { toast.error(t('pages.tasks.titleRequired')); return; }
@@ -210,7 +185,7 @@ export default function TasksPage() {
   };
 
   const selectAllVisible = () => {
-    setSelectedIds(prev => prev.size === viewFiltered.length ? new Set() : new Set(viewFiltered.map(t => t.id)));
+    setSelectedIds(prev => prev.size === pageTasks.length ? new Set() : new Set(pageTasks.map(t => t.id)));
   };
 
   const clearSelection = () => setSelectedIds(new Set());
@@ -256,17 +231,17 @@ export default function TasksPage() {
     } catch { toast.error(t('pages.tasks.updateError')); }
   };
 
-  const TaskCard = ({ task }: { task: Task }) => {
+  const renderTask = (task: Task) => {
     // Due today is not overdue — only a date before today is. Comparing the
     // timestamp made every task due today (stored as midnight) red.
     const isOverdue = !!task.due_date && task.status !== 'completed'
       && new Date(task.due_date) < new Date() && !isSameDay(new Date(task.due_date), new Date());
     const assigneeName = task.assigned_profile?.full_name;
     return (
-      <Card className={`transition-all ${task.status === 'completed' ? 'opacity-60' : ''}`}>
+      <Card key={task.id} className={`transition-all ${task.status === 'completed' ? 'opacity-60' : ''}`}>
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
-            <Checkbox checked={selectedIds.has(task.id)} onCheckedChange={() => toggleSelect(task.id)} className="mt-1" aria-label={`${tx('Vælg', 'Select')}: ${task.title}`} />
+            <Checkbox disabled={isPlaceholderData} checked={selectedIds.has(task.id)} onCheckedChange={() => toggleSelect(task.id)} className="mt-1" aria-label={`${tx('Vælg', 'Select')}: ${task.title}`} />
             <Checkbox checked={task.status === 'completed'} onCheckedChange={() => handleToggleComplete(task)} className="mt-1" aria-label={`${t('pages.tasks.completed')}: ${task.title}`} />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -334,6 +309,10 @@ export default function TasksPage() {
       </Card>
     );
   };
+
+  // Cards re-render only when the rows, the selection or the language change, not on every click elsewhere.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers only use their arguments and stable setters
+  const taskCards = useMemo(() => pageTasks.map(renderTask), [pageTasks, selectedIds, t, isPlaceholderData]);
 
   return (
     <div className="workspace-theme space-y-6">
@@ -443,7 +422,7 @@ export default function TasksPage() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder={t('pages.tasks.searchPlaceholder')} value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+          <DebouncedInput placeholder={t('pages.tasks.searchPlaceholder')} value={search} onCommit={setSearch} className="pl-9" />
         </div>
         <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
           <SelectTrigger className="w-44"><SelectValue placeholder={t('pages.tasks.assignee')} /></SelectTrigger>
@@ -465,24 +444,24 @@ export default function TasksPage() {
         </Select>
       </div>
 
-      {viewFiltered.length > 0 && (
+      {total > 0 && (
         <div className="flex items-center gap-3">
-          <Checkbox checked={selectedIds.size > 0 && selectedIds.size === viewFiltered.length} onCheckedChange={selectAllVisible} aria-label={t('pages.tasks.selectAll')} />
-          <span className="text-xs text-muted-foreground">{t('pages.tasks.selectAllVisible')} ({viewFiltered.length})</span>
+          <Checkbox checked={selectedIds.size > 0 && selectedIds.size === pageTasks.length} disabled={isPlaceholderData} onCheckedChange={selectAllVisible} aria-label={t('pages.tasks.selectAll')} />
+          <span className="text-xs text-muted-foreground">{t('pages.tasks.selectAllVisible')} ({pageTasks.length})</span>
           {selectedIds.size > 0 && (
             <div className="flex items-center gap-2 ml-auto">
               <span className="text-xs text-muted-foreground">{selectedIds.size} {t('pages.tasks.selected')}</span>
-              <Button size="sm" variant="outline" onClick={handleBulkComplete}>Fuldfør</Button>
+              <Button size="sm" variant="outline" disabled={isPlaceholderData} onClick={handleBulkComplete}>Fuldfør</Button>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button size="sm" variant="outline">{t3('Tildel til', 'Assign to', 'Zuweisen an')}</Button></DropdownMenuTrigger>
+                <DropdownMenuTrigger asChild><Button size="sm" variant="outline" disabled={isPlaceholderData}>{t3('Tildel til', 'Assign to', 'Zuweisen an')}</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   {(teamProfiles ?? []).map(p => (
                     <DropdownMenuItem key={p.user_id} onClick={() => handleBulkReassign(p.user_id)}>{p.full_name || p.email}</DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button size="sm" variant="outline" onClick={handleBulkArchive}>{view === 'archived' ? t3('Fjern fra arkiv', 'Unarchive', 'Aus Archiv entfernen') : t3('Arkivér', 'Archive', 'Archivieren')}</Button>
-              <Button size="sm" variant="destructive" onClick={handleBulkDelete}>{t3("Slet", "Delete", "Löschen")}</Button>
+              <Button size="sm" variant="outline" disabled={isPlaceholderData} onClick={handleBulkArchive}>{view === 'archived' ? t3('Fjern fra arkiv', 'Unarchive', 'Aus Archiv entfernen') : t3('Arkivér', 'Archive', 'Archivieren')}</Button>
+              <Button size="sm" variant="destructive" disabled={isPlaceholderData} onClick={handleBulkDelete}>{t3("Slet", "Delete", "Löschen")}</Button>
             </div>
           )}
         </div>
@@ -492,10 +471,17 @@ export default function TasksPage() {
         <div className="space-y-3">{Array.from({ length: 5 }).map((_, i) => (<Card key={i}><CardContent className="p-4"><div className="flex items-start gap-3"><Skeleton className="h-4 w-4 mt-1" /><div className="flex-1"><Skeleton className="h-5 w-48 mb-2" /><Skeleton className="h-4 w-32" /></div></div></CardContent></Card>))}</div>
       ) : error ? (
         <Card><CardContent className="py-8 text-center text-muted-foreground">{t('pages.tasks.fetchError')}</CardContent></Card>
-      ) : viewFiltered.length === 0 ? (
+      ) : total === 0 ? (
         <EmptyState icon={CheckCircle} title={counts.all > 0 && view !== 'all' ? t('pages.tasks.emptyView') : t('pages.tasks.empty')} action={{ label: t('pages.tasks.newTask'), onClick: () => setIsCreateOpen(true), icon: Plus }} />
       ) : (
-        <div className="space-y-3">{viewFiltered.map((task) => (<TaskCard key={task.id} task={task} />))}</div>
+        <div className="space-y-3">{taskCards}</div>
+      )}
+      {!isLoading && !error && lastPage > 0 && (
+        <div className="flex items-center justify-between gap-3">
+          <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('pages.tasks.previousPage')}</Button>
+          <span className="text-xs text-muted-foreground">{page * PAGE_SIZE + 1}–{page * PAGE_SIZE + pageTasks.length} / {total}</span>
+          <Button size="sm" variant="outline" disabled={page === lastPage} onClick={() => setPage(page + 1)}>{t('pages.tasks.nextPage')}</Button>
+        </div>
       )}
     </div>
   );

@@ -20,6 +20,7 @@ import { useModuleAvailability, useSyncCrmContacts } from '@/hooks/api/useIntegr
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DebouncedInput } from '@/components/shared/DebouncedInput';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
@@ -161,6 +162,7 @@ export default function LeadsPage() {
   }, [crmSyncAvailable]);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [listApplications, setListApplications] = useState(0);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   // Converted leads (status 'customer') live under Customers; hide them from the
   // default list and KPIs so the lead list only shows open leads.
@@ -197,7 +199,6 @@ export default function LeadsPage() {
   const [activeListId, setActiveListId] = useState<string | null>(null);
   const [saveListOpen, setSaveListOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
-  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout>();
   const [activeFolderId, setActiveFolderId] = useState<string | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
@@ -238,15 +239,11 @@ export default function LeadsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deepLinkId]);
 
-  const handleSearchChange = useCallback((value: string) => {
+  const commitSearch = useCallback((value: string) => {
     setSearch(value);
-    if (searchTimeout) clearTimeout(searchTimeout);
-    const timeout = setTimeout(() => {
-      setDebouncedSearch(value);
-      setPage(0);
-    }, 300);
-    setSearchTimeout(timeout);
-  }, [searchTimeout]);
+    setDebouncedSearch(value);
+    setPage(0);
+  }, []);
 
   const { data: result, isLoading, error } = useLeads({
     status: statusFilter !== 'all' ? statusFilter : undefined,
@@ -435,6 +432,7 @@ export default function LeadsPage() {
     setSearch(f.search || '');
     setDebouncedSearch(f.search || '');
     setActiveListId(filter.id);
+    setListApplications(n => n + 1);
     setPage(0);
   };
 
@@ -575,6 +573,120 @@ export default function LeadsPage() {
   const hasActiveFilters = statusFilter !== 'all' || industryFilter !== 'all' || selectedTags.length > 0;
   const activeFolder = activeFolderId ? (folders ?? []).find((f: LeadFolder) => f.id === activeFolderId) : null;
   const cellPad = density === 'compact' ? 'py-2' : 'py-3.5';
+
+  // Opening a lead or editing its fields re-renders this page; the rows only need to when they change.
+  // The ref keeps the memoised rows calling the current handlers.
+  const rowActions = useRef({ openLeadDetail, handleStatusChange, handleScoreChange, setDeleteTargetId });
+  rowActions.current = { openLeadDetail, handleStatusChange, handleScoreChange, setDeleteTargetId };
+  const leadRows = useMemo(() => visibleLeads.map(lead => {
+                  const priority = getPriorityInfo(lead.score, t);
+                  return (
+                    <TableRow key={lead.id} className="group cursor-pointer border-white/80 transition-all hover:bg-blue-50/70" onClick={() => rowActions.current.openLeadDetail(lead)}>
+                      <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
+                        <Checkbox
+                          aria-label={`${tx('Vælg', 'Select')}: ${lead.name}`}
+                          checked={selectedIds.has(lead.id)}
+                          onCheckedChange={checked => {
+                            setSelectedIds(prev => {
+                              const next = new Set(prev);
+                              if (checked) next.add(lead.id); else next.delete(lead.id);
+                              return next;
+                            });
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell className={cellPad}>
+                        <div className="flex flex-col">
+                          <LeadNameWithProtection lead={lead} />
+                          {lead.acquisition_source && (
+                            <span className="mt-1 w-fit rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-600">
+                              {lead.acquisition_source}
+                              {lead.acquisition_detail ? ` · ${lead.acquisition_detail.split('_').join(' ')}` : ''}
+                            </span>
+                          )}
+                          <span className="mt-0.5 max-w-[320px] truncate text-xs text-slate-500">
+                            {[lead.company_name, contactEmail(lead.email), lead.phone].filter(Boolean).join(' · ')}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
+                        <Select value={lead.status} onValueChange={(v: Enums<'lead_status'>) => rowActions.current.handleStatusChange(lead.id, v)}>
+                          <SelectTrigger aria-label={`${t('pages.leads.status')}: ${lead.name}`} className="h-7 w-auto border-0 p-0">
+                            <Badge className={statusColors[lead.status] || 'bg-muted text-muted-foreground'}>
+                              {statusLabels[lead.status] || lead.status}
+                            </Badge>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(statusLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell className={`${cellPad} text-sm text-muted-foreground`}>{getNextAction(lead, t)}</TableCell>
+                      <TableCell className={`${cellPad} text-sm text-muted-foreground`}>
+                        {lead.owner?.full_name || lead.owner?.email || '–'}
+                      </TableCell>
+                      <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button>
+                              <Badge className={priority.className}>{priority.label}</Badge>
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-40 p-1" align="start">
+                            {[
+                              { label: t('pages.leads.priorityUnrated'), score: 0 },
+                              { label: t('pages.leads.priorityLow'), score: 2 },
+                              { label: t('pages.leads.priorityNormal'), score: 3 },
+                              { label: t('pages.leads.priorityHigh'), score: 5 },
+                            ].map(opt => (
+                              <button
+                                key={opt.label}
+                                onClick={() => rowActions.current.handleScoreChange(lead.id, opt.score)}
+                                className="w-full text-left px-2 py-1.5 rounded-md text-sm hover:bg-muted"
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </PopoverContent>
+                        </Popover>
+                      </TableCell>
+                      <TableCell className={`${cellPad} text-sm text-muted-foreground`}>
+                        {lead.last_touched_at ? new Date(lead.last_touched_at).toLocaleDateString(dateLocaleTag()) : '–'}
+                      </TableCell>
+                      <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          {lead.phone && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button asChild variant="ghost" size="icon" className="h-7 w-7"><a href={`tel:${lead.phone}`} aria-label={`${t('pages.leads.callAction')}: ${lead.name}`}><Phone className="h-3.5 w-3.5" /></a></Button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t('pages.leads.callAction')}</TooltipContent>
+                            </Tooltip>
+                          )}
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              {contactEmail(lead.email)
+                                ? <Button asChild variant="ghost" size="icon" className="h-7 w-7"><a href={`mailto:${contactEmail(lead.email)}`} aria-label={`${t('pages.leads.emailAction')}: ${lead.name}`}><Mail className="h-3.5 w-3.5" /></a></Button>
+                                : <span><Button variant="ghost" size="icon" className="h-7 w-7" disabled aria-label={t('pages.leads.noEmail')}><Mail className="h-3.5 w-3.5" /></Button></span>}
+                            </TooltipTrigger>
+                            <TooltipContent>{t(contactEmail(lead.email) ? 'pages.leads.emailAction' : 'pages.leads.noEmail')}</TooltipContent>
+                          </Tooltip>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button aria-label={`${tx('Flere handlinger', 'More actions')}: ${lead.name}`} variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-3.5 w-3.5" /></Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => rowActions.current.openLeadDetail(lead)}>{t('pages.leads.openLead')}</DropdownMenuItem>
+                              <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => rowActions.current.setDeleteTargetId(lead.id)}>{t('common.delete')}</DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                }),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- labels and colours follow t
+  [visibleLeads, selectedIds, cellPad, t]);
 
   if (error) {
     return (
@@ -754,7 +866,7 @@ export default function LeadsPage() {
       <div className="flex flex-col gap-2 rounded-[1.75rem] border border-white/70 bg-white/62 p-3 shadow-[0_20px_60px_rgba(45,77,150,0.11)] backdrop-blur-2xl sm:flex-row">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder={t('pages.leads.search')} className="h-11 rounded-full border-white/80 bg-white/70 pl-10 shadow-none" value={search} onChange={e => handleSearchChange(e.target.value)} />
+          <DebouncedInput placeholder={t('pages.leads.search')} className="h-11 rounded-full border-white/80 bg-white/70 pl-10 shadow-none" value={search} resetKey={listApplications} onCommit={commitSearch} />
         </div>
         <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setPage(0); }}>
           <SelectTrigger className="w-full sm:w-[150px]"><SelectValue placeholder={t('pages.leads.statusLabel')} /></SelectTrigger>
@@ -1026,113 +1138,7 @@ export default function LeadsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visibleLeads.map(lead => {
-                  const priority = getPriorityInfo(lead.score, t);
-                  return (
-                    <TableRow key={lead.id} className="group cursor-pointer border-white/80 transition-all hover:bg-blue-50/70" onClick={() => openLeadDetail(lead)}>
-                      <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
-                        <Checkbox
-                          aria-label={`${tx('Vælg', 'Select')}: ${lead.name}`}
-                          checked={selectedIds.has(lead.id)}
-                          onCheckedChange={checked => {
-                            setSelectedIds(prev => {
-                              const next = new Set(prev);
-                              if (checked) next.add(lead.id); else next.delete(lead.id);
-                              return next;
-                            });
-                          }}
-                        />
-                      </TableCell>
-                      <TableCell className={cellPad}>
-                        <div className="flex flex-col">
-                          <LeadNameWithProtection lead={lead} />
-                          {lead.acquisition_source && (
-                            <span className="mt-1 w-fit rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-600">
-                              {lead.acquisition_source}
-                              {lead.acquisition_detail ? ` · ${lead.acquisition_detail.split('_').join(' ')}` : ''}
-                            </span>
-                          )}
-                          <span className="mt-0.5 max-w-[320px] truncate text-xs text-slate-500">
-                            {[lead.company_name, contactEmail(lead.email), lead.phone].filter(Boolean).join(' · ')}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
-                        <Select value={lead.status} onValueChange={(v: Enums<'lead_status'>) => handleStatusChange(lead.id, v)}>
-                          <SelectTrigger aria-label={`${t('pages.leads.status')}: ${lead.name}`} className="h-7 w-auto border-0 p-0">
-                            <Badge className={statusColors[lead.status] || 'bg-muted text-muted-foreground'}>
-                              {statusLabels[lead.status] || lead.status}
-                            </Badge>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {Object.entries(statusLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell className={`${cellPad} text-sm text-muted-foreground`}>{getNextAction(lead, t)}</TableCell>
-                      <TableCell className={`${cellPad} text-sm text-muted-foreground`}>
-                        {lead.owner?.full_name || lead.owner?.email || '–'}
-                      </TableCell>
-                      <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <button>
-                              <Badge className={priority.className}>{priority.label}</Badge>
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-40 p-1" align="start">
-                            {[
-                              { label: t('pages.leads.priorityUnrated'), score: 0 },
-                              { label: t('pages.leads.priorityLow'), score: 2 },
-                              { label: t('pages.leads.priorityNormal'), score: 3 },
-                              { label: t('pages.leads.priorityHigh'), score: 5 },
-                            ].map(opt => (
-                              <button
-                                key={opt.label}
-                                onClick={() => handleScoreChange(lead.id, opt.score)}
-                                className="w-full text-left px-2 py-1.5 rounded-md text-sm hover:bg-muted"
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </PopoverContent>
-                        </Popover>
-                      </TableCell>
-                      <TableCell className={`${cellPad} text-sm text-muted-foreground`}>
-                        {lead.last_touched_at ? new Date(lead.last_touched_at).toLocaleDateString(dateLocaleTag()) : '–'}
-                      </TableCell>
-                      <TableCell className={cellPad} onClick={e => e.stopPropagation()}>
-                        <div className="flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                          {lead.phone && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button asChild variant="ghost" size="icon" className="h-7 w-7"><a href={`tel:${lead.phone}`} aria-label={`${t('pages.leads.callAction')}: ${lead.name}`}><Phone className="h-3.5 w-3.5" /></a></Button>
-                              </TooltipTrigger>
-                              <TooltipContent>{t('pages.leads.callAction')}</TooltipContent>
-                            </Tooltip>
-                          )}
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              {contactEmail(lead.email)
-                                ? <Button asChild variant="ghost" size="icon" className="h-7 w-7"><a href={`mailto:${contactEmail(lead.email)}`} aria-label={`${t('pages.leads.emailAction')}: ${lead.name}`}><Mail className="h-3.5 w-3.5" /></a></Button>
-                                : <span><Button variant="ghost" size="icon" className="h-7 w-7" disabled aria-label={t('pages.leads.noEmail')}><Mail className="h-3.5 w-3.5" /></Button></span>}
-                            </TooltipTrigger>
-                            <TooltipContent>{t(contactEmail(lead.email) ? 'pages.leads.emailAction' : 'pages.leads.noEmail')}</TooltipContent>
-                          </Tooltip>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button aria-label={`${tx('Flere handlinger', 'More actions')}: ${lead.name}`} variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-3.5 w-3.5" /></Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => openLeadDetail(lead)}>{t('pages.leads.openLead')}</DropdownMenuItem>
-                              <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteTargetId(lead.id)}>{t('common.delete')}</DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                {leadRows}
               </TableBody>
             </Table>
           </div>

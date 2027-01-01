@@ -37,8 +37,15 @@ export function GuidedTour() {
     // Wait until the user actually has a company set up.
     if (!profile?.company_id) return;
     const hasSeenTour = localStorage.getItem('guided_tour_completed');
-    if (hasSeenTour) return;
-    const timer = setTimeout(() => setIsActive(true), 2000);
+    // The tour points at the desktop rail, and on a phone it covered the page.
+    if (hasSeenTour || window.innerWidth < 768) return;
+    let timer: ReturnType<typeof setTimeout>;
+    // Wait for the starting-point picker to be closed rather than stacking on top of it.
+    const start = () => {
+      if (document.querySelector('[data-goal-picker]')) timer = setTimeout(start, 1000);
+      else setIsActive(true);
+    };
+    timer = setTimeout(start, 2000);
     return () => clearTimeout(timer);
   }, [profile?.company_id, location.pathname]);
 

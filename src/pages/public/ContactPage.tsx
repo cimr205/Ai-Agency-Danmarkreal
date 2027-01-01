@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { buildContactMessage, CONTACT_INDUSTRIES, submitContact } from '@/lib/contactSubmission';
-import { useI18n } from '@/lib/i18n';
+import { loadLocale, useI18n } from '@/lib/i18n';
 import { contactPageSchema } from '@/lib/validations';
 
 // The shared inputs draw a white hairline made for dark surfaces; this page is light.
@@ -66,6 +66,8 @@ export default function ContactPage() {
     setErrors({});
     setStatus('sending');
     const { name, email, phone, company, industry, need, consent } = result.data;
+    // The call-back notes are written in Danish whatever the page language.
+    await loadLocale('da').catch(() => {});
     const outcome = await submitContact({
       name, email, phone,
       message: buildContactMessage({ company, industry, need, consent, locale }),

@@ -6,6 +6,7 @@
  * the same chunks.
  */
 const routes: Record<string, () => Promise<unknown>> = {
+  dashboard: () => import('@/pages/app/Dashboard'),
   'crm/leads': () => import('@/pages/app/crm/LeadsPage'),
   'crm/deals': () => import('@/pages/app/crm/DealsPage'),
   'crm/dashboard': () => import('@/pages/app/crm/CrmDashboard'),
@@ -22,6 +23,16 @@ const routes: Record<string, () => Promise<unknown>> = {
   'workspace/control-room': () => import('@/pages/app/workspace/ControlRoomDashboard'),
 };
 const loaders = Object.values(routes);
+
+/**
+ * Called before the first render: the page being opened downloads
+ * alongside the app instead of one after another once React has started.
+ */
+export function preloadRoute(pathname: string) {
+  const page = pathname.match(/^\/[a-z]{2}\/app\/([^?#]+?)\/?$/)?.[1];
+  if (!page) return;
+  routes[page]?.().catch(() => {});
+}
 
 /** Loads the page chunk for an in-app link as soon as the pointer is over it. */
 function onPointerOver(e: Event) {
@@ -49,6 +60,8 @@ export function prefetchAppRoutes() {
   started = true;
   document.addEventListener('pointerover', onPointerOver, { passive: true });
   document.addEventListener('focusin', onPointerOver);
+  // Phones and slower links only fetch a page when the user reaches for it.
+  if (conn?.effectiveType === '3g' || window.innerWidth < 768) return;
   let i = 0;
   const next = () => {
     if (i >= loaders.length) return;
