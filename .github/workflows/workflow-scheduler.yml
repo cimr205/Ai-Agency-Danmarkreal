@@ -116,9 +116,16 @@ jobs:
             echo "::warning::SOCIAL_CRON_SECRET missing; social status sync not configured."
             exit 0
           fi
-          curl --fail-with-body --silent --show-error \
+          status=$(curl --silent --show-error --output response.json --write-out '%{http_code}' \
             --connect-timeout 10 --max-time 120 \
             -H "Authorization: Bearer $SOCIAL_CRON_SECRET" \
             -H "Content-Type: application/json" \
             --data '{"limit":25}' \
-            "$SOCIAL_STATUS_SYNC_URL"
+            "$SOCIAL_STATUS_SYNC_URL")
+          cat response.json; echo
+          case "$status" in
+            2??) ;;
+            409) grep -q '"openpost_not_configured"' response.json || exit 1
+                 echo "::warning::OpenPost is not configured; no social posts to sync." ;;
+            *) exit 1 ;;
+          esac
