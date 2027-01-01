@@ -5665,5 +5665,35 @@
       "FOLLOWER_OF_CREATOR": "Followers",
       "SELF_ONLY": "Only me"
     }
+  },
+  "metaCapi": {
+    "title": "Conversions to Meta",
+    "explain": "When a lead from a Meta form becomes qualified, wins a deal or pays an invoice, Meta is told. Then Meta can look for more people like the ones who buy.",
+    "whatIsSent": "Sent: Meta's own lead number, the stage, the time, and e-mail and phone as unreadable fingerprints (SHA-256). Never names, amounts or notes. Only from the moment you switch it on.",
+    "datasetId": "Dataset ID (Events Manager)",
+    "token": "Conversions API access token",
+    "tokenSaved": "A token is saved. Leave empty to keep it.",
+    "tokenHelp": "Created in Events Manager under the dataset's settings. It is stored encrypted and never shown again.",
+    "consent": "We have a lawful basis for sharing this with Meta, and our privacy policy says that we do.",
+    "enabled": "Send conversions to Meta",
+    "save": "Save",
+    "saved": "Saved.",
+    "sent": "Sent",
+    "waiting": "Waiting",
+    "failed": "Failed",
+    "lastSent": "Last sent",
+    "testCode": "Test event code",
+    "test": "Send test event",
+    "testOk": "Meta received the test event. Find it under Test events.",
+    "testFailed": "Meta did not accept it:",
+    "paused": "Sending has stopped. Save a new token to continue. Meta said:",
+    "unavailable": "Only an owner or admin can set up conversions to Meta.",
+    "errors": {
+      "INVALID_DATASET": "The dataset ID must be digits only.",
+      "TOKEN_REQUIRED": "Paste the access token first.",
+      "CONSENT_REQUIRED": "Tick the confirmation before switching on.",
+      "TEST_CODE_REQUIRED": "Enter the test code from Test events. It starts with TEST.",
+      "generic": "That did not work. Try again."
+    }
   }
 }
