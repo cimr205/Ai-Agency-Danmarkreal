@@ -11360,6 +11360,97 @@ export type Database = {
           },
         ]
       }
+      tiktok_connections: {
+        Row: {
+          access_expires_at: string
+          access_key_version: number
+          access_token_ciphertext: string
+          access_token_iv: string
+          company_id: string
+          connected_by: string
+          open_id: string
+          refresh_expires_at: string
+          refresh_key_version: number
+          refresh_token_ciphertext: string
+          refresh_token_iv: string
+          updated_at: string
+        }
+        Insert: {
+          access_expires_at: string
+          access_key_version: number
+          access_token_ciphertext: string
+          access_token_iv: string
+          company_id: string
+          connected_by: string
+          open_id: string
+          refresh_expires_at: string
+          refresh_key_version: number
+          refresh_token_ciphertext: string
+          refresh_token_iv: string
+          updated_at?: string
+        }
+        Update: {
+          access_expires_at?: string
+          access_key_version?: number
+          access_token_ciphertext?: string
+          access_token_iv?: string
+          company_id?: string
+          connected_by?: string
+          open_id?: string
+          refresh_expires_at?: string
+          refresh_key_version?: number
+          refresh_token_ciphertext?: string
+          refresh_token_iv?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tiktok_connections_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tiktok_posts: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string
+          fail_reason: string | null
+          id: string
+          publish_id: string | null
+          status: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by: string
+          fail_reason?: string | null
+          id: string
+          publish_id?: string | null
+          status?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string
+          fail_reason?: string | null
+          id?: string
+          publish_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tiktok_posts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       twilio_accounts: {
         Row: {
           account_sid: string

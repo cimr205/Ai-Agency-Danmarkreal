@@ -27,6 +27,9 @@ verify_jwt = true
 [functions.meta-sync]
 verify_jwt = true
 
+[functions.meta-manage]
+verify_jwt = true
+
 [functions.meta-lead-webhook]
 verify_jwt = false
 
@@ -262,4 +265,7 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.workflow-assistant]
+verify_jwt = true
+
+[functions.tiktok]
 verify_jwt = true

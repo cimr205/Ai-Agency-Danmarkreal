@@ -31,6 +31,7 @@ const LoginPage = lazy(() => import("@/pages/auth/Login"));
 const SignupPage = lazy(() => import("@/pages/auth/Signup"));
 const OAuthCallbackPage = lazy(() => import("@/pages/auth/OAuthCallback"));
 const MetaOAuthCallbackPage = lazy(() => import("@/pages/auth/MetaOAuthCallback"));
+const TikTokOAuthCallbackPage = lazy(() => import("@/pages/auth/TikTokOAuthCallback"));
 const DashboardPage = lazy(() => import("@/pages/app/Dashboard"));
 const CrmDashboardPage = lazy(() => import("@/pages/app/crm/CrmDashboard"));
 const MarketingDashboardPage = lazy(() => import("@/pages/app/marketing/MarketingDashboard"));
@@ -282,6 +283,7 @@ const App = () => (
             <SentryRoutes>
               <Route path="/" element={<Navigate to="/da" replace />} />
               <Route path="/auth/meta/callback" element={<Suspense fallback={<PageLoader />}><MetaOAuthCallbackPage /></Suspense>} />
+              <Route path="/auth/tiktok/callback" element={<Suspense fallback={<PageLoader />}><TikTokOAuthCallbackPage /></Suspense>} />
               {/* TEMP — visual QA only, removed before this change ships. Unauthenticated
                   preview of ColdCallerPage's ?demo=1 states for screenshotting. */}
               {import.meta.env.DEV ? (
