@@ -7839,6 +7839,131 @@ export type Database = {
           },
         ]
       }
+      meta_followup_settings: {
+        Row: {
+          booking_url: string
+          company_id: string
+          email_body: string
+          email_enabled: boolean
+          email_subject: string
+          enabled: boolean
+          salesperson_id: string | null
+          service_only_by: string | null
+          sms_body: string
+          sms_enabled: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          booking_url?: string
+          company_id: string
+          email_body?: string
+          email_enabled?: boolean
+          email_subject?: string
+          enabled?: boolean
+          salesperson_id?: string | null
+          service_only_by?: string | null
+          sms_body?: string
+          sms_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          booking_url?: string
+          company_id?: string
+          email_body?: string
+          email_enabled?: boolean
+          email_subject?: string
+          enabled?: boolean
+          salesperson_id?: string | null
+          service_only_by?: string | null
+          sms_body?: string
+          sms_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_followup_settings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meta_followups: {
+        Row: {
+          address: string
+          attempts: number
+          channel: string
+          claimed_at: string | null
+          company_id: string
+          created_at: string
+          customer_id: string
+          id: string
+          lead_at: string
+          meta_lead_id: string
+          name: string | null
+          next_attempt_at: string
+          provider_id: string | null
+          reason: string | null
+          sent_at: string | null
+          status: string
+        }
+        Insert: {
+          address: string
+          attempts?: number
+          channel: string
+          claimed_at?: string | null
+          company_id: string
+          created_at?: string
+          customer_id: string
+          id?: string
+          lead_at: string
+          meta_lead_id: string
+          name?: string | null
+          next_attempt_at?: string
+          provider_id?: string | null
+          reason?: string | null
+          sent_at?: string | null
+          status?: string
+        }
+        Update: {
+          address?: string
+          attempts?: number
+          channel?: string
+          claimed_at?: string | null
+          company_id?: string
+          created_at?: string
+          customer_id?: string
+          id?: string
+          lead_at?: string
+          meta_lead_id?: string
+          name?: string | null
+          next_attempt_at?: string
+          provider_id?: string | null
+          reason?: string | null
+          sent_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_followups_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meta_followups_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       meta_leadgen_events: {
         Row: {
           company_id: string | null
@@ -14415,6 +14540,34 @@ export type Database = {
         Args: { p_company_id: string; p_customer_id: string; p_deal_id: string }
         Returns: string
       }
+      meta_followup_claim: {
+        Args: never
+        Returns: {
+          address: string
+          body: string
+          booking_url: string
+          channel: string
+          company_id: string
+          id: string
+          name: string
+          salesperson_id: string
+          sms_from: string
+          subject: string
+        }[]
+      }
+      meta_followup_finish: {
+        Args: {
+          p_id: string
+          p_outcome: string
+          p_provider_id?: string
+          p_reason?: string
+        }
+        Returns: undefined
+      }
+      meta_followup_value: {
+        Args: { p_names: string[]; p_raw: Json }
+        Returns: string
+      }
       mission_is_admin: { Args: { _user: string }; Returns: boolean }
       mission_progress_apply: {
         Args: {
@@ -14985,6 +15138,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      save_meta_followup: { Args: { p: Json }; Returns: undefined }
       save_mission_research_state: {
         Args: { _company_id: string; _mission_id: string; _state: Json }
         Returns: undefined
@@ -15131,7 +15285,6 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      save_meta_followup: { Args: { p: Json }; Returns: undefined }
       set_invoice_cost: {
         Args: { p_amount: number; p_invoice_id: string }
         Returns: undefined
