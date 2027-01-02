@@ -5885,6 +5885,7 @@
   "metaFollowup": {
     "title": "Answer new leads right away",
     "explain": "When someone fills in your lead form they get a reply from the salesperson's Gmail, optionally an SMS, and the salesperson gets a task. Write an answer to their inquiry only, no advertising.",
+    "serviceOnly": "I confirm that the texts only answer the inquiry and contain no advertising or offers.",
     "enabled": "Switched on",
     "salesperson": "Salesperson",
     "choose": "Choose salesperson",
@@ -5931,6 +5932,7 @@
       "unknown": "unclear whether it arrived; will not be resent"
     },
     "errors": {
+      "CONFIRM_SERVICE_ONLY": "Confirm that the texts only answer the inquiry.",
       "EMAIL_INCOMPLETE": "Choose a salesperson and fill in subject and text.",
       "SMS_INCOMPLETE": "Fill in the SMS text.",
       "NOTHING_TO_DO": "Choose email, SMS or a salesperson.",

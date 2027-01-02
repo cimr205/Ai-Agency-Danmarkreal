@@ -1,6 +1,6 @@
 -- Reply to a new Meta lead within a minute: email and SMS to the person who just
--- filled in the form, and a task for the salesperson. Off until a company turns
--- it on. The reply answers their own inquiry, so it is service and not marketing,
+-- filled in the form, to the address they typed there, and a task for the
+-- salesperson. Off until a company turns it on. The reply answers their own inquiry, so it is service and not marketing,
 -- and check_outreach is asked again right before sending. Each lead gets at most
 -- one message per channel: when we cannot tell if a message left, it is never
 -- sent again.
@@ -15,6 +15,8 @@ create table public.meta_followup_settings (
   sms_body text not null default '' check (length(sms_body) <= 320),
   booking_url text not null default '' check (booking_url = '' or (booking_url ~ '^https://[^[:space:]]+$' and length(booking_url) <= 500)),
   salesperson_id uuid,
+  -- Who confirmed that the texts only answer the inquiry and promote nothing.
+  service_only_by uuid,
   updated_by uuid,
   updated_at timestamptz not null default now()
 );
@@ -25,6 +27,9 @@ create table public.meta_followups (
   customer_id uuid not null references public.customers(id) on delete cascade,
   meta_lead_id text not null,
   channel text not null check (channel in ('email', 'sms')),
+  -- What the person typed in the form. The CRM card may hold an older address.
+  address text not null,
+  name text,
   lead_at timestamptz not null,
   status text not null default 'pending' check (status in ('pending', 'sending', 'sent', 'failed', 'blocked', 'unknown', 'cancelled')),
   attempts integer not null default 0,
@@ -44,44 +49,66 @@ alter table public.meta_followups enable row level security;
 revoke all on public.meta_followup_settings, public.meta_followups from public, anon, authenticated;
 grant all on public.meta_followup_settings, public.meta_followups to service_role;
 
+create function public.meta_followup_value(p_raw jsonb, p_names text[])
+returns text language sql immutable set search_path = public as $$
+  select nullif(trim(f.value -> 'values' ->> 0), '')
+    from jsonb_array_elements(case when jsonb_typeof(p_raw -> 'field_data') = 'array' then p_raw -> 'field_data' else '[]'::jsonb end) f
+   where lower(f.value ->> 'name') = any (p_names)
+   limit 1;
+$$;
+
+-- The identity row is written once per Meta lead and carries the submitted form.
 create function public.meta_followup_on_lead() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   s public.meta_followup_settings%rowtype;
   c public.customers%rowtype;
-  v_lead_id text := new.payload ->> 'external_lead_id';
+  v_lead_at timestamptz;
   v_email text;
-  v_channel text;
+  v_phone text;
+  v_name text;
 begin
   begin
-    -- A lead fetched long after it was submitted (a sync) is not answered automatically.
-    if v_lead_id is null or new.entity_id is null or new.occurred_at < now() - interval '30 minutes' then
-      return null;
-    end if;
     select * into s from public.meta_followup_settings where company_id = new.company_id and enabled;
     if not found then return null; end if;
-    select * into c from public.customers where company_id = new.company_id and id::text = new.entity_id;
+    v_lead_at := coalesce((new.identity_data ->> 'created_time')::timestamptz, now());
+    -- A lead fetched long after it was submitted (a sync) is not answered automatically.
+    if v_lead_at < now() - interval '30 minutes' then return null; end if;
+    select * into c from public.customers where company_id = new.company_id and id = new.entity_id;
     if not found then return null; end if;
-    v_email := nullif(lower(trim(coalesce(c.email, ''))), '');
 
-    foreach v_channel in array array['email', 'sms'] loop
-      if (v_channel = 'email' and s.email_enabled and v_email is not null)
-         or (v_channel = 'sms' and s.sms_enabled and nullif(c.normalized_phone, '') is not null) then
-        insert into public.contact_bases(company_id, customer_id, normalized_email, channel, basis, evidence, expires_at)
-        values (new.company_id, c.id, v_email, v_channel, 'inbound_inquiry',
-                jsonb_build_object('meta_lead_id', v_lead_id, 'form_id', new.payload ->> 'form_id'), now() + interval '180 days');
-        insert into public.meta_followups(company_id, customer_id, meta_lead_id, channel, lead_at)
-        values (new.company_id, c.id, v_lead_id, v_channel, new.occurred_at)
-        on conflict (company_id, meta_lead_id, channel) do nothing;
+    v_email := lower(public.meta_followup_value(new.identity_data, array['email', 'email_address']));
+    if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+$' then v_email := null; end if;
+    v_phone := public.normalize_phone_number(public.meta_followup_value(new.identity_data, array['phone_number', 'phone']));
+    v_name := coalesce(public.meta_followup_value(new.identity_data, array['full_name', 'name', 'first_name']), c.name);
+
+    begin
+      if s.salesperson_id is not null and exists (select 1 from public.profiles
+          where user_id = s.salesperson_id and company_id = new.company_id) then
+        insert into public.tasks(company_id, title, description, priority, assigned_to, due_date, created_by)
+        values (new.company_id, 'Ring til nyt Meta-lead: ' || v_name,
+                concat_ws(' · ', v_phone, v_email), 'high', s.salesperson_id,
+                (now() at time zone 'Europe/Copenhagen')::date, s.salesperson_id);
       end if;
-    end loop;
+    exception when others then
+      raise warning 'meta_followup task: %', sqlerrm;
+    end;
 
-    if s.salesperson_id is not null and exists (select 1 from public.profiles
-        where user_id = s.salesperson_id and company_id = new.company_id) then
-      insert into public.tasks(company_id, title, description, priority, assigned_to, due_date, created_by)
-      values (new.company_id, 'Ring til nyt Meta-lead: ' || c.name,
-              concat_ws(' · ', nullif(c.phone, ''), v_email), 'high', s.salesperson_id,
-              (now() at time zone 'Europe/Copenhagen')::date, s.salesperson_id);
+    if s.email_enabled and v_email is not null then
+      insert into public.contact_bases(company_id, customer_id, normalized_email, channel, basis, evidence, expires_at)
+      values (new.company_id, case when lower(trim(c.email)) = v_email then c.id end, v_email, 'email', 'inbound_inquiry',
+              jsonb_build_object('meta_lead_id', new.external_entity_id), now() + interval '180 days');
+      insert into public.meta_followups(company_id, customer_id, meta_lead_id, channel, address, name, lead_at)
+      values (new.company_id, c.id, new.external_entity_id, 'email', v_email, v_name, v_lead_at)
+      on conflict (company_id, meta_lead_id, channel) do nothing;
+    end if;
+    if s.sms_enabled and v_phone is not null then
+      insert into public.contact_bases(company_id, customer_id, normalized_email, channel, basis, evidence, expires_at)
+      values (new.company_id, case when c.normalized_phone = v_phone or v_email is null then c.id end, v_email, 'sms', 'inbound_inquiry',
+              jsonb_build_object('meta_lead_id', new.external_entity_id), now() + interval '180 days');
+      insert into public.meta_followups(company_id, customer_id, meta_lead_id, channel, address, name, lead_at)
+      values (new.company_id, c.id, new.external_entity_id, 'sms', v_phone, v_name, v_lead_at)
+      on conflict (company_id, meta_lead_id, channel) do nothing;
     end if;
   exception when others then
     -- Receiving the lead matters more than answering it.
@@ -90,21 +117,21 @@ begin
   return null;
 end; $$;
 
-create trigger meta_followup_lead after insert on public.workspace_events
-  for each row when (new.type = 'marketing.lead_received' and new.source = 'meta')
+create trigger meta_followup_lead after insert on public.external_identities
+  for each row when (new.provider = 'meta' and new.external_entity_type = 'lead')
   execute function public.meta_followup_on_lead();
 
--- Hands out due messages with everything the sender needs. The switch, the
--- contact rules and the daily limit are all checked here, right before sending.
-create function public.meta_followup_claim(p_limit integer default 20)
+-- Hands out one due message at a time, so the switch, opt-outs and the daily
+-- limit are checked right before each send.
+create function public.meta_followup_claim()
 returns table (
-  id uuid, company_id uuid, channel text, email text, phone text, name text,
+  id uuid, company_id uuid, channel text, address text, name text,
   subject text, body text, booking_url text, salesperson_id uuid, sms_from text
 ) language plpgsql security definer set search_path = public as $$
 declare
   r public.meta_followups%rowtype;
   s public.meta_followup_settings%rowtype;
-  c public.customers%rowtype;
+  v_email text;
   v_check jsonb;
   v_reason text;
   v_from text;
@@ -117,10 +144,9 @@ begin
 
   for r in select * from public.meta_followups f
      where f.status = 'pending' and f.next_attempt_at <= now()
-     order by f.created_at limit p_limit for update skip locked
+     order by f.created_at limit 50 for update skip locked
   loop
     select * into s from public.meta_followup_settings x where x.company_id = r.company_id;
-    select * into c from public.customers x where x.id = r.customer_id and x.company_id = r.company_id;
     v_reason := null;
     v_from := null;
 
@@ -129,14 +155,21 @@ begin
       update public.meta_followups f set status = 'cancelled', reason = 'switched_off' where f.id = r.id;
       continue;
     end if;
+    -- Two workers must not both see room under the daily limit.
+    perform pg_advisory_xact_lock(hashtextextended('meta-followup:' || r.company_id::text || r.channel, 0));
     if r.created_at < now() - interval '2 hours' then
       v_reason := 'too_late';
     else
-      v_check := public.check_outreach(r.company_id, r.channel, c.email, 'service', r.customer_id);
+      if r.channel = 'email' then
+        v_email := r.address;
+      else
+        select c.email into v_email from public.customers c where c.id = r.customer_id and c.company_id = r.company_id;
+      end if;
+      v_check := public.check_outreach(r.company_id, r.channel, v_email, 'service', r.customer_id);
       if not coalesce((v_check ->> 'allowed')::boolean, false) then
         v_reason := coalesce(v_check ->> 'reason', 'check_failed');
       elsif (select count(*) from public.meta_followups f where f.company_id = r.company_id and f.channel = r.channel
-              and f.claimed_at > now() - interval '24 hours') >= case r.channel when 'sms' then 100 else 300 end then
+              and f.claimed_at > now() - interval '24 hours') >= (case when r.channel = 'sms' then 100 else 300 end) then
         v_reason := 'daily_limit';
       elsif r.channel = 'sms' then
         -- Only a number this company actually bought through us may be the sender.
@@ -154,11 +187,12 @@ begin
 
     update public.meta_followups f set status = 'sending', claimed_at = now(), attempts = f.attempts + 1 where f.id = r.id;
     id := r.id; company_id := r.company_id; channel := r.channel;
-    email := c.email; phone := c.normalized_phone; name := c.name;
+    address := r.address; name := r.name;
     subject := s.email_subject;
-    body := case r.channel when 'email' then s.email_body else s.sms_body end;
+    body := case when r.channel = 'email' then s.email_body else s.sms_body end;
     booking_url := s.booking_url; salesperson_id := s.salesperson_id; sms_from := v_from;
     return next;
+    return;
   end loop;
 end; $$;
 
@@ -204,14 +238,19 @@ begin
     raise exception 'SMS_INCOMPLETE' using errcode = '22023';
   end if;
 
+  if v_on and (v_email or v_sms) and not coalesce((p ->> 'service_only')::boolean, false) then
+    raise exception 'CONFIRM_SERVICE_ONLY' using errcode = '22023';
+  end if;
+
   insert into public.meta_followup_settings as s (company_id, enabled, email_enabled, sms_enabled, email_subject,
-    email_body, sms_body, booking_url, salesperson_id, updated_by)
+    email_body, sms_body, booking_url, salesperson_id, service_only_by, updated_by)
   values (v_company, v_on, v_email, v_sms, coalesce(p ->> 'email_subject', ''), coalesce(p ->> 'email_body', ''),
-    coalesce(p ->> 'sms_body', ''), trim(coalesce(p ->> 'booking_url', '')), v_seller, auth.uid())
+    coalesce(p ->> 'sms_body', ''), trim(coalesce(p ->> 'booking_url', '')), v_seller,
+    case when coalesce((p ->> 'service_only')::boolean, false) then auth.uid() end, auth.uid())
   on conflict (company_id) do update set enabled = excluded.enabled, email_enabled = excluded.email_enabled,
     sms_enabled = excluded.sms_enabled, email_subject = excluded.email_subject, email_body = excluded.email_body,
     sms_body = excluded.sms_body, booking_url = excluded.booking_url, salesperson_id = excluded.salesperson_id,
-    updated_by = excluded.updated_by, updated_at = now();
+    service_only_by = excluded.service_only_by, updated_by = excluded.updated_by, updated_at = now();
 
   if not v_on then
     update public.meta_followups set status = 'cancelled', reason = 'switched_off'
@@ -228,7 +267,8 @@ begin
     raise exception 'Only an owner or admin can see automatic replies' using errcode = '42501';
   end if;
   return jsonb_build_object(
-    'settings', (select to_jsonb(s) - 'company_id' - 'updated_by' from public.meta_followup_settings s where s.company_id = v_company),
+    'settings', (select (to_jsonb(s) - 'company_id' - 'updated_by' - 'service_only_by')
+        || jsonb_build_object('service_only', s.service_only_by is not null) from public.meta_followup_settings s where s.company_id = v_company),
     'people', coalesce((select jsonb_agg(jsonb_build_object('user_id', p.user_id,
         'name', coalesce(nullif(p.full_name, ''), p.email),
         'gmail', exists (select 1 from public.email_accounts a where a.company_id = v_company and a.user_id = p.user_id
@@ -266,8 +306,8 @@ begin
   );
 end; $$;
 
-revoke all on function public.meta_followup_on_lead(), public.meta_followup_claim(integer),
+revoke all on function public.meta_followup_value(jsonb, text[]), public.meta_followup_on_lead(), public.meta_followup_claim(),
   public.meta_followup_finish(uuid, text, text, text), public.save_meta_followup(jsonb), public.get_meta_followup()
   from public, anon, authenticated;
-grant execute on function public.meta_followup_claim(integer), public.meta_followup_finish(uuid, text, text, text) to service_role;
+grant execute on function public.meta_followup_claim(), public.meta_followup_finish(uuid, text, text, text) to service_role;
 grant execute on function public.save_meta_followup(jsonb), public.get_meta_followup() to authenticated;

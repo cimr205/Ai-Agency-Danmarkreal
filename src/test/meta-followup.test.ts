@@ -3,15 +3,16 @@ import { classifyStatus, renderFollowup, sendDueFollowups, type FollowupJob } fr
 import { duration, reasonKey, winRate } from "@/components/marketing/meta/metaFollowupText";
 
 const job: FollowupJob = {
-  id: "1", company_id: "c", channel: "email", email: "mette@kunde.test", phone: "+4512345678", name: "Mette Hansen",
+  id: "1", company_id: "c", channel: "email", address: "mette@kunde.test", name: "Mette Hansen",
   subject: "Tak {name}", body: "Hej {name}\n{booking_url}", booking_url: "https://book.test/x", salesperson_id: "u", sms_from: "+4587654321",
 };
 
 const run = async (jobs: FollowupJob[], email = vi.fn().mockResolvedValue({ outcome: "sent", providerId: "p1" }), sms = vi.fn()) => {
   const finished: Record<string, unknown>[] = [];
+  const queue = [...jobs];
   const db = {
     rpc: async (fn: string, args: Record<string, unknown>) => {
-      if (fn === "meta_followup_claim") return { data: jobs, error: null };
+      if (fn === "meta_followup_claim") return { data: queue.splice(0, 1), error: null };
       finished.push(args);
       return { data: null, error: null };
     },
@@ -36,7 +37,7 @@ describe("sendDueFollowups", () => {
   });
 
   it("never writes a header injected through the lead form", async () => {
-    const { email, finished } = await run([{ ...job, email: "a@b.test\r\nBcc: x@y.test" }]);
+    const { email, finished } = await run([{ ...job, address: "a@b.test\r\nBcc: x@y.test" }]);
     expect(email).not.toHaveBeenCalled();
     expect(finished[0]).toMatchObject({ p_outcome: "failed", p_reason: "invalid_email" });
   });
@@ -47,7 +48,7 @@ describe("sendDueFollowups", () => {
   });
 
   it("refuses a phone number that is not international", async () => {
-    const { sms, finished } = await run([{ ...job, channel: "sms", phone: "12345678" }]);
+    const { sms, finished } = await run([{ ...job, channel: "sms", address: "12345678" }]);
     expect(sms).not.toHaveBeenCalled();
     expect(finished[0]).toMatchObject({ p_outcome: "failed", p_reason: "invalid_phone" });
   });

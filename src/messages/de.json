@@ -5885,6 +5885,7 @@
   "metaFollowup": {
     "title": "Neue Leads sofort beantworten",
     "explain": "Wenn jemand Ihr Lead-Formular ausfüllt, erhält die Person eine Antwort aus dem Gmail-Konto des Vertriebs, optional eine SMS, und der Vertrieb eine Aufgabe. Schreiben Sie nur eine Antwort auf die Anfrage, keine Werbung.",
+    "serviceOnly": "Ich bestätige, dass die Texte nur die Anfrage beantworten und keine Werbung oder Angebote enthalten.",
     "enabled": "Eingeschaltet",
     "salesperson": "Vertriebsperson",
     "choose": "Person wählen",
@@ -5931,6 +5932,7 @@
       "unknown": "unklar, ob angekommen; wird nicht erneut gesendet"
     },
     "errors": {
+      "CONFIRM_SERVICE_ONLY": "Bestätigen Sie, dass die Texte nur die Anfrage beantworten.",
       "EMAIL_INCOMPLETE": "Person wählen und Betreff und Text ausfüllen.",
       "SMS_INCOMPLETE": "SMS-Text ausfüllen.",
       "NOTHING_TO_DO": "E-Mail, SMS oder eine Person wählen.",

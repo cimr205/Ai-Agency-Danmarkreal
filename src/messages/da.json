@@ -5885,6 +5885,7 @@
   "metaFollowup": {
     "title": "Svar nye leads med det samme",
     "explain": "Når en person udfylder din lead-formular, får vedkommende et svar fra sælgerens Gmail, evt. en SMS, og sælgeren får en opgave. Skriv kun et svar på henvendelsen, ikke reklame.",
+    "serviceOnly": "Jeg bekræfter, at teksterne kun svarer på henvendelsen og ikke indeholder reklame eller tilbud.",
     "enabled": "Slået til",
     "salesperson": "Sælger",
     "choose": "Vælg sælger",
@@ -5931,6 +5932,7 @@
       "unknown": "ukendt om den nåede frem; sendes ikke igen"
     },
     "errors": {
+      "CONFIRM_SERVICE_ONLY": "Sæt hak ved, at teksterne kun svarer på henvendelsen.",
       "EMAIL_INCOMPLETE": "Vælg en sælger, og udfyld emne og tekst.",
       "SMS_INCOMPLETE": "Udfyld SMS-teksten.",
       "NOTHING_TO_DO": "Vælg e-mail, SMS eller en sælger.",

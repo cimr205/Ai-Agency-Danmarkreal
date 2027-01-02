@@ -6,8 +6,8 @@ export interface FollowupJob {
   id: string;
   company_id: string;
   channel: "email" | "sms";
-  email: string | null;
-  phone: string | null;
+  /** What the person typed in the form: an email address or a phone number. */
+  address: string;
   name: string | null;
   subject: string;
   body: string;
@@ -53,20 +53,24 @@ export function classifyStatus(status: number, provider: string): SendResult {
 async function send(job: FollowupJob, senders: FollowupSenders): Promise<SendResult> {
   const body = renderFollowup(job.body, job);
   if (job.channel === "email") {
-    const to = (job.email ?? "").trim();
+    const to = job.address.trim();
     if (!EMAIL.test(to)) return { outcome: "failed", reason: "invalid_email" };
     return senders.email(job, to, renderFollowup(job.subject, job).replace(/[\r\n]+/g, " "), body);
   }
-  const to = job.phone ?? "";
+  const to = job.address;
   if (!E164.test(to)) return { outcome: "failed", reason: "invalid_phone" };
   return senders.sms(job, to, body);
 }
 
+/** One claim per send: an opt-out or the switch takes effect for the very next message. */
 export async function sendDueFollowups(db: Db, senders: FollowupSenders, limit = 20) {
-  const { data, error } = await db.rpc("meta_followup_claim", { p_limit: limit });
-  if (error) throw new Error(`meta_followup_claim: ${error.message}`);
   const counts = { sent: 0, retry: 0, failed: 0, unknown: 0 };
-  for (const job of (data ?? []) as FollowupJob[]) {
+  const started = Date.now();
+  for (let i = 0; i < limit && Date.now() - started < 60_000; i++) {
+    const { data, error } = await db.rpc("meta_followup_claim");
+    if (error) throw new Error(`meta_followup_claim: ${error.message}`);
+    const job = (data as FollowupJob[] | null)?.[0];
+    if (!job) break;
     let result: SendResult;
     try {
       result = await send(job, senders);

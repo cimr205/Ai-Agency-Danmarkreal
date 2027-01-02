@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,7 +10,7 @@ import { type MetaFollowupSettings, useMetaFollowup, useSaveMetaFollowup } from 
 import { useI18n } from "@/lib/i18n";
 import { duration, reasonKey, winRate } from "./metaFollowupText";
 
-const ERRORS = ["EMAIL_INCOMPLETE", "SMS_INCOMPLETE", "NOTHING_TO_DO"];
+const ERRORS = ["EMAIL_INCOMPLETE", "SMS_INCOMPLETE", "NOTHING_TO_DO", "CONFIRM_SERVICE_ONLY"];
 
 /** Reply to a new lead by email and SMS, and hand it to a salesperson. Off until switched on here. */
 export function MetaFollowup() {
@@ -23,7 +24,7 @@ export function MetaFollowup() {
     setForm(query.data.settings ?? {
       enabled: false, email_enabled: true, sms_enabled: false,
       email_subject: t("metaFollowup.defaultSubject"), email_body: t("metaFollowup.defaultEmail"),
-      sms_body: t("metaFollowup.defaultSms"), booking_url: "", salesperson_id: null,
+      sms_body: t("metaFollowup.defaultSms"), booking_url: "", salesperson_id: null, service_only: false,
     });
   }, [query.data, form, t]);
 
@@ -85,6 +86,10 @@ export function MetaFollowup() {
           </div>
         )}
 
+        <div className="flex items-start gap-3">
+          <Checkbox id="followup-service" checked={form.service_only} onCheckedChange={(v) => set({ service_only: v === true })} />
+          <Label htmlFor="followup-service" className="text-sm font-normal leading-snug">{t("metaFollowup.serviceOnly")}</Label>
+        </div>
         {toggle("followup-enabled", "enabled", t("metaFollowup.enabled"))}
         {save.error && <p role="alert" className="text-sm text-destructive">{t(`metaFollowup.errors.${errorKey}`)}</p>}
         {save.isSuccess && <p role="status" className="text-sm text-muted-foreground">{t("metaFollowup.saved")}</p>}

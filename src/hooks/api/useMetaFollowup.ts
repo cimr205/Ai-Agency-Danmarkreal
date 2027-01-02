@@ -10,6 +10,7 @@ export interface MetaFollowupSettings {
   sms_body: string;
   booking_url: string;
   salesperson_id: string | null;
+  service_only: boolean;
 }
 
 export interface MetaFollowupStats {
