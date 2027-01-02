@@ -3,7 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { decryptMetaToken } from '../_shared/metaToken.ts'
 import { companyPages } from '../_shared/metaPage.ts'
 import { conversionCount } from '../_shared/metaInsights.ts'
-import { constantTimeEqual } from '../_shared/providerSignatures.ts'
+import { isSchedulerToken } from '../_shared/schedulerAuth.ts'
 import { isCompanyManager } from '../_shared/roles.ts'
 
 const cors = {
@@ -65,9 +65,8 @@ Deno.serve(withSentry("meta-sync", async (req) => {
 
   // The scheduler refreshes every connected workspace that has not been tried
   // for an hour, oldest first, and stops before the function's time limit.
-  const schedulerSecret = Deno.env.get('WORKFLOW_DRAIN_SECRET') ?? ''
   if (request.action === 'sync-due') {
-    if (schedulerSecret.length < 16 || !constantTimeEqual(token, schedulerSecret)) return json({ error: 'Unauthorized' }, 401)
+    if (!(await isSchedulerToken(token, () => supabase))) return json({ error: 'Unauthorized' }, 401)
     const { data: due, error } = await supabase.from('meta_connections').select('company_id').eq('status', 'connected')
       .lt('updated_at', new Date(Date.now() - 60 * 60_000).toISOString()).order('updated_at').limit(20)
     if (error) return json({ error: 'Unable to list connections', detail: error.message }, 500)

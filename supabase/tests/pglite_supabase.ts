@@ -85,6 +85,8 @@ create function net.http_post(url text, body jsonb default '{}'::jsonb, params j
 create function net.http_get(url text, params jsonb default '{}'::jsonb, headers jsonb default '{}'::jsonb,
   timeout_milliseconds integer default 5000) returns bigint language sql as $$ select 0::bigint $$;
 
+create table net._http_response (id bigint primary key, status_code integer, content text, timed_out boolean, error_msg text, created timestamptz default now());
+
 create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text, description text, created_at timestamptz default now());
 create view vault.decrypted_secrets as select id, name, secret, secret as decrypted_secret, description, created_at from vault.secrets;
 create function vault.create_secret(new_secret text, new_name text default null, new_description text default '') returns uuid language sql as

@@ -1,12 +1,8 @@
-# Wakes the sales engine (supabase/functions/journey-tick). Journeys every five
-# minutes, strategy and learning once an hour. A red run means the engine failed.
-# Turn the engine off with: gh workflow disable journey-engine.yml
+# Manual run of the sales engine (supabase/functions/journey-tick). The database
+# scheduler (pg_cron) times it; see docs/workflow-scheduler.md.
 name: Sales engine
 
 on:
-  schedule:
-    - cron: '*/5 * * * *'
-    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       task:
@@ -27,11 +23,5 @@ jobs:
       - name: Run one tick
         env:
           WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
-          TASK: ${{ inputs.task || (github.event.schedule == '17 * * * *' && 'maintain') || 'journeys' }}
+          TASK: ${{ inputs.task }}
         run: bash scripts/journey-tick.sh "$TASK"
-      # Its own request, so a long journey queue can never starve the calendar.
-      - name: Sync calendars
-        if: ${{ !cancelled() && github.event_name == 'schedule' && github.event.schedule != '17 * * * *' }}
-        env:
-          WORKFLOW_DRAIN_SECRET: ${{ secrets.WORKFLOW_DRAIN_SECRET }}
-        run: bash scripts/journey-tick.sh calendar

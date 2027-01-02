@@ -1,6 +1,6 @@
 /**
  * The sales engine on a schedule: one bounded run of the conductor, woken by
- * .github/workflows/journey-engine.yml. It is the same Mastra workflow, ports
+ * the database scheduler (pg_cron). It is the same Mastra workflow, ports
  * and policy gate as the always-on service in growth-os/conductor/main.ts.
  *
  *   {"task":"journeys"}  due journeys, one at a time
@@ -20,6 +20,7 @@ import { withLease } from "../../../growth-os/conductor/lease.ts";
 import { runStrategyCycle } from "../../../growth-os/conductor/strategy.ts";
 import { strategyBrainFromEnv } from "../../../src/mastra/agents/sales/strategist-agent.ts";
 import { runCalendarSync } from "../_shared/googleCalendar.ts";
+import { isSchedulerToken } from "../_shared/schedulerAuth.ts";
 import { closeStripeSession, drainCheckoutClosures } from "../_shared/invoiceCheckout.ts";
 
 // The platform ends a request after 150 s, so the lease outlives any run of ours.
@@ -31,8 +32,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-  const secret = Deno.env.get("WORKFLOW_DRAIN_SECRET");
-  if (!secret || req.headers.get("Authorization") !== `Bearer ${secret}`) return json({ error: "Internal scheduler secret required" }, 401);
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+  const authDb = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (!(await isSchedulerToken(token, authDb))) return json({ error: "Internal scheduler secret required" }, 401);
 
   const vars = Deno.env.toObject();
   const missing = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "APP_URL"].filter((k) => !vars[k]);
