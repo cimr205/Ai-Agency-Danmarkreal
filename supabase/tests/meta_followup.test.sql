@@ -53,8 +53,8 @@ select pg_temp.lead('9a0f0000-0000-0000-0000-000000000002', '700000000000000003'
 
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select is((select count(*)::int from public.meta_followup_claim()), 1, 'only the person who may be contacted is handed out');
-select is((select reason from public.meta_followups where meta_lead_id = '700000000000000003'), 'suppressed_unsubscribe', 'an opt-out blocks the reply');
 select is((select count(*)::int from public.meta_followup_claim()), 0, 'a claimed message is not handed out twice');
+select is((select reason from public.meta_followups where meta_lead_id = '700000000000000003'), 'suppressed_unsubscribe', 'an opt-out blocks the reply');
 
 select set_config('request.jwt.claims', '{"sub":"9a0f0000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
 set local role authenticated;
