@@ -5881,5 +5881,63 @@
     "otherCurrency": "Fakturaer i anden valuta er ikke talt med",
     "enterCosts": "Indtast direkte omkostninger pr. faktura (uden moms)",
     "costFor": "Direkte omkostning for faktura"
+  },
+  "metaFollowup": {
+    "title": "Svar nye leads med det samme",
+    "explain": "Når en person udfylder din lead-formular, får vedkommende et svar fra sælgerens Gmail, evt. en SMS, og sælgeren får en opgave. Skriv kun et svar på henvendelsen, ikke reklame.",
+    "serviceOnly": "Jeg bekræfter, at teksterne kun svarer på henvendelsen og ikke indeholder reklame eller tilbud.",
+    "enabled": "Slået til",
+    "salesperson": "Sælger",
+    "choose": "Vælg sælger",
+    "noGmail": "mangler Gmail",
+    "email": "Send e-mail",
+    "subject": "Emne",
+    "emailBody": "E-mailtekst",
+    "sms": "Send SMS fra virksomhedens nummer",
+    "smsBody": "SMS-tekst",
+    "noNumber": "I har ikke købt et telefonnummer endnu, så SMS kan ikke sendes.",
+    "booking": "Link til mødebooking (https)",
+    "placeholders": "{name} bliver til fornavnet, {booking_url} til dit bookinglink.",
+    "defaultSubject": "Tak for din henvendelse",
+    "defaultEmail": "Hej {name}\n\nTak for din henvendelse. Vi vender tilbage hurtigst muligt.\n{booking_url}\n\nVenlig hilsen",
+    "defaultSms": "Hej {name}, tak for din henvendelse. Vi ringer til dig snarest. {booking_url}",
+    "save": "Gem",
+    "saved": "Gemt.",
+    "results": "Seneste 90 dage",
+    "leads": "Leads",
+    "withinMinute": "Besvaret inden for 1 minut",
+    "median": "Typisk svartid",
+    "p90": "9 ud af 10 besvaret inden",
+    "wonFast": "Vundet, svar inden 1 minut",
+    "wonSlow": "Vundet, langsommere eller intet svar",
+    "tooFew": "ved ikke endnu (for få leads)",
+    "seconds": "sek.",
+    "minutes": "min.",
+    "none": "Ingen automatiske svar endnu.",
+    "problems": "Ikke sendt",
+    "channel": {
+      "email": "E-mail",
+      "sms": "SMS"
+    },
+    "reasons": {
+      "suppressed_unsubscribe": "personen har frabedt sig henvendelser",
+      "no_gmail_connected": "sælgeren har ikke forbundet Gmail",
+      "gmail_reconnect": "Gmail skal forbindes igen",
+      "no_sms_number": "intet købt telefonnummer",
+      "daily_limit": "døgnets grænse er nået",
+      "too_late": "for gammel til et automatisk svar",
+      "invalid_email": "ugyldig e-mailadresse",
+      "invalid_phone": "ugyldigt telefonnummer",
+      "other": "afsendelsen mislykkedes",
+      "unknown": "ukendt om den nåede frem; sendes ikke igen"
+    },
+    "errors": {
+      "CONFIRM_SERVICE_ONLY": "Sæt hak ved, at teksterne kun svarer på henvendelsen.",
+      "EMAIL_INCOMPLETE": "Vælg en sælger, og udfyld emne og tekst.",
+      "SMS_INCOMPLETE": "Udfyld SMS-teksten.",
+      "NOTHING_TO_DO": "Vælg e-mail, SMS eller en sælger.",
+      "booking": "Bookinglinket skal starte med https://.",
+      "generic": "Kunne ikke gemme. Prøv igen."
+    }
   }
 }
