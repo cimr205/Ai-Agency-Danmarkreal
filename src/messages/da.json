@@ -5855,5 +5855,31 @@
       "TEST_CODE_REQUIRED": "Skriv testkoden fra Testhændelser. Den starter med TEST.",
       "generic": "Det lykkedes ikke. Prøv igen."
     }
+  },
+  "metaProfit": {
+    "title": "Overskud pr. annonce",
+    "by": {
+      "ad": "Pr. annonce",
+      "campaign": "Pr. kampagne"
+    },
+    "period": "Leads modtaget",
+    "periods": {
+      "30": "Leads fra de sidste 30 dage",
+      "90": "Leads fra de sidste 90 dage",
+      "365": "Leads fra de sidste 365 dage"
+    },
+    "explain": "Betalte fakturaer uden moms, minus direkte omkostninger og annonceforbrug. Et salg tæller for den annonce, leadet først kom fra, også når det betales måneder senere.",
+    "spendFrom": "Annonceforbrug findes fra",
+    "empty": "Der er endnu intet annonceforbrug eller Meta-leads i perioden.",
+    "leads": "Leads",
+    "invoices": "Betalte fakturaer",
+    "revenue": "Omsætning",
+    "costs": "Direkte omkostninger",
+    "spend": "Annonceforbrug",
+    "profit": "Overskud",
+    "incomplete": "* Omkostninger mangler på fakturaer",
+    "otherCurrency": "Fakturaer i anden valuta er ikke talt med",
+    "enterCosts": "Indtast direkte omkostninger pr. faktura (uden moms)",
+    "costFor": "Direkte omkostning for faktura"
   }
 }

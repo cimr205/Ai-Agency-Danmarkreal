@@ -6163,6 +6163,45 @@ export type Database = {
           },
         ]
       }
+      invoice_costs: {
+        Row: {
+          amount: number
+          company_id: string
+          invoice_id: string
+          updated_at: string
+          updated_by: string
+        }
+        Insert: {
+          amount: number
+          company_id: string
+          invoice_id: string
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          amount?: number
+          company_id?: string
+          invoice_id?: string
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_costs_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_costs_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: true
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_payment_references: {
         Row: {
           amount: number | null
@@ -13754,6 +13793,10 @@ export type Database = {
         }[]
       }
       get_meta_connection_status: { Args: never; Returns: Json }
+      get_meta_profit: {
+        Args: { p_account_id: string; p_from: string; p_to: string }
+        Returns: Json
+      }
       get_published_seo_pages: {
         Args: never
         Returns: {
@@ -15086,6 +15129,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      set_invoice_cost: {
+        Args: { p_amount: number; p_invoice_id: string }
+        Returns: undefined
       }
       set_portal_profile: {
         Args: {
