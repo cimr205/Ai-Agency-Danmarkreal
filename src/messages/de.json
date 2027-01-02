@@ -5881,5 +5881,61 @@
     "otherCurrency": "Rechnungen in anderer Währung nicht mitgezählt",
     "enterCosts": "Direkte Kosten je Rechnung eingeben (ohne MwSt.)",
     "costFor": "Direkte Kosten für Rechnung"
+  },
+  "metaFollowup": {
+    "title": "Neue Leads sofort beantworten",
+    "explain": "Wenn jemand Ihr Lead-Formular ausfüllt, erhält die Person eine Antwort aus dem Gmail-Konto des Vertriebs, optional eine SMS, und der Vertrieb eine Aufgabe. Schreiben Sie nur eine Antwort auf die Anfrage, keine Werbung.",
+    "enabled": "Eingeschaltet",
+    "salesperson": "Vertriebsperson",
+    "choose": "Person wählen",
+    "noGmail": "kein Gmail",
+    "email": "E-Mail senden",
+    "subject": "Betreff",
+    "emailBody": "E-Mail-Text",
+    "sms": "SMS von der Firmennummer senden",
+    "smsBody": "SMS-Text",
+    "noNumber": "Sie haben noch keine Telefonnummer gekauft, daher kann keine SMS gesendet werden.",
+    "booking": "Link zur Terminbuchung (https)",
+    "placeholders": "{name} wird zum Vornamen, {booking_url} zu Ihrem Buchungslink.",
+    "defaultSubject": "Vielen Dank für Ihre Anfrage",
+    "defaultEmail": "Hallo {name}\n\nvielen Dank für Ihre Anfrage. Wir melden uns so schnell wie möglich.\n{booking_url}\n\nViele Grüße",
+    "defaultSms": "Hallo {name}, danke für Ihre Anfrage. Wir rufen Sie bald an. {booking_url}",
+    "save": "Speichern",
+    "saved": "Gespeichert.",
+    "results": "Letzte 90 Tage",
+    "leads": "Leads",
+    "withinMinute": "Innerhalb 1 Minute beantwortet",
+    "median": "Typische Antwortzeit",
+    "p90": "9 von 10 beantwortet innerhalb",
+    "wonFast": "Gewonnen, Antwort innerhalb 1 Minute",
+    "wonSlow": "Gewonnen, langsamer oder keine Antwort",
+    "tooFew": "noch unbekannt (zu wenige Leads)",
+    "seconds": "Sek.",
+    "minutes": "Min.",
+    "none": "Noch keine automatischen Antworten.",
+    "problems": "Nicht gesendet",
+    "channel": {
+      "email": "E-Mail",
+      "sms": "SMS"
+    },
+    "reasons": {
+      "suppressed_unsubscribe": "die Person hat sich abgemeldet",
+      "no_gmail_connected": "kein Gmail verbunden",
+      "gmail_reconnect": "Gmail muss neu verbunden werden",
+      "no_sms_number": "keine Telefonnummer gekauft",
+      "daily_limit": "Tageslimit erreicht",
+      "too_late": "zu alt für eine automatische Antwort",
+      "invalid_email": "ungültige E-Mail-Adresse",
+      "invalid_phone": "ungültige Telefonnummer",
+      "other": "Senden fehlgeschlagen",
+      "unknown": "unklar, ob angekommen; wird nicht erneut gesendet"
+    },
+    "errors": {
+      "EMAIL_INCOMPLETE": "Person wählen und Betreff und Text ausfüllen.",
+      "SMS_INCOMPLETE": "SMS-Text ausfüllen.",
+      "NOTHING_TO_DO": "E-Mail, SMS oder eine Person wählen.",
+      "booking": "Der Buchungslink muss mit https:// beginnen.",
+      "generic": "Speichern fehlgeschlagen. Bitte erneut versuchen."
+    }
   }
 }

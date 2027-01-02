@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { MetaAccountConnection } from "@/components/marketing/meta/MetaAccountConnection";
 import { MetaAdsManager, type MetaTool } from "@/components/marketing/meta/MetaAdsManager";
 import { MetaAIAdGenerator } from "@/components/marketing/meta/MetaAIAdGenerator";
+import { MetaFollowup } from "@/components/marketing/meta/MetaFollowup";
 import { MetaConversions } from "@/components/marketing/meta/MetaConversions";
 import { CreateCampaignWizard } from "@/components/marketing/meta/CreateCampaignWizard";
 import AiMediaContent from "@/components/marketing/AiMediaContent";
@@ -31,6 +32,7 @@ export default function MetaAdsManagePage() {
           {tool === "connections" && (
             <div className="space-y-6">
               <MetaAccountConnection />
+              <MetaFollowup />
               <MetaConversions />
             </div>
           )}

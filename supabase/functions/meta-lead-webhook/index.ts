@@ -4,6 +4,8 @@ import { decryptMetaToken } from "../_shared/metaToken.ts";
 import { verifyMetaSignature } from "../_shared/providerSignatures.ts";
 import { sendCommentReplies } from "../_shared/commentReply.ts";
 import { pageForAccount } from "../_shared/metaPage.ts";
+import { sendDueFollowups } from "../_shared/speedToLead.ts";
+import { followupSenders } from "../_shared/speedToLeadSenders.ts";
 import { commentIntent, parseCommentWebhook, parseMessagingWebhook } from "../_shared/socialComments.ts";
 import { deliveryStatus, processMetaLeadPayload, type MetaLead, type MetaLeadPayload } from "./process.ts";
 
@@ -32,6 +34,11 @@ Deno.serve(withSentry("meta-lead-webhook", async (req) => {
     const lead=await response.json(); if(!response.ok||lead.error) throw new Error(lead.error?.message??`Meta HTTP ${response.status}`);
     return lead as MetaLead;
   }});
+  // Answer the new leads now; the scheduled drain picks up anything left.
+  if(outcomes.some((o)=>o.status==="processed")){
+    const replies=sendDueFollowups(db,followupSenders(db)).catch((e)=>console.error("lead followup failed",(e as Error).message));
+    if(typeof EdgeRuntime!=="undefined") EdgeRuntime.waitUntil(replies); else await replies;
+  }
   // Comments on posts (Page feed, Instagram comments) become leads when they
   // ask for an offer. Each comment is stored once, so a redelivery is safe.
   const comments=parseCommentWebhook(payload);

@@ -13793,6 +13793,7 @@ export type Database = {
         }[]
       }
       get_meta_connection_status: { Args: never; Returns: Json }
+      get_meta_followup: { Args: never; Returns: Json }
       get_meta_profit: {
         Args: { p_account_id: string; p_from: string; p_to: string }
         Returns: Json
@@ -15130,6 +15131,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      save_meta_followup: { Args: { p: Json }; Returns: undefined }
       set_invoice_cost: {
         Args: { p_amount: number; p_invoice_id: string }
         Returns: undefined

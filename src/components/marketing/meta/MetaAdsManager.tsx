@@ -39,7 +39,7 @@ const TILES = ["spend", "reach", "ctr", "leads", "cpl"] as const;
 type Metric = typeof TILES[number];
 /** null when there is nothing to divide by, which is not the same as zero. */
 const figure = (f: Figures, m: Metric): number | null => (m === "cpl" ? (f.leads > 0 ? f.spend / f.leads : null) : f[m]);
-const pill = "h-9 w-auto gap-2 rounded-[12px] border-[#0A0A0A]/10 bg-white px-3 text-[13px] font-semibold text-[#0A0A0A]";
+const pill = "h-9 w-auto gap-1.5 rounded-[12px] border-[#0A0A0A]/10 bg-white px-2.5 text-[13px] font-semibold text-[#0A0A0A]";
 
 const PRESETS = ["today", "yesterday", "last_7d", "last_14d", "last_30d", "last_90d", "this_month", "last_month", "maximum"];
 const BREAKDOWNS = ["age", "gender", "country", "publisher_platform", "platform_position", "impression_device"];
@@ -186,7 +186,7 @@ export function MetaAdsManager({ onCreate, onTool }: { onCreate: () => void; onT
   return (
     <div className="-mx-4 -my-6 min-h-full bg-cal-app-bg p-2 font-cal text-[#0A0A0A] sm:-mx-8 sm:-my-8" style={{ fontFeatureSettings: '"tnum"' }}>
       <header className="rounded-[28px] p-4" style={{ background: "var(--cal-panel-gradient)" }}>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <h1 className="mr-auto text-[24px] font-bold tracking-[-0.02em]">Meta Ads</h1>
           {enabled && (
             <>

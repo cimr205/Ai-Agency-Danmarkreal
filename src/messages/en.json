@@ -5881,5 +5881,61 @@
     "otherCurrency": "Invoices in another currency not counted",
     "enterCosts": "Enter direct costs per invoice (without VAT)",
     "costFor": "Direct cost for invoice"
+  },
+  "metaFollowup": {
+    "title": "Answer new leads right away",
+    "explain": "When someone fills in your lead form they get a reply from the salesperson's Gmail, optionally an SMS, and the salesperson gets a task. Write an answer to their inquiry only, no advertising.",
+    "enabled": "Switched on",
+    "salesperson": "Salesperson",
+    "choose": "Choose salesperson",
+    "noGmail": "no Gmail",
+    "email": "Send email",
+    "subject": "Subject",
+    "emailBody": "Email text",
+    "sms": "Send SMS from the company number",
+    "smsBody": "SMS text",
+    "noNumber": "You have not bought a phone number yet, so SMS cannot be sent.",
+    "booking": "Meeting booking link (https)",
+    "placeholders": "{name} becomes the first name, {booking_url} your booking link.",
+    "defaultSubject": "Thank you for your inquiry",
+    "defaultEmail": "Hi {name}\n\nThank you for your inquiry. We will get back to you as soon as possible.\n{booking_url}\n\nKind regards",
+    "defaultSms": "Hi {name}, thank you for your inquiry. We will call you shortly. {booking_url}",
+    "save": "Save",
+    "saved": "Saved.",
+    "results": "Last 90 days",
+    "leads": "Leads",
+    "withinMinute": "Answered within 1 minute",
+    "median": "Typical response time",
+    "p90": "9 out of 10 answered within",
+    "wonFast": "Won, answered within 1 minute",
+    "wonSlow": "Won, slower or no answer",
+    "tooFew": "don't know yet (too few leads)",
+    "seconds": "s",
+    "minutes": "min",
+    "none": "No automatic replies yet.",
+    "problems": "Not sent",
+    "channel": {
+      "email": "Email",
+      "sms": "SMS"
+    },
+    "reasons": {
+      "suppressed_unsubscribe": "the person has opted out",
+      "no_gmail_connected": "the salesperson has not connected Gmail",
+      "gmail_reconnect": "Gmail must be reconnected",
+      "no_sms_number": "no phone number bought",
+      "daily_limit": "daily limit reached",
+      "too_late": "too old for an automatic reply",
+      "invalid_email": "invalid email address",
+      "invalid_phone": "invalid phone number",
+      "other": "sending failed",
+      "unknown": "unclear whether it arrived; will not be resent"
+    },
+    "errors": {
+      "EMAIL_INCOMPLETE": "Choose a salesperson and fill in subject and text.",
+      "SMS_INCOMPLETE": "Fill in the SMS text.",
+      "NOTHING_TO_DO": "Choose email, SMS or a salesperson.",
+      "booking": "The booking link must start with https://.",
+      "generic": "Could not save. Try again."
+    }
   }
 }
